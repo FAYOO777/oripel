@@ -1,92 +1,58 @@
-import { useEffect, useState } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
-import { Menu, X } from 'lucide-react';
 import { DEFAULT_GREETING } from '@fff/core/defaults';
+import mistyLake from './assets/misty-lake.webp';
 import { BackgroundPicker } from './components/background-picker';
 import { SearchBox } from './components/search-box';
-import { DesktopSidebar, SidebarNavigation } from './components/sidebar';
+import { ResourceLayout } from './components/resource-sidebar';
+import { SidebarTrigger } from './components/sidebar';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
 
 export function StartPage({ className }: { className?: string }) {
   const [preferences, updatePreferences] = usePreferences();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 768px)');
-    function closeOnDesktop(event: MediaQueryListEvent) {
-      if (event.matches) setDrawerOpen(false);
-    }
-    media.addEventListener('change', closeOnDesktop);
-    return () => media.removeEventListener('change', closeOnDesktop);
-  }, []);
-
   return (
-    <div className={cn('start-app', className)}>
-      <a className="skip-link" href="#search-canvas">
-        跳转到搜索
-      </a>
-      <DesktopSidebar
-        mode={preferences.sidebarMode}
-        onModeChange={(sidebarMode) => updatePreferences({ sidebarMode })}
-      />
+    <ResourceLayout
+      mode={preferences.sidebarMode}
+      onModeChange={(sidebarMode) => updatePreferences({ sidebarMode })}
+    >
       <main
         id="search-canvas"
-        className={`search-canvas background--${preferences.background}`}
+        className={cn(
+          'relative isolate flex min-h-svh min-w-0 flex-1 items-center justify-center p-4 sm:p-6',
+          className,
+        )}
+        style={{
+          backgroundColor: `var(--canvas-${preferences.background === 'lake' ? 'ink' : preferences.background})`,
+        }}
       >
-        <div className="canvas-background" aria-hidden="true" />
-        <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <Dialog.Trigger asChild>
-            <button
-              className="icon-button mobile-menu-trigger"
-              type="button"
-              aria-label="打开资源导航"
-            >
-              <Menu size={21} />
-            </button>
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Overlay className="drawer-overlay" />
-            <Dialog.Content
-              className="mobile-drawer"
-              aria-describedby={undefined}
-            >
-              <header className="sidebar-header">
-                <Dialog.Title className="brand">
-                  <span className="brand-mark" aria-hidden="true">
-                    F<span />
-                  </span>
-                  <span className="brand-name">FFF Start</span>
-                </Dialog.Title>
-                <Dialog.Close asChild>
-                  <button
-                    className="icon-button"
-                    type="button"
-                    aria-label="关闭资源导航"
-                  >
-                    <X size={19} />
-                  </button>
-                </Dialog.Close>
-              </header>
-              <SidebarNavigation onNavigate={() => setDrawerOpen(false)} />
-              <footer className="drawer-footer">
-                你的常用网站，触手可及。
-              </footer>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
-        <div className="search-content">
-          <h1 className="greeting">{DEFAULT_GREETING}</h1>
+        {preferences.background === 'lake' && (
+          <div
+            data-testid="canvas-background"
+            className="absolute inset-0 -z-10 bg-cover bg-center"
+            style={{
+              backgroundImage: `linear-gradient(#0d14164d, #0d14164d), url(${mistyLake})`,
+            }}
+            aria-hidden="true"
+          />
+        )}
+        <div className="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden">
+          <SidebarTrigger aria-label="打开资源导航" />
+        </div>
+        <div className="w-full max-w-xl space-y-6">
+          <h1 className="scroll-m-20 text-center text-2xl font-semibold tracking-tight sm:text-3xl">
+            {DEFAULT_GREETING}
+          </h1>
           <SearchBox
             engineId={preferences.engine}
             onEngineChange={(engine) => updatePreferences({ engine })}
           />
         </div>
-        <BackgroundPicker
-          background={preferences.background}
-          onChange={(background) => updatePreferences({ background })}
-        />
+        <div className="absolute right-4 bottom-[max(1rem,env(safe-area-inset-bottom))]">
+          <BackgroundPicker
+            background={preferences.background}
+            onChange={(background) => updatePreferences({ background })}
+          />
+        </div>
       </main>
-    </div>
+    </ResourceLayout>
   );
 }

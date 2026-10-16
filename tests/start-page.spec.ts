@@ -38,7 +38,7 @@ test('collapsed icons remain compact on hover and folders can expand the sidebar
   const sidebar = page.getByRole('complementary', { name: '资源侧边栏' });
   await sidebar.hover();
   await expect(sidebar).toHaveAttribute('data-expanded', 'false');
-  await expect(sidebar).toHaveCSS('width', '72px');
+  await expect(sidebar).toHaveCSS('width', '48px');
   await page.getByRole('button', { name: '设计灵感', exact: true }).click();
   await expect(sidebar).toHaveAttribute('data-expanded', 'true');
   await expect(
@@ -51,10 +51,15 @@ test('hover expansion overlays the canvas and closes when the pointer leaves', a
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '侧边栏模式', exact: true }).click();
-  await page.getByRole('button', { name: /^悬停展开/ }).click();
+  await page.getByRole('menuitemradio', { name: /^悬停展开/ }).click();
   await page.mouse.move(700, 100);
   const sidebar = page.getByRole('complementary', { name: '资源侧边栏' });
   await expect(sidebar).toHaveAttribute('data-expanded', 'false');
+  await expect(sidebar).toHaveCSS('width', '48px');
+  await expect(page.locator('[data-slot=sidebar-gap]')).toHaveCSS(
+    'width',
+    '48px',
+  );
   const before = await page.getByRole('search').boundingBox();
   await page.getByRole('link', { name: 'GitHub', exact: true }).hover();
   await expect(sidebar).toHaveAttribute('data-expanded', 'true');
@@ -80,7 +85,9 @@ for (const [engine, hostname, pathname] of [
     );
     await page.goto('/');
     await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
-    await page.getByRole('button', { name: engine, exact: true }).click();
+    await page
+      .getByRole('menuitemradio', { name: engine, exact: true })
+      .click();
     const input = page.getByRole('textbox', { name: '搜索或输入网址' });
     await expect(input).toBeFocused();
     await input.fill('开源 & React');
@@ -118,14 +125,14 @@ test('appearance, engine and sidebar preferences survive reload', async ({
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '更换背景' }).click();
-  await page.getByRole('button', { name: '使用松林背景' }).click();
+  await page.getByRole('radio', { name: '使用松林背景' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('main')).toHaveCSS(
     'background-color',
     'rgb(29, 41, 36)',
   );
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
-  await page.getByRole('button', { name: 'Bing', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Bing', exact: true }).click();
   await page.getByRole('button', { name: '折叠侧边栏', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('main')).toHaveCSS(
@@ -140,8 +147,8 @@ test('appearance, engine and sidebar preferences survive reload', async ({
     'false',
   );
   await page.getByRole('button', { name: '更换背景' }).click();
-  await page.getByRole('button', { name: '使用雾隐山湖背景' }).click();
-  await expect(page.locator('.canvas-background')).toHaveCSS(
+  await page.getByRole('radio', { name: '使用雾隐山湖背景' }).click();
+  await expect(page.getByTestId('canvas-background')).toHaveCSS(
     'background-image',
     /misty-lake/,
   );
@@ -214,7 +221,7 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
     page.getByRole('textbox', { name: '搜索或输入网址' }),
   ).toBeFocused();
   await page.getByRole('button', { name: '更换背景' }).click();
-  await page.getByRole('button', { name: '使用墨黑背景' }).click();
+  await page.getByRole('radio', { name: '使用墨黑背景' }).click();
   await expect(page.getByRole('main')).toHaveCSS(
     'background-color',
     'rgb(21, 24, 25)',

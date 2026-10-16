@@ -30,5 +30,17 @@ export default defineConfig([
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ['packages/ui/src/components/{button,sidebar,toggle}.tsx'],
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowConstantExport: true,
+          allowExportNames: ['buttonVariants', 'toggleVariants', 'useSidebar'],
+        },
+      ],
+    },
+  },
   prettier,
 ]);

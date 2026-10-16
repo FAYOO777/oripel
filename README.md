@@ -2,6 +2,8 @@
 
 轻量的个人浏览器起始页。当前为 V0.1 视觉与交互原型，Web/PWA 和 Firefox 新标签页扩展共用页面与核心逻辑。
 
+当前处于 `experiment/shadcn-components` 组件复用实验分支，使用实际生成的 shadcn/ui 组件和默认样式。原 V0.1 保留在 `main` 的 `b50f037`；组件来源、必要适配和比较方式见 `packages/ui/COMPONENTS.md`。
+
 默认深色主题，左侧提供常用网站与书签文件夹，右侧仅保留欢迎语和搜索框。
 侧边栏支持固定展开、悬停临时展开及仅图标模式；小于 768px 时使用导航抽屉。
 Google、Bing、DuckDuckGo 搜索可真实提交，也能识别完整 HTTP(S) 网址及不带协议的域名。
@@ -31,11 +33,12 @@ apps/
 packages/
   ui/
     src/start-page.tsx          # 两端共用的页面组合
-    src/components/            # 资源导航、搜索、背景选择
+    src/components/            # shadcn 组件源码及资源导航、搜索、背景组合
     src/assets/                # 本地背景图片与来源说明
-    src/styles.css             # Tailwind 4、主题变量、shadcn 基础样式
+    src/styles.css             # Tailwind 4、官方 Neutral 主题、背景色
     src/lib/utils.ts           # cn() 类名合并工具
     components.json            # shadcn 组件生成目标
+    COMPONENTS.md              # 官方组件来源与最小适配记录
   core/
     src/defaults.ts            # 两端共用的默认值
     src/navigation.ts          # 模拟网站与书签数据
@@ -104,8 +107,8 @@ Web 开发预览不需要 VM 安装 Firefox。
 
 ## 共享组件与存储
 
-`packages/ui` 配置 shadcn/ui 的 `new-york` 基础设施，使用 Radix Dialog / Popover 管理抽屉与弹层的焦点、键盘及关闭行为，使用 Lucide 图标。
-`src/styles.css` 集中定义颜色、字体、间距、圆角、运动和布局变量；不加载外部字体或 favicon。
+`packages/ui` 实际复用 shadcn/ui 的 Sidebar、Sheet、Collapsible、InputGroup、DropdownMenu、Popover、ToggleGroup 等组件。底层使用官方组件依赖的 `radix-ui`，图标使用 Lucide。
+控件尺寸、字体、圆角、描边、焦点与交互状态使用组件默认值。`src/styles.css` 保留官方主题与基础配置；不加载外部字体或 favicon。
 按需添加组件：
 
 ```sh
