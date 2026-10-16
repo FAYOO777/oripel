@@ -1,0 +1,24 @@
+{
+  "name": "@fff/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:firefox": "wxt -b firefox",
+    "build:firefox": "wxt prepare && tsc --noEmit && wxt build -b firefox",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@fff/ui": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@wxt-dev/module-react": "1.2.2",
+    "vite": "catalog:",
+    "web-ext": "10.8.0",
+    "wxt": "0.21.4"
+  }
+}

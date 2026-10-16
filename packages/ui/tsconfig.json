@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["react", "react-dom"],
+    "baseUrl": ".",
+    "paths": { "@fff/ui/*": ["./src/*"] }
+  },
+  "include": ["src"]
+}
