@@ -1,6 +1,11 @@
 # FFF Start
 
-轻量的个人浏览器起始页。当前版本仅初始化工程，Web/PWA 和 Firefox 新标签页扩展共用一个极简占位页面。
+轻量的个人浏览器起始页。当前为 V0.1 视觉与交互原型，Web/PWA 和 Firefox 新标签页扩展共用页面与核心逻辑。
+
+默认深色主题，左侧提供常用网站与书签文件夹，右侧仅保留欢迎语和搜索框。
+侧边栏支持固定展开、悬停临时展开及仅图标模式；小于 768px 时使用导航抽屉。
+Google、Bing、DuckDuckGo 搜索可真实提交，也能识别完整 HTTP(S) 网址及不带协议的域名。
+按 `Ctrl/Cmd + K` 聚焦搜索。右下角“外观”可切换内置山湖图片或三种纯色背景。
 
 ## 环境
 
@@ -25,18 +30,25 @@ apps/
     wxt.config.ts
 packages/
   ui/
-    src/start-page.tsx          # 两端共用的占位页面
+    src/start-page.tsx          # 两端共用的页面组合
+    src/components/            # 资源导航、搜索、背景选择
+    src/assets/                # 本地背景图片与来源说明
     src/styles.css             # Tailwind 4、主题变量、shadcn 基础样式
     src/lib/utils.ts           # cn() 类名合并工具
     components.json            # shadcn 组件生成目标
   core/
     src/defaults.ts            # 两端共用的默认值
+    src/navigation.ts          # 模拟网站与书签数据
+    src/search.ts              # 搜索目标及网址识别
+    src/preferences.ts         # 界面偏好类型与校验
     src/storage.ts             # Dexie 数据库定义
 eslint.config.mjs
 prettier.config.mjs
 tsconfig.base.json
 pnpm-workspace.yaml
 pnpm-lock.yaml
+playwright.config.ts
+tests/start-page.spec.ts
 ```
 
 各 workspace 有独立的 `package.json` 和 `tsconfig.json`。两个应用也有 `components.json`，将 shadcn 通用组件指向 `@fff/ui`。
@@ -59,11 +71,17 @@ Vite 仅绑定 VM 的局域网 IP，端口固定为 5173；端口被占用时直
 
 ```sh
 pnpm check                  # 所有 workspace 类型检查、ESLint、Prettier
+pnpm test:e2e               # Chromium 中的交互回归测试
 pnpm build:web              # Web 类型检查及生产构建
 pnpm build:extension        # WXT 类型生成、类型检查及 Firefox MV3 构建
 pnpm build                  # 依次构建两端
 pnpm format                 # 格式化源码
 ```
+
+首次运行浏览器测试前执行 `pnpm exec playwright install --with-deps chromium`。
+测试复用已运行的局域网开发服务器；没有服务时会自动启动。
+搜索和网址跳转测试拦截目标请求，检查导航地址与参数，不依赖外部站点的网络可用性。
+测试覆盖三种侧边栏模式、文件夹、三种搜索引擎、网址跳转、本地偏好、移动抽屉及窄屏布局。
 
 Web 产物为 `apps/web/dist/`。构建后执行 `pnpm preview`，可在 <http://192.168.5.112:4173> 预览生产产物。
 
@@ -77,7 +95,7 @@ Web 开发预览不需要 VM 安装 Firefox。
 ## PWA 范围
 
 仅 Web 端启用 `vite-plugin-pwa`，生成 manifest、占位图标和 Service Worker。
-只预缓存应用自身的构建静态资源，清理过期预缓存；不缓存搜索结果、外部网站或用户背景。
+只预缓存应用自身的构建静态资源（包括内置 WebP 背景），清理过期预缓存；不缓存搜索结果或外部网站。
 导航回退仅匹配 `/` 与 `/index.html`。更新沿用等待激活流程，关闭旧页面后新版本生效，不强制刷新。
 开发模式关闭 Service Worker，避免干扰热更新。扩展不注册 Web Service Worker。
 
@@ -86,7 +104,8 @@ Web 开发预览不需要 VM 安装 Firefox。
 
 ## 共享组件与存储
 
-`packages/ui` 已配置 shadcn/ui 的 `new-york` 样式、主题变量、别名、`cn()`、CVA 和动画样式，暂未生成业务组件。
+`packages/ui` 配置 shadcn/ui 的 `new-york` 基础设施，使用 Radix Dialog / Popover 管理抽屉与弹层的焦点、键盘及关闭行为，使用 Lucide 图标。
+`src/styles.css` 集中定义颜色、字体、间距、圆角、运动和布局变量；不加载外部字体或 favicon。
 按需添加组件：
 
 ```sh
@@ -94,14 +113,17 @@ pnpm --filter @fff/ui ui add button
 ```
 
 组件保存在 `packages/ui/src/components/`，Web 与扩展都通过 `@fff/ui/components/...` 引用。
-仅在具体组件需要时增加 Radix 或 Lucide 依赖。
 
 `@fff/core/storage` 导出 Dexie 实例 `db`，数据库名为 `fff-start`，版本 1 只有 `settings` 表，以 `key` 为主键，目前只预留 `greeting` 设置。
-首次查询才打开数据库；占位页面只读取共享默认值，不创建示例数据，也不在启动时依赖数据库。
+首次查询才打开数据库；当前页面不创建示例数据库数据，也不在启动时依赖数据库。
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
+
+搜索引擎、侧边栏模式、背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。
+存储不可用时退回当前标签页内的状态。书签数据为静态模拟数据，文件夹展开状态仅保留在当前页面。
+内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
 
 ## 下一步
 
-确认信息架构与移动端交互后，逐步实现侧边栏和搜索，再扩展设置、背景及图标存储。
-先确定相应数据结构和迁移方式，再添加数据表与针对持久化行为的测试。
+先在 Mint 和 iPhone 实机确认导航密度、触控手感与搜索布局，再决定是否调整视觉变量和交互细节。
+后续可在确定数据结构与迁移方式后增加书签编辑、背景上传和图标管理。本版本不包含账户、云同步或复杂设置。
 PWA 安装与离线体验需要在安全上下文实测；Firefox 扩展需在目标桌面浏览器临时加载验证。

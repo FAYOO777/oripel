@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     "./defaults": "./src/defaults.ts",
+    "./navigation": "./src/navigation.ts",
+    "./preferences": "./src/preferences.ts",
+    "./search": "./src/search.ts",
     "./storage": "./src/storage.ts"
   },
   "scripts": {

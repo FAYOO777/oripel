@@ -20,15 +20,15 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        theme_color: '#ffffff',
-        background_color: '#ffffff',
+        theme_color: '#151819',
+        background_color: '#151819',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{html,js,css,png,webmanifest}'],
+        globPatterns: ['**/*.{html,js,css,png,webp,webmanifest}'],
         navigateFallback: 'index.html',
         navigateFallbackAllowlist: [/^\/$/, /^\/index\.html$/],
         cleanupOutdatedCaches: true,

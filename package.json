@@ -15,7 +15,9 @@
     "build:web": "pnpm --filter @fff/web build",
     "build:extension": "pnpm --filter @fff/extension build:firefox",
     "preview": "pnpm --filter @fff/web preview",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && pnpm typecheck:tools",
+    "typecheck:tools": "tsc -p tsconfig.tooling.json",
+    "test:e2e": "playwright test",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.64.1",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

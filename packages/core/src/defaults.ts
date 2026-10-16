@@ -1,1 +1,1 @@
-export const DEFAULT_GREETING = '你好，欢迎回来。';
+export const DEFAULT_GREETING = '你好，今天也从容一点。';
