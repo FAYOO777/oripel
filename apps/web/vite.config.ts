@@ -28,7 +28,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{html,js,css,png,webp,webmanifest}'],
+        globPatterns: ['**/*.{html,js,css,png,webp,ttf,webmanifest}'],
         navigateFallback: 'index.html',
         navigateFallbackAllowlist: [/^\/$/, /^\/index\.html$/],
         cleanupOutdatedCaches: true,

@@ -7,6 +7,14 @@
 @source '../../../apps/extension/src';
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: 'Vampiro One';
+  src: url('./assets/fonts/VampiroOne-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
 @theme inline {
   --color-background: var(--background);
@@ -125,6 +133,24 @@
   box-shadow: var(--island-shadow);
 }
 
+.brand-wordmark {
+  color: #a93f3f;
+  font-family: 'Vampiro One', cursive;
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 20px;
+  font-synthesis: none;
+}
+
+.search-greeting {
+  opacity: 1;
+  transition: opacity 180ms ease-out;
+}
+
+.search-greeting[data-hidden='true'] {
+  opacity: 0;
+}
+
 .search-stage {
   position: absolute;
   top: calc(50svh - 5rem);
@@ -144,6 +170,10 @@
 
 .search-input-row {
   height: calc(var(--search-height) - 2px);
+}
+
+.search-island:has([data-slot='input-group-control']:focus-visible) {
+  border-color: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
 }
 
 /* Command measures its content, so short and changing result sets animate to fit. */
@@ -213,6 +243,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .search-greeting,
   .search-suggestions,
   .search-suggestions[data-open='true'] {
     transition: none;

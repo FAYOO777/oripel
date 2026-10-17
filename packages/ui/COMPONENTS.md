@@ -1,6 +1,6 @@
 # 组件复用与布局检查
 
-当前分支为 `experiment/shadcn-components`，沿用 `2a1986b` 的组件实验；原 V0.1 保留在 `main` 的 `b50f037`。本轮不合并到 `main`。
+组件实验已快进合并到 `main`（`8f15607`）；本轮继续在 `main` 增量完善搜索岛。历史检查结论保留在下文。
 Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 ## 初轮检查结论（2a1986b）
@@ -23,7 +23,7 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 | 两个独立滚动区域 | ResizablePanelGroup / Panel / Handle      | 默认网站 60%／书签 40%；拖动或方向键调节高度，每个区域用原生滚动    |
 | 书签文件夹       | Collapsible、SidebarMenuSub               | 保留独立展开状态与真实链接                                          |
 | 单层搜索岛       | InputGroup / Input / Button               | 宽 540px、输入区高 60px；与 Command 组合成一个向下展开的实体容器    |
-| 搜索引擎         | DropdownMenuRadioGroup / RadioItem        | 保留引擎选择、焦点返回、真实搜索与网址跳转                          |
+| 搜索引擎         | Command / Group / Item、InputGroupButton  | 引擎列表复用同一展开容器，保留焦点返回、真实搜索与网址跳转          |
 | 底部设置入口     | SidebarFooter、SidebarMenuButton、Popover | 只打开原有背景选项，未开发完整设置中心                              |
 | 背景选项         | ToggleGroup / Item、AspectRatio、Button   | 保留本地图片、纯色和原有偏好保存                                    |
 | 分隔线与辅助入口 | Separator、Button                         | 修正底部分隔线因宽度与外边距叠加而越界的问题                        |
@@ -71,4 +71,13 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 
 ## 留待后续
 
-图标仍为原有 Lucide 占位，不是网站专属图标资产；Logo 字体、完整设置中心与图库保持待定。
+网站图标仍为原有 Lucide 占位，不是网站专属图标资产；完整设置中心与图库保持待定。
+
+## 精细化第一阶段
+
+- 搜索建议与引擎选择共用既有 `CommandList`，互斥展示；保持同一实体边框、540px 宽度与原有 180ms 高度过渡。
+- 引擎列表复用 Command 的方向键选择、滚入视野与 pointer 选择；启用及排序由偏好中的 `enabledEngineIds` 管理，界面暂不提供管理入口。引擎小图标沿用现有数据中的字母标识。
+- 选中引擎后保留输入并恢复建议，空输入则收起；列表退出后输入保留焦点，外部点击关闭且不抢回焦点。
+- 输入焦点只轻微改变原边框颜色；保留按钮的键盘焦点提示，未处理 Dark Reader 干预。
+- 欢迎语留在原位置，仅根据非空输入切换透明度，没有初始入场动画。
+- 字标改为本地 Vampiro One Regular 的 Start、颜色 #A93F3F；字体及原始 OFL 许可在 assets/fonts，品牌行高保持不变。

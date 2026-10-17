@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { DEFAULT_GREETING } from '@fff/core/defaults';
 import mistyLake from './assets/misty-lake.webp';
 import { BackgroundPicker } from './components/background-picker';
@@ -9,6 +10,7 @@ import { cn } from './lib/utils';
 
 export function StartPage({ className }: { className?: string }) {
   const [preferences, updatePreferences] = usePreferences();
+  const [hasQuery, setHasQuery] = useState(false);
   return (
     <div
       className={cn('start-page relative isolate min-h-svh', className)}
@@ -46,11 +48,17 @@ export function StartPage({ className }: { className?: string }) {
             />
           </div>
           <div className="search-stage space-y-6">
-            <h1 className="text-center text-xl font-normal tracking-wide text-white sm:text-2xl">
+            <h1
+              data-hidden={hasQuery}
+              aria-hidden={hasQuery}
+              className="search-greeting text-center text-xl font-normal tracking-wide text-white sm:text-2xl"
+            >
               {DEFAULT_GREETING}
             </h1>
             <SearchBox
               engineId={preferences.engine}
+              enabledEngineIds={preferences.enabledEngineIds}
+              onQueryChange={(query) => setHasQuery(Boolean(query.trim()))}
               onEngineChange={(engine) => updatePreferences({ engine })}
             />
           </div>

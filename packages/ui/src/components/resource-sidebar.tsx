@@ -65,9 +65,9 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
       <SidebarHeader className="flex-row items-center justify-between px-4 py-3">
         <a
           href="/"
-          className="rounded-sm text-[15px] leading-5 font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
+          className="brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
         >
-          FFF Start
+          Start
         </a>
         <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>

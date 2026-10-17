@@ -183,9 +183,7 @@ for (const [engine, hostname, pathname] of [
     );
     await page.goto('/');
     await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: engine, exact: true })
-      .click();
+    await page.getByRole('option', { name: engine, exact: true }).click();
     const input = page.getByRole('combobox', { name: '搜索或输入网址' });
     await expect(input).toBeFocused();
     await input.fill('开源 & React');
@@ -228,7 +226,7 @@ test('appearance and engine preferences survive reload', async ({ page }) => {
     'rgb(29, 41, 36)',
   );
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Bing', exact: true }).click();
+  await page.getByRole('option', { name: 'Bing', exact: true }).click();
   await page.reload();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',

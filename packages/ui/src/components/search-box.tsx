@@ -7,7 +7,14 @@ import {
   type KeyboardEvent,
   type ComponentProps,
 } from 'react';
-import { ArrowRight, Bookmark, ChevronDown, Globe, Search } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  ChevronDown,
+  Globe,
+  Search,
+} from 'lucide-react';
 import {
   SEARCH_ENGINES,
   getSearchSuggestions,
@@ -17,14 +24,6 @@ import {
   type SearchSuggestion,
 } from '@fff/core/search';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from './dropdown-menu';
 import {
   InputGroup,
   InputGroupAddon,
@@ -40,22 +39,30 @@ function SearchResultsSurface(props: ComponentProps<'div'>) {
 export function SearchBox({
   engineId,
   onEngineChange,
+  enabledEngineIds,
+  onQueryChange,
 }: {
   engineId: SearchEngineId;
   onEngineChange: (engine: SearchEngineId) => void;
+  enabledEngineIds: SearchEngineId[];
+  onQueryChange: (query: string) => void;
 }) {
   const [query, setQuery] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const [dismissed, setDismissed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
+  const [panel, setPanel] = useState<'suggestions' | 'engines'>('suggestions');
+  const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const returnToInput = useRef(false);
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
   const groups = getSearchSuggestions(suggestionQuery);
-  const open = Boolean(query.trim()) && !dismissed;
+  const open = (panel === 'engines' || Boolean(query.trim())) && !dismissed;
+  const enabledEngines = enabledEngineIds.flatMap((id) =>
+    SEARCH_ENGINES.filter((engine) => engine.id === id),
+  );
   const engine =
     SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
 
@@ -71,6 +78,40 @@ export function SearchBox({
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      if (!formRef.current?.contains(event.target as Node)) {
+        setDismissed(true);
+        setSelectedId('');
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, []);
+
+  function chooseEngine(id: SearchEngineId) {
+    onEngineChange(id);
+    setSelectedId('');
+    if (query.trim()) {
+      setPanel('suggestions');
+      setDismissed(false);
+    } else setDismissed(true);
+    inputRef.current?.focus();
+  }
+
+  function showEngines() {
+    if (panel === 'engines' && open) {
+      setDismissed(true);
+      setSelectedId('');
+    } else {
+      setPanel('engines');
+      setDismissed(false);
+      setSelectedId(`engine-${engineId}`);
+      if (listRef.current) listRef.current.scrollTop = 0;
+    }
+    inputRef.current?.focus();
+  }
+
   function activate(item: SearchSuggestion) {
     if (!open) return;
     window.location.assign(
@@ -80,6 +121,13 @@ export function SearchBox({
 
   function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (open && panel === 'engines') {
+      const engine = enabledEngines.find(
+        ({ id }) => `engine-${id}` === selectedId,
+      );
+      if (engine) chooseEngine(engine.id);
+      return;
+    }
     const selected = open
       ? groups
           .flatMap((group) => group.items)
@@ -106,13 +154,13 @@ export function SearchBox({
       setDismissed(true);
       setSelectedId('');
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (query.trim()) setDismissed(false);
+      if (query.trim() || panel === 'engines') setDismissed(false);
       else event.preventDefault();
     }
   }
 
   return (
-    <form role="search" onSubmit={submit}>
+    <form ref={formRef} role="search" onSubmit={submit}>
       <Command
         label="搜索建议"
         shouldFilter={false}
@@ -127,7 +175,7 @@ export function SearchBox({
           <div
             className="search-input-row flex w-full shrink-0 items-center"
             onKeyDown={(event) => {
-              // Engine controls and their portalled menu keep their own keyboard handling.
+              // Buttons retain native keyboard behavior instead of submitting a Command item.
               if (event.target !== inputRef.current) event.stopPropagation();
             }}
           >
@@ -155,6 +203,8 @@ export function SearchBox({
               onChange={(event) => {
                 const value = event.target.value;
                 setQuery(value);
+                onQueryChange(value);
+                setPanel('suggestions');
                 if (value.trim()) {
                   setSuggestionQuery(value);
                   if (listRef.current) listRef.current.scrollTop = 0;
@@ -168,44 +218,24 @@ export function SearchBox({
               }}
             />
             <InputGroupAddon>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <InputGroupButton
-                    size="sm"
-                    className="text-muted-foreground"
-                    aria-label={`切换搜索引擎，当前 ${engine.name}`}
-                  >
-                    {engine.name}
-                    <ChevronDown />
-                  </InputGroupButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  onCloseAutoFocus={(event) => {
-                    if (returnToInput.current) {
-                      event.preventDefault();
-                      inputRef.current?.focus();
-                      returnToInput.current = false;
-                    }
-                  }}
-                >
-                  <DropdownMenuLabel>搜索引擎</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={engineId}
-                    onValueChange={(value) => {
-                      onEngineChange(value as SearchEngineId);
-                      setSelectedId('');
-                      returnToInput.current = true;
-                    }}
-                  >
-                    {SEARCH_ENGINES.map((option) => (
-                      <DropdownMenuRadioItem value={option.id} key={option.id}>
-                        {option.name}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <InputGroupButton
+                size="sm"
+                className="text-muted-foreground"
+                aria-label={`切换搜索引擎，当前 ${engine.name}`}
+                aria-haspopup="listbox"
+                aria-expanded={open && panel === 'engines'}
+                aria-controls={listId}
+                onClick={showEngines}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    showEngines();
+                  }
+                }}
+              >
+                {engine.name}
+                <ChevronDown />
+              </InputGroupButton>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
               <InputGroupButton
@@ -224,7 +254,7 @@ export function SearchBox({
             ref={listRef}
             asChild
             className="search-suggestions"
-            label="搜索结果"
+            label={panel === 'engines' ? '搜索引擎' : '搜索结果'}
           >
             <SearchResultsSurface
               id={listId}
@@ -236,59 +266,97 @@ export function SearchBox({
               }
             >
               <div className="border-t border-border" />
-              {groups.map((group) => (
-                // Filtering belongs to core; forceMount also avoids cmdk's implicit first selection.
-                <CommandGroup
-                  key={group.id}
-                  value={group.id}
-                  forceMount
-                  heading={
-                    <span className="flex items-center gap-2">
-                      {group.label}
-                      {group.simulated && (
-                        <span className="font-normal text-muted-foreground/80">
-                          模拟
-                        </span>
-                      )}
-                    </span>
-                  }
-                >
-                  {group.items.map((item) => {
-                    const Icon =
-                      item.kind === 'search'
-                        ? Search
-                        : item.kind === 'favorite'
-                          ? Globe
-                          : Bookmark;
-                    return (
-                      <CommandItem
-                        key={item.id}
-                        value={item.id}
-                        asChild
-                        onSelect={() => activate(item)}
-                        className="mx-1 gap-3 rounded-md px-3 py-2"
+              {panel === 'engines' ? (
+                <CommandGroup forceMount heading="搜索引擎">
+                  {enabledEngines.map((option) => (
+                    <CommandItem
+                      key={option.id}
+                      value={`engine-${option.id}`}
+                      asChild
+                      onSelect={() => chooseEngine(option.id)}
+                      className="mx-1 gap-3 rounded-md px-3 py-2.5"
+                    >
+                      <div
+                        id={optionId(`engine-${option.id}`)}
+                        aria-label={option.name}
+                        aria-description={
+                          option.id === engineId ? '当前引擎' : undefined
+                        }
                       >
-                        <div id={optionId(item.id)}>
-                          <Icon />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate">{item.label}</span>
-                            {item.detail && (
-                              <span className="block truncate text-xs text-muted-foreground">
-                                {item.detail}
+                        <span
+                          aria-hidden="true"
+                          className="flex size-5 items-center justify-center text-base font-medium text-muted-foreground"
+                        >
+                          {option.mark}
+                        </span>
+                        <span className="flex-1">{option.name}</span>
+                        {option.id === engineId && (
+                          <Check
+                            className="text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ) : (
+                groups.map((group) => (
+                  // Filtering belongs to core; forceMount also avoids cmdk's implicit first selection.
+                  <CommandGroup
+                    key={group.id}
+                    value={group.id}
+                    forceMount
+                    heading={
+                      <span className="flex items-center gap-2">
+                        {group.label}
+                        {group.simulated && (
+                          <span className="font-normal text-muted-foreground/80">
+                            模拟
+                          </span>
+                        )}
+                      </span>
+                    }
+                  >
+                    {group.items.map((item) => {
+                      const Icon =
+                        item.kind === 'search'
+                          ? Search
+                          : item.kind === 'favorite'
+                            ? Globe
+                            : Bookmark;
+                      return (
+                        <CommandItem
+                          key={item.id}
+                          value={item.id}
+                          asChild
+                          onSelect={() => activate(item)}
+                          className="mx-1 gap-3 rounded-md px-3 py-2"
+                        >
+                          <div id={optionId(item.id)}>
+                            <Icon />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">
+                                {item.label}
+                              </span>
+                              {item.detail && (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {item.detail}
+                                </span>
+                              )}
+                            </span>
+                            {item.kind === 'search' && (
+                              <span className="text-xs text-muted-foreground">
+                                {engine.name}
                               </span>
                             )}
-                          </span>
-                          {item.kind === 'search' && (
-                            <span className="text-xs text-muted-foreground">
-                              {engine.name}
-                            </span>
-                          )}
-                        </div>
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              ))}
+                          </div>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                ))
+              )}
             </SearchResultsSurface>
           </CommandList>
         </InputGroup>

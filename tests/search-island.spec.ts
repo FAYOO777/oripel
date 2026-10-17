@@ -104,7 +104,7 @@ test('matching a favorite does not replace plain Enter search, including after e
     searchResults(page).getByRole('option', { name: /GitHub github.com/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Bing', exact: true }).click();
+  await page.getByRole('option', { name: 'Bing', exact: true }).click();
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('GitHub');
   await expect(searchResults(page).locator('[aria-selected=true]')).toHaveCount(
