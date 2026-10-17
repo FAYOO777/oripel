@@ -76,14 +76,14 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
           <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
             <Tabs defaultValue="all" className="h-full min-h-0 gap-1 px-2">
               <TabsList
-                className="mx-1 shrink-0 gap-1 rounded-full bg-transparent p-0"
+                className="mx-1 shrink-0 gap-1 rounded-lg bg-transparent p-0"
                 aria-label="常用网站分类"
               >
                 {FAVORITE_CATEGORIES.map((category) => (
                   <TabsTrigger
                     key={category.id}
                     value={category.id}
-                    className="rounded-full border-0 px-2.5 text-[13px] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+                    className="rounded-lg border-0 px-2.5 text-[13px] focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
                   >
                     {category.name}
                   </TabsTrigger>
