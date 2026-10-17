@@ -77,6 +77,7 @@
   --navigation-width: 17rem;
   --search-width: 33.75rem;
   --search-height: 3.75rem;
+  --search-results-max-height: min(24rem, max(0px, calc(50svh - 3.5rem)));
   --island-shadow: 0 4px 16px rgb(0 0 0 / 16%);
 }
 
@@ -134,8 +135,45 @@
 }
 
 .search-island {
-  height: var(--search-height);
+  height: auto;
+  min-height: var(--search-height);
   border-radius: var(--radius-xl);
   background: var(--card);
   box-shadow: var(--island-shadow);
+}
+
+.search-input-row {
+  height: calc(var(--search-height) - 2px);
+}
+
+/* Command measures its content, so short and changing result sets animate to fit. */
+.search-suggestions {
+  height: 0;
+  max-height: var(--search-results-max-height);
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  scrollbar-gutter: stable;
+  transition:
+    height 180ms cubic-bezier(0.2, 0, 0.2, 1),
+    opacity 120ms ease-out,
+    visibility 0s linear 180ms;
+}
+
+.search-suggestions[data-open='true'] {
+  height: min(var(--cmdk-list-height, 0px), var(--search-results-max-height));
+  overflow-y: auto;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    height 180ms cubic-bezier(0.2, 0, 0.2, 1),
+    opacity 120ms ease-out,
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-suggestions,
+  .search-suggestions[data-open='true'] {
+    transition: none;
+  }
 }

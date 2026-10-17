@@ -61,10 +61,10 @@ test('wallpaper spans the viewport and the fixed island does not shift search', 
     .boundingBox();
   expect(greeting!.x + greeting!.width / 2).toBeCloseTo(canvasCenter, 1);
   await expect(
-    page.getByRole('textbox', { name: '搜索或输入网址' }),
+    page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeFocused();
   // InputGroup owns the only border and opaque surface around the input.
-  const input = page.getByRole('textbox', { name: '搜索或输入网址' });
+  const input = page.getByRole('combobox', { name: '搜索或输入网址' });
   await expect(input).toHaveCSS('border-top-width', '0px');
   await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.locator('[data-slot=input-group]')).toHaveCSS(
@@ -186,7 +186,7 @@ for (const [engine, hostname, pathname] of [
     await page
       .getByRole('menuitemradio', { name: engine, exact: true })
       .click();
-    const input = page.getByRole('textbox', { name: '搜索或输入网址' });
+    const input = page.getByRole('combobox', { name: '搜索或输入网址' });
     await expect(input).toBeFocused();
     await input.fill('开源 & React');
     await input.press('Enter');
@@ -212,7 +212,7 @@ for (const [input, destination] of [
       }),
     );
     await page.goto('/');
-    await page.getByRole('textbox', { name: '搜索或输入网址' }).fill(input);
+    await page.getByRole('combobox', { name: '搜索或输入网址' }).fill(input);
     await page.getByRole('button', { name: '开始搜索或前往网址' }).click();
     await expect(page).toHaveURL(destination);
   });
@@ -300,7 +300,7 @@ test('narrow screens have no horizontal overflow and keep search usable', async 
   await expect(
     page.getByRole('button', { name: '开始搜索或前往网址' }),
   ).toBeDisabled();
-  await page.getByRole('textbox', { name: '搜索或输入网址' }).fill('FFF');
+  await page.getByRole('combobox', { name: '搜索或输入网址' }).fill('FFF');
   await expect(
     page.getByRole('button', { name: '开始搜索或前往网址' }),
   ).toBeEnabled();
@@ -319,7 +319,7 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
   await page.goto('/');
   await page.keyboard.press('Control+k');
   await expect(
-    page.getByRole('textbox', { name: '搜索或输入网址' }),
+    page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeFocused();
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
@@ -331,7 +331,7 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
 
 test('Chinese IME confirmation does not submit search', async ({ page }) => {
   await page.goto('/');
-  const input = page.getByRole('textbox', { name: '搜索或输入网址' });
+  const input = page.getByRole('combobox', { name: '搜索或输入网址' });
   await input.fill('中文输入');
   const accepted = await input.evaluate((node) =>
     node.dispatchEvent(

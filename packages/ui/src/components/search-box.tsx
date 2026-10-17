@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ComponentProps,
+} from 'react';
+import { ArrowRight, Bookmark, ChevronDown, Globe, Search } from 'lucide-react';
 import {
   SEARCH_ENGINES,
+  getSearchSuggestions,
+  getSearchUrl,
   resolveDestination,
   type SearchEngineId,
+  type SearchSuggestion,
 } from '@fff/core/search';
+import { Command, CommandGroup, CommandItem, CommandList } from './command';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -20,6 +32,11 @@ import {
   InputGroupInput,
 } from './input-group';
 
+// A component child lets cmdk compose its list sizer with our controlled ARIA IDs.
+function SearchResultsSurface(props: ComponentProps<'div'>) {
+  return <div {...props} />;
+}
+
 export function SearchBox({
   engineId,
   onEngineChange,
@@ -28,13 +45,22 @@ export function SearchBox({
   onEngineChange: (engine: SearchEngineId) => void;
 }) {
   const [query, setQuery] = useState('');
+  // Retain the last result set while closing, so clearing does not remove it mid-transition.
+  const [suggestionQuery, setSuggestionQuery] = useState('');
+  const [dismissed, setDismissed] = useState(false);
+  const [selectedId, setSelectedId] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const returnToInput = useRef(false);
+  const listId = useId();
+  const optionId = (id: string) => `${listId}-${id}`;
+  const groups = getSearchSuggestions(suggestionQuery);
+  const open = Boolean(query.trim()) && !dismissed;
   const engine =
     SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
 
   useEffect(() => {
-    function focusSearch(event: KeyboardEvent) {
+    function focusSearch(event: globalThis.KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         inputRef.current?.focus();
@@ -45,91 +71,228 @@ export function SearchBox({
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const destination = resolveDestination(query, engineId);
-    if (destination) window.location.assign(destination);
+  function activate(item: SearchSuggestion) {
+    if (!open) return;
+    window.location.assign(
+      item.kind === 'search' ? getSearchUrl(item.value, engineId) : item.value,
+    );
+  }
+
+  function submit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const selected = open
+      ? groups
+          .flatMap((group) => group.items)
+          .find((item) => item.id === selectedId)
+      : undefined;
+    if (selected) activate(selected);
+    else {
+      const destination = resolveDestination(query, engineId);
+      if (destination) window.location.assign(destination);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.target !== inputRef.current) return;
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      if (event.key === 'Enter') event.preventDefault();
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setDismissed(true);
+      setSelectedId('');
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (query.trim()) setDismissed(false);
+      else event.preventDefault();
+    }
   }
 
   return (
     <form role="search" onSubmit={submit}>
-      <InputGroup className="search-island has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-        <InputGroupInput
-          ref={inputRef}
-          autoFocus
-          className="h-full text-base md:text-base"
-          type="text"
-          name="q"
-          aria-label="搜索或输入网址"
-          placeholder="搜索，或输入网址"
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="go"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === 'Enter' &&
-              (event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229)
-            )
-              event.preventDefault();
-          }}
-        />
-        <InputGroupAddon>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <InputGroupButton
-                size="sm"
-                className="text-muted-foreground"
-                aria-label={`切换搜索引擎，当前 ${engine.name}`}
-              >
-                {engine.name}
-                <ChevronDown />
-              </InputGroupButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              onCloseAutoFocus={(event) => {
-                if (returnToInput.current) {
-                  event.preventDefault();
-                  inputRef.current?.focus();
-                  returnToInput.current = false;
-                }
-              }}
-            >
-              <DropdownMenuLabel>搜索引擎</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={engineId}
-                onValueChange={(value) => {
-                  onEngineChange(value as SearchEngineId);
-                  returnToInput.current = true;
-                }}
-              >
-                {SEARCH_ENGINES.map((option) => (
-                  <DropdownMenuRadioItem value={option.id} key={option.id}>
-                    {option.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </InputGroupAddon>
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            type="submit"
-            variant="ghost"
-            className="text-muted-foreground"
-            size="icon-sm"
-            aria-label="开始搜索或前往网址"
-            disabled={!query.trim()}
+      <Command
+        label="搜索建议"
+        shouldFilter={false}
+        loop
+        vimBindings={false}
+        value={selectedId}
+        onValueChange={setSelectedId}
+        onKeyDown={handleKeyDown}
+        className="h-auto overflow-visible rounded-none bg-transparent"
+      >
+        <InputGroup className="search-island flex-col items-stretch overflow-hidden has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+          <div
+            className="search-input-row flex w-full shrink-0 items-center"
+            onKeyDown={(event) => {
+              // Engine controls and their portalled menu keep their own keyboard handling.
+              if (event.target !== inputRef.current) event.stopPropagation();
+            }}
           >
-            <ArrowRight />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
+            <InputGroupInput
+              ref={inputRef}
+              autoFocus
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-activedescendant={
+                open && selectedId ? optionId(selectedId) : undefined
+              }
+              className="h-full pr-2 pl-2 text-base md:text-base"
+              type="text"
+              name="q"
+              aria-label="搜索或输入网址"
+              placeholder="搜索，或输入网址"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              value={query}
+              onChange={(event) => {
+                const value = event.target.value;
+                setQuery(value);
+                if (value.trim()) {
+                  setSuggestionQuery(value);
+                  if (listRef.current) listRef.current.scrollTop = 0;
+                }
+                setSelectedId('');
+                setDismissed(false);
+              }}
+              onKeyDown={(event) => {
+                if (!open && (event.key === 'Home' || event.key === 'End'))
+                  event.stopPropagation();
+              }}
+            />
+            <InputGroupAddon>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <InputGroupButton
+                    size="sm"
+                    className="text-muted-foreground"
+                    aria-label={`切换搜索引擎，当前 ${engine.name}`}
+                  >
+                    {engine.name}
+                    <ChevronDown />
+                  </InputGroupButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  onCloseAutoFocus={(event) => {
+                    if (returnToInput.current) {
+                      event.preventDefault();
+                      inputRef.current?.focus();
+                      returnToInput.current = false;
+                    }
+                  }}
+                >
+                  <DropdownMenuLabel>搜索引擎</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={engineId}
+                    onValueChange={(value) => {
+                      onEngineChange(value as SearchEngineId);
+                      setSelectedId('');
+                      returnToInput.current = true;
+                    }}
+                  >
+                    {SEARCH_ENGINES.map((option) => (
+                      <DropdownMenuRadioItem value={option.id} key={option.id}>
+                        {option.name}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </InputGroupAddon>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                type="submit"
+                variant="ghost"
+                className="text-muted-foreground"
+                size="icon-sm"
+                aria-label="开始搜索或前往网址"
+                disabled={!query.trim()}
+              >
+                <ArrowRight />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </div>
+          <CommandList
+            ref={listRef}
+            asChild
+            className="search-suggestions"
+            label="搜索结果"
+          >
+            <SearchResultsSurface
+              id={listId}
+              data-open={open}
+              aria-hidden={!open}
+              inert={!open}
+              aria-activedescendant={
+                open && selectedId ? optionId(selectedId) : undefined
+              }
+            >
+              <div className="border-t border-border" />
+              {groups.map((group) => (
+                // Filtering belongs to core; forceMount also avoids cmdk's implicit first selection.
+                <CommandGroup
+                  key={group.id}
+                  value={group.id}
+                  forceMount
+                  heading={
+                    <span className="flex items-center gap-2">
+                      {group.label}
+                      {group.simulated && (
+                        <span className="font-normal text-muted-foreground/80">
+                          模拟
+                        </span>
+                      )}
+                    </span>
+                  }
+                >
+                  {group.items.map((item) => {
+                    const Icon =
+                      item.kind === 'search'
+                        ? Search
+                        : item.kind === 'favorite'
+                          ? Globe
+                          : Bookmark;
+                    return (
+                      <CommandItem
+                        key={item.id}
+                        value={item.id}
+                        asChild
+                        onSelect={() => activate(item)}
+                        className="mx-1 gap-3 rounded-md px-3 py-2"
+                      >
+                        <div id={optionId(item.id)}>
+                          <Icon />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{item.label}</span>
+                            {item.detail && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {item.detail}
+                              </span>
+                            )}
+                          </span>
+                          {item.kind === 'search' && (
+                            <span className="text-xs text-muted-foreground">
+                              {engine.name}
+                            </span>
+                          )}
+                        </div>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
+            </SearchResultsSurface>
+          </CommandList>
+        </InputGroup>
+      </Command>
     </form>
   );
 }

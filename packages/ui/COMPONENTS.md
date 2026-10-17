@@ -15,18 +15,18 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 ## 本轮组合与定制
 
-| 页面功能         | 实际复用组件                              | 调整                                                                   |
-| ---------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
-| 固定悬浮导航岛   | Sidebar 的 floating 变体、SidebarMenu     | 使用内置 8px 留边、圆角和边框；保留布局占位，中央区域在剩余画布居中    |
-| 手机导航         | Sidebar 内置 Sheet、SidebarTrigger        | 保留焦点约束、关闭后返回焦点及断点处理                                 |
-| 常用网站分类     | Tabs / List / Trigger / Content           | 官方默认变体定制为圆角胶囊，沿用已有分类与键盘切换逻辑                 |
-| 两个独立滚动区域 | ResizablePanelGroup / Panel / Handle      | 默认网站 60%／书签 40%；拖动或方向键调节高度，每个区域用原生滚动       |
-| 书签文件夹       | Collapsible、SidebarMenuSub               | 保留独立展开状态与真实链接                                             |
-| 单层搜索岛       | InputGroup / Input / Button               | 宽 540px、高 60px，窄屏自适应；提交按钮使用 ghost 变体，移除快捷键提示 |
-| 搜索引擎         | DropdownMenuRadioGroup / RadioItem        | 保留引擎选择、焦点返回、真实搜索与网址跳转                             |
-| 底部设置入口     | SidebarFooter、SidebarMenuButton、Popover | 只打开原有背景选项，未开发完整设置中心                                 |
-| 背景选项         | ToggleGroup / Item、AspectRatio、Button   | 保留本地图片、纯色和原有偏好保存                                       |
-| 分隔线与辅助入口 | Separator、Button                         | 修正底部分隔线因宽度与外边距叠加而越界的问题                           |
+| 页面功能         | 实际复用组件                              | 调整                                                                |
+| ---------------- | ----------------------------------------- | ------------------------------------------------------------------- |
+| 固定悬浮导航岛   | Sidebar 的 floating 变体、SidebarMenu     | 使用内置 8px 留边、圆角和边框；保留布局占位，中央区域在剩余画布居中 |
+| 手机导航         | Sidebar 内置 Sheet、SidebarTrigger        | 保留焦点约束、关闭后返回焦点及断点处理                              |
+| 常用网站分类     | Tabs / List / Trigger / Content           | 官方默认变体定制为圆角标签，沿用已有分类与键盘切换逻辑              |
+| 两个独立滚动区域 | ResizablePanelGroup / Panel / Handle      | 默认网站 60%／书签 40%；拖动或方向键调节高度，每个区域用原生滚动    |
+| 书签文件夹       | Collapsible、SidebarMenuSub               | 保留独立展开状态与真实链接                                          |
+| 单层搜索岛       | InputGroup / Input / Button               | 宽 540px、输入区高 60px；与 Command 组合成一个向下展开的实体容器    |
+| 搜索引擎         | DropdownMenuRadioGroup / RadioItem        | 保留引擎选择、焦点返回、真实搜索与网址跳转                          |
+| 底部设置入口     | SidebarFooter、SidebarMenuButton、Popover | 只打开原有背景选项，未开发完整设置中心                              |
+| 背景选项         | ToggleGroup / Item、AspectRatio、Button   | 保留本地图片、纯色和原有偏好保存                                    |
+| 分隔线与辅助入口 | Separator、Button                         | 修正底部分隔线因宽度与外边距叠加而越界的问题                        |
 
 布局由应用层组合：壁纸保持全屏；导航岛复用 Sidebar 自带的桌面占位，欢迎语与搜索岛在剩余画布中水平居中；移动端抽屉不占位。
 这些规则集中在 `styles.css`，沿用 shadcn 的语义色与圆角变量，补充导航宽度、搜索宽高和阴影变量；没有重写菜单、弹层、抽屉或分隔条的交互。
@@ -44,8 +44,10 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 ```sh
 # 原实验：17 个组件和 use-mobile hook
 pnpm --filter @fff/ui ui add sidebar input-group collapsible dropdown-menu popover toggle-group avatar aspect-ratio kbd --yes
-# 上一轮追加：Tabs 与 Resizable，共 19 个组件文件
+# 前轮追加：Tabs 与 Resizable，共 19 个组件文件
 pnpm --filter @fff/ui ui add tabs resizable --yes
+# 搜索交互：Command 和其依赖 Dialog，共 21 个组件文件
+pnpm --filter @fff/ui ui add command --yes
 ```
 
 来源：<https://ui.shadcn.com/r/styles/new-york-v4/tabs.json>、<https://ui.shadcn.com/r/styles/new-york-v4/resizable.json>，其余同一官方 registry。
@@ -55,8 +57,18 @@ Resizable 使用 `react-resizable-panels` 4.14.5；其他组件继续使用既�
 既有 Sidebar 的移动端标签、焦点返回、断点关闭抽屉与 Skeleton purity 适配保留。旧悬停布局适配未用于本轮固定侧栏。
 CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants 与 `useSidebar` 导出。
 
+## 搜索岛交互原型
+
+- `InputGroup` 保留外观与唯一外边框，顶部输入行固定，只有下方 `CommandList` 改变高度并滚动。
+- 结果按在线搜索建议（模拟）、常用网站、书签排序；空分组隐藏。本地匹配和模拟建议集中在 `@fff/core/search`，复用现有网站与书签数据。
+- 继续使用现有 InputGroupInput，并补全 combobox 的 ARIA 关系。Command 使用 `shouldFilter={false}` 与 `CommandGroup forceMount`：由核心模块筛选结果，避免组件自动首选；方向键选择和自动滚入视野仍由 cmdk 负责。
+- `asChild` 组合为列表和结果设置稳定 ID。列表使用无额外 DOM 的组件子节点，以兼容当前 cmdk 的 list sizer 组合方式。
+- 默认聚焦不展开；编辑非空文字才展开。没有选中项时回车执行原搜索或网址跳转；选中后执行对应结果。Esc 保留输入，编辑或方向键可再次展开。
+- 使用 cmdk 1.1.1 的 `--cmdk-list-height` 做 180ms 高度过渡，无缩放、弹簧和首次加载动画，不增加 Motion。结果区上限为 24rem，并随小屏剩余高度缩小；减少动态效果偏好下关闭过渡。
+- 收起时保留上一组内容完成过渡，立即用 `aria-hidden` 与 `inert` 排除隐藏结果的交互。输入和结果始终属于同一实体。
+
+真实在线建议 API 尚未接入，原型不会向建议服务发送输入内容；执行搜索时才导航到所选搜索引擎。Dialog 为 CLI 生成的 CommandDialog 依赖，首页使用行内 Command，不打开弹窗。
+
 ## 留待后续
 
-搜索建议、分组结果、列表滚动与向下展开动画尚未实现。本轮没有引入参考页面的完整命令面板或动画依赖。
-后续在这个 InputGroup 外层实体结构中扩展结果区域，保持输入区顶部和宽度固定。
 图标仍为原有 Lucide 占位，不是网站专属图标资产；Logo 字体、完整设置中心与图库保持待定。
