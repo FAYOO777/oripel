@@ -1,5 +1,8 @@
+import { mockSuggestions } from './suggestion-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { getSearchSuggestions } from '../packages/core/src/search';
+
+test.beforeEach(async ({ page }) => mockSuggestions(page));
 
 const searchInput = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
@@ -35,7 +38,7 @@ test('focus alone stays closed; typing expands downward without moving the input
   await expect(list).toBeVisible();
   await expect(list.getByRole('option')).toHaveCount(4);
   await expect(list.locator('[aria-selected=true]')).toHaveCount(0);
-  await expect(list.getByText('模拟', { exact: true })).toBeVisible();
+  await expect(list.getByText('模拟', { exact: true })).toHaveCount(0);
   await expect(list.getByRole('group', { name: /在线搜索建议/ })).toBeVisible();
   await expect(
     list.getByRole('group', { name: '书签', exact: true }),
@@ -53,7 +56,7 @@ test('focus alone stays closed; typing expands downward without moving the input
   expect(expanded!.width).toBe(frame!.width);
   const fewHeight = expanded!.height;
   await input.fill('https');
-  await expect(list.getByRole('option')).toHaveCount(16);
+  await expect(list.getByRole('option')).toHaveCount(13);
   await expect
     .poll(async () => (await island(page).boundingBox())!.height)
     .toBeGreaterThan(fewHeight);
@@ -79,7 +82,8 @@ test('Escape keeps the query closed until editing or arrow navigation; clearing 
   await expect(island(page)).toHaveCSS('height', '60px');
   await page.mouse.click(1200, 150);
   await input.focus();
-  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await input.press('Escape');
   await input.press('ArrowDown');
   await expect(input).toHaveAttribute('aria-expanded', 'true');
   await expect(searchResults(page).getByRole('option').first()).toHaveAttribute(
@@ -143,13 +147,14 @@ for (const [query, name, url] of [
   });
 }
 
-test('mock suggestions submit the chosen text through the current engine', async ({
+test('online transport suggestions submit the chosen text through the current engine', async ({
   page,
 }) => {
   await stubDestination(page, 'https://www.google.com/**');
   await page.goto('/');
   const input = searchInput(page);
   await input.fill('react');
+  await expect(searchResults(page).getByRole('option')).toHaveCount(4);
   await input.press('ArrowDown');
   await input.press('ArrowDown');
   await expect(
@@ -186,11 +191,10 @@ test('only the result region scrolls, and keyboard selection stays in view', asy
   const before = await input.boundingBox();
   await input.fill('https');
   const list = searchResults(page);
-  await expect(list.getByRole('option')).toHaveCount(16);
+  await expect(list.getByRole('option')).toHaveCount(13);
   await expect.poll(() => list.evaluate((node) => node.clientHeight)).toBe(384);
   expect(await list.evaluate((node) => node.scrollHeight)).toBeGreaterThan(384);
   expect(await list.locator('[cmdk-group-heading]').allTextContents()).toEqual([
-    '在线搜索建议模拟',
     '常用网站',
     '书签',
   ]);
@@ -271,21 +275,13 @@ test('rapid edits reset selection and reduced motion stays usable on narrow scre
   expect(errors).toEqual([]);
 });
 
-test('search groups reuse local fixtures, match folders and hide empty groups', () => {
+test('local search uses names and URLs, hides empty groups and does not match folder labels', () => {
   expect(getSearchSuggestions('   ')).toEqual([]);
   expect(getSearchSuggestions('https').map((group) => group.id)).toEqual([
-    'online',
     'favorites',
     'bookmarks',
   ]);
-  const groups = getSearchSuggestions('工作空间');
-  expect(groups.map((group) => group.id)).toEqual(['online', 'bookmarks']);
-  expect(groups[1]!.items.map((item) => item.label)).toEqual([
-    'MDN Web Docs',
-    'React',
-    'Tailwind CSS',
-  ]);
-  expect(
-    getSearchSuggestions('no-matching-local-site').map((group) => group.id),
-  ).toEqual(['online']);
+  expect(getSearchSuggestions('工作空间')).toEqual([]);
+  expect(getSearchSuggestions('no-matching-local-site')).toEqual([]);
+  expect(getSearchSuggestions('REACT')[0]!.items[0]!.label).toBe('React');
 });

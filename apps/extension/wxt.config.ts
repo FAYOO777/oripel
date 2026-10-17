@@ -8,11 +8,16 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: {
     name: 'FFF Start',
+    host_permissions: [
+      'https://suggestqueries.google.com/*',
+      'https://api.bing.com/*',
+      'https://duckduckgo.com/*',
+    ],
     description: '轻量的个人浏览器起始页',
     browser_specific_settings: {
       gecko: {
         id: 'fff-start@local.invalid',
-        data_collection_permissions: { required: ['none'] },
+        data_collection_permissions: { required: ['searchTerms'] },
       },
     },
   },

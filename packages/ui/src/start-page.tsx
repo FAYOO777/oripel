@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { DEFAULT_GREETING } from '@fff/core/defaults';
 import mistyLake from './assets/misty-lake.webp';
 import { BackgroundPicker } from './components/background-picker';
@@ -8,7 +9,13 @@ import { SidebarTrigger } from './components/sidebar';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
 
-export function StartPage({ className }: { className?: string }) {
+export function StartPage({
+  className,
+  suggestionTransport = 'direct',
+}: {
+  className?: string;
+  suggestionTransport?: SuggestionTransport;
+}) {
   const [preferences, updatePreferences] = usePreferences();
   const [hasQuery, setHasQuery] = useState(false);
   return (
@@ -57,6 +64,8 @@ export function StartPage({ className }: { className?: string }) {
             </h1>
             <SearchBox
               engineId={preferences.engine}
+              onlineSuggestions={preferences.onlineSuggestions}
+              suggestionTransport={suggestionTransport}
               enabledEngineIds={preferences.enabledEngineIds}
               onQueryChange={(query) => setHasQuery(Boolean(query.trim()))}
               onEngineChange={(engine) => updatePreferences({ engine })}

@@ -5,6 +5,6 @@ import '@fff/ui/styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StartPage />
+    <StartPage suggestionTransport="same-origin" />
   </StrictMode>,
 );

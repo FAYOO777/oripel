@@ -1,5 +1,9 @@
+import { mockSuggestions } from './suggestion-fixture';
 import { expect, test } from '@playwright/test';
+
 import { resolveDestination } from '../packages/core/src/search';
+
+test.beforeEach(async ({ page }) => mockSuggestions(page));
 
 test('desktop navigation and bookmark folders are interactive', async ({
   page,

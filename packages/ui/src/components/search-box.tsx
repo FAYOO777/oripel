@@ -1,6 +1,8 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -22,7 +24,10 @@ import {
   resolveDestination,
   type SearchEngineId,
   type SearchSuggestion,
+  type SearchSuggestionGroup,
 } from '@fff/core/search';
+import type { SuggestionTransport } from '@fff/core/online-suggestions';
+import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
 import {
   InputGroup,
@@ -41,15 +46,20 @@ export function SearchBox({
   onEngineChange,
   enabledEngineIds,
   onQueryChange,
+  onlineSuggestions,
+  suggestionTransport,
 }: {
   engineId: SearchEngineId;
   onEngineChange: (engine: SearchEngineId) => void;
   enabledEngineIds: SearchEngineId[];
   onQueryChange: (query: string) => void;
+  onlineSuggestions: boolean;
+  suggestionTransport: SuggestionTransport;
 }) {
   const [query, setQuery] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
   const [suggestionQuery, setSuggestionQuery] = useState('');
+  const [composing, setComposing] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [panel, setPanel] = useState<'suggestions' | 'engines'>('suggestions');
@@ -58,8 +68,34 @@ export function SearchBox({
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
-  const groups = getSearchSuggestions(suggestionQuery);
-  const open = (panel === 'engines' || Boolean(query.trim())) && !dismissed;
+  const wantsOpen =
+    (panel === 'engines' || Boolean(query.trim())) && !dismissed;
+  const online = useOnlineSuggestions(
+    suggestionQuery,
+    engineId,
+    onlineSuggestions,
+    wantsOpen && panel === 'suggestions' && Boolean(query.trim()) && !composing,
+    suggestionTransport,
+  );
+  const groups = useMemo<SearchSuggestionGroup[]>(() => {
+    const local = getSearchSuggestions(suggestionQuery);
+    if (!online.length) return local;
+    return [
+      {
+        id: 'online',
+        label: '在线搜索建议',
+        items: online.map((value) => ({
+          id: `online-${engineId}-${value}`,
+          label: value,
+          value,
+          detail: '',
+          kind: 'search',
+        })),
+      },
+      ...local,
+    ];
+  }, [suggestionQuery, online, engineId]);
+  const open = wantsOpen && (panel === 'engines' || groups.length > 0);
   const enabledEngines = enabledEngineIds.flatMap((id) =>
     SEARCH_ENGINES.filter((engine) => engine.id === id),
   );
@@ -89,6 +125,23 @@ export function SearchBox({
     return () => document.removeEventListener('pointerdown', dismissOutside);
   }, []);
 
+  useLayoutEffect(() => {
+    if (open && selectedId) {
+      // An async group inserted above must not change the selected local item.
+      const item = document.getElementById(`${listId}-${selectedId}`);
+      if (item && listRef.current?.contains(item))
+        item.scrollIntoView({ block: 'nearest' });
+    }
+  }, [open, selectedId, online, listId]);
+
+  function reopenSuggestions() {
+    if (query.trim() && !(panel === 'engines' && open)) {
+      setPanel('suggestions');
+      setDismissed(false);
+      setSelectedId('');
+    }
+  }
+
   function chooseEngine(id: SearchEngineId) {
     onEngineChange(id);
     setSelectedId('');
@@ -100,6 +153,7 @@ export function SearchBox({
   }
 
   function showEngines() {
+    inputRef.current?.focus();
     if (panel === 'engines' && open) {
       setDismissed(true);
       setSelectedId('');
@@ -109,7 +163,6 @@ export function SearchBox({
       setSelectedId(`engine-${engineId}`);
       if (listRef.current) listRef.current.scrollTop = 0;
     }
-    inputRef.current?.focus();
   }
 
   function activate(item: SearchSuggestion) {
@@ -160,7 +213,17 @@ export function SearchBox({
   }
 
   return (
-    <form ref={formRef} role="search" onSubmit={submit}>
+    <form
+      ref={formRef}
+      role="search"
+      onSubmit={submit}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDismissed(true);
+          setSelectedId('');
+        }
+      }}
+    >
       <Command
         label="搜索建议"
         shouldFilter={false}
@@ -181,6 +244,10 @@ export function SearchBox({
           >
             <InputGroupInput
               ref={inputRef}
+              onFocus={reopenSuggestions}
+              onClick={reopenSuggestions}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
               autoFocus
               role="combobox"
               aria-autocomplete="list"
@@ -265,7 +332,9 @@ export function SearchBox({
                 open && selectedId ? optionId(selectedId) : undefined
               }
             >
-              <div className="border-t border-border" />
+              {(panel === 'engines' || groups.length > 0) && (
+                <div className="border-t border-border" />
+              )}
               {panel === 'engines' ? (
                 <CommandGroup forceMount heading="搜索引擎">
                   {enabledEngines.map((option) => (
@@ -307,16 +376,7 @@ export function SearchBox({
                     key={group.id}
                     value={group.id}
                     forceMount
-                    heading={
-                      <span className="flex items-center gap-2">
-                        {group.label}
-                        {group.simulated && (
-                          <span className="font-normal text-muted-foreground/80">
-                            模拟
-                          </span>
-                        )}
-                      </span>
-                    }
+                    heading={group.label}
                   >
                     {group.items.map((item) => {
                       const Icon =

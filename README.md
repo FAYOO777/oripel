@@ -2,14 +2,14 @@
 
 轻量的个人浏览器起始页。当前为 V0.1 视觉与交互原型，Web/PWA 和 Firefox 新标签页扩展共用页面与核心逻辑。
 
-当前处于 `experiment/shadcn-components` 组件复用实验分支，在实际生成的 shadcn/ui 组件基础上定制布局与尺寸。原 V0.1 保留在 `main` 的 `b50f037`；组件来源、必要适配和比较方式见 `packages/ui/COMPONENTS.md`。
+组件实验已合并到 `main`，当前在主分支增量完善搜索岛。继续基于实际引入的 shadcn/ui 组件定制；组件来源和适配记录见 `packages/ui/COMPONENTS.md`。
 
 默认深色主题，全屏壁纸上放置左侧固定悬浮导航岛；「欢迎回来。」与单层搜索岛在剩余画布中水平居中。
 搜索岛桌面宽 540px，窄屏自适应。导航岛包含圆角分类标签、独立滚动的网站与书签区域、可调整高度的分隔条及底部设置入口；默认分区比例为 60%／40%。
 本轮桌面侧栏固定展开；小于 768px 时保留导航抽屉。
 Google、Bing、DuckDuckGo 搜索可真实提交，也能识别完整 HTTP(S) 网址及不带协议的域名。
-搜索默认聚焦，也可按 `Ctrl/Cmd + K` 返回搜索。输入非空文字后向下展开建议，在线建议明确标为模拟，网站和书签直接匹配现有数据。
-直接回车按原输入搜索或访问网址；方向键选中结果后回车执行该结果。Esc 收起建议但保留文字，清空后自动收起。侧栏底部“设置”可切换内置山湖图片或三种纯色背景。
+搜索默认聚焦，也可按 `Ctrl/Cmd + K` 返回搜索。输入非空文字后欢迎语淡出，匹配建议向下展开；在线建议跟随当前引擎真实请求，网站和书签立即匹配现有数据。点击引擎名称在同一搜索岛内切换引擎。
+直接回车按原输入搜索或访问网址；方向键选中结果后回车执行该结果。Esc 或点击岛外收起建议但保留文字，再次点击／聚焦输入框恢复；清空后自动收起。侧栏底部“设置”可切换内置山湖图片或三种纯色背景。
 
 ## 环境
 
@@ -29,6 +29,7 @@ apps/
     src/main.tsx               # Web 挂载入口
     index.html
     vite.config.ts             # React、Tailwind、PWA、局域网预览
+    suggestion-relay.ts        # 仅本地 dev/preview 的固定建议服务转接
   extension/
     src/entrypoints/newtab/     # WXT 新标签页入口
     wxt.config.ts
@@ -36,7 +37,7 @@ packages/
   ui/
     src/start-page.tsx          # 两端共用的页面组合
     src/components/            # shadcn 组件源码及资源导航、搜索、背景组合
-    src/assets/                # 本地背景图片与来源说明
+    src/assets/                # 本地背景、品牌字体及许可
     src/styles.css             # Tailwind 4、Neutral 主题与应用布局变量
     src/lib/utils.ts           # cn() 类名合并工具
     components.json            # shadcn 组件生成目标
@@ -44,7 +45,8 @@ packages/
   core/
     src/defaults.ts            # 两端共用的默认值
     src/navigation.ts          # 模拟网站与书签数据
-    src/search.ts              # 搜索目标、网址识别与分组建议
+    src/search.ts              # 网址识别、本地匹配排序与去重
+    src/online-suggestions.ts  # 引擎接口、地址请求门禁与响应校验
     src/preferences.ts         # 界面偏好类型与校验
     src/storage.ts             # Dexie 数据库定义
 eslint.config.mjs
@@ -84,7 +86,7 @@ pnpm format                 # 格式化源码
 ```
 
 首次运行浏览器测试前执行 `pnpm exec playwright install --with-deps chromium`。
-测试复用已运行的局域网开发服务器；没有服务时会自动启动。
+测试复用已运行的局域网开发服务器；没有服务时会自动启动。在线请求使用测试专用的可控响应，验证延迟、失败、取消及乱序，实际服务结果单独记录于 `packages/ui/SEARCH.md`。
 搜索和网址跳转测试拦截目标请求，检查导航地址与参数，不依赖外部站点的网络可用性。
 测试覆盖悬浮岛边距与全屏壁纸、中央定位、分类键盘导航、分区调整与独立滚动，以及文件夹、三种搜索引擎、网址跳转、本地偏好、移动抽屉和窄屏布局；搜索专项覆盖默认不展开、按需展开、Esc、快速编辑、显式选择与结果滚动。
 
@@ -100,7 +102,7 @@ Web 开发预览不需要 VM 安装 Firefox。
 ## PWA 范围
 
 仅 Web 端启用 `vite-plugin-pwa`，生成 manifest、占位图标和 Service Worker。
-只预缓存应用自身的构建静态资源（包括内置 WebP 背景），清理过期预缓存；不缓存搜索结果或外部网站。
+只预缓存应用自身的构建静态资源（包括内置 WebP 背景与品牌字体），清理过期预缓存；不缓存搜索结果或外部网站。
 导航回退仅匹配 `/` 与 `/index.html`。更新沿用等待激活流程，关闭旧页面后新版本生效，不强制刷新。
 开发模式关闭 Service Worker，避免干扰热更新。扩展不注册 Web Service Worker。
 
@@ -109,7 +111,7 @@ Web 开发预览不需要 VM 安装 Firefox。
 
 ## 共享组件与存储
 
-`packages/ui` 实际复用 shadcn/ui 的 Sidebar、Sheet、Tabs、Resizable、Collapsible、InputGroup、DropdownMenu、Popover、ToggleGroup 等组件。底层使用官方组件依赖的 `radix-ui`，图标使用 Lucide。
+`packages/ui` 实际复用 shadcn/ui 的 Sidebar、Sheet、Tabs、Resizable、Collapsible、InputGroup、Command、Popover、ToggleGroup 等组件。底层使用官方组件依赖的 `radix-ui`，图标使用 Lucide。
 菜单、抽屉、标签与分隔条沿用组件交互，搜索岛由 InputGroup 提供唯一实体边框，Command 处理分组、键盘选择和滚动；高度过渡复用 Command 的内容尺寸测量。`src/styles.css` 集中主题和必要的应用布局变量；不加载外部字体或 favicon。
 按需添加组件：
 
@@ -123,9 +125,19 @@ pnpm --filter @fff/ui ui add button
 首次查询才打开数据库；当前页面不创建示例数据库数据，也不在启动时依赖数据库。
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
 
-搜索引擎、背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。旧侧边栏模式字段为兼容而保留，当前固定导航布局不读取或修改它。
+搜索引擎、启用引擎顺序、在线建议开关和背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。旧侧边栏模式字段为兼容而保留，当前固定导航布局不读取或修改它。
 存储不可用时退回当前标签页内的状态。网站与书签为静态模拟数据，分类、文件夹展开和分区高度仅保留在当前页面。
 内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
+
+## 实时建议的运行边界
+
+Google、Bing、DuckDuckGo 各使用自己的建议服务。默认开启、250ms 防抖、4 秒超时，不显示加载提示；失败时只保留本地结果。地址、IP、localhost 及常见地址前缀跳过在线请求，不声称可以识别所有内部项目名。
+
+当前三个服务的响应均未提供网页跨域许可。`pnpm dev` 与 `pnpm preview` 通过同源 `/__fff/suggestions/:engine?q=...` 转接，只允许三个固定 HTTPS 服务；无任意地址代理、请求日志、持久化或建议缓存。纯静态托管 `dist` 不包含此转接能力，接口缺失时在线建议静默降级；后续正式部署须提供等价的受限服务，本轮未部署。
+
+Firefox 新标签页直接请求服务，`host_permissions` 仅包含三个建议域名；没有历史、标签页、书签或全站权限。由于会将普通搜索词发给当前引擎，Firefox 数据传输声明为 `searchTerms`。可通过已有偏好字段 `onlineSuggestions: false` 关闭，不提供设置界面。
+
+接口实测、权限依据、实现文件和验证范围见 `packages/ui/SEARCH.md`。
 
 ## 下一步
 

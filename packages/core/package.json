@@ -8,7 +8,8 @@
     "./navigation": "./src/navigation.ts",
     "./preferences": "./src/preferences.ts",
     "./search": "./src/search.ts",
-    "./storage": "./src/storage.ts"
+    "./storage": "./src/storage.ts",
+    "./online-suggestions": "./src/online-suggestions.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

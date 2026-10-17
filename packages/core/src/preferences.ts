@@ -8,12 +8,14 @@ export interface Preferences {
   background: BackgroundId;
   engine: SearchEngineId;
   enabledEngineIds: SearchEngineId[];
+  onlineSuggestions: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   sidebarMode: 'pinned',
   background: 'lake',
   engine: 'google',
+  onlineSuggestions: true,
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
 };
 
@@ -35,6 +37,10 @@ export function parsePreferences(raw: string | null): Preferences {
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
       enabledEngineIds,
+      onlineSuggestions:
+        typeof record.onlineSuggestions === 'boolean'
+          ? record.onlineSuggestions
+          : true,
       sidebarMode: ['pinned', 'hover', 'collapsed'].includes(
         String(record.sidebarMode),
       )

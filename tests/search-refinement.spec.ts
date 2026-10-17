@@ -1,4 +1,7 @@
+import { mockSuggestions } from './suggestion-fixture';
 import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => mockSuggestions(page));
 import { parsePreferences } from '../packages/core/src/preferences';
 
 const inputName = '搜索或输入网址';
@@ -58,6 +61,10 @@ test('brand font is local; greeting fades without moving the island or adding a 
   expect(
     await page.evaluate(() => document.fonts.check('26px "Vampiro One"')),
   ).toBe(true);
+  expect(await greeting.evaluate((node) => node.getAnimations().length)).toBe(
+    0,
+  );
+  expect(await frame.evaluate((node) => node.getAnimations().length)).toBe(0);
   const before = await input.boundingBox();
   const focusedShadow = await frame.evaluate(
     (node) => getComputedStyle(node).boxShadow,

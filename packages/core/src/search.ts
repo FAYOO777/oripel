@@ -1,4 +1,4 @@
-import { BOOKMARK_FOLDERS, FAVORITES } from './navigation';
+import { BOOKMARK_FOLDERS, FAVORITES, type Website } from './navigation';
 
 export const SEARCH_ENGINES = [
   {
@@ -25,7 +25,7 @@ export type SearchEngineId = (typeof SEARCH_ENGINES)[number]['id'];
 
 // Recognize explicit web URLs and bare hostnames, while keeping phrases as searches.
 const hostnamePattern =
-  /^(?:localhost(?::\d+)?|(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+(?::\d+)?|\[[\da-f:]+\](?::\d+)?)(?:[/?#]\S*)?$/iu;
+  /^(?:localhost(?::\d+)?|[\p{L}\p{N}-]+:\d+|(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+(?::\d+)?|\[[\da-f:]+\](?::\d+)?)(?:[/?#]\S*)?$/iu;
 
 export function resolveDestination(
   input: string,
@@ -38,7 +38,10 @@ export function resolveDestination(
     ? query
     : hostnamePattern.test(query)
       ? `https://${query}`
-      : null;
+      : /^[a-f\d]*:[a-f\d:]+$/i.test(query) &&
+          (query.match(/:/g)?.length ?? 0) >= 2
+        ? `https://[${query}]/`
+        : null;
 
   if (candidate) {
     try {
@@ -72,64 +75,103 @@ export interface SearchSuggestion {
 export interface SearchSuggestionGroup {
   id: 'online' | 'favorites' | 'bookmarks';
   label: string;
-  simulated: boolean;
   items: SearchSuggestion[];
 }
 
-export function getSearchSuggestions(input: string): SearchSuggestionGroup[] {
-  const query = input.trim();
-  if (!query) return [];
-  const terms = query.normalize('NFKC').toLocaleLowerCase().split(/\s+/u);
-  const matches = (...fields: string[]) => {
-    const text = fields.join(' ').normalize('NFKC').toLocaleLowerCase();
-    return terms.every((term) => text.includes(term));
-  };
-  const domain = (url: string) => new URL(url).hostname;
+export interface LocalSearchData {
+  favorites: readonly Pick<Website, 'name' | 'url'>[];
+  bookmarks: readonly {
+    id: string;
+    name: string;
+    links: readonly Pick<Website, 'name' | 'url'>[];
+  }[];
+}
 
-  const groups: SearchSuggestionGroup[] = [
-    {
-      id: 'online',
-      label: '在线搜索建议',
-      simulated: true,
-      // Local prototype suggestions; no request to an online provider is made.
-      items: [query, `${query} 官网`, `${query} 教程`].map((value, index) => ({
-        id: `online-${index}`,
-        label: value,
-        detail: '',
-        kind: 'search',
+// URL preserves paths, query parameters, hashes and scheme; only standard URL
+// parsing (host case, default port, empty root path) is used for display deduplication.
+export function normalizeResultUrl(value: string): string {
+  try {
+    return new URL(value).href;
+  } catch {
+    return value.trim();
+  }
+}
+
+export function getSearchSuggestions(
+  input: string,
+  data: LocalSearchData = { favorites: FAVORITES, bookmarks: BOOKMARK_FOLDERS },
+): SearchSuggestionGroup[] {
+  const query = input.trim().normalize('NFKC').toLowerCase();
+  if (!query) return [];
+  function rank(site: Pick<Website, 'name' | 'url'>) {
+    const name = site.name.normalize('NFKC').toLowerCase();
+    if (name === query) return 0;
+    if (name.startsWith(query)) return 1;
+    if (name.includes(query)) return 2;
+    if (site.url.toLowerCase().includes(query)) return 3;
+    return -1;
+  }
+  function domain(url: string) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  }
+  const seen = new Set<string>();
+  const unique = (item: SearchSuggestion) => {
+    const key = normalizeResultUrl(item.value);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  const favorites = data.favorites
+    .map((site) => ({ site, rank: rank(site) }))
+    .filter((match) => match.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ site }): SearchSuggestion => ({
+      id: `favorite-${site.url}`,
+      label: site.name,
+      detail: domain(site.url),
+      kind: 'favorite',
+      value: site.url,
+    }))
+    .filter(unique);
+  const bookmarks = data.bookmarks
+    .flatMap((folder) =>
+      folder.links.map((site) => ({ site, folder, rank: rank(site) })),
+    )
+    .filter((match) => match.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ site, folder }): SearchSuggestion => ({
+      id: `bookmark-${folder.id}-${site.url}`,
+      label: site.name,
+      detail: `${folder.name} · ${domain(site.url)}`,
+      kind: 'bookmark',
+      value: site.url,
+    }))
+    .filter(unique);
+  return [
+    { id: 'favorites', label: '常用网站', items: favorites },
+    { id: 'bookmarks', label: '书签', items: bookmarks },
+  ].filter((group): group is SearchSuggestionGroup => group.items.length > 0);
+}
+
+// Conservative privacy gate, separate from navigation: incomplete addresses should
+// not leave the device either. Bare project names cannot reliably be classified.
+export function isAddressLikeInput(input: string): boolean {
+  const value = input.trim();
+  if (!value) return false;
+  return (
+    /^(?:[a-z][a-z\d+.-]*:|https?(?::|\/|$))/iu.test(value) ||
+    /^(?:localhost|127)(?:[.:/]|$)/iu.test(value) ||
+    /^\d{1,3}\.(?:\d{0,3}\.?){0,3}(?:[:/?#]\S*)?$/u.test(value) ||
+    /^\[?[a-f\d]*:[a-f\d:]*\]?(?::\d*)?(?:[/?#]\S*)?$/iu.test(value) ||
+    (!/\s/u.test(value) &&
+      (/^(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]*(?::\d*)?(?:[/?#]\S*)?$/iu.test(
         value,
-      })),
-    },
-    {
-      id: 'favorites',
-      label: '常用网站',
-      simulated: false,
-      items: FAVORITES.filter((site) => matches(site.name, site.url)).map(
-        (site) => ({
-          id: `favorite-${site.url}`,
-          label: site.name,
-          detail: domain(site.url),
-          kind: 'favorite',
-          value: site.url,
-        }),
-      ),
-    },
-    {
-      id: 'bookmarks',
-      label: '书签',
-      simulated: false,
-      items: BOOKMARK_FOLDERS.flatMap((folder) =>
-        folder.links
-          .filter((site) => matches(site.name, site.url, folder.name))
-          .map((site) => ({
-            id: `bookmark-${folder.id}-${site.url}`,
-            label: site.name,
-            detail: `${folder.name} · ${domain(site.url)}`,
-            kind: 'bookmark',
-            value: site.url,
-          })),
-      ),
-    },
-  ];
-  return groups.filter((group) => group.items.length > 0);
+      ) ||
+        /^[\p{L}\p{N}-]+(?::\d*|[/?#]\S*)$/iu.test(value) ||
+        /^(?:\\\\|\/|www\.)/iu.test(value)))
+  );
 }
