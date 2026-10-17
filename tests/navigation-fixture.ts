@@ -8,10 +8,20 @@ import {
   type BookmarkFolder,
 } from '../packages/core/src/navigation';
 
+// Small, stable layout for cases that specifically require tabs without overflow.
+export const compactNavigation = {
+  categories: FAVORITE_CATEGORIES.filter(({ id }) =>
+    ['work', 'design', 'daily'].includes(id),
+  ),
+  sites: FAVORITES.filter(({ id }) =>
+    ['github', 'notion', 'figma', 'youtube', 'vercel'].includes(id),
+  ),
+};
+
 export const overflowNavigation = {
   categories: [
     { id: 'empty', name: '空分类', order: -1 },
-    ...FAVORITE_CATEGORIES,
+    ...compactNavigation.categories,
     ...Array.from({ length: 10 }, (_, i) => ({
       id: `extra-${i}`,
       name: `分类 ${i + 1}`,
@@ -19,7 +29,7 @@ export const overflowNavigation = {
     })),
   ],
   sites: [
-    ...FAVORITES,
+    ...compactNavigation.sites,
     ...Array.from({ length: 24 }, (_, i): FavoriteWebsite => ({
       id: `work-${i}`,
       name: `测试网站 ${i + 1}`,

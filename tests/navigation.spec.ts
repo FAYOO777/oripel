@@ -11,7 +11,7 @@ import {
   PREFERENCES_KEY,
   parsePreferences,
 } from '../packages/core/src/preferences';
-import { useNavigationFixture } from './navigation-fixture';
+import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 
 // Full Chromium handles native background tabs; Firefox uses its own engine.
 const test = base.extend({
@@ -29,6 +29,10 @@ const test = base.extend({
     { scope: 'worker' },
   ],
 });
+
+test.beforeEach(async ({ page }) =>
+  useNavigationFixture(page, compactNavigation),
+);
 
 const tabs = (page: Page) =>
   page.getByRole('tablist', { name: '常用网站分类' });
@@ -95,22 +99,36 @@ test('navigation parsing preserves configuration and website order without an al
   expect(preferences.navigation.siteOrder.empty).toEqual(['future-site']);
   expect(preferences.navigation.openFolderIds).toEqual(['reading', 'missing']);
   expect(
-    visibleCategories(preferences.navigation.categoryOrder).map(({ id }) => id),
+    visibleCategories(
+      preferences.navigation.categoryOrder,
+      compactNavigation.categories,
+      compactNavigation.sites,
+    ).map(({ id }) => id),
   ).toEqual(['daily', 'work', 'design']);
   expect(
-    categorySites('work', preferences.navigation.siteOrder.work).map(
-      (site) => site.name,
-    ),
+    categorySites(
+      'work',
+      preferences.navigation.siteOrder.work,
+      compactNavigation.sites,
+    ).map((site) => site.name),
   ).toEqual(['Vercel', 'GitHub', 'Notion']);
   expect(
-    categorySites('work', [FAVORITES[1]!.url]).map((site) => site.name),
+    categorySites('work', [FAVORITES[1]!.url], compactNavigation.sites).map(
+      (site) => site.name,
+    ),
   ).toEqual(['Notion', 'GitHub', 'Vercel']);
   expect(
     mergeCategoryOrder(
       ['empty', 'work', 'design', 'daily'],
       ['daily', 'work', 'design'],
     ),
-  ).toEqual(['daily', 'work', 'design', 'empty']);
+  ).toEqual([
+    'daily',
+    'work',
+    'design',
+    ...FAVORITE_CATEGORIES.slice(3).map(({ id }) => id),
+    'empty',
+  ]);
   expect(
     parsePreferences(
       JSON.stringify({
@@ -122,6 +140,28 @@ test('navigation parsing preserves configuration and website order without an al
   expect(
     JSON.stringify({ FAVORITE_CATEGORIES, FAVORITES, BOOKMARK_FOLDERS }),
   ).toBe(original);
+});
+
+test('expanded prototype content exercises real category and website overflow', async ({
+  page,
+}) => {
+  await page.unroute('**/packages/core/src/navigation.ts*');
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  const list = tabs(page);
+  await expect(list).toHaveAttribute('data-after', 'true');
+  const sites = page.getByRole('tabpanel', { name: '工作', exact: true });
+  await expect(sites).toHaveAttribute('data-after', 'true');
+  await sites.hover();
+  await page.mouse.wheel(0, 300);
+  await expect(sites).toHaveAttribute('data-before', 'true');
+  await list.hover();
+  await page.mouse.wheel(0, 300);
+  await expect(list).toHaveAttribute('data-before', 'true');
+  await page.getByRole('tab', { name: 'Linux', exact: true }).click();
+  await expect(
+    page.getByRole('link', { name: 'ArchWiki', exact: true }),
+  ).toHaveAttribute('href', 'https://wiki.archlinux.org/');
 });
 
 test('only nonempty categories appear; a reload and new page select the first visible category, not the last viewed', async ({

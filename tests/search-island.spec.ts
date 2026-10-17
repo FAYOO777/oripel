@@ -56,7 +56,9 @@ test('focus alone stays closed; typing expands downward without moving the input
   expect(expanded!.width).toBe(frame!.width);
   const fewHeight = expanded!.height;
   await input.fill('https');
-  await expect(list.getByRole('option')).toHaveCount(13);
+  await expect(list.getByRole('option')).toHaveCount(
+    getSearchSuggestions('https').flatMap((group) => group.items).length,
+  );
   await expect
     .poll(async () => (await island(page).boundingBox())!.height)
     .toBeGreaterThan(fewHeight);
@@ -192,7 +194,9 @@ test('only the result region scrolls, and keyboard selection stays in view', asy
   const before = await input.boundingBox();
   await input.fill('https');
   const list = searchResults(page);
-  await expect(list.getByRole('option')).toHaveCount(13);
+  await expect(list.getByRole('option')).toHaveCount(
+    getSearchSuggestions('https').flatMap((group) => group.items).length,
+  );
   await expect.poll(() => list.evaluate((node) => node.clientHeight)).toBe(384);
   expect(await list.evaluate((node) => node.scrollHeight)).toBeGreaterThan(384);
   expect(await list.locator('[cmdk-group-heading]').allTextContents()).toEqual([
