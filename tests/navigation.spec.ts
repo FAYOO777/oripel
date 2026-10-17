@@ -286,6 +286,17 @@ test('category wheel cannot move tabs vertically when there is no horizontal ove
     expect(await list.evaluate((node) => node.scrollLeft)).toBe(0);
     expect(await list.getByRole('tab').first().boundingBox()).toEqual(initial);
   }
+  expect(
+    await list.evaluate((node) => {
+      const event = new WheelEvent('wheel', {
+        deltaY: 120,
+        bubbles: true,
+        cancelable: true,
+      });
+      node.dispatchEvent(event);
+      return event.defaultPrevented;
+    }),
+  ).toBe(false);
   await expect(list).toHaveAttribute('data-before', 'false');
   await expect(list).toHaveAttribute('data-after', 'false');
 });
@@ -332,6 +343,161 @@ test('dragged categories stay inside both ends without creating extra scroll ran
   ]);
 });
 
+async function prepareWheelAnimation(page: Page) {
+  await useNavigationFixture(page);
+  await page.goto('/');
+  await expect(tabs(page)).toHaveAttribute('data-after', 'true');
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+}
+
+async function wheelInput(
+  page: Page,
+  input: Pick<WheelEventInit, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey'>,
+) {
+  return tabs(page).evaluate((node, input) => {
+    const event = new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      ...input,
+    });
+    node.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, left: node.scrollLeft };
+  }, input);
+}
+
+test('wheel motion decelerates, accumulates continuous input and reverses without snapping', async ({
+  page,
+}) => {
+  await prepareWheelAnimation(page);
+  const left = () => tabs(page).evaluate((node) => node.scrollLeft);
+  expect(await wheelInput(page, { deltaY: 117 })).toEqual({
+    prevented: true,
+    left: 0,
+  });
+  const samples: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    await page.clock.runFor(16);
+    samples.push(await left());
+  }
+  expect(samples[0]!).toBeGreaterThan(0);
+  expect(samples[2]!).toBeLessThan(117);
+  expect(samples[1]! - samples[0]!).toBeGreaterThan(samples[2]! - samples[1]!);
+  expect((await wheelInput(page, { deltaY: 117 })).left).toBe(samples[2]);
+  await page.clock.runFor(32);
+  const moving = await left();
+  expect(moving).toBeGreaterThan(samples[2]!);
+  expect(moving).toBeLessThan(234);
+  await page.clock.runFor(500);
+  expect(await left()).toBe(234);
+  await wheelInput(page, { deltaY: 117 });
+  await page.clock.runFor(32);
+  const beforeReverse = await left();
+  expect((await wheelInput(page, { deltaY: -234 })).left).toBe(beforeReverse);
+  await page.clock.runFor(32);
+  expect(await left()).toBeLessThan(beforeReverse);
+  await page.clock.runFor(500);
+  expect(await left()).toBe(117);
+  for (const deltaY of [10000, -10000]) {
+    await wheelInput(page, { deltaY });
+    await page.clock.runFor(800);
+    const edge =
+      deltaY > 0
+        ? await tabs(page).evaluate((n) => n.scrollWidth - n.clientWidth)
+        : 0;
+    expect(await left()).toBe(edge);
+    expect(await tabs(page).evaluate((n) => n.scrollTop)).toBe(0);
+  }
+});
+
+test('native horizontal gestures and browser zoom cancel the wheel tail without being intercepted', async ({
+  page,
+}) => {
+  await prepareWheelAnimation(page);
+  for (const input of [
+    { deltaX: 45, deltaY: 2 },
+    { deltaY: 120, ctrlKey: true },
+  ]) {
+    await wheelInput(page, { deltaY: 117 });
+    await page.clock.runFor(32);
+    const before = await tabs(page).evaluate((n) => n.scrollLeft);
+    expect(await wheelInput(page, input)).toEqual({
+      prevented: false,
+      left: before,
+    });
+    await page.clock.runFor(500);
+    expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBe(before);
+  }
+});
+
+test('reduced motion uses immediate wheel movement and normalizes line and page deltas', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await prepareWheelAnimation(page);
+  expect((await wheelInput(page, { deltaY: 2, deltaMode: 1 })).left).toBe(32);
+  const width = await tabs(page).evaluate((n) => n.clientWidth);
+  expect((await wheelInput(page, { deltaY: 1, deltaMode: 2 })).left).toBe(
+    32 + width,
+  );
+  await page.clock.runFor(500);
+  expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBe(32 + width);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await wheelInput(page, { deltaY: -100 });
+  await page.clock.runFor(32);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() => tabs(page).evaluate((n) => n.scrollLeft))
+    .toBe(32 + width - 100);
+  await page.clock.runFor(500);
+  expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBe(32 + width - 100);
+});
+
+test('dragging and keyboard selection take over a pending wheel animation', async ({
+  page,
+}) => {
+  await prepareWheelAnimation(page);
+  await wheelInput(page, { deltaY: 117 });
+  await page.clock.runFor(16);
+  const before = await tabs(page).evaluate((n) => n.scrollLeft);
+  const tab = (await page
+    .getByRole('tab', { name: '设计', exact: true })
+    .boundingBox())!;
+  const y = tab.y + tab.height / 2;
+  await page.mouse.move(tab.x + tab.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(tab.x + tab.width / 2 + 10, y, { steps: 5 });
+  await expect(tabs(page)).toHaveAttribute('data-reordering', 'true');
+  await expect(tabs(page)).toBeFocused();
+  expect(await wheelInput(page, { deltaX: 120 })).toEqual({
+    prevented: true,
+    left: before,
+  });
+  await page.clock.runFor(300);
+  expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBe(before);
+  const region = (await tabs(page).boundingBox())!;
+  await page.mouse.move(region.x + region.width - 2, y, { steps: 10 });
+  await page.clock.runFor(400);
+  expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBeGreaterThan(
+    before + 100,
+  );
+  await page.mouse.up();
+  await wheelInput(page, { deltaY: -117 });
+  await page.clock.runFor(16);
+  await selected(page).press('End');
+  // Radix defers roving focus until after the key event.
+  await page.clock.runFor(16);
+  await expect(selected(page)).toHaveText('分类 10');
+  const end = await tabs(page).evaluate((n) => n.scrollLeft);
+  await page.clock.runFor(500);
+  expect(await tabs(page).evaluate((n) => n.scrollLeft)).toBe(end);
+  const active = (await selected(page).boundingBox())!;
+  expect(active.x).toBeGreaterThanOrEqual(region.x);
+  expect(active.x + active.width).toBeLessThanOrEqual(
+    region.x + region.width + 1,
+  );
+});
+
 test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades and reveal keyboard selection', async ({
   page,
 }) => {
@@ -367,6 +533,11 @@ test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades an
   await selected(page).press('Home');
   await expect(selected(page)).toHaveText('工作');
   await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(0);
+  await list.hover();
+  await page.mouse.wheel(80, 0);
+  await expect
+    .poll(() => list.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(0);
   await expect(list.getByRole('button')).toHaveCount(0);
   expect(
     await list.evaluate(

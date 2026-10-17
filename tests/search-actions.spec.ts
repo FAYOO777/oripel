@@ -386,6 +386,10 @@ test('typing does not steal focus from editable fields, controls, overlays, engi
   await expect(inputOf(page)).not.toBeFocused();
   await expect(inputOf(page)).toHaveValue('original');
   await page.keyboard.press('Escape');
+  // Wait for the popover's deferred focus restoration before opening another panel.
+  await expect(
+    page.getByRole('button', { name: '设置', exact: true }),
+  ).toBeFocused();
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
   // Engine panel keeps its existing input focus and typing behavior; the canvas
   // handler must not append a second copy of any character.

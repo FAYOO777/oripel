@@ -1,11 +1,46 @@
 import { useLayoutEffect, useRef } from 'react';
 
-// Native scrolling with a mask driven by actual overflow, not guessed content.
+// Masks follow actual overflow. Only vertical wheel input on the horizontal strip is animated.
 export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    let target = element.scrollLeft;
+    let position = target;
+    let lastWritten = target;
+    let previousTime = 0;
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      target = position = element!.scrollLeft;
+    }
+    function clamp(value: number) {
+      return Math.max(
+        0,
+        Math.min(element!.scrollWidth - element!.clientWidth, value),
+      );
+    }
+    function animate(time: number) {
+      if (!element) return;
+      // Selection, native gestures and other scroll writers take priority.
+      if (Math.abs(element.scrollLeft - lastWritten) > 1) {
+        stop();
+        return;
+      }
+      target = clamp(target);
+      const elapsed = Math.min(64, time - previousTime);
+      previousTime = time;
+      // Time-based easing keeps a short, decelerating tail at any refresh rate.
+      position += (target - position) * (1 - Math.exp(-elapsed / 65));
+      const finished = Math.abs(target - position) < 0.5;
+      if (finished) position = target;
+      element.scrollLeft = position;
+      lastWritten = element.scrollLeft;
+      frame = finished ? 0 : requestAnimationFrame(animate);
+    }
     function update() {
       if (!element) return;
       const offset = axis === 'x' ? element.scrollLeft : element.scrollTop;
@@ -14,8 +49,13 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
       element.dataset.before = String(offset > 1);
       element.dataset.after = String(total - size - offset > 1);
     }
-    const resize = new ResizeObserver(update);
+    function resized() {
+      stop();
+      update();
+    }
+    const resize = new ResizeObserver(resized);
     function observe() {
+      stop();
       resize.disconnect();
       resize.observe(element!);
       for (const child of element!.children) resize.observe(child);
@@ -24,13 +64,20 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
     const mutations = new MutationObserver(observe);
     mutations.observe(element, { childList: true });
     function wheel(event: WheelEvent) {
-      if (!element || event.ctrlKey || axis !== 'x') return;
+      if (!element || axis !== 'x') return;
+      if (event.ctrlKey || element.scrollWidth <= element.clientWidth) {
+        stop();
+        return;
+      }
       if (element.dataset.reordering === 'true') {
+        stop();
         event.preventDefault();
         return;
       }
-      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      // A vertical wheel over a horizontal strip must not scroll it or its ancestors vertically.
+      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
+        stop();
+        return;
+      }
       event.preventDefault();
       const unit =
         event.deltaMode === 1
@@ -38,24 +85,46 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
           : event.deltaMode === 2
             ? element.clientWidth
             : 1;
-      const next = Math.max(
-        0,
-        Math.min(
-          element.scrollWidth - element.clientWidth,
-          element.scrollLeft + event.deltaY * unit,
-        ),
+      if (frame && Math.abs(element.scrollLeft - lastWritten) > 1) stop();
+      target = clamp(
+        (frame ? target : element.scrollLeft) + event.deltaY * unit,
       );
-      element.scrollLeft = next;
+      if (reducedMotion.matches) {
+        element.scrollLeft = target;
+        stop();
+      } else if (!frame && Math.abs(target - element.scrollLeft) > 0.5) {
+        position = lastWritten = element.scrollLeft;
+        previousTime = performance.now();
+        frame = requestAnimationFrame(animate);
+      }
+    }
+    function scrolled() {
+      if (frame && Math.abs(element!.scrollLeft - lastWritten) > 1) stop();
+      update();
+    }
+    function motionChanged() {
+      if (reducedMotion.matches && frame) element!.scrollLeft = target;
+      stop();
     }
     observe();
-    element.addEventListener('scroll', update, { passive: true });
-    if (axis === 'x')
+    element.addEventListener('scroll', scrolled, { passive: true });
+    if (axis === 'x') {
       element.addEventListener('wheel', wheel, { passive: false });
+      element.addEventListener('pointerdown', stop, true);
+      element.addEventListener('keydown', stop, true);
+      element.addEventListener('focusin', stop);
+      reducedMotion.addEventListener('change', motionChanged);
+    }
     return () => {
+      stop();
       resize.disconnect();
       mutations.disconnect();
-      element.removeEventListener('scroll', update);
+      element.removeEventListener('scroll', scrolled);
       element.removeEventListener('wheel', wheel);
+      element.removeEventListener('pointerdown', stop, true);
+      element.removeEventListener('keydown', stop, true);
+      element.removeEventListener('focusin', stop);
+      reducedMotion.removeEventListener('change', motionChanged);
     };
   }, [axis]);
   return ref;

@@ -214,6 +214,11 @@ export function CategoryTabs({
       data-axis="x"
       tabIndex={-1}
       aria-label="常用网站分类"
+      onFocus={(event) => {
+        // During a drag, keep focus on the strip instead of scrolling to the active tab.
+        if (drag.current?.started && event.target === event.currentTarget)
+          event.preventDefault();
+      }}
       onPointerMove={move}
       onPointerUp={() => finish(false)}
       onPointerCancel={() => finish(true)}

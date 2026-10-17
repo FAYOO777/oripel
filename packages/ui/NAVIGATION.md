@@ -14,7 +14,7 @@
 
 CategoryTabs 在现有胶囊 TabsTrigger 上使用指针事件排序：移动不足 8px 仍是点击；拖动中保留原分类选中状态，松开后保存新顺序。标签本身跟随指针，其他标签以 120ms 位移反馈；减少动态效果模式关闭位移动画。没有常驻手柄、箭头或编辑按钮。
 
-靠近横向视口两端时自动滚动；拖动期间滚轮不与自动滚动竞争。普通浏览时，纵向鼠标滚轮转换为横向位移，触控板原生横向滚动保留。选中变化后自动将标签完整移入可视范围。保留 Radix 的方向键、Home／End 和 Enter／空格交互。
+靠近横向视口两端时自动滚动；拖动期间滚轮不与自动滚动竞争。普通浏览时，纵向鼠标滚轮转换为横向位移，累计目标位置后使用 requestAnimationFrame 和时间相关的指数减速平滑接近，不逐次重启动画、不吸附标签、不回弹。触控板原生横向滚动保留，不额外附加惯性；无横向溢出时放行页面滚轮。拖动按下、键盘操作、焦点变化、原生横向手势和外部滚动均会停止未完成的滚轮过渡；尺寸或内容变化时也停止。减少动态效果模式直接移动到目标位置，运行中开启该模式时立即结束过渡。选中变化后自动将标签完整移入可视范围。保留 Radix 的方向键、Home／End 和 Enter／空格交互。
 
 ## 分区和滚动
 
@@ -22,7 +22,7 @@ CategoryTabs 在现有胶囊 TabsTrigger 上使用指针事件排序：移动不
 
 useScrollEdges 观察真实 scrollTop／scrollLeft、scrollHeight／scrollWidth、clientHeight／clientWidth，更新 data-before／data-after。ResizeObserver 监听视口和子内容，MutationObserver 处理内容节点变化；字体、文件夹和窗口尺寸变化都会重新计算。CSS mask-image 仅施加在网站列表、书签滚动区和分类栏上，12px 轻微渐隐随真实溢出状态切换；无溢出时 mask 为 none。
 
-Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar。保留 overflow: auto、原生滚轮／触控板／键盘滚动，未引入惯性动画、遮挡点击的浮层或额外滚动按钮。
+Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar。网站和书签区保留原生纵向滚轮／触控板／键盘滚动；仅分类栏的纵向滚轮到横向位移转换增加短暂减速过渡。没有遮挡点击的浮层或额外滚动按钮。
 
 ## 书签与链接
 
