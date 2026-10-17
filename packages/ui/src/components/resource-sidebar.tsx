@@ -62,7 +62,7 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
 
   return (
     <>
-      <SidebarHeader className="flex-row items-center justify-between px-4 py-3">
+      <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
         <a
           href="/"
           className="brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
