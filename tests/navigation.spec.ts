@@ -498,6 +498,68 @@ test('dragging and keyboard selection take over a pending wheel animation', asyn
   );
 });
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`category fades weaken continuously at both edges (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await useNavigationFixture(page);
+    await page.goto('/');
+    const list = tabs(page);
+    await expect(list).toHaveAttribute('data-after', 'true');
+    for (const edge of ['before', 'after'] as const) {
+      let previous = -1;
+      for (const distance of [24, 10, 6, 2, 1, 0]) {
+        await list.evaluate(
+          (node, { edge, distance }) => {
+            node.scrollLeft =
+              edge === 'before'
+                ? distance
+                : node.scrollWidth - node.clientWidth - distance;
+          },
+          { edge, distance },
+        );
+        const opacity = () =>
+          list.evaluate(
+            (node, edge) =>
+              Number(
+                getComputedStyle(node).getPropertyValue(
+                  `--nav-fade-${edge}-opacity`,
+                ),
+              ),
+            edge,
+          );
+        await expect
+          .poll(opacity)
+          .toBeCloseTo(1 - Math.min(12, distance) / 12, 3);
+        const current = await opacity();
+        expect(current).toBeGreaterThanOrEqual(previous);
+        previous = current;
+        await expect(list).not.toHaveCSS('mask-image', 'none');
+        if (distance === 6) {
+          // Check the rendered gradient uses partial opacity, not just an unused variable.
+          expect(
+            await list.evaluate((node) => getComputedStyle(node).maskImage),
+          ).toContain('0.5');
+        }
+        const opposite = edge === 'before' ? 'after' : 'before';
+        expect(
+          await list.evaluate(
+            (node, opposite) =>
+              Number(
+                getComputedStyle(node).getPropertyValue(
+                  `--nav-fade-${opposite}-opacity`,
+                ),
+              ),
+            opposite,
+          ),
+        ).toBe(0);
+      }
+      expect(previous).toBe(1);
+    }
+  });
+}
+
 test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades and reveal keyboard selection', async ({
   page,
 }) => {

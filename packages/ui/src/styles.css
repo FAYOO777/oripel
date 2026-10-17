@@ -168,6 +168,13 @@
   --nav-fade-direction: to right;
   scroll-padding-inline: 12px;
   overscroll-behavior-x: contain;
+  mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / var(--nav-fade-before-opacity, 1)),
+    #000 12px,
+    #000 calc(100% - 12px),
+    rgb(0 0 0 / var(--nav-fade-after-opacity, 1))
+  );
 }
 .nav-scroll[data-before='true'] {
   --nav-fade-before: 12px;

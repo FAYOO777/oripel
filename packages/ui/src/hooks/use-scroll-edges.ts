@@ -48,6 +48,16 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
       const size = axis === 'x' ? element.clientWidth : element.clientHeight;
       element.dataset.before = String(offset > 1);
       element.dataset.after = String(total - size - offset > 1);
+      if (axis === 'x') {
+        // Fade strength follows the last 12px of travel, rather than switching off at the edge.
+        const opacity = (distance: number) =>
+          String(1 - Math.min(1, Math.max(0, distance) / 12));
+        element.style.setProperty('--nav-fade-before-opacity', opacity(offset));
+        element.style.setProperty(
+          '--nav-fade-after-opacity',
+          opacity(total - size - offset),
+        );
+      }
     }
     function resized() {
       stop();

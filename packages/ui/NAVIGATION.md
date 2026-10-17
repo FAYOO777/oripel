@@ -22,6 +22,8 @@ CategoryTabs 在现有胶囊 TabsTrigger 上使用指针事件排序：移动不
 
 useScrollEdges 观察真实 scrollTop／scrollLeft、scrollHeight／scrollWidth、clientHeight／clientWidth，更新 data-before／data-after。ResizeObserver 监听视口和子内容，MutationObserver 处理内容节点变化；字体、文件夹和窗口尺寸变化都会重新计算。CSS mask-image 仅施加在网站列表、书签滚动区和分类栏上，12px 轻微渐隐随真实溢出状态切换；无溢出时 mask 为 none。
 
+分类栏在靠近左右端点的最后 12px 内，按实际剩余距离连续减弱对应边缘的遮罩强度；到端点时完全不遮罩。无需额外时间动画，不与滚轮减速、原生横向手势或减少动态效果模式叠加。
+
 Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar。网站和书签区保留原生纵向滚轮／触控板／键盘滚动；仅分类栏的纵向滚轮到横向位移转换增加短暂减速过渡。没有遮挡点击的浮层或额外滚动按钮。
 
 ## 书签与链接
