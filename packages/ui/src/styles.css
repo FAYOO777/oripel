@@ -163,6 +163,7 @@
 .search-island {
   height: auto;
   min-height: var(--search-height);
+  border-color: var(--input);
   border-radius: var(--radius-xl);
   background: var(--card);
   box-shadow: var(--island-shadow);
@@ -170,10 +171,6 @@
 
 .search-input-row {
   height: calc(var(--search-height) - 2px);
-}
-
-.search-island:has([data-slot='input-group-control']:focus-visible) {
-  border-color: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
 }
 
 /* Command measures its content, so short and changing result sets animate to fit. */
