@@ -83,7 +83,7 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
                   <TabsTrigger
                     key={category.id}
                     value={category.id}
-                    className="rounded-full border-0 px-2.5 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+                    className="rounded-full border-0 px-2.5 text-[13px] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
                   >
                     {category.name}
                   </TabsTrigger>
