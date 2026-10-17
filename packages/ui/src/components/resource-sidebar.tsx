@@ -65,7 +65,7 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
       <SidebarHeader className="flex-row items-center justify-between px-4 py-3">
         <a
           href="/"
-          className="rounded-sm text-sm font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
+          className="rounded-sm text-[15px] leading-5 font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
         >
           FFF Start
         </a>
@@ -73,18 +73,17 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
       </SidebarHeader>
       <SidebarContent className="overflow-hidden">
         <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel id="favorites" defaultSize={240} minSize={120}>
+          <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
             <Tabs defaultValue="all" className="h-full min-h-0 gap-1 px-2">
               <TabsList
-                variant="line"
-                className="mx-1 shrink-0"
+                className="mx-1 shrink-0 gap-1 rounded-full bg-transparent p-0"
                 aria-label="常用网站分类"
               >
                 {FAVORITE_CATEGORIES.map((category) => (
                   <TabsTrigger
                     key={category.id}
                     value={category.id}
-                    className="px-2 text-xs"
+                    className="rounded-full border-0 px-2.5 text-[13px] group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
                   >
                     {category.name}
                   </TabsTrigger>
@@ -122,10 +121,12 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
             aria-label="调整网站与书签区域高度"
             className="mx-3 aria-[orientation=horizontal]:w-auto"
           />
-          <ResizablePanel id="bookmarks" minSize={140}>
+          <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
             <section className="h-full overflow-y-auto" aria-label="书签文件夹">
               <SidebarGroup>
-                <SidebarGroupLabel>书签</SidebarGroupLabel>
+                <SidebarGroupLabel className="text-[13px] text-muted-foreground">
+                  书签
+                </SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {BOOKMARK_FOLDERS.map((folder) => (
@@ -144,7 +145,10 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
                       >
                         <SidebarMenuItem className="group/folder">
                           <CollapsibleTrigger asChild>
-                            <SidebarMenuButton aria-label={folder.name}>
+                            <SidebarMenuButton
+                              aria-label={folder.name}
+                              className="font-medium"
+                            >
                               <Folder className="text-muted-foreground" />
                               <span>{folder.name}</span>
                               <ChevronRight className="ml-auto text-muted-foreground transition-transform group-data-[state=open]/folder:rotate-90 motion-reduce:transition-none" />
@@ -154,7 +158,10 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
                             <SidebarMenuSub>
                               {folder.links.map((site) => (
                                 <SidebarMenuSubItem key={site.url}>
-                                  <SidebarMenuSubButton asChild>
+                                  <SidebarMenuSubButton
+                                    asChild
+                                    className="text-sidebar-foreground/85"
+                                  >
                                     <a href={site.url} onClick={onNavigate}>
                                       <span>{site.name}</span>
                                     </a>

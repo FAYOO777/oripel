@@ -75,7 +75,7 @@
   --canvas-slate: #1b252e;
   --canvas-pine: #1d2924;
   --navigation-width: 17rem;
-  --search-width: 40rem;
+  --search-width: 33.75rem;
   --search-height: 3.75rem;
   --island-shadow: 0 4px 16px rgb(0 0 0 / 16%);
 }
@@ -119,11 +119,7 @@
   }
 }
 
-/* Wallpaper and search use the viewport; the floating Sidebar has no layout gap. */
-.resource-layout [data-slot='sidebar-gap'] {
-  display: none;
-}
-
+/* Wallpaper spans the viewport; Sidebar's spacer reserves the desktop canvas. */
 .resource-layout [data-slot='sidebar-inner'] {
   box-shadow: var(--island-shadow);
 }
@@ -142,19 +138,4 @@
   border-radius: var(--radius-xl);
   background: var(--card);
   box-shadow: var(--island-shadow);
-}
-
-@media (min-width: 768px) {
-  .search-stage {
-    /* Remain centered on wide screens, clear the island on smaller desktops. */
-    left: max(
-      calc(var(--navigation-width) + 1.5rem),
-      calc(50% - var(--search-width) / 2)
-    );
-    width: min(
-      var(--search-width),
-      calc(100% - var(--navigation-width) - 3rem)
-    );
-    transform: none;
-  }
 }

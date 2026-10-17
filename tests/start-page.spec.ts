@@ -7,9 +7,7 @@ test('desktop navigation and bookmark folders are interactive', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: '你好，今天也从容一点。' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: '欢迎回来。' })).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'GitHub', exact: true }),
   ).toHaveAttribute('href', 'https://github.com/');
@@ -51,7 +49,17 @@ test('wallpaper spans the viewport and the fixed island does not shift search', 
   expect(wallpaper).toMatchObject({ x: 0, y: 0, width: 2560, height: 1440 });
   const search = page.getByRole('search');
   const before = await search.boundingBox();
-  expect(before!.x + before!.width / 2).toBe(1280);
+  const canvas = await page.getByRole('main').boundingBox();
+  expect(canvas!.x).toBeGreaterThan(box!.x + box!.width);
+  expect(canvas!.x + canvas!.width).toBe(2560);
+  const canvasCenter = canvas!.x + canvas!.width / 2;
+  expect(before!.x + before!.width / 2).toBeCloseTo(canvasCenter, 1);
+  expect(before!.width).toBeGreaterThanOrEqual(520);
+  expect(before!.width).toBeLessThanOrEqual(560);
+  const greeting = await page
+    .getByRole('heading', { name: '欢迎回来。' })
+    .boundingBox();
+  expect(greeting!.x + greeting!.width / 2).toBeCloseTo(canvasCenter, 1);
   await expect(
     page.getByRole('textbox', { name: '搜索或输入网址' }),
   ).toBeFocused();
@@ -71,6 +79,11 @@ test('wallpaper spans the viewport and the fixed island does not shift search', 
   await page.setViewportSize({ width: 800, height: 800 });
   const narrowSearch = await search.boundingBox();
   const narrowIsland = await island.boundingBox();
+  const narrowCanvas = await page.getByRole('main').boundingBox();
+  expect(narrowSearch!.x + narrowSearch!.width / 2).toBeCloseTo(
+    narrowCanvas!.x + narrowCanvas!.width / 2,
+    1,
+  );
   expect(narrowSearch!.x).toBeGreaterThan(
     narrowIsland!.x + narrowIsland!.width,
   );
@@ -118,6 +131,13 @@ test('resizable sections scroll independently and keep settings fixed', async ({
   const settings = page.getByRole('button', { name: '设置', exact: true });
   const settingsBefore = await settings.boundingBox();
   const topBefore = await handle.boundingBox();
+  const panels = page.locator('[data-slot=resizable-panel]');
+  const favoritesHeight = (await panels.nth(0).boundingBox())!.height;
+  const bookmarksHeight = (await panels.nth(1).boundingBox())!.height;
+  expect(favoritesHeight / (favoritesHeight + bookmarksHeight)).toBeCloseTo(
+    0.6,
+    2,
+  );
   // The mature panel component provides keyboard resizing as well as dragging.
   await handle.focus();
   await page.keyboard.press('ArrowUp');

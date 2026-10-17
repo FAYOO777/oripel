@@ -19,7 +19,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from './input-group';
-import { Kbd } from './kbd';
 
 export function SearchBox({
   engineId,
@@ -119,14 +118,10 @@ export function SearchBox({
           </DropdownMenu>
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
-          {!query && (
-            <Kbd className="hidden sm:inline-flex" aria-hidden="true">
-              Ctrl K
-            </Kbd>
-          )}
           <InputGroupButton
             type="submit"
-            variant="default"
+            variant="ghost"
+            className="text-muted-foreground"
             size="icon-sm"
             aria-label="开始搜索或前往网址"
             disabled={!query.trim()}
