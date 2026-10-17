@@ -1,4 +1,10 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   ChevronRight,
   Code2,
@@ -15,6 +21,7 @@ import {
   categorySites,
   mergeCategoryOrder,
   visibleCategories,
+  type FavoriteCategory,
 } from '@fff/core/navigation';
 import { Button } from './button';
 import {
@@ -50,6 +57,11 @@ import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
 import { usePreferences } from '../lib/use-preferences';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
+import {
+  CATEGORY_SLIDE,
+  CATEGORY_TRANSITION,
+  useReducedMotion,
+} from '../lib/category-motion';
 
 const SITE_ICONS: Record<string, LucideIcon> = {
   GitHub: Code2,
@@ -63,16 +75,24 @@ function FavoritePanel({
   category,
   order,
   onNavigate,
+  inactive = false,
 }: {
   category: string;
   order: string[];
   onNavigate: () => void;
+  inactive?: boolean;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('y');
+  useLayoutEffect(() => {
+    if (!inactive && ref.current) ref.current.scrollTop = 0;
+  }, [inactive, ref]);
   return (
     <TabsContent
       ref={ref}
+      forceMount
       value={category}
+      aria-hidden={inactive || undefined}
+      inert={inactive}
       className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
       data-axis="y"
     >
@@ -92,6 +112,149 @@ function FavoritePanel({
         })}
       </SidebarMenu>
     </TabsContent>
+  );
+}
+
+function pose(node: HTMLElement) {
+  const style = getComputedStyle(node);
+  return {
+    x:
+      !style.transform || style.transform === 'none'
+        ? 0
+        : new DOMMatrixReadOnly(style.transform).m41,
+    opacity: Number(style.opacity),
+  };
+}
+
+function FavoritePanels({
+  category,
+  categories,
+  orders,
+  onNavigate,
+}: {
+  category: string;
+  categories: FavoriteCategory[];
+  orders: Record<string, string[]>;
+  onNavigate: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const [slide, setSlide] = useState({
+    active: category,
+    outgoing: null as string | null,
+    from: category,
+    direction: 1,
+  });
+  const nodes = useRef(new Map<string, HTMLDivElement>());
+  const removed = useRef(new Map<string, ReturnType<typeof pose>>());
+  const animations = useRef(new Map<string, Animation>());
+  const generation = useRef(0);
+  if (slide.active !== category) {
+    setSlide({
+      active: category,
+      from: slide.active,
+      outgoing: reduce
+        ? null
+        : slide.outgoing && slide.outgoing !== category
+          ? slide.outgoing
+          : slide.active,
+      direction:
+        categories.findIndex((c) => c.id === category) >
+        categories.findIndex((c) => c.id === slide.active)
+          ? 1
+          : -1,
+    });
+  } else if (reduce && slide.outgoing) {
+    setSlide({ ...slide, outgoing: null });
+  }
+
+  useLayoutEffect(() => {
+    const token = ++generation.current;
+    const incoming = nodes.current.get(slide.active);
+    const outgoing = slide.outgoing
+      ? nodes.current.get(slide.outgoing)
+      : undefined;
+    const incomingPose =
+      incoming && animations.current.has(slide.active)
+        ? pose(incoming)
+        : undefined;
+    const outgoingPose = outgoing ? pose(outgoing) : undefined;
+    const carry = removed.current.get(slide.from);
+    for (const animation of animations.current.values()) animation.cancel();
+    animations.current.clear();
+    removed.current.clear();
+    if (!incoming || !outgoing || reduce) {
+      return;
+    }
+    // On rapid changes, retain the exiting layer and carry the visible incoming pose.
+    // This preserves brightness and continuity while keeping a strict two-layer limit.
+    const enter =
+      incomingPose ??
+      (slide.outgoing !== slide.from && carry
+        ? { x: slide.direction * Math.abs(carry.x), opacity: carry.opacity }
+        : { x: slide.direction * CATEGORY_SLIDE, opacity: 0 });
+    const frame = (p: { x: number; opacity: number }) => ({
+      transform: `translateX(${p.x}px)`,
+      opacity: p.opacity,
+    });
+    const arrival = incoming.animate(
+      [frame(enter), frame({ x: 0, opacity: 1 })],
+      CATEGORY_TRANSITION,
+    );
+    const departure = outgoing.animate(
+      [
+        frame(outgoingPose!),
+        frame({ x: -slide.direction * CATEGORY_SLIDE, opacity: 0 }),
+      ],
+      { ...CATEGORY_TRANSITION, fill: 'forwards' },
+    );
+    animations.current.set(slide.active, arrival);
+    animations.current.set(slide.outgoing!, departure);
+    arrival.onfinish = () => {
+      if (generation.current === token)
+        setSlide((s) => ({ ...s, outgoing: null }));
+    };
+  }, [slide, reduce]);
+  useLayoutEffect(
+    () => () => {
+      for (const animation of animations.current.values()) animation.cancel();
+    },
+    [],
+  );
+
+  return (
+    <div
+      className="relative h-full min-h-0 overflow-hidden"
+      data-category-viewport=""
+      data-direction={slide.direction}
+    >
+      {[slide.outgoing, slide.active]
+        .filter((id): id is string => id !== null)
+        .map((id) => (
+          <div
+            key={id}
+            data-category-pane={id}
+            data-exiting={id !== slide.active}
+            aria-hidden={id !== slide.active || undefined}
+            inert={id !== slide.active}
+            className="absolute inset-0"
+            ref={(node) => {
+              if (node) nodes.current.set(id, node);
+              else {
+                const old = nodes.current.get(id);
+                if (old) removed.current.set(id, pose(old));
+                nodes.current.delete(id);
+              }
+            }}
+          >
+            <FavoritePanel
+              category={id}
+              order={orders[id] ?? []}
+              onNavigate={onNavigate}
+              inactive={id !== slide.active}
+            />
+          </div>
+        ))}
+    </div>
   );
 }
 
@@ -166,10 +329,10 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
           >
             <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
               {categories.length ? (
-                <FavoritePanel
-                  key={selected}
+                <FavoritePanels
                   category={selected}
-                  order={navigation.siteOrder[selected] ?? []}
+                  categories={categories}
+                  orders={navigation.siteOrder}
                   onNavigate={onNavigate}
                 />
               ) : (

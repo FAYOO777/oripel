@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { FavoriteCategory } from '@fff/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList, TabsTrigger } from './tabs';
+import { CATEGORY_TRANSITION, useReducedMotion } from '../lib/category-motion';
 
 interface Drag {
   id: string;
@@ -48,6 +49,40 @@ export function CategoryTabs({
   const currentIds = useRef(ids);
   const positions = useRef(new Map<string, number>());
   const key = ids.join('\0');
+  const indicator = useRef<HTMLSpanElement>(null);
+  const indicatorAnimation = useRef<Animation | null>(null);
+  const indicatorValue = useRef(value);
+  const reduce = useReducedMotion();
+
+  function alignIndicator(animate: boolean) {
+    const list = ref.current;
+    const pill = indicator.current;
+    const tab = list?.querySelector<HTMLElement>(
+      '[data-state="active"][data-category]',
+    );
+    if (!list || !pill || !tab) return;
+    const current = getComputedStyle(pill);
+    const from = { transform: current.transform, width: current.width };
+    const bounds = tab.getBoundingClientRect();
+    const parent = list.getBoundingClientRect();
+    const next = {
+      transform: `translate(${bounds.left - parent.left + list.scrollLeft}px, ${bounds.top - parent.top + list.scrollTop}px)`,
+      width: `${bounds.width}px`,
+    };
+    if (
+      pill.style.transform === next.transform &&
+      pill.style.width === next.width &&
+      !reduce
+    )
+      return;
+    indicatorAnimation.current?.cancel();
+    Object.assign(pill.style, next, { height: `${bounds.height}px` });
+    if (animate && !reduce)
+      indicatorAnimation.current = pill.animate(
+        [from, next],
+        CATEGORY_TRANSITION,
+      );
+  }
 
   // Animate displaced tabs only; the dragged tab follows the pointer directly.
   useLayoutEffect(() => {
@@ -99,6 +134,19 @@ export function CategoryTabs({
 
   useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
 
+  useLayoutEffect(() => {
+    alignIndicator(indicatorValue.current !== value && !drag.current?.started);
+    indicatorValue.current = value;
+    const resize = new ResizeObserver(() => alignIndicator(false));
+    if (ref.current) {
+      resize.observe(ref.current);
+      for (const tab of ref.current.querySelectorAll('[data-category]'))
+        resize.observe(tab);
+    }
+    return () => resize.disconnect();
+  });
+  useLayoutEffect(() => () => indicatorAnimation.current?.cancel(), []);
+
   function arrange() {
     const list = ref.current;
     const active = drag.current;
@@ -106,6 +154,7 @@ export function CategoryTabs({
     const left = list.getBoundingClientRect().left;
     const tabs = [...list.querySelectorAll<HTMLElement>('[data-category]')];
     positionDraggedTab(list, active);
+    alignIndicator(false);
     const remaining = currentIds.current.filter((id) => id !== active.id);
     const index = remaining.filter((id) => {
       const tab = tabs.find((tab) => tab.dataset.category === id);
@@ -194,10 +243,21 @@ export function CategoryTabs({
     for (const tab of list.querySelectorAll<HTMLElement>('[data-category]')) {
       tab.style.removeProperty('transform');
       delete tab.dataset.dragging;
+      // Settle remaining reorder offsets before anchoring the shared background.
+      for (const animation of tab.getAnimations()) {
+        if (
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect
+            .getKeyframes()
+            .some((frame) => frame.transform !== undefined)
+        )
+          animation.finish();
+      }
     }
     if (list.hasPointerCapture(active.pointerId))
       list.releasePointerCapture(active.pointerId);
     if (active.started) {
+      alignIndicator(false);
       suppressClick.current = true;
       setTimeout(() => {
         suppressClick.current = false;
@@ -243,6 +303,16 @@ export function CategoryTabs({
         }
       }}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 size-0"
+      >
+        <span
+          ref={indicator}
+          data-category-indicator=""
+          className="category-indicator absolute top-0 left-0 rounded-lg bg-sidebar-accent"
+        />
+      </span>
       {ids.map((id) => {
         const category = categories.find((category) => category.id === id);
         if (!category) return null;
@@ -251,7 +321,7 @@ export function CategoryTabs({
             key={id}
             value={id}
             data-category={id}
-            className="shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] after:hidden focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+            className="z-10 shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] after:hidden focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
             onPointerDown={(event) => {
               if (
                 event.button ||

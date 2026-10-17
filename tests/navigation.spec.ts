@@ -41,6 +41,252 @@ const grip = (page: Page) =>
 const bookmarks = (page: Page) =>
   page.getByRole('region', { name: '书签文件夹' });
 const selected = (page: Page) => page.getByRole('tab', { selected: true });
+const pill = (page: Page) => page.locator('[data-category-indicator]');
+const panes = (page: Page) => page.locator('[data-category-pane]');
+async function beginCategoryChange(page: Page, name: string) {
+  await page.getByRole('tab', { name, exact: true }).evaluate(async (node) => {
+    (node as HTMLButtonElement).click();
+    await new Promise(requestAnimationFrame);
+    for (const el of document.querySelectorAll(
+      '[data-category-indicator], [data-category-pane]',
+    )) {
+      for (const animation of el.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+    }
+  });
+}
+async function sampleCategoryMotion(page: Page, time: number) {
+  return page.evaluate((time) => {
+    for (const el of document.querySelectorAll(
+      '[data-category-indicator], [data-category-pane]',
+    ))
+      for (const animation of el.getAnimations()) animation.currentTime = time;
+    return [
+      ...document.querySelectorAll<HTMLElement>('[data-category-pane]'),
+    ].map((node) => {
+      const style = getComputedStyle(node);
+      return {
+        id: node.dataset.categoryPane,
+        exiting: node.dataset.exiting === 'true',
+        opacity: Number(style.opacity),
+        x:
+          style.transform === 'none'
+            ? 0
+            : new DOMMatrixReadOnly(style.transform).m41,
+      };
+    });
+  }, time);
+}
+async function finishCategoryMotion(page: Page) {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll(
+      '[data-category-indicator], [data-category-pane]',
+    ))
+      for (const animation of el.getAnimations()) animation.finish();
+  });
+  await expect(panes(page)).toHaveCount(1);
+}
+async function expectPillAligned(page: Page) {
+  await expect(pill(page)).toHaveCount(1);
+  await expect
+    .poll(async () => {
+      const p = (await pill(page).boundingBox())!;
+      const t = (await selected(page).boundingBox())!;
+      return Math.max(
+        Math.abs(p.x - t.x),
+        Math.abs(p.y - t.y),
+        Math.abs(p.width - t.width),
+        Math.abs(p.height - t.height),
+      );
+    })
+    .toBeLessThan(0.75);
+}
+
+test('category motion starts without entrance animation and moves/resizes one shared capsule', async ({
+  page,
+}) => {
+  await useNavigationFixture(page, {
+    ...compactNavigation,
+    categories: compactNavigation.categories.map((c) =>
+      c.id === 'work' ? { ...c, name: '工作空间' } : c,
+    ),
+  });
+  await page.goto('/');
+  await expectPillAligned(page);
+  expect(await pill(page).evaluate((node) => node.getAnimations().length)).toBe(
+    0,
+  );
+  expect(
+    await panes(page).evaluateAll(
+      (nodes) => nodes.flatMap((n) => n.getAnimations()).length,
+    ),
+  ).toBe(0);
+  const initial = (await pill(page).boundingBox())!;
+  const scrollWidth = await tabs(page).evaluate((n) => n.scrollWidth);
+  await beginCategoryChange(page, '设计');
+  expect(await pill(page).evaluate((n) => n.getAnimations().length)).toBe(1);
+  await sampleCategoryMotion(page, 140);
+  const middle = (await pill(page).boundingBox())!;
+  const target = (await selected(page).boundingBox())!;
+  expect(middle.x).toBeGreaterThan(initial.x);
+  expect(middle.x).toBeLessThan(target.x);
+  expect(middle.width).toBeLessThan(initial.width);
+  expect(middle.width).toBeGreaterThan(target.width);
+  await expect(selected(page)).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  await finishCategoryMotion(page);
+  await expectPillAligned(page);
+  expect(await tabs(page).evaluate((n) => n.scrollWidth)).toBe(scrollWidth);
+});
+
+test('category motion slides entire lists in both directions without moving bookmarks or the divider', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto('/');
+  const divider = await grip(page).boundingBox();
+  const tree = bookmarks(page);
+  await tree.evaluate((n) => {
+    n.scrollTop = 150;
+  });
+  const bookmarkScroll = await tree.evaluate((n) => n.scrollTop);
+  await page
+    .getByRole('tabpanel', { name: '工作', exact: true })
+    .evaluate((n) => {
+      n.scrollTop = 100;
+    });
+  for (const [name, direction] of [
+    ['设计', 1],
+    ['工作', -1],
+  ] as const) {
+    await beginCategoryChange(page, name);
+    const layers = await sampleCategoryMotion(page, 100);
+    expect(layers).toHaveLength(2);
+    expect(layers.find((n) => !n.exiting)!.x * direction).toBeGreaterThan(0);
+    expect(layers.find((n) => n.exiting)!.x * direction).toBeLessThan(0);
+    await expect(
+      page.locator('[data-category-pane][data-exiting=true]'),
+    ).toHaveAttribute('inert', '');
+    await expect(page.locator('[data-category-viewport]')).toHaveCSS(
+      'overflow',
+      'hidden',
+    );
+    expect(await grip(page).boundingBox()).toEqual(divider);
+    expect(await tree.evaluate((n) => n.scrollTop)).toBe(bookmarkScroll);
+    await finishCategoryMotion(page);
+    expect(
+      await page
+        .getByRole('tabpanel', { name, exact: true })
+        .evaluate((n) => n.scrollTop),
+    ).toBe(0);
+    await expectPillAligned(page);
+  }
+});
+
+test('category motion survives rapid interrupted and reversed selections without blank frames or stale layers', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const [name, site] of [
+    ['设计', 'Figma'],
+    ['日常', 'YouTube'],
+    ['工作', 'GitHub'],
+    ['日常', 'YouTube'],
+    ['设计', 'Figma'],
+  ] as const) {
+    const before = (await pill(page).boundingBox())!;
+    await beginCategoryChange(page, name);
+    const start = (await pill(page).boundingBox())!;
+    expect(Math.abs(start.x - before.x)).toBeLessThan(1);
+    const layers = await sampleCategoryMotion(page, 0);
+    expect(layers.length).toBeLessThanOrEqual(2);
+    expect(layers.reduce((sum, n) => sum + n.opacity, 0)).toBeGreaterThan(0.97);
+    await expect(
+      page
+        .getByRole('tabpanel', { name, exact: true })
+        .getByRole('link', { name: site, exact: true }),
+    ).toBeVisible();
+    await sampleCategoryMotion(page, 85);
+  }
+  await finishCategoryMotion(page);
+  await expect(selected(page)).toHaveText('设计');
+  await expect(
+    page.getByRole('link', { name: 'GitHub', exact: true }),
+  ).toHaveCount(0);
+  await expectPillAligned(page);
+});
+
+test('category motion follows reordered directions and stays aligned through drag and keyboard changes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await beginCategoryChange(page, '设计');
+  await finishCategoryMotion(page);
+  await dragTab(page, '日常', '工作');
+  await expect(selected(page)).toHaveText('设计');
+  await expect(panes(page)).toHaveCount(1);
+  await expectPillAligned(page);
+  await beginCategoryChange(page, '日常');
+  expect(
+    (await sampleCategoryMotion(page, 100)).find((n) => !n.exiting)!.x,
+  ).toBeLessThan(0);
+  await finishCategoryMotion(page);
+  await selected(page).press('ArrowRight');
+  await expect(selected(page)).toHaveText('工作');
+  await expect(page.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-direction',
+    '1',
+  );
+  await expect(panes(page)).toHaveCount(1);
+  await expectPillAligned(page);
+});
+
+test('category motion and horizontal wheel scrolling run independently with correct capsule coordinates', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.goto('/');
+  await beginCategoryChange(page, '分类 10');
+  await sampleCategoryMotion(page, 100);
+  const before = await tabs(page).evaluate((n) => n.scrollLeft);
+  await tabs(page).hover();
+  await page.mouse.wheel(0, -117);
+  await expect
+    .poll(() => tabs(page).evaluate((n) => n.scrollLeft))
+    .toBeLessThan(before - 80);
+  await finishCategoryMotion(page);
+  await expectPillAligned(page);
+  await expect(tabs(page)).toHaveCSS('scrollbar-width', 'none');
+});
+
+test('category motion respects reduced motion initially and when enabled during a transition', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await beginCategoryChange(page, '设计');
+  await expect(panes(page)).toHaveCount(1);
+  await expectPillAligned(page);
+  expect(await pill(page).evaluate((n) => n.getAnimations().length)).toBe(0);
+  expect(
+    await panes(page).evaluateAll(
+      (nodes) => nodes.flatMap((n) => n.getAnimations()).length,
+    ),
+  ).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await beginCategoryChange(page, '日常');
+  await sampleCategoryMotion(page, 120);
+  await expect(panes(page)).toHaveCount(2);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(panes(page)).toHaveCount(1);
+  await expectPillAligned(page);
+  expect(await pill(page).evaluate((n) => n.getAnimations().length)).toBe(0);
+});
 async function saved(page: Page) {
   return page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key) ?? '{}'),

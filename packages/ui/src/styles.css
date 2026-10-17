@@ -188,6 +188,9 @@
 .category-tabs [data-category] {
   transition-property: color, background-color;
 }
+.category-tabs [data-category][data-state='active'] {
+  background-color: transparent;
+}
 .category-tabs[data-reordering='true'] {
   cursor: grabbing;
 }
