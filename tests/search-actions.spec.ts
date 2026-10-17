@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, context }) => {
 for (const action of ['modifier', 'middle'] as const) {
   for (const [query, name, destination] of [
     ['github', /GitHub github.com/, 'https://github.com/'],
-    ['react', /React 工作空间/, 'https://react.dev/'],
+    ['react', /React react.dev/, 'https://react.dev/'],
     [
       'react',
       /react 官网 Google/,

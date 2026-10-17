@@ -134,6 +134,7 @@
 }
 
 .brand-wordmark {
+  transform: translateX(-4px);
   color: #a93f3f;
   font-family: 'Vampiro One', cursive;
   font-size: 26px;

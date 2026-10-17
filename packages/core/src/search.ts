@@ -94,6 +94,26 @@ export function normalizeResultUrl(value: string): string {
   }
 }
 
+// Display only: keep stored targets, matching, ranking and URL identity intact.
+export function formatResultUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) return value;
+    // URL.port omits explicit default ports, which still belong in the display.
+    const port =
+      value
+        .trim()
+        .match(/^[a-z][a-z\d+.-]*:\/\/[^/?#]*:(\d+)(?:[/?#]|$)/iu)?.[1] ??
+      url.port;
+    const host =
+      url.hostname.replace(/^www\./iu, '') + (port ? `:${port}` : '');
+    const path = url.pathname === '/' ? '' : url.pathname;
+    return `${host}${path}${url.search}${url.hash}`;
+  } catch {
+    return value;
+  }
+}
+
 export function getSearchSuggestions(
   input: string,
   data: LocalSearchData = { favorites: FAVORITES, bookmarks: BOOKMARK_FOLDERS },
@@ -107,13 +127,6 @@ export function getSearchSuggestions(
     if (name.includes(query)) return 2;
     if (site.url.toLowerCase().includes(query)) return 3;
     return -1;
-  }
-  function domain(url: string) {
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return url;
-    }
   }
   const seen = new Set<string>();
   const unique = (item: SearchSuggestion) => {
@@ -129,7 +142,7 @@ export function getSearchSuggestions(
     .map(({ site }): SearchSuggestion => ({
       id: `favorite-${site.url}`,
       label: site.name,
-      detail: domain(site.url),
+      detail: formatResultUrl(site.url),
       kind: 'favorite',
       value: site.url,
     }))
@@ -143,7 +156,7 @@ export function getSearchSuggestions(
     .map(({ site, folder }): SearchSuggestion => ({
       id: `bookmark-${folder.id}-${site.url}`,
       label: site.name,
-      detail: `${folder.name} · ${domain(site.url)}`,
+      detail: formatResultUrl(site.url),
       kind: 'bookmark',
       value: site.url,
     }))
@@ -160,7 +173,11 @@ export function isAddressLikeInput(input: string): boolean {
   const value = input.trim();
   if (!value) return false;
   return (
-    /^(?:[a-z][a-z\d+.-]*:|https?(?::|\/|$))/iu.test(value) ||
+    // h/ht remain ambiguous keywords; protect from the first clear HTTP prefix.
+    /^(?:[a-z][a-z\d+.-]*:|htt(?:ps?)?(?::|\/|$))/iu.test(value) ||
+    // A bare valid first octet may become IPv4 after the next keystroke.
+    // Longer numbers, values >255 and numeric phrases remain searchable online.
+    (/^\d{1,3}$/u.test(value) && Number(value) <= 255) ||
     /^(?:localhost|127)(?:[.:/]|$)/iu.test(value) ||
     /^\d{1,3}\.(?:\d{0,3}\.?){0,3}(?:[:/?#]\S*)?$/u.test(value) ||
     /^\[?[a-f\d]*:[a-f\d:]*\]?(?::\d*)?(?:[/?#]\S*)?$/iu.test(value) ||

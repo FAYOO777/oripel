@@ -174,7 +174,7 @@ test('clicking a result works and direct URL Enter keeps its existing behavior',
   await page.goto('/');
   await searchInput(page).fill('figma');
   await searchResults(page)
-    .getByRole('option', { name: /Figma www.figma.com/ })
+    .getByRole('option', { name: /Figma figma.com/ })
     .click();
   await expect(page).toHaveURL('https://www.figma.com/');
   await page.goto('/');
@@ -264,7 +264,7 @@ test('rapid edits reset selection and reduced motion stays usable on narrow scre
   await expect(list.locator('[aria-selected=true]')).toHaveCount(0);
   await expect(input).not.toHaveAttribute('aria-activedescendant');
   await expect(
-    list.getByRole('option', { name: /Figma www.figma.com/ }),
+    list.getByRole('option', { name: /Figma figma.com/ }),
   ).toBeVisible();
   const box = (await island(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);

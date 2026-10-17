@@ -156,7 +156,7 @@ for (const failure of ['network', 'malformed', 'timeout'] as const) {
     const input = page.getByRole('combobox', { name: inputName });
     await input.fill('react');
     await expect(
-      page.getByRole('option', { name: /React 工作空间/ }),
+      page.getByRole('option', { name: /React react.dev/ }),
     ).toBeVisible();
     if (failure === 'timeout') {
       await expect.poll(() => Boolean(pending)).toBe(true);
@@ -268,7 +268,7 @@ test('online preference can disable requests without disabling local search', as
   await page.goto('/');
   await page.getByRole('combobox', { name: inputName }).fill('react');
   await expect(
-    page.getByRole('option', { name: /React 工作空间/ }),
+    page.getByRole('option', { name: /React react.dev/ }),
   ).toBeVisible();
   await page.clock.runFor(1000);
   expect(requests).toEqual([]);
