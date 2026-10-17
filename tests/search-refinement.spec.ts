@@ -194,22 +194,14 @@ test('engine expansion keeps heading anchored, never scrolls a short list, and h
   expect(item.x - region.x).toBe(8);
   expect(region.x + region.width - item.x - item.width).toBe(8);
   expect(region.y + region.height - item.y - item.height).toBe(8);
-  const icons = list.locator('img');
+  const icons = list.locator('[data-slot=search-engine-icon]');
   await expect(icons).toHaveCount(3);
   expect(
     await icons.evaluateAll((nodes) =>
       nodes.every(
         (node) =>
-          (node as HTMLImageElement).complete &&
-          (node as HTMLImageElement).naturalWidth > 0,
-      ),
-    ),
-  ).toBe(true);
-  expect(
-    await icons.evaluateAll((nodes) =>
-      nodes.every(
-        (node) =>
-          new URL((node as HTMLImageElement).src).origin === location.origin,
+          node.tagName.toLowerCase() === 'svg' &&
+          node.getAttribute('fill') === 'currentColor',
       ),
     ),
   ).toBe(true);

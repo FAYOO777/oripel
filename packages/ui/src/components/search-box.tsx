@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useCallback,
   useId,
   useLayoutEffect,
   useMemo,
@@ -16,6 +17,7 @@ import {
   ChevronDown,
   Globe,
   Search,
+  X,
 } from 'lucide-react';
 import {
   SEARCH_ENGINES,
@@ -28,9 +30,8 @@ import {
 } from '@fff/core/search';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
-import googleIcon from '../assets/engines/google.ico';
-import bingIcon from '../assets/engines/bing.ico';
-import duckduckgoIcon from '../assets/engines/duckduckgo.ico';
+import { SearchEngineIcon } from './search-engine-icon';
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
 import {
   InputGroup,
@@ -43,12 +44,6 @@ import {
 function SearchResultsSurface(props: ComponentProps<'div'>) {
   return <div {...props} />;
 }
-
-const ENGINE_ICONS: Record<SearchEngineId, string> = {
-  google: googleIcon,
-  bing: bingIcon,
-  duckduckgo: duckduckgoIcon,
-};
 
 export function SearchBox({
   engineId,
@@ -122,6 +117,80 @@ export function SearchBox({
     window.addEventListener('keydown', focusSearch);
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
+
+  const changeQuery = useCallback(
+    (value: string) => {
+      setQuery(value);
+      onQueryChange(value);
+      setPanel('suggestions');
+      if (value.trim()) {
+        setSuggestionQuery(value);
+        if (listRef.current) listRef.current.scrollTop = 0;
+      }
+      setSelectedId('');
+      setDismissed(false);
+    },
+    [onQueryChange],
+  );
+
+  useEffect(() => {
+    function canResumeTyping() {
+      const input = inputRef.current;
+      const canvas = input?.closest<HTMLElement>('[data-type-to-search]');
+      const active = document.activeElement;
+      return (
+        input &&
+        canvas &&
+        canvas.getClientRects().length > 0 &&
+        !canvas.closest('[hidden], [inert], [aria-hidden="true"]') &&
+        !(panel === 'engines' && !dismissed) &&
+        (active === document.body ||
+          active === document.documentElement ||
+          active === canvas) &&
+        !document.querySelector(
+          'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [data-slot="popover-content"][data-state="open"]',
+        )
+      );
+    }
+    function focusAtEnd() {
+      const input = inputRef.current!;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
+      return input;
+    }
+    function typeFromCanvas(event: globalThis.KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        !canResumeTyping()
+      )
+        return;
+      if (
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.key === 'Process' ||
+        event.key === 'Dead'
+      ) {
+        // Focus before the IME starts; its native composition inserts the text.
+        focusAtEnd();
+      } else if (event.key.length === 1) {
+        event.preventDefault();
+        const input = focusAtEnd();
+        changeQuery(input.value + event.key);
+      }
+    }
+    function beginComposition() {
+      if (canResumeTyping()) focusAtEnd();
+    }
+    window.addEventListener('keydown', typeFromCanvas);
+    window.addEventListener('compositionstart', beginComposition);
+    return () => {
+      window.removeEventListener('keydown', typeFromCanvas);
+      window.removeEventListener('compositionstart', beginComposition);
+    };
+  }, [changeQuery, panel, dismissed]);
 
   useEffect(() => {
     function dismissOutside(event: PointerEvent) {
@@ -199,15 +268,29 @@ export function SearchBox({
     }
   }
 
-  function activate(item: SearchSuggestion) {
-    if (!open) return;
-    window.location.assign(
-      item.kind === 'search' ? getSearchUrl(item.value, engineId) : item.value,
-    );
+  function resultHref(item: SearchSuggestion) {
+    return item.kind === 'search'
+      ? getSearchUrl(item.value, engineId)
+      : item.value;
   }
 
-  function submit(event?: FormEvent<HTMLFormElement>) {
+  function activate(item: SearchSuggestion) {
+    if (open) window.location.assign(resultHref(item));
+  }
+
+  function submitInput(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    const destination = resolveDestination(query, engineId);
+    if (destination) window.location.assign(destination);
+  }
+
+  function clearQuery() {
+    inputRef.current?.focus();
+    changeQuery('');
+    setDismissed(true);
+  }
+
+  function submitSelection() {
     if (open && panel === 'engines') {
       const engine = enabledEngines.find(
         ({ id }) => `engine-${id}` === selectedId,
@@ -221,10 +304,7 @@ export function SearchBox({
           .find((item) => item.id === selectedId)
       : undefined;
     if (selected) activate(selected);
-    else {
-      const destination = resolveDestination(query, engineId);
-      if (destination) window.location.assign(destination);
-    }
+    else submitInput();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -235,7 +315,7 @@ export function SearchBox({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      submit();
+      submitSelection();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       setDismissed(true);
@@ -250,7 +330,7 @@ export function SearchBox({
     <form
       ref={formRef}
       role="search"
-      onSubmit={submit}
+      onSubmit={submitInput}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setDismissed(true);
@@ -301,44 +381,58 @@ export function SearchBox({
               spellCheck={false}
               enterKeyHint="go"
               value={query}
-              onChange={(event) => {
-                const value = event.target.value;
-                setQuery(value);
-                onQueryChange(value);
-                setPanel('suggestions');
-                if (value.trim()) {
-                  setSuggestionQuery(value);
-                  if (listRef.current) listRef.current.scrollTop = 0;
-                }
-                setSelectedId('');
-                setDismissed(false);
-              }}
+              onChange={(event) => changeQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (!open && (event.key === 'Home' || event.key === 'End'))
                   event.stopPropagation();
               }}
             />
             <InputGroupAddon>
-              <InputGroupButton
-                size="sm"
-                className="text-muted-foreground"
-                aria-label={`切换搜索引擎，当前 ${engine.name}`}
-                aria-haspopup="listbox"
-                aria-expanded={open && panel === 'engines'}
-                aria-controls={listId}
-                onClick={showEngines}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    showEngines();
-                  }
-                }}
-              >
-                {engine.name}
-                <ChevronDown />
-              </InputGroupButton>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <InputGroupButton
+                    size="sm"
+                    className="h-10 gap-2 px-2.5 text-muted-foreground"
+                    aria-label={`切换搜索引擎，当前 ${engine.name}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={open && panel === 'engines'}
+                    aria-controls={listId}
+                    onClick={showEngines}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === 'ArrowDown' ||
+                        event.key === 'ArrowUp'
+                      ) {
+                        event.preventDefault();
+                        showEngines();
+                      }
+                    }}
+                  >
+                    <SearchEngineIcon
+                      engineId={engineId}
+                      className="size-4.5 shrink-0"
+                    />
+                    <ChevronDown className="size-3.5" />
+                  </InputGroupButton>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={8}>
+                  切换搜索引擎 · {engine.name}
+                </TooltipContent>
+              </Tooltip>
             </InputGroupAddon>
             <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                variant="ghost"
+                size="icon-sm"
+                className={`text-muted-foreground ${query ? '' : 'invisible pointer-events-none'}`}
+                aria-label="清空搜索内容"
+                aria-hidden={!query}
+                disabled={!query}
+                tabIndex={query ? 0 : -1}
+                onClick={clearQuery}
+              >
+                <X />
+              </InputGroupButton>
               <InputGroupButton
                 type="submit"
                 variant="ghost"
@@ -390,13 +484,9 @@ export function SearchBox({
                           option.id === engineId ? '当前引擎' : undefined
                         }
                       >
-                        <img
-                          aria-hidden="true"
-                          alt=""
-                          src={ENGINE_ICONS[option.id]}
-                          width={20}
-                          height={20}
-                          className="size-5 shrink-0 object-contain"
+                        <SearchEngineIcon
+                          engineId={option.id}
+                          className="size-5 shrink-0 text-muted-foreground"
                         />
                         <span className="flex-1">{option.name}</span>
                         {option.id === engineId && (
@@ -431,10 +521,17 @@ export function SearchBox({
                           key={item.id}
                           value={item.id}
                           asChild
-                          onSelect={() => activate(item)}
                           className="gap-3 rounded-md px-3 py-2"
                         >
-                          <div id={optionId(item.id)}>
+                          <a
+                            id={optionId(item.id)}
+                            href={resultHref(item)}
+                            onKeyDown={(event) => {
+                              // A focused link's Enter belongs to the browser, not cmdk.
+                              if (event.key === 'Enter')
+                                event.stopPropagation();
+                            }}
+                          >
                             <Icon />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate">
@@ -451,7 +548,7 @@ export function SearchBox({
                                 {engine.name}
                               </span>
                             )}
-                          </div>
+                          </a>
                         </CommandItem>
                       );
                     })}

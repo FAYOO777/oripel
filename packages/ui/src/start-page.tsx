@@ -45,6 +45,7 @@ export function StartPage({
       >
         <main
           id="search-canvas"
+          data-type-to-search
           className="relative min-h-svh min-w-0 flex-1"
           tabIndex={-1}
         >

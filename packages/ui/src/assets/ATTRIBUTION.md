@@ -18,10 +18,13 @@
 
 # 搜索引擎标识
 
-以下为各引擎官方网站提供的 favicon，2026-10-17 下载，原样本地打包，仅用于标识搜索服务，不是自行绘制或字母占位：
-
-- Google：`engines/google.ico`，来源 https://www.google.com/favicon.ico
-- Bing：`engines/bing.ico`，来源 https://www.bing.com/favicon.ico
-- DuckDuckGo：`engines/duckduckgo.ico`，来源 https://duckduckgo.com/favicon.ico
-
-图标及商标权利归各自品牌所有，不将其宣称为本项目原创或开源授权资产。运行时不向外部图标服务发送请求。
+- 来源：Simple Icons 11.15.0，https://github.com/simple-icons/simple-icons/tree/11.15.0/icons
+- Google：`google.svg`；Bing：`microsoftbing.svg`；DuckDuckGo：`duckduckgo.svg`。
+- 使用源文件原始 path 与 24×24 viewBox；在 `components/search-engine-icon.tsx` 内联为 SVG，以 `currentColor` 继承主题颜色，顶部和列表共用。
+- 许可：CC0 1.0 Universal，原文保留于 `engines/Simple-Icons-LICENSE.txt`，并复制到两端构建产物。
+- 来源文件：
+  - https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/google.svg
+  - https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/microsoftbing.svg
+  - https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/duckduckgo.svg
+- 原图标作者：Simple Icons contributors。品牌及商标仍归各自权利人所有；CC0 不授予商标权。
+- 已替换前轮的彩色 favicon。图标随应用打包，无远程图标加载或运行时图标库依赖。

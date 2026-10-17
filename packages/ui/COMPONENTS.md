@@ -76,7 +76,7 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 ## 精细化第一阶段
 
 - 搜索建议与引擎选择共用既有 `CommandList`，互斥展示；保持同一实体边框、540px 宽度与原有 180ms 高度过渡。
-- 引擎列表复用 Command 的方向键选择、滚入视野与 pointer 选择；启用及排序由偏好中的 `enabledEngineIds` 管理，界面暂不提供管理入口。引擎图标采用各官方网站 favicon 的本地副本，来源见 assets/ATTRIBUTION.md。
+- 引擎列表复用 Command 的方向键选择、滚入视野与 pointer 选择；启用及排序由偏好中的 `enabledEngineIds` 管理，界面暂不提供管理入口。引擎图标现统一使用 Simple Icons 的本地单色 SVG，来源与 CC0 许可见 assets/ATTRIBUTION.md。
 - 选中引擎后保留输入并恢复建议，空输入则收起；列表退出后输入保留焦点，外部点击关闭且不抢回焦点。
 - 输入焦点只轻微改变原边框颜色；保留按钮的键盘焦点提示，未处理 Dark Reader 干预。
 - 欢迎语留在原位置，仅根据非空输入切换透明度，没有初始入场动画。
@@ -88,3 +88,11 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 - 核心模块只做名称／URL 匹配、排序与展示层去重，不匹配文件夹名；底层收藏不变。
 - 失焦和岛外点击收起且保留输入，重新聚焦／点击输入框恢复；输入焦点、面板模式、内容与展开状态分别维护。
 - 取消、地址过滤、三引擎接口、Web 同源转接与扩展权限详见 SEARCH.md。原有高度过渡和细滚动条保持。
+
+## 搜索操作与图标统一
+
+- CommandItem 结果通过 asChild 使用真实 `a href`；点击沿用浏览器默认行为，不再绑定导航 onSelect，避免重复跳转。输入框 Enter 仍执行主动选择；聚焦到链接本身后 Enter 交给原生链接。
+- 表单提交只处理原输入；清空按钮复用 InputGroupButton 与 Lucide X，始终预留位置，避免输入宽度跳动。
+- 顶部引擎入口复用 Tooltip、InputGroupButton；顶部及列表共用 SearchEngineIcon，使用 Simple Icons 11.15.0 的原始 path 与 currentColor。无新增运行依赖。
+- 首页画布通过 data-type-to-search 明确启用直接键入；只处理画布空闲焦点，避开修饰键、编辑器、菜单和对话框。组合输入先恢复焦点，再由原生输入法插入，不手动拼接组合文字。
+- 移除 SidebarProvider 的 Ctrl/Cmd+B 全局监听，不引入折叠行为。测量、高度过渡、在线建议请求及本地算法沿用原实现。
