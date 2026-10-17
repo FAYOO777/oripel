@@ -331,7 +331,9 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
   );
 });
 
-test('Chinese IME confirmation does not submit search', async ({ page }) => {
+test('composition Enter is not cancelled and does not submit search', async ({
+  page,
+}) => {
   await page.goto('/');
   const input = page.getByRole('combobox', { name: '搜索或输入网址' });
   await input.fill('中文输入');
@@ -346,7 +348,8 @@ test('Chinese IME confirmation does not submit search', async ({ page }) => {
       }),
     ),
   );
-  expect(accepted).toBe(false);
+  // This only tests the event guard; it does not run an OS candidate window.
+  expect(accepted).toBe(true);
   await expect(page).toHaveURL('http://192.168.5.112:5173/');
   await expect(input).toHaveValue('中文输入');
 });

@@ -55,8 +55,9 @@ export function StartPage({
               className="size-9 border bg-sidebar shadow-sm"
             />
           </div>
-          <div className="search-stage space-y-6">
+          <div data-search-background className="search-stage space-y-6">
             <h1
+              data-search-background
               data-hidden={hasQuery}
               aria-hidden={hasQuery}
               className="search-greeting text-center text-xl font-normal tracking-wide text-white sm:text-2xl"

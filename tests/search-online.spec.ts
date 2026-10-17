@@ -238,7 +238,8 @@ test('outside click and keyboard blur collapse without clearing; refocus/click r
   await page.mouse.click(1300, 200);
   await expect(frame).toHaveCSS('height', '60px');
   await expect(input).toHaveValue('react');
-  await input.focus();
+  await expect(input).toBeFocused();
+  await input.click();
   await expect(page.getByRole('listbox', { name: '搜索结果' })).toBeVisible();
   await input.press('Escape');
   await expect(frame).toHaveCSS('height', '60px');
@@ -343,3 +344,80 @@ test('provider formats are validated and engines keep separate services', () => 
   expect(canRequestSuggestions('')).toBe(false);
   expect(canRequestSuggestions('a'.repeat(201))).toBe(false);
 });
+
+test('online suggestions are trimmed and deduplicated before keeping the first five in provider order', () => {
+  expect(
+    parseOnlineSuggestions([
+      'query',
+      [' c ', 'c', '', null, 'a', ' a ', 42, 'e', 'b', 'd', 'f', 'g'],
+    ]),
+  ).toEqual(['c', 'a', 'e', 'b', 'd']);
+  expect(parseOnlineSuggestions(['query', ['one', 'one', 'two']])).toEqual([
+    'one',
+    'two',
+  ]);
+  expect(parseOnlineSuggestions(['query', []])).toEqual([]);
+});
+
+for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
+  test(`${engine} shows at most five online suggestions without limiting local groups or keyboard navigation`, async ({
+    page,
+  }) => {
+    await page.addInitScript((engine) => {
+      localStorage.setItem(
+        'fff-start:preferences:v1',
+        JSON.stringify({ engine }),
+      );
+    }, engine);
+    const values = ['t z', 't a', 't y', 't b', 't x'];
+    await page.route('**/__fff/suggestions/**', (route) => {
+      expect(new URL(route.request().url()).pathname).toBe(
+        `/__fff/suggestions/${engine}`,
+      );
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify([
+          't',
+          [values[0], values[0], ...values.slice(1), 't sixth', 't seventh'],
+        ]),
+      });
+    });
+    await page.goto('/');
+    const input = page.getByRole('combobox', { name: inputName });
+    const list = page.getByRole('listbox', { name: '搜索结果' });
+    await input.fill('t');
+    const online = list.getByRole('group', {
+      name: '在线搜索建议',
+      exact: true,
+    });
+    const options = online.getByRole('option');
+    await expect(options).toHaveCount(5);
+    expect(await options.locator('span.block').allTextContents()).toEqual(
+      values,
+    );
+    const local = getSearchSuggestions('t');
+    for (const group of local) {
+      await expect(
+        list
+          .getByRole('group', { name: group.label, exact: true })
+          .getByRole('option'),
+      ).toHaveCount(group.items.length);
+    }
+    expect(local.some((group) => group.items.length > 5)).toBe(true);
+    expect(
+      await list.locator('[cmdk-group-heading]').allTextContents(),
+    ).toEqual(['在线搜索建议', '常用网站', '书签']);
+    const labels = [
+      ...values,
+      ...local.flatMap((group) => group.items.map((item) => item.label)),
+    ];
+    await expect(list.getByRole('option')).toHaveCount(labels.length);
+    for (const label of [...labels, labels[0]!]) {
+      await input.press('ArrowDown');
+      await expect(list.getByRole('option', { selected: true })).toContainText(
+        label,
+      );
+      await expect(input).toHaveValue('t');
+    }
+  });
+}

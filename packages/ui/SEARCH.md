@@ -12,7 +12,7 @@
 | -------------------------------------- | ---------------------------------------------------------------------------------- |
 | `src/components/search-box.tsx`        | InputGroup、Command 的组合；输入、面板、焦点与显式选择；引擎互斥面板；稳定 ARIA ID |
 | `src/hooks/use-online-suggestions.ts`  | 250ms 防抖、4 秒请求超时、取消及晚到结果隔离；不显示加载提示                       |
-| `../core/src/online-suggestions.ts`    | 三引擎独立接口、响应校验、最多 8 条建议、请求前地址门禁                            |
+| `../core/src/online-suggestions.ts`    | 三引擎独立接口、响应校验、去重后最多 5 条建议、请求前地址门禁                      |
 | `../core/src/search.ts`                | 搜索／网址跳转；本地名称与 URL 的精确排序、展示层去重；地址识别                    |
 | `../../apps/web/suggestion-relay.ts`   | 本地 Vite dev/preview 的固定服务转接，服务端再次执行地址门禁                       |
 | `../core/src/preferences.ts`           | 兼容已有偏好，补充启用引擎顺序与默认开启的建议开关                                 |
@@ -42,7 +42,7 @@ Firefox 新标签页使用扩展页直接 fetch。仅申请 `suggestqueries.goog
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/host_permissions
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings
 
-开发 VM 没有 Firefox 可执行文件：Firefox MV3 已进行类型和构建验证，扩展中的实际跨域 fetch／授权行为仍需在目标 Firefox 临时加载验收，未将 Web 转接成功当作扩展运行成功。
+Firefox MV3 已进行类型和构建验证，扩展中的实际跨域 fetch／授权行为仍需在目标 Firefox 临时加载验收，未将 Web 转接成功当作扩展运行成功。当前 VM 已下载 Playwright Firefox，但缺少 GTK 等运行库，未进行 Firefox 自动化运行验收。
 
 ## 数据与交互边界
 
@@ -73,8 +73,20 @@ Firefox 新标签页使用扩展页直接 fetch。仅申请 `suggestqueries.goog
 
 表单与右侧箭头使用 submitInput，仅处理原始输入；输入框 Enter 使用 submitSelection，保留选择优先规则。清空入口始终占用固定按钮宽度，空输入时不可见／不可聚焦；清空后收起、保留输入焦点、恢复既有欢迎语动画。
 
-直接键入只在 StartPage 的 data-type-to-search 画布启用，活动焦点必须是画布／body／documentElement，且没有弹层、菜单或引擎面板。普通单字符在恢复焦点后追加一次；Process／229／compositionstart／Dead 只恢复焦点，组合内容交给原生输入法处理。修饰键、其他编辑器与控件不接管。将来切换页面时应卸载首页，或移除／禁用此画布标记；遮挡的首页应使用 inert／hidden。原有显式 Ctrl/Cmd+K 入口保留。
+初版在画布失焦后通过全局 keydown 追加英文首字符，并尝试在 Process／229／compositionstart 时恢复输入焦点；用户在 Zen 实测中文输入法无法正常启动，说明此恢复时机不可靠。此方案已由下述原生焦点保留方案替代，原有显式 Ctrl/Cmd+K 入口保留。
 
 顶部仅显示单色 Logo 与箭头，accessible label 与 Tooltip 提供引擎名称；列表沿用名称及当前勾选。Simple Icons 11.15.0 的三个原始路径内联为 currentColor SVG，源码及两端产物保留 CC0 许可，无远程资源请求。侧栏只移除无效 Ctrl/Cmd+B 监听，布局及移动抽屉不变。
 
 新增 search-actions.spec.ts 使用完整 Chromium 通道验证原生新标签页；headless shell 在单独的空白 HTTP 页面原生链接上也会停滞后台标签，因此不用于这部分验收。Ctrl/中键会实际创建页面并检查原页面、标签数量及目标 origin/path/query，Google 可能附加浏览器自己的参数。Meta-click 检查应用不取消默认行为；当前 Linux VM 未做 macOS Cmd 实机验收。中文组合输入通过 Chromium 原生 CDP composition/commit 流程验证，不能替代所有系统输入法实机测试。原有动画逐帧、异步建议和本地算法回归继续执行。
+
+## 壁纸点击与中文输入兼容（基准 5d0173e）
+
+桌面鼠标主键点击首页无交互壁纸、欢迎语或其留白时，在 pointerdown 中阻止默认焦点转移。搜索框已聚焦时不重复 focus、不移动光标；从侧栏控件返回时先恢复输入焦点，再收起建议并清除选择。没有全局字符拼接、延迟抢焦点或全局 compositionstart 恢复。只有显式标记的背景节点参与，表单、链接、按钮、编辑器、弹层、修饰键点击、右键与触屏均不接管。将来切换页面时卸载首页，或移除／禁用 data-type-to-search 标记。
+
+输入框在组合输入期间将按键在到达 cmdk 前 stopPropagation，不 preventDefault；方向键、空格、数字、Enter、Esc 交回原生输入法，避免选候选时切换建议或提交搜索。composition 状态仍用于原有在线建议请求门禁；高度测量、180ms 过渡、欢迎语和引擎切换逻辑未修改。设计依据：[UI Events 的 composition 事件与焦点目标](https://www.w3.org/TR/uievents/#events-compositionevents)。
+
+三引擎共用 parseOnlineSuggestions，在过滤、trim 和去重后按原顺序 slice(0, 5)。Web 同源转接与扩展直接请求使用同一处理；不裁剪本地分组，也不通过样式隐藏结果，因此键盘列表只含实际保留项。
+
+回归验证点击前后无 blur、焦点在第一按键前已就位、英文首字符来自可信 beforeinput、原文字与光标保留、建议收起及重新打开、组合期间按键不被取消、三引擎五条上限与完整本地列表。CDP 仅测试组合输入更新／提交，合成按键仅检查应用事件处理边界，**均不代表真实拼音输入法与候选窗口已验证**。
+
+待用户在 Zen 实测：点击壁纸后切换中文输入法，输入拼音并用空格／数字／方向键／Enter 选词；确认候选正常、首字不丢、不重复、不提前搜索。再检查中英混输、已有文字续写、Esc 收起后继续输入，以及点击侧栏／设置后返回壁纸的行为。

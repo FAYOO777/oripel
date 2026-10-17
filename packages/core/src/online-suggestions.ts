@@ -39,7 +39,7 @@ export function parseOnlineSuggestions(data: unknown): string[] {
         )
         .map((value) => value.trim()),
     ),
-  ].slice(0, 8);
+  ].slice(0, 5);
 }
 
 export async function fetchOnlineSuggestions(

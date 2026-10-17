@@ -134,67 +134,35 @@ export function SearchBox({
   );
 
   useEffect(() => {
-    function canResumeTyping() {
-      const input = inputRef.current;
-      const canvas = input?.closest<HTMLElement>('[data-type-to-search]');
-      const active = document.activeElement;
-      return (
-        input &&
-        canvas &&
-        canvas.getClientRects().length > 0 &&
-        !canvas.closest('[hidden], [inert], [aria-hidden="true"]') &&
-        !(panel === 'engines' && !dismissed) &&
-        (active === document.body ||
-          active === document.documentElement ||
-          active === canvas) &&
-        !document.querySelector(
-          'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [data-slot="popover-content"][data-state="open"]',
-        )
-      );
-    }
-    function focusAtEnd() {
-      const input = inputRef.current!;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
-      return input;
-    }
-    function typeFromCanvas(event: globalThis.KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        !canResumeTyping()
-      )
-        return;
-      if (
-        event.isComposing ||
-        event.keyCode === 229 ||
-        event.key === 'Process' ||
-        event.key === 'Dead'
-      ) {
-        // Focus before the IME starts; its native composition inserts the text.
-        focusAtEnd();
-      } else if (event.key.length === 1) {
-        event.preventDefault();
-        const input = focusAtEnd();
-        changeQuery(input.value + event.key);
-      }
-    }
-    function beginComposition() {
-      if (canResumeTyping()) focusAtEnd();
-    }
-    window.addEventListener('keydown', typeFromCanvas);
-    window.addEventListener('compositionstart', beginComposition);
-    return () => {
-      window.removeEventListener('keydown', typeFromCanvas);
-      window.removeEventListener('compositionstart', beginComposition);
-    };
-  }, [changeQuery, panel, dismissed]);
-
-  useEffect(() => {
     function dismissOutside(event: PointerEvent) {
       if (!formRef.current?.contains(event.target as Node)) {
+        const input = inputRef.current;
+        const canvas = input?.closest<HTMLElement>('[data-type-to-search]');
+        const target = event.target;
+        if (
+          !event.defaultPrevented &&
+          event.pointerType === 'mouse' &&
+          event.button === 0 &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          target instanceof HTMLElement &&
+          canvas?.contains(target) &&
+          (target === canvas ||
+            target.hasAttribute('data-search-background')) &&
+          !canvas.closest('[hidden], [inert], [aria-hidden="true"]') &&
+          !document.querySelector(
+            'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [data-slot="popover-content"][data-state="open"]',
+          )
+        ) {
+          // Keep a native text-input target before the OS starts composition.
+          // Only blank desktop canvas clicks opt in; controls and touch keep
+          // their default focus behavior. Focus first, then dismiss the panel.
+          event.preventDefault();
+          if (document.activeElement !== input)
+            input?.focus({ preventScroll: true });
+        }
         setDismissed(true);
         setSelectedId('');
       }
@@ -309,10 +277,6 @@ export function SearchBox({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== inputRef.current) return;
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
-      if (event.key === 'Enter') event.preventDefault();
-      return;
-    }
     if (event.key === 'Enter') {
       event.preventDefault();
       submitSelection();
@@ -383,6 +347,16 @@ export function SearchBox({
               value={query}
               onChange={(event) => changeQuery(event.target.value)}
               onKeyDown={(event) => {
+                if (
+                  composing ||
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229
+                ) {
+                  // Candidate navigation/confirmation belongs to the IME.
+                  // Stop before cmdk without cancelling the native key action.
+                  event.stopPropagation();
+                  return;
+                }
                 if (!open && (event.key === 'Home' || event.key === 'End'))
                   event.stopPropagation();
               }}

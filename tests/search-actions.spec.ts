@@ -198,7 +198,22 @@ test('typing from the wallpaper preserves first character, existing text, and up
   await page.goto('/');
   const input = inputOf(page);
   await page.mouse.click(1300, 200);
+  // Focus must exist before the first key, without a keydown recovery handler.
+  await expect(input).toBeFocused();
+  await input.evaluate((node) => {
+    node.addEventListener(
+      'beforeinput',
+      (event) => {
+        node.setAttribute(
+          'data-native-first-character',
+          `${event.isTrusted}:${(event as InputEvent).data}`,
+        );
+      },
+      { once: true },
+    );
+  });
   await page.keyboard.type('React');
+  await expect(input).toHaveAttribute('data-native-first-character', 'true:R');
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('React');
   await page.mouse.click(1300, 200);
@@ -207,7 +222,65 @@ test('typing from the wallpaper preserves first character, existing text, and up
   await expect(input).toHaveValue('React docs');
 });
 
-test('IME started from the wallpaper commits Chinese once and preserves the prefix', async ({
+test('blank wallpaper, greeting and canvas gap close panels without blurring the native input', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = inputOf(page);
+  await input.fill('react');
+  await input.press('ArrowUp');
+  const before = await input.boundingBox();
+  await input.evaluate((node: HTMLInputElement) => {
+    node.setSelectionRange(2, 4);
+    node.addEventListener('blur', () =>
+      node.setAttribute('data-blurred', 'true'),
+    );
+  });
+  for (const target of ['wallpaper', 'greeting', 'gap']) {
+    if (target === 'wallpaper') await page.mouse.click(1300, 200);
+    else if (target === 'greeting')
+      await page.locator('.search-greeting').click();
+    else
+      await page.locator('.search-stage').click({ position: { x: 2, y: 40 } });
+    await expect(input).toBeFocused();
+    await expect(input).not.toHaveAttribute('data-blurred');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).not.toHaveAttribute('aria-activedescendant');
+    await expect(input).toHaveValue('react');
+    expect(
+      await input.evaluate((node: HTMLInputElement) => [
+        node.selectionStart,
+        node.selectionEnd,
+      ]),
+    ).toEqual([2, 4]);
+    await expect(page.locator('.search-island')).toHaveCSS('height', '60px');
+    expect(await input.boundingBox()).toEqual(before);
+  }
+  await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
+  await expect(page.getByRole('listbox', { name: '搜索引擎' })).toBeVisible();
+  await page.mouse.click(1300, 200);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await input.click();
+  await expect(page.getByRole('listbox', { name: '搜索结果' })).toBeVisible();
+});
+
+test('clicking blank wallpaper after a sidebar control restores input focus before any key is pressed', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = inputOf(page);
+  await input.fill('已有 ');
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await expect(input).not.toBeFocused();
+  await page.mouse.click(1300, 200);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.type('text');
+  await expect(input).toHaveValue('已有 text');
+});
+
+test('native composition after a wallpaper click commits Chinese once and preserves the prefix (not a real system IME test)', async ({
   page,
   context,
 }) => {
@@ -215,31 +288,36 @@ test('IME started from the wallpaper commits Chinese once and preserves the pref
   const input = inputOf(page);
   await input.fill('已有 ');
   await page.mouse.click(1300, 200);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Input.dispatchKeyEvent', {
-    type: 'keyDown',
-    key: 'Process',
-    code: 'KeyZ',
-    windowsVirtualKeyCode: 229,
-  });
   await expect(input).toBeFocused();
+  const cdp = await context.newCDPSession(page);
   await cdp.send('Input.imeSetComposition', {
-    text: '中',
-    selectionStart: 1,
-    selectionEnd: 1,
+    text: 'zhongwen',
+    selectionStart: 8,
+    selectionEnd: 8,
   });
+  // These synthetic keys only check the app's guards, not an OS candidate UI.
+  const keys = await input.evaluate((node) => {
+    return [{ isComposing: true }, { keyCode: 229 }, {}].flatMap((flags) =>
+      ['ArrowDown', 'ArrowUp', ' ', '1', 'Enter', 'Escape'].map((key) => {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          ...flags,
+          bubbles: true,
+          cancelable: true,
+        });
+        node.dispatchEvent(event);
+        return { key, prevented: event.defaultPrevented };
+      }),
+    );
+  });
+  expect(keys.every((event) => !event.prevented)).toBe(true);
+  await expect(input).not.toHaveAttribute('aria-activedescendant');
   await cdp.send('Input.imeSetComposition', {
     text: '中文',
     selectionStart: 2,
     selectionEnd: 2,
   });
   await cdp.send('Input.insertText', { text: '中文' });
-  await cdp.send('Input.dispatchKeyEvent', {
-    type: 'keyUp',
-    key: 'Process',
-    code: 'KeyZ',
-    windowsVirtualKeyCode: 229,
-  });
   await expect(input).toHaveValue('已有 中文');
   await expect(page).toHaveURL('http://192.168.5.112:5173/');
   await cdp.detach();
@@ -289,12 +367,12 @@ test('typing does not steal focus from editable fields, controls, overlays, engi
     host.id = 'other-fields';
     host.style.cssText = 'position:fixed;top:10px;right:10px;z-index:100';
     host.innerHTML =
-      '<input aria-label="other input"><textarea aria-label="other textarea"></textarea><div contenteditable="true" aria-label="editor"></div><button>Other control</button>';
-    document.body.append(host);
+      '<input aria-label="other input"><textarea aria-label="other textarea"></textarea><div contenteditable="true" aria-label="editor" style="min-height:24px"></div><button>Other control</button>';
+    document.getElementById('search-canvas')!.append(host);
   });
   for (const name of ['other input', 'other textarea', 'editor']) {
     const field = page.getByLabel(name);
-    await field.focus();
+    await field.click();
     await page.keyboard.type('text');
     await expect(field).toBeFocused();
   }
@@ -314,9 +392,11 @@ test('typing does not steal focus from editable fields, controls, overlays, engi
   await page.keyboard.type('r');
   await expect(inputOf(page)).toHaveValue('originalr');
   await page.mouse.click(1300, 200);
-  await page
-    .locator('#search-canvas')
-    .evaluate((node) => node.removeAttribute('data-type-to-search'));
+  await page.locator('#search-canvas').evaluate((node) => {
+    node.removeAttribute('data-type-to-search');
+    (node as HTMLElement).focus();
+  });
+  await page.mouse.click(1300, 200);
   await page.keyboard.type('z');
   await expect(inputOf(page)).not.toBeFocused();
   await expect(inputOf(page)).toHaveValue('originalr');

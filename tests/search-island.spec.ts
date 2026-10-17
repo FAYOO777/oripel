@@ -81,7 +81,8 @@ test('Escape keeps the query closed until editing or arrow navigation; clearing 
   await expect(input).not.toHaveAttribute('aria-activedescendant');
   await expect(island(page)).toHaveCSS('height', '60px');
   await page.mouse.click(1200, 150);
-  await input.focus();
+  await expect(input).toBeFocused();
+  await input.click();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
   await input.press('Escape');
   await input.press('ArrowDown');
