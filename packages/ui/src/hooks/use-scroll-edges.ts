@@ -30,6 +30,8 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
         return;
       }
       if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      // A vertical wheel over a horizontal strip must not scroll it or its ancestors vertically.
+      event.preventDefault();
       const unit =
         event.deltaMode === 1
           ? 16
@@ -43,10 +45,7 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
           element.scrollLeft + event.deltaY * unit,
         ),
       );
-      if (next !== element.scrollLeft) {
-        event.preventDefault();
-        element.scrollLeft = next;
-      }
+      element.scrollLeft = next;
     }
     observe();
     element.addEventListener('scroll', update, { passive: true });

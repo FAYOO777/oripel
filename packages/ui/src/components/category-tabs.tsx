@@ -13,6 +13,21 @@ interface Drag {
   started: boolean;
 }
 
+function positionDraggedTab(list: HTMLDivElement, active: Drag) {
+  const tab = [...list.querySelectorAll<HTMLElement>('[data-category]')].find(
+    (tab) => tab.dataset.category === active.id,
+  );
+  if (!tab) return;
+  const x = Math.max(
+    0,
+    Math.min(
+      list.clientWidth - tab.offsetWidth,
+      active.x - list.getBoundingClientRect().left - active.offset,
+    ),
+  );
+  tab.style.transform = `translateX(${x + list.scrollLeft - tab.offsetLeft}px)`;
+}
+
 export function CategoryTabs({
   categories,
   value,
@@ -59,6 +74,8 @@ export function CategoryTabs({
         );
       positions.current.set(id, next);
     }
+    // Reordering changes offsetLeft; keep the dragged tab bounded in the same frame.
+    if (drag.current?.started) positionDraggedTab(list, drag.current);
     if (!drag.current?.started) {
       const selected = [
         ...list.querySelectorAll<HTMLElement>('[data-category]'),
@@ -88,9 +105,7 @@ export function CategoryTabs({
     if (!list || !active?.started) return;
     const left = list.getBoundingClientRect().left;
     const tabs = [...list.querySelectorAll<HTMLElement>('[data-category]')];
-    const dragged = tabs.find((tab) => tab.dataset.category === active.id);
-    if (!dragged) return;
-    dragged.style.transform = `translateX(${active.x - left + list.scrollLeft - active.offset - dragged.offsetLeft}px)`;
+    positionDraggedTab(list, active);
     const remaining = currentIds.current.filter((id) => id !== active.id);
     const index = remaining.filter((id) => {
       const tab = tabs.find((tab) => tab.dataset.category === id);
@@ -122,7 +137,17 @@ export function CategoryTabs({
         : active.x > bounds.right - edge
           ? Math.min(8, (active.x - bounds.right + edge) / 3)
           : 0;
-    list.scrollLeft += delta;
+    // Transforms must never create additional scroll range during a drag.
+    const contentWidth = Math.max(
+      0,
+      ...[...list.querySelectorAll<HTMLElement>('[data-category]')].map(
+        (tab) => tab.offsetLeft + tab.offsetWidth,
+      ),
+    );
+    list.scrollLeft = Math.max(
+      0,
+      Math.min(contentWidth - list.clientWidth, list.scrollLeft + delta),
+    );
     arrange();
     frame.current = requestAnimationFrame(autoScroll);
   }
@@ -185,7 +210,7 @@ export function CategoryTabs({
   return (
     <TabsList
       ref={ref}
-      className="nav-scroll category-tabs relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto rounded-lg bg-transparent p-0"
+      className="nav-scroll category-tabs relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0"
       data-axis="x"
       tabIndex={-1}
       aria-label="常用网站分类"
@@ -221,7 +246,7 @@ export function CategoryTabs({
             key={id}
             value={id}
             data-category={id}
-            className="shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+            className="shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] after:hidden focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
             onPointerDown={(event) => {
               if (
                 event.button ||

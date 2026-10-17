@@ -228,6 +228,70 @@ test('small click movement switches tabs without saving a reorder', async ({
   expect((await saved(page)).navigation?.categoryOrder ?? []).toEqual([]);
 });
 
+test('category wheel cannot move tabs vertically when there is no horizontal overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1115, height: 1136 });
+  await page.goto('/');
+  const list = tabs(page);
+  const initial = await list.getByRole('tab').first().boundingBox();
+  expect(
+    await list.evaluate((node) => node.scrollHeight - node.clientHeight),
+  ).toBe(0);
+  await list.hover();
+  for (const delta of [120, -120]) {
+    await page.mouse.wheel(0, delta);
+    await page.waitForTimeout(200);
+    expect(await list.evaluate((node) => node.scrollTop)).toBe(0);
+    expect(await list.evaluate((node) => node.scrollLeft)).toBe(0);
+    expect(await list.getByRole('tab').first().boundingBox()).toEqual(initial);
+  }
+  await expect(list).toHaveAttribute('data-before', 'false');
+  await expect(list).toHaveAttribute('data-after', 'false');
+});
+
+test('dragged categories stay inside both ends without creating extra scroll range', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1115, height: 1136 });
+  await page.goto('/');
+  const list = tabs(page);
+  const region = (await list.boundingBox())!;
+  const originalWidth = await list.evaluate((node) => node.scrollWidth);
+  const tab = page.getByRole('tab', { name: '设计', exact: true });
+  const from = (await tab.boundingBox())!;
+  const y = from.y + from.height / 2;
+  await page.mouse.move(from.x + from.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 10, y, { steps: 5 });
+  await expect(list).toHaveAttribute('data-reordering', 'true');
+  for (const x of [900, 1, 900]) {
+    await page.mouse.move(x, y, { steps: 12 });
+    // Let edge auto-scroll run: it must not invent overflow on a short strip.
+    await page.waitForTimeout(200);
+    const dragged = (await tab.boundingBox())!;
+    expect(dragged.x).toBeGreaterThanOrEqual(region.x - 1);
+    expect(dragged.x + dragged.width).toBeLessThanOrEqual(
+      region.x + region.width + 1,
+    );
+    expect(await list.evaluate((node) => node.scrollLeft)).toBe(0);
+    expect(await list.evaluate((node) => node.scrollWidth)).toBe(originalWidth);
+  }
+  await page.mouse.up();
+  expect(await list.getByRole('tab').allTextContents()).toEqual([
+    '工作',
+    '日常',
+    '设计',
+  ]);
+  await expect(selected(page)).toHaveText('工作');
+  await page.reload();
+  expect(await tabs(page).getByRole('tab').allTextContents()).toEqual([
+    '工作',
+    '日常',
+    '设计',
+  ]);
+});
+
 test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades and reveal keyboard selection', async ({
   page,
 }) => {
@@ -248,6 +312,10 @@ test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades an
     node.scrollLeft = node.scrollWidth;
   });
   await expect(list).toHaveAttribute('data-after', 'false');
+  await list.hover();
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(200);
+  expect(await list.evaluate((node) => node.scrollTop)).toBe(0);
   await page.getByRole('tab', { name: '分类 10', exact: true }).focus();
   await expect(selected(page)).toHaveText('分类 10');
   const region = (await list.boundingBox())!;
@@ -288,6 +356,13 @@ test('dragging to a horizontal edge scrolls and reorders without wheel interfere
   await expect
     .poll(() => list.evaluate((node) => node.scrollLeft))
     .toBeGreaterThan(180);
+  const dragged = (await page
+    .getByRole('tab', { name: '工作', exact: true })
+    .boundingBox())!;
+  expect(dragged.x).toBeGreaterThanOrEqual(region.x - 1);
+  expect(dragged.x + dragged.width).toBeLessThanOrEqual(
+    region.x + region.width + 1,
+  );
   await page.mouse.up();
   await expect(selected(page)).toHaveText('工作');
   const order = (await saved(page)).navigation.categoryOrder as string[];
