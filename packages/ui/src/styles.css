@@ -180,10 +180,10 @@
 .search-suggestions {
   height: 0;
   max-height: var(--search-results-max-height);
-  overflow: hidden;
+  overflow: clip;
+  scroll-padding-block: 8px;
   opacity: 0;
   visibility: hidden;
-  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent)
     transparent;
@@ -195,13 +195,18 @@
 
 .search-suggestions[data-open='true'] {
   height: min(var(--cmdk-list-height, 0px), var(--search-results-max-height));
-  overflow-y: auto;
   opacity: 1;
   visibility: visible;
   transition:
     height 180ms cubic-bezier(0.2, 0, 0.2, 1),
     opacity 120ms ease-out,
     visibility 0s;
+}
+
+.search-suggestions[data-open='true'][data-scrollable='true'] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 /* Keep native scrolling; customize only the result list's scrollbar chrome. */

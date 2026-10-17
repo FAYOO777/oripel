@@ -28,6 +28,9 @@ import {
 } from '@fff/core/search';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
+import googleIcon from '../assets/engines/google.ico';
+import bingIcon from '../assets/engines/bing.ico';
+import duckduckgoIcon from '../assets/engines/duckduckgo.ico';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
 import {
   InputGroup,
@@ -40,6 +43,12 @@ import {
 function SearchResultsSurface(props: ComponentProps<'div'>) {
   return <div {...props} />;
 }
+
+const ENGINE_ICONS: Record<SearchEngineId, string> = {
+  google: googleIcon,
+  bing: bingIcon,
+  duckduckgo: duckduckgoIcon,
+};
 
 export function SearchBox({
   engineId,
@@ -124,6 +133,31 @@ export function SearchBox({
     document.addEventListener('pointerdown', dismissOutside);
     return () => document.removeEventListener('pointerdown', dismissOutside);
   }, []);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const content = list?.querySelector<HTMLElement>('[cmdk-list-sizer]');
+    if (!list || !content) return;
+    function measure() {
+      if (!list || !content) return;
+      const height = content.offsetHeight;
+      const maximum = Number.parseFloat(getComputedStyle(list).maxHeight);
+      // Measure before paint; cmdk's observer otherwise updates on a later frame.
+      list.style.setProperty('--cmdk-list-height', `${height.toFixed(1)}px`);
+      // A temporarily clipped short list must not scroll to its selected item.
+      list.dataset.scrollable = String(height > maximum);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [groups, panel, enabledEngineIds]);
+
+  useLayoutEffect(() => {
+    // Reset after clipping is lifted; a clipped element ignores scrollTop writes.
+    if (wantsOpen && listRef.current) listRef.current.scrollTop = 0;
+  }, [suggestionQuery, panel, wantsOpen]);
 
   useLayoutEffect(() => {
     if (open && selectedId) {
@@ -234,7 +268,7 @@ export function SearchBox({
         onKeyDown={handleKeyDown}
         className="h-auto overflow-visible rounded-none bg-transparent"
       >
-        <InputGroup className="search-island flex-col items-stretch overflow-hidden has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+        <InputGroup className="search-island flex-col items-stretch overflow-clip has-[[data-slot=input-group-control]:focus-visible]:ring-0">
           <div
             className="search-input-row flex w-full shrink-0 items-center"
             onKeyDown={(event) => {
@@ -336,14 +370,18 @@ export function SearchBox({
                 <div className="border-t border-border" />
               )}
               {panel === 'engines' ? (
-                <CommandGroup forceMount heading="搜索引擎">
+                <CommandGroup
+                  forceMount
+                  heading="搜索引擎"
+                  className="p-2 [&_[cmdk-group-heading]]:px-1"
+                >
                   {enabledEngines.map((option) => (
                     <CommandItem
                       key={option.id}
                       value={`engine-${option.id}`}
                       asChild
                       onSelect={() => chooseEngine(option.id)}
-                      className="mx-1 gap-3 rounded-md px-3 py-2.5"
+                      className="gap-3 rounded-md px-3 py-2.5"
                     >
                       <div
                         id={optionId(`engine-${option.id}`)}
@@ -352,12 +390,14 @@ export function SearchBox({
                           option.id === engineId ? '当前引擎' : undefined
                         }
                       >
-                        <span
+                        <img
                           aria-hidden="true"
-                          className="flex size-5 items-center justify-center text-base font-medium text-muted-foreground"
-                        >
-                          {option.mark}
-                        </span>
+                          alt=""
+                          src={ENGINE_ICONS[option.id]}
+                          width={20}
+                          height={20}
+                          className="size-5 shrink-0 object-contain"
+                        />
                         <span className="flex-1">{option.name}</span>
                         {option.id === engineId && (
                           <Check
@@ -377,6 +417,7 @@ export function SearchBox({
                     value={group.id}
                     forceMount
                     heading={group.label}
+                    className="p-2 [&_[cmdk-group-heading]]:px-1"
                   >
                     {group.items.map((item) => {
                       const Icon =
@@ -391,7 +432,7 @@ export function SearchBox({
                           value={item.id}
                           asChild
                           onSelect={() => activate(item)}
-                          className="mx-1 gap-3 rounded-md px-3 py-2"
+                          className="gap-3 rounded-md px-3 py-2"
                         >
                           <div id={optionId(item.id)}>
                             <Icon />

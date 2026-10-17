@@ -4,19 +4,16 @@ export const SEARCH_ENGINES = [
   {
     id: 'google',
     name: 'Google',
-    mark: 'G',
     endpoint: 'https://www.google.com/search',
   },
   {
     id: 'bing',
     name: 'Bing',
-    mark: 'b',
     endpoint: 'https://www.bing.com/search',
   },
   {
     id: 'duckduckgo',
     name: 'DuckDuckGo',
-    mark: 'D',
     endpoint: 'https://duckduckgo.com/',
   },
 ] as const;

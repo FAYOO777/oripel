@@ -15,3 +15,13 @@
 - 本地文件：`fonts/VampiroOne-Regular.ttf`（原始字体，未修改）。
 - 许可：SIL Open Font License 1.1，完整版权及许可见 `fonts/VampiroOne-OFL.txt`。
 - 仅用于 Start 品牌字标，随应用打包，运行时不请求字体服务。
+
+# 搜索引擎标识
+
+以下为各引擎官方网站提供的 favicon，2026-10-17 下载，原样本地打包，仅用于标识搜索服务，不是自行绘制或字母占位：
+
+- Google：`engines/google.ico`，来源 https://www.google.com/favicon.ico
+- Bing：`engines/bing.ico`，来源 https://www.bing.com/favicon.ico
+- DuckDuckGo：`engines/duckduckgo.ico`，来源 https://duckduckgo.com/favicon.ico
+
+图标及商标权利归各自品牌所有，不将其宣称为本项目原创或开源授权资产。运行时不向外部图标服务发送请求。

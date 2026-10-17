@@ -98,7 +98,7 @@ test('enabled engines retain configured order and exclude disabled choices', asy
   const choices = page
     .getByRole('listbox', { name: '搜索引擎' })
     .getByRole('option');
-  expect(await choices.allTextContents()).toEqual(['DDuckDuckGo', 'bBing']);
+  expect(await choices.allTextContents()).toEqual(['DuckDuckGo', 'Bing']);
   const parsed = parsePreferences(
     JSON.stringify({
       engine: 'google',
@@ -107,4 +107,110 @@ test('enabled engines retain configured order and exclude disabled choices', asy
   );
   expect(parsed.enabledEngineIds).toEqual(['bing']);
   expect(parsed.engine).toBe('bing');
+});
+
+test('engine expansion keeps heading anchored, never scrolls a short list, and has equal edge insets', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'fff-start:preferences:v1',
+      JSON.stringify({ engine: 'duckduckgo' }),
+    ),
+  );
+  await page.goto('/');
+  const frames = await page
+    .getByRole('button', { name: /^切换搜索引擎/ })
+    .evaluate(
+      (trigger) =>
+        new Promise<
+          {
+            height: number;
+            scroll: number;
+            outerScroll: number;
+            headingOffset: number;
+            inputTop: number;
+            overflow: string;
+            gutter: number;
+          }[]
+        >((resolve) => {
+          const samples: {
+            height: number;
+            scroll: number;
+            outerScroll: number;
+            headingOffset: number;
+            inputTop: number;
+            overflow: string;
+            gutter: number;
+          }[] = [];
+          const start = performance.now();
+          (trigger as HTMLButtonElement).click();
+          function sample() {
+            const list = document.querySelector<HTMLElement>(
+              '.search-suggestions',
+            )!;
+            const heading = list.querySelector<HTMLElement>(
+              '[cmdk-group-heading]',
+            )!;
+            const island =
+              document.querySelector<HTMLElement>('.search-island')!;
+            samples.push({
+              height: list.clientHeight,
+              scroll: list.scrollTop,
+              outerScroll: island.scrollTop,
+              headingOffset:
+                heading.getBoundingClientRect().top -
+                list.getBoundingClientRect().top,
+              inputTop: document
+                .querySelector('.search-input-row')!
+                .getBoundingClientRect().top,
+              overflow: getComputedStyle(list).overflowY,
+              gutter: list.offsetWidth - list.clientWidth,
+            });
+            if (performance.now() - start < 320) requestAnimationFrame(sample);
+            else resolve(samples);
+          }
+          requestAnimationFrame(sample);
+        }),
+    );
+  const finalHeight = frames.at(-1)!.height;
+  expect(
+    frames.some((frame) => frame.height > 0 && frame.height < finalHeight),
+  ).toBe(true);
+  for (const frame of frames) {
+    expect(frame.scroll).toBe(0);
+    expect(frame.outerScroll).toBe(0);
+    expect(frame.headingOffset).toBe(9);
+    expect(frame.inputTop).toBe(frames[0]!.inputTop);
+    expect(frame.overflow).toBe('clip');
+    expect(frame.gutter).toBe(0);
+  }
+  const list = page.getByRole('listbox', { name: '搜索引擎' });
+  const last = list.getByRole('option', { name: 'DuckDuckGo', exact: true });
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  const region = (await list.boundingBox())!;
+  const item = (await last.boundingBox())!;
+  expect(item.x - region.x).toBe(8);
+  expect(region.x + region.width - item.x - item.width).toBe(8);
+  expect(region.y + region.height - item.y - item.height).toBe(8);
+  const icons = list.locator('img');
+  await expect(icons).toHaveCount(3);
+  expect(
+    await icons.evaluateAll((nodes) =>
+      nodes.every(
+        (node) =>
+          (node as HTMLImageElement).complete &&
+          (node as HTMLImageElement).naturalWidth > 0,
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    await icons.evaluateAll((nodes) =>
+      nodes.every(
+        (node) =>
+          new URL((node as HTMLImageElement).src).origin === location.origin,
+      ),
+    ),
+  ).toBe(true);
 });
