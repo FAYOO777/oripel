@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
@@ -6,26 +6,65 @@ import {
   type Preferences,
 } from '@fff/core/preferences';
 
-export function usePreferences() {
-  const [preferences, setPreferences] = useState<Preferences>(() => {
-    try {
-      return parsePreferences(localStorage.getItem(PREFERENCES_KEY));
-    } catch {
-      return { ...DEFAULT_PREFERENCES };
-    }
-  });
+// Page and navigation share the existing record, with a synchronous first read.
+let snapshot = DEFAULT_PREFERENCES;
+let cachedRaw: string | null | undefined;
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
-    } catch {
-      // Preferences still work for the current tab when storage is unavailable.
+function getSnapshot() {
+  try {
+    const raw = localStorage.getItem(PREFERENCES_KEY);
+    if (raw !== cachedRaw) {
+      cachedRaw = raw;
+      snapshot = parsePreferences(raw);
     }
-  }, [preferences]);
-
-  function updatePreferences(patch: Partial<Preferences>) {
-    setPreferences((current) => ({ ...current, ...patch }));
+  } catch {
+    // Retain in-memory changes when localStorage is unavailable.
   }
+  return snapshot;
+}
 
+function emit() {
+  listeners.forEach((listener) => listener());
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === PREFERENCES_KEY || event.key === null) emit();
+}
+
+function subscribe(listener: () => void) {
+  if (!listeners.size) window.addEventListener('storage', onStorage);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) window.removeEventListener('storage', onStorage);
+  };
+}
+
+function updatePreferences(
+  patch:
+    Partial<Preferences> | ((current: Preferences) => Partial<Preferences>),
+) {
+  const current = getSnapshot();
+  snapshot = {
+    ...current,
+    ...(typeof patch === 'function' ? patch(current) : patch),
+  };
+  try {
+    const raw = JSON.stringify(snapshot);
+    localStorage.setItem(PREFERENCES_KEY, raw);
+    cachedRaw = raw;
+  } catch {
+    // Leave cachedRaw at the last stored value; failed writes stay in memory.
+  }
+  emit();
+}
+
+export function usePreferences() {
+  const preferences = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    () => DEFAULT_PREFERENCES,
+  );
   return [preferences, updatePreferences] as const;
 }

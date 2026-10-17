@@ -1,0 +1,529 @@
+import { test as base, expect, type Page } from '@playwright/test';
+import {
+  FAVORITE_CATEGORIES,
+  FAVORITES,
+  BOOKMARK_FOLDERS,
+  categorySites,
+  visibleCategories,
+  mergeCategoryOrder,
+} from '../packages/core/src/navigation';
+import {
+  PREFERENCES_KEY,
+  parsePreferences,
+} from '../packages/core/src/preferences';
+import { useNavigationFixture } from './navigation-fixture';
+
+// Full Chromium handles native background tabs; Firefox uses its own engine.
+const test = base.extend({
+  browser: [
+    async ({ playwright, browserName }, use) => {
+      const browser = await playwright[browserName].launch(
+        browserName === 'chromium' ? { channel: 'chromium' } : {},
+      );
+      try {
+        await use(browser);
+      } finally {
+        await browser.close();
+      }
+    },
+    { scope: 'worker' },
+  ],
+});
+
+const tabs = (page: Page) =>
+  page.getByRole('tablist', { name: '常用网站分类' });
+const grip = (page: Page) =>
+  page.getByRole('separator', { name: '调整网站与书签区域高度' });
+const bookmarks = (page: Page) =>
+  page.getByRole('region', { name: '书签文件夹' });
+const selected = (page: Page) => page.getByRole('tab', { selected: true });
+async function saved(page: Page) {
+  return page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key) ?? '{}'),
+    PREFERENCES_KEY,
+  );
+}
+async function seed(page: Page, navigation: Record<string, unknown>) {
+  await page.addInitScript(
+    ({ key, navigation }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(key, JSON.stringify({ navigation }));
+    },
+    { key: PREFERENCES_KEY, navigation },
+  );
+}
+async function dragTab(page: Page, fromName: string, toName: string) {
+  const from = (await page
+    .getByRole('tab', { name: fromName, exact: true })
+    .boundingBox())!;
+  const to = (await page
+    .getByRole('tab', { name: toName, exact: true })
+    .boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+test('navigation parsing preserves configuration and website order without an all view', () => {
+  const original = JSON.stringify({
+    FAVORITE_CATEGORIES,
+    FAVORITES,
+    BOOKMARK_FOLDERS,
+  });
+  const preferences = parsePreferences(
+    JSON.stringify({
+      engine: 'bing',
+      background: 'slate',
+      navigation: {
+        categoryOrder: ['all', 'empty', 'daily', 'daily', 42, 'work'],
+        siteOrder: {
+          work: ['vercel', 'github', 'notion'],
+          empty: ['future-site'],
+        },
+        favoritesPercent: 35,
+        openFolderIds: ['reading', 'missing', 'reading'],
+      },
+    }),
+  );
+  expect(preferences.engine).toBe('bing');
+  expect(preferences.navigation.categoryOrder).toEqual([
+    'empty',
+    'daily',
+    'work',
+  ]);
+  expect(preferences.navigation.siteOrder.empty).toEqual(['future-site']);
+  expect(preferences.navigation.openFolderIds).toEqual(['reading', 'missing']);
+  expect(
+    visibleCategories(preferences.navigation.categoryOrder).map(({ id }) => id),
+  ).toEqual(['daily', 'work', 'design']);
+  expect(
+    categorySites('work', preferences.navigation.siteOrder.work).map(
+      (site) => site.name,
+    ),
+  ).toEqual(['Vercel', 'GitHub', 'Notion']);
+  expect(
+    categorySites('work', [FAVORITES[1]!.url]).map((site) => site.name),
+  ).toEqual(['Notion', 'GitHub', 'Vercel']);
+  expect(
+    mergeCategoryOrder(
+      ['empty', 'work', 'design', 'daily'],
+      ['daily', 'work', 'design'],
+    ),
+  ).toEqual(['daily', 'work', 'design', 'empty']);
+  expect(
+    parsePreferences(
+      JSON.stringify({
+        navigation: { favoritesPercent: -10, openFolderIds: [] },
+      }),
+    ).navigation,
+  ).toMatchObject({ favoritesPercent: null, openFolderIds: [] });
+  expect(parsePreferences(null).navigation.favoritesPercent).toBeNull();
+  expect(
+    JSON.stringify({ FAVORITE_CATEGORIES, FAVORITES, BOOKMARK_FOLDERS }),
+  ).toBe(original);
+});
+
+test('only nonempty categories appear; a reload and new page select the first visible category, not the last viewed', async ({
+  page,
+  context,
+}) => {
+  await useNavigationFixture(page);
+  await seed(page, {
+    categoryOrder: ['empty', 'daily', 'work', 'design'],
+    siteOrder: { work: ['vercel', 'github', 'notion'] },
+  });
+  await page.goto('/');
+  await expect(
+    page.getByRole('tab', { name: '全部', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('tab', { name: '空分类', exact: true }),
+  ).toHaveCount(0);
+  await expect(selected(page)).toHaveText('日常');
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  expect(
+    (
+      await page
+        .getByRole('tabpanel', { name: '工作', exact: true })
+        .getByRole('link')
+        .allTextContents()
+    ).slice(0, 3),
+  ).toEqual(['Vercel', 'GitHub', 'Notion']);
+  await page.getByRole('button', { name: '设计灵感', exact: true }).click();
+  expect((await saved(page)).navigation.categoryOrder).toContain('empty');
+  await page.reload();
+  await expect(selected(page)).toHaveText('日常');
+  const next = await context.newPage();
+  await useNavigationFixture(next);
+  await next.goto('/');
+  await expect(selected(next)).toHaveText('日常');
+  await next.close();
+});
+
+test('all-empty categories show an honest empty state and the existing settings entry', async ({
+  page,
+}) => {
+  await useNavigationFixture(page, { sites: [] });
+  await page.goto('/');
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByText('暂无常用网站')).toBeVisible();
+  await expect(
+    bookmarks(page).getByRole('button', { name: '工作空间', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '前往设置', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '画布背景' })).toBeVisible();
+});
+
+test('drag reorders and saves categories without changing the viewed category or site order', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await dragTab(page, '日常', '工作');
+  expect(await tabs(page).getByRole('tab').allTextContents()).toEqual([
+    '日常',
+    '工作',
+    '设计',
+  ]);
+  await expect(selected(page)).toHaveText('设计');
+  expect((await saved(page)).navigation.categoryOrder).toEqual([
+    'daily',
+    'work',
+    'design',
+  ]);
+  await page.reload();
+  await expect(selected(page)).toHaveText('日常');
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  expect(
+    await page
+      .getByRole('tabpanel', { name: '工作', exact: true })
+      .getByRole('link')
+      .allTextContents(),
+  ).toEqual(['GitHub', 'Notion', 'Vercel']);
+  const next = await context.newPage();
+  await next.goto('/');
+  await expect(selected(next)).toHaveText('日常');
+  await next.close();
+});
+
+test('small click movement switches tabs without saving a reorder', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const box = (await page
+    .getByRole('tab', { name: '设计', exact: true })
+    .boundingBox())!;
+  await page.mouse.move(box.x + 15, box.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 18, box.y + 15);
+  await page.mouse.up();
+  await expect(selected(page)).toHaveText('设计');
+  expect(await tabs(page).getByRole('tab').allTextContents()).toEqual([
+    '工作',
+    '设计',
+    '日常',
+  ]);
+  expect((await saved(page)).navigation?.categoryOrder ?? []).toEqual([]);
+});
+
+test('horizontal tabs use wheel scrolling, hide scrollbars, update both fades and reveal keyboard selection', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.goto('/');
+  const list = tabs(page);
+  await expect(list).toHaveAttribute('data-before', 'false');
+  await expect(list).toHaveAttribute('data-after', 'true');
+  await expect(list).toHaveCSS('scrollbar-width', 'none');
+  await list.hover();
+  await page.mouse.wheel(0, 120);
+  await expect
+    .poll(() => list.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(0);
+  await expect(list).toHaveAttribute('data-before', 'true');
+  await expect(list).toHaveAttribute('data-after', 'true');
+  await list.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+  });
+  await expect(list).toHaveAttribute('data-after', 'false');
+  await page.getByRole('tab', { name: '分类 10', exact: true }).focus();
+  await expect(selected(page)).toHaveText('分类 10');
+  const region = (await list.boundingBox())!;
+  const active = (await selected(page).boundingBox())!;
+  expect(active.x).toBeGreaterThanOrEqual(region.x);
+  expect(active.x + active.width).toBeLessThanOrEqual(
+    region.x + region.width + 1,
+  );
+  await selected(page).press('Home');
+  await expect(selected(page)).toHaveText('工作');
+  await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(0);
+  await expect(list.getByRole('button')).toHaveCount(0);
+  expect(
+    await list.evaluate(
+      (node) => (node as HTMLElement).offsetHeight - node.clientHeight,
+    ),
+  ).toBe(0);
+});
+
+test('dragging to a horizontal edge scrolls and reorders without wheel interference', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.goto('/');
+  const list = tabs(page);
+  const first = (await page
+    .getByRole('tab', { name: '工作', exact: true })
+    .boundingBox())!;
+  const region = (await list.boundingBox())!;
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    region.x + region.width - 2,
+    first.y + first.height / 2,
+    { steps: 12 },
+  );
+  await expect(list).toHaveAttribute('data-reordering', 'true');
+  await expect
+    .poll(() => list.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(180);
+  await page.mouse.up();
+  await expect(selected(page)).toHaveText('工作');
+  const order = (await saved(page)).navigation.categoryOrder as string[];
+  expect(order.indexOf('work')).toBeGreaterThan(3);
+  expect(order).not.toContain('all');
+  await page.reload();
+  await expect(selected(page)).toHaveText('设计');
+});
+
+test('default 60/40 excludes the category bar; user resizing survives refresh and category/folder changes', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  const panels = page.locator('[data-slot=resizable-panel]');
+  const heights = await panels.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().height),
+  );
+  expect(heights[0]! / (heights[0]! + heights[1]!)).toBeCloseTo(0.6, 2);
+  const group = (await page
+    .locator('[data-slot=resizable-panel-group]')
+    .boundingBox())!;
+  const bar = (await tabs(page).boundingBox())!;
+  expect(group.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect((await saved(page)).navigation?.favoritesPercent ?? null).toBeNull();
+  await grip(page).focus();
+  await grip(page).press('ArrowUp');
+  await expect
+    .poll(async () => (await saved(page)).navigation?.favoritesPercent)
+    .toBeLessThan(60);
+  const percent = (await saved(page)).navigation.favoritesPercent;
+  const separator = (await grip(page).boundingBox())!;
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await page.getByRole('button', { name: '设计灵感', exact: true }).click();
+  expect(await grip(page).boundingBox()).toEqual(separator);
+  await page.reload();
+  expect((await saved(page)).navigation.favoritesPercent).toBe(percent);
+  await expect
+    .poll(async () => (await grip(page).boundingBox())!.y)
+    .toBeCloseTo(separator.y, 1);
+  const next = await context.newPage();
+  await next.goto('/');
+  await expect
+    .poll(async () => (await grip(next).boundingBox())!.y)
+    .toBeCloseTo(separator.y, 1);
+  await next.close();
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  expect((await saved(page)).navigation.favoritesPercent).toBe(percent);
+});
+
+test('vertical content has native scrolling and accurate masks; switching categories resets only the website list', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto('/');
+  const sites = page.getByRole('tabpanel', { name: '工作', exact: true });
+  const tree = bookmarks(page);
+  const separator = await grip(page).boundingBox();
+  for (const region of [sites, tree]) {
+    await expect(region).toHaveCSS('scrollbar-width', 'none');
+    await expect(region).toHaveAttribute('data-before', 'false');
+    await expect(region).toHaveAttribute('data-after', 'true');
+    expect(
+      await region.evaluate(
+        (node) => (node as HTMLElement).offsetWidth - node.clientWidth,
+      ),
+    ).toBe(0);
+    await region.evaluate((node) => {
+      node.scrollTop = 100;
+    });
+    await expect(region).toHaveAttribute('data-before', 'true');
+    await expect(region).toHaveAttribute('data-after', 'true');
+    await region.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(region).toHaveAttribute('data-after', 'false');
+    await expect(region).toHaveAttribute('data-before', 'true');
+  }
+  const treeScroll = await tree.evaluate((node) => node.scrollTop);
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  const design = page.getByRole('tabpanel', { name: '设计', exact: true });
+  await expect(design).toHaveAttribute('data-before', 'false');
+  await expect(design).toHaveAttribute('data-after', 'false');
+  await expect(design).toHaveCSS('mask-image', 'none');
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await expect.poll(() => sites.evaluate((node) => node.scrollTop)).toBe(0);
+  expect(await tree.evaluate((node) => node.scrollTop)).toBe(treeScroll);
+  expect(await grip(page).boundingBox()).toEqual(separator);
+  await sites.focus();
+  await sites.press('End');
+  await expect
+    .poll(() => sites.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await tree.evaluate((node) => node.scrollTop)).toBe(treeScroll);
+  await page.setViewportSize({ width: 1440, height: 3600 });
+  await expect(sites).toHaveAttribute('data-after', 'false');
+  await expect(tree).toHaveAttribute('data-after', 'false');
+});
+
+test('whole folder rows toggle persistently; stable IDs isolate equal folder names and ignore stale IDs', async ({
+  page,
+  context,
+}) => {
+  await useNavigationFixture(page, {
+    folders: BOOKMARK_FOLDERS.map((folder) => ({
+      ...folder,
+      name: '同名文件夹',
+    })),
+  });
+  await seed(page, { openFolderIds: ['missing'] });
+  await page.goto('/');
+  const folder = page.locator('[data-folder=workspace]').getByRole('button');
+  await expect(folder).toHaveAttribute('aria-expanded', 'false');
+  await folder.click({ position: { x: 160, y: 15 } });
+  await expect(folder).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    page.locator('[data-folder=inspiration]').getByRole('button'),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(folder).toHaveAttribute('aria-expanded', 'true');
+  const next = await context.newPage();
+  await useNavigationFixture(next, {
+    folders: BOOKMARK_FOLDERS.map((folder) => ({
+      ...folder,
+      name: '同名文件夹',
+    })),
+  });
+  await next.goto('/');
+  await expect(
+    next.locator('[data-folder=workspace]').getByRole('button'),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await next.locator('[data-folder=workspace]').getByRole('button').click();
+  await expect(folder).toHaveAttribute('aria-expanded', 'false');
+  await next.close();
+});
+
+test('navigation updates preserve engine/background preferences and respect stable custom website order', async ({
+  page,
+}) => {
+  await seed(page, { siteOrder: { work: ['vercel', 'github', 'notion'] } });
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('radio', { name: '使用深海背景' }).click();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('button', { name: '设置', exact: true }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
+  await page.getByRole('option', { name: 'Bing', exact: true }).click();
+  await dragTab(page, '日常', '工作');
+  await page.getByRole('button', { name: '设计灵感', exact: true }).click();
+  await page.reload();
+  expect(await saved(page)).toMatchObject({
+    engine: 'bing',
+    background: 'slate',
+    navigation: {
+      siteOrder: { work: ['vercel', 'github', 'notion'] },
+      openFolderIds: ['workspace', 'inspiration'],
+    },
+  });
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
+  expect(
+    await page
+      .getByRole('tabpanel', { name: '工作', exact: true })
+      .getByRole('link')
+      .allTextContents(),
+  ).toEqual(['Vercel', 'GitHub', 'Notion']);
+});
+
+for (const target of ['website', 'bookmark'] as const) {
+  for (const action of ['click', 'enter', 'modifier', 'middle'] as const) {
+    test(`${target} native ${action} keeps original URL and correct tab behavior`, async ({
+      page,
+      context,
+    }) => {
+      const url =
+        target === 'website' ? 'https://github.com/' : 'https://react.dev/';
+      await context.route(`${url}**`, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<title>Destination</title>',
+        }),
+      );
+      await page.goto('/');
+      const link = page.getByRole('link', {
+        name: target === 'website' ? 'GitHub' : 'React',
+        exact: true,
+      });
+      await expect(link).toHaveAttribute('href', url);
+      expect(await link.evaluate((node) => node.tagName)).toBe('A');
+      if (action === 'click') await link.click();
+      else if (action === 'enter') {
+        await link.focus();
+        await link.press('Enter');
+      } else {
+        const opening = context.waitForEvent('page');
+        await link.click(
+          action === 'middle'
+            ? { button: 'middle' }
+            : { modifiers: ['ControlOrMeta'] },
+        );
+        const next = await opening;
+        await expect.poll(() => next.url()).toBe(url);
+        await expect(page).toHaveURL('http://192.168.5.112:5173/');
+        if (target === 'bookmark')
+          await expect(
+            page.getByRole('button', { name: '工作空间', exact: true }),
+          ).toHaveAttribute('aria-expanded', 'true');
+        expect(context.pages()).toHaveLength(2);
+        await next.close();
+        return;
+      }
+      await expect(page).toHaveURL(url);
+      expect(context.pages()).toHaveLength(1);
+    });
+  }
+}
+
+test('website and bookmark context menus retain native default handling', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const name of ['GitHub', 'React']) {
+    const link = page.getByRole('link', { name, exact: true });
+    const cancelled = await link.evaluate(
+      (node) =>
+        !node.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            button: 2,
+          }),
+        ),
+    );
+    expect(cancelled).toBe(false);
+  }
+});

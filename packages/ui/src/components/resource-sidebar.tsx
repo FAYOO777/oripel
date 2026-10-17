@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ChevronRight,
   Code2,
@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import {
   BOOKMARK_FOLDERS,
-  FAVORITE_CATEGORIES,
-  FAVORITES,
+  categorySites,
+  mergeCategoryOrder,
+  visibleCategories,
 } from '@fff/core/navigation';
 import { Button } from './button';
 import {
@@ -45,7 +46,10 @@ import {
   SidebarTrigger,
   useSidebar,
 } from './sidebar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
+import { Tabs, TabsContent } from './tabs';
+import { CategoryTabs } from './category-tabs';
+import { usePreferences } from '../lib/use-preferences';
+import { useScrollEdges } from '../hooks/use-scroll-edges';
 
 const SITE_ICONS: Record<string, LucideIcon> = {
   GitHub: Code2,
@@ -55,9 +59,54 @@ const SITE_ICONS: Record<string, LucideIcon> = {
   Vercel: Triangle,
 };
 
+function FavoritePanel({
+  category,
+  order,
+  onNavigate,
+}: {
+  category: string;
+  order: string[];
+  onNavigate: () => void;
+}) {
+  const ref = useScrollEdges<HTMLDivElement>('y');
+  return (
+    <TabsContent
+      ref={ref}
+      value={category}
+      className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
+      data-axis="y"
+    >
+      <SidebarMenu>
+        {categorySites(category, order).map((site) => {
+          const Icon = SITE_ICONS[site.name] ?? Globe;
+          return (
+            <SidebarMenuItem key={site.id}>
+              <SidebarMenuButton asChild>
+                <a href={site.url} onClick={onNavigate}>
+                  <Icon className="text-muted-foreground" />
+                  <span>{site.name}</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+    </TabsContent>
+  );
+}
+
 function ResourceNavigation({ footer }: { footer: ReactNode }) {
   const { setOpenMobile } = useSidebar();
-  const [openFolders, setOpenFolders] = useState(() => new Set(['workspace']));
+  const [preferences, updatePreferences] = usePreferences();
+  const navigation = preferences.navigation;
+  const categories = visibleCategories(navigation.categoryOrder);
+  const [viewing, setViewing] = useState(() => categories[0]?.id ?? '');
+  const selected = categories.some(({ id }) => id === viewing)
+    ? viewing
+    : (categories[0]?.id ?? '');
+  const bookmarksRef = useScrollEdges<HTMLElement>('y');
+  const footerRef = useRef<HTMLLIElement>(null);
+  const openFolders = new Set(navigation.openFolderIds);
   const onNavigate = () => setOpenMobile(false);
 
   return (
@@ -72,118 +121,156 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
         <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>
       <SidebarContent className="overflow-hidden">
-        <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
-            <Tabs defaultValue="all" className="h-full min-h-0 gap-1 px-2">
-              <TabsList
-                className="mx-1 shrink-0 gap-1 rounded-lg bg-transparent p-0"
-                aria-label="常用网站分类"
-              >
-                {FAVORITE_CATEGORIES.map((category) => (
-                  <TabsTrigger
-                    key={category.id}
-                    value={category.id}
-                    className="rounded-lg border-0 px-2.5 text-[13px] focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+        <Tabs
+          value={selected}
+          onValueChange={setViewing}
+          className="h-full min-h-0 gap-1"
+        >
+          {categories.length > 0 && (
+            <CategoryTabs
+              categories={categories}
+              value={selected}
+              onSelect={setViewing}
+              onReorder={(ids) =>
+                updatePreferences((current) => ({
+                  navigation: {
+                    ...current.navigation,
+                    categoryOrder: mergeCategoryOrder(
+                      current.navigation.categoryOrder,
+                      ids,
+                    ),
+                  },
+                }))
+              }
+            />
+          )}
+          <ResizablePanelGroup
+            orientation="vertical"
+            className="min-h-0 flex-1"
+            defaultLayout={{
+              favorites: navigation.favoritesPercent ?? 60,
+              bookmarks: 100 - (navigation.favoritesPercent ?? 60),
+            }}
+            onLayoutChanged={(layout, meta) => {
+              if (meta.isUserInteraction)
+                updatePreferences((current) => ({
+                  navigation: {
+                    ...current.navigation,
+                    favoritesPercent: Math.min(
+                      99,
+                      Math.max(1, (meta.requestedLayout ?? layout).favorites!),
+                    ),
+                  },
+                }));
+            }}
+          >
+            <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
+              {categories.length ? (
+                <FavoritePanel
+                  key={selected}
+                  category={selected}
+                  order={navigation.siteOrder[selected] ?? []}
+                  onNavigate={onNavigate}
+                />
+              ) : (
+                <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
+                  <p>暂无常用网站</p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-3"
+                    onClick={() =>
+                      footerRef.current?.querySelector('button')?.click()
+                    }
                   >
-                    {category.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              {FAVORITE_CATEGORIES.map((category) => (
-                <TabsContent
-                  key={category.id}
-                  value={category.id}
-                  className="min-h-0 overflow-y-auto py-2"
-                >
-                  <SidebarMenu>
-                    {FAVORITES.filter(
-                      (site) =>
-                        category.id === 'all' || site.category === category.id,
-                    ).map((site) => {
-                      const Icon = SITE_ICONS[site.name] ?? Globe;
-                      return (
-                        <SidebarMenuItem key={site.url}>
-                          <SidebarMenuButton asChild>
-                            <a href={site.url} onClick={onNavigate}>
-                              <Icon className="text-muted-foreground" />
-                              <span>{site.name}</span>
-                            </a>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      );
-                    })}
-                  </SidebarMenu>
-                </TabsContent>
-              ))}
-            </Tabs>
-          </ResizablePanel>
-          <ResizableHandle
-            aria-label="调整网站与书签区域高度"
-            className="mx-3 aria-[orientation=horizontal]:w-auto"
-          />
-          <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
-            <section className="h-full overflow-y-auto" aria-label="书签文件夹">
-              <SidebarGroup>
-                <SidebarGroupLabel className="text-[13px] text-muted-foreground">
-                  书签
-                </SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {BOOKMARK_FOLDERS.map((folder) => (
-                      <Collapsible
-                        key={folder.id}
-                        asChild
-                        open={openFolders.has(folder.id)}
-                        onOpenChange={(open) => {
-                          setOpenFolders((current) => {
-                            const next = new Set(current);
-                            if (open) next.add(folder.id);
-                            else next.delete(folder.id);
-                            return next;
-                          });
-                        }}
-                      >
-                        <SidebarMenuItem className="group/folder">
-                          <CollapsibleTrigger asChild>
-                            <SidebarMenuButton
-                              aria-label={folder.name}
-                              className="font-medium"
-                            >
-                              <Folder className="text-muted-foreground" />
-                              <span>{folder.name}</span>
-                              <ChevronRight className="ml-auto text-muted-foreground transition-transform group-data-[state=open]/folder:rotate-90 motion-reduce:transition-none" />
-                            </SidebarMenuButton>
-                          </CollapsibleTrigger>
-                          <CollapsibleContent>
-                            <SidebarMenuSub>
-                              {folder.links.map((site) => (
-                                <SidebarMenuSubItem key={site.url}>
-                                  <SidebarMenuSubButton
-                                    asChild
-                                    className="text-sidebar-foreground/85"
-                                  >
-                                    <a href={site.url} onClick={onNavigate}>
-                                      <span>{site.name}</span>
-                                    </a>
-                                  </SidebarMenuSubButton>
-                                </SidebarMenuSubItem>
-                              ))}
-                            </SidebarMenuSub>
-                          </CollapsibleContent>
-                        </SidebarMenuItem>
-                      </Collapsible>
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </section>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+                    前往设置
+                  </Button>
+                </div>
+              )}
+            </ResizablePanel>
+            <ResizableHandle
+              aria-label="调整网站与书签区域高度"
+              className="mx-3 aria-[orientation=horizontal]:w-auto"
+            />
+            <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
+              <section
+                ref={bookmarksRef}
+                className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
+                data-axis="y"
+                aria-label="书签文件夹"
+              >
+                <SidebarGroup>
+                  <SidebarGroupLabel className="text-[13px] text-muted-foreground">
+                    书签
+                  </SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {BOOKMARK_FOLDERS.map((folder) => (
+                        <Collapsible
+                          key={folder.id}
+                          asChild
+                          open={openFolders.has(folder.id)}
+                          onOpenChange={(open) =>
+                            updatePreferences((current) => {
+                              const next = new Set(
+                                current.navigation.openFolderIds,
+                              );
+                              if (open) next.add(folder.id);
+                              else next.delete(folder.id);
+                              return {
+                                navigation: {
+                                  ...current.navigation,
+                                  openFolderIds: [...next],
+                                },
+                              };
+                            })
+                          }
+                        >
+                          <SidebarMenuItem
+                            className="group/folder"
+                            data-folder={folder.id}
+                          >
+                            <CollapsibleTrigger asChild>
+                              <SidebarMenuButton
+                                aria-label={folder.name}
+                                className="font-medium"
+                              >
+                                <Folder className="text-muted-foreground" />
+                                <span>{folder.name}</span>
+                                <ChevronRight className="ml-auto text-muted-foreground transition-transform group-data-[state=open]/folder:rotate-90 motion-reduce:transition-none" />
+                              </SidebarMenuButton>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                              <SidebarMenuSub>
+                                {folder.links.map((site) => (
+                                  <SidebarMenuSubItem key={site.url}>
+                                    <SidebarMenuSubButton
+                                      asChild
+                                      className="text-sidebar-foreground/85"
+                                    >
+                                      <a href={site.url} onClick={onNavigate}>
+                                        <span>{site.name}</span>
+                                      </a>
+                                    </SidebarMenuSubButton>
+                                  </SidebarMenuSubItem>
+                                ))}
+                              </SidebarMenuSub>
+                            </CollapsibleContent>
+                          </SidebarMenuItem>
+                        </Collapsible>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              </section>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </Tabs>
       </SidebarContent>
       <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem>{footer}</SidebarMenuItem>
+          <SidebarMenuItem ref={footerRef}>{footer}</SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </>

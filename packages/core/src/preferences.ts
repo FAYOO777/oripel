@@ -1,4 +1,5 @@
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
+import type { NavigationPreferences } from './navigation';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
@@ -9,6 +10,55 @@ export interface Preferences {
   engine: SearchEngineId;
   enabledEngineIds: SearchEngineId[];
   onlineSuggestions: boolean;
+  navigation: NavigationPreferences;
+}
+
+function ids(value: unknown): string[] {
+  return Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string =>
+              typeof id === 'string' && id.length > 0 && id.length <= 200,
+          ),
+        ),
+      ]
+    : [];
+}
+
+export function parseNavigationPreferences(
+  value: unknown,
+): NavigationPreferences {
+  const record =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const siteOrder =
+    record.siteOrder &&
+    typeof record.siteOrder === 'object' &&
+    !Array.isArray(record.siteOrder)
+      ? Object.fromEntries(
+          Object.entries(record.siteOrder).map(([key, value]) => [
+            key,
+            ids(value),
+          ]),
+        )
+      : {};
+  return {
+    // 'all' was a derived view, never an owning category in the original data.
+    categoryOrder: ids(record.categoryOrder).filter((id) => id !== 'all'),
+    siteOrder,
+    favoritesPercent:
+      typeof record.favoritesPercent === 'number' &&
+      Number.isFinite(record.favoritesPercent) &&
+      record.favoritesPercent > 0 &&
+      record.favoritesPercent < 100
+        ? record.favoritesPercent
+        : null,
+    openFolderIds: Array.isArray(record.openFolderIds)
+      ? ids(record.openFolderIds)
+      : ['workspace'],
+  };
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -17,6 +67,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   engine: 'google',
   onlineSuggestions: true,
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
+  navigation: parseNavigationPreferences(null),
 };
 
 export const PREFERENCES_KEY = 'fff-start:preferences:v1';
@@ -36,6 +87,7 @@ export function parsePreferences(raw: string | null): Preferences {
       ? ids
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
+      navigation: parseNavigationPreferences(record.navigation),
       enabledEngineIds,
       onlineSuggestions:
         typeof record.onlineSuggestions === 'boolean'

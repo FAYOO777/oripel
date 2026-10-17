@@ -96,3 +96,7 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 - 顶部引擎入口复用 Tooltip、InputGroupButton；顶部及列表共用 SearchEngineIcon，使用 Simple Icons 11.15.0 的原始 path 与 currentColor。无新增运行依赖。
 - 首页画布通过 data-type-to-search 与显式 data-search-background 区域启用鼠标点击后保留原生输入焦点；只收起面板，不等待键盘事件补字符。其他控件、弹层、修饰键鼠标操作和触屏保留默认行为。组合输入的按键在到达 cmdk 前停止传播，不取消输入法默认动作。
 - 移除 SidebarProvider 的 Ctrl/Cmd+B 全局监听，不引入折叠行为。测量、高度过渡、在线建议请求及本地算法沿用原实现。
+
+## 导航岛状态完善
+
+Tabs／TabsTrigger 继续提供分类外观及键盘交互；CategoryTabs 补充指针排序和边缘自动滚动，没有拖拽库依赖。Resizable 保留像素最小高度，仅保存用户操作后的比例。Collapsible 文件夹整行按钮结构与树形引导线保留，按 ID 恢复展开状态。useScrollEdges 与导航局部 mask 隐藏原生滚动条并表达溢出，不改搜索结果滚动条。详见 NAVIGATION.md。

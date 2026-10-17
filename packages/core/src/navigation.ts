@@ -11,21 +11,36 @@ export interface BookmarkFolder {
   links: Website[];
 }
 
-export const FAVORITE_CATEGORIES = [
-  { id: 'all', name: '全部' },
-  { id: 'work', name: '工作' },
-  { id: 'design', name: '设计' },
-  { id: 'daily', name: '日常' },
-] as const;
+export interface FavoriteCategory {
+  id: string;
+  name: string;
+  order: number;
+}
 
-type FavoriteCategory = Exclude<
-  (typeof FAVORITE_CATEGORIES)[number]['id'],
-  'all'
->;
+export interface FavoriteWebsite extends Website {
+  id: string;
+  category: string;
+  order: number;
+}
+
+export interface NavigationPreferences {
+  categoryOrder: string[];
+  siteOrder: Record<string, string[]>;
+  favoritesPercent: number | null;
+  openFolderIds: string[];
+}
+
+export const FAVORITE_CATEGORIES: FavoriteCategory[] = [
+  { id: 'work', name: '工作', order: 0 },
+  { id: 'design', name: '设计', order: 1 },
+  { id: 'daily', name: '日常', order: 2 },
+];
 
 // Prototype fixtures. No browser bookmarks permission or network request is required.
-export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
+export const FAVORITES: FavoriteWebsite[] = [
   {
+    id: 'github',
+    order: 0,
     name: 'GitHub',
     url: 'https://github.com/',
     mark: 'GH',
@@ -33,6 +48,8 @@ export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
     category: 'work',
   },
   {
+    id: 'notion',
+    order: 1,
     name: 'Notion',
     url: 'https://www.notion.so/',
     mark: 'N',
@@ -40,6 +57,8 @@ export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
     category: 'work',
   },
   {
+    id: 'figma',
+    order: 0,
     name: 'Figma',
     url: 'https://www.figma.com/',
     mark: 'F',
@@ -47,6 +66,8 @@ export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
     category: 'design',
   },
   {
+    id: 'youtube',
+    order: 0,
     name: 'YouTube',
     url: 'https://www.youtube.com/',
     mark: '▶',
@@ -54,6 +75,8 @@ export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
     category: 'daily',
   },
   {
+    id: 'vercel',
+    order: 2,
     name: 'Vercel',
     url: 'https://vercel.com/',
     mark: '▲',
@@ -61,6 +84,64 @@ export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
     category: 'work',
   },
 ];
+
+export function orderedCategories(
+  order: readonly string[],
+  categories = FAVORITE_CATEGORIES,
+) {
+  const rank = (category: FavoriteCategory) => {
+    const index = order.indexOf(category.id);
+    return index < 0
+      ? order.length + (category.order ?? categories.indexOf(category))
+      : index;
+  };
+  return categories
+    .filter(({ id }) => id !== 'all')
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+export function visibleCategories(
+  order: readonly string[],
+  categories = FAVORITE_CATEGORIES,
+  sites = FAVORITES,
+) {
+  return orderedCategories(order, categories).filter(({ id }) =>
+    sites.some((site) => site.category === id),
+  );
+}
+
+export function categorySites(
+  category: string,
+  order: readonly string[] = [],
+  sites = FAVORITES,
+) {
+  const rank = (site: FavoriteWebsite) => {
+    // Accept URL-based order entries from older/imported configurations too.
+    const index = order.findIndex((id) => id === site.id || id === site.url);
+    return index < 0
+      ? order.length + (site.order ?? sites.indexOf(site))
+      : index;
+  };
+  return sites
+    .filter((site) => site.category === category)
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+// Keep hidden/unknown category configuration when visible tabs are reordered.
+export function mergeCategoryOrder(
+  previous: readonly string[],
+  visible: string[],
+) {
+  const all = [
+    ...new Set([
+      ...orderedCategories(previous).map(({ id }) => id),
+      ...previous.filter((id) => id !== 'all'),
+    ]),
+  ];
+  let index = 0;
+  const moved = new Set(visible);
+  return all.map((id) => (moved.has(id) ? visible[index++]! : id));
+}
 
 export const BOOKMARK_FOLDERS: BookmarkFolder[] = [
   {

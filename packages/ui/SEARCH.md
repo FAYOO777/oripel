@@ -42,7 +42,7 @@ Firefox 新标签页使用扩展页直接 fetch。仅申请 `suggestqueries.goog
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/host_permissions
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings
 
-Firefox MV3 已进行类型和构建验证，扩展中的实际跨域 fetch／授权行为仍需在目标 Firefox 临时加载验收，未将 Web 转接成功当作扩展运行成功。当前 VM 已下载 Playwright Firefox，但缺少 GTK 等运行库，未进行 Firefox 自动化运行验收。
+Firefox MV3 已进行类型和构建验证，扩展中的实际跨域 fetch／授权行为仍需在目标 Firefox 临时加载验收，未将 Web 转接成功当作扩展运行成功。当前 VM 已安装 Playwright Firefox 及 GTK 等运行库，可进行导航 Web 页的 Firefox 自动化回归；这不替代扩展运行和 Zen 系统输入法验收。
 
 ## 数据与交互边界
 

@@ -1,4 +1,5 @@
 import { mockSuggestions } from './suggestion-fixture';
+import { useNavigationFixture } from './navigation-fixture';
 import { expect, test } from '@playwright/test';
 
 import { resolveDestination } from '../packages/core/src/search';
@@ -115,7 +116,7 @@ test('favorite categories support keyboard navigation without filtering bookmark
   await expect(
     page.getByRole('link', { name: 'YouTube', exact: true }),
   ).toBeVisible();
-  await page.getByRole('tab', { name: '全部', exact: true }).click();
+  await page.getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
     page.getByRole('link', { name: 'GitHub', exact: true }),
   ).toBeVisible();
@@ -125,6 +126,7 @@ test('resizable sections scroll independently and keep settings fixed', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 600 });
+  await useNavigationFixture(page);
   await page.goto('/');
   for (const name of ['设计灵感', '阅读与发现']) {
     await page.getByRole('button', { name, exact: true }).click();
@@ -153,10 +155,14 @@ test('resizable sections scroll independently and keep settings fixed', async ({
   await page.mouse.down();
   await page.mouse.move(grip!.x + grip!.width / 2, 180, { steps: 5 });
   await page.mouse.up();
+  // The category bar is now outside the proportional content area.
+  const contentTop = (await page
+    .locator('[data-slot=resizable-panel-group]')
+    .boundingBox())!.y;
   await expect
     .poll(async () => (await handle.boundingBox())!.y)
-    .toBeLessThan(200);
-  const favorites = page.getByRole('tabpanel', { name: '全部', exact: true });
+    .toBeCloseTo(contentTop + 120, 0);
+  const favorites = page.getByRole('tabpanel', { name: '工作', exact: true });
   await favorites.evaluate((node) => {
     node.scrollTop = 1000;
   });

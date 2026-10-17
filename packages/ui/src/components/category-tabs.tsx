@@ -1,0 +1,259 @@
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import type { FavoriteCategory } from '@fff/core/navigation';
+import { useScrollEdges } from '../hooks/use-scroll-edges';
+import { TabsList, TabsTrigger } from './tabs';
+
+interface Drag {
+  id: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  x: number;
+  offset: number;
+  started: boolean;
+}
+
+export function CategoryTabs({
+  categories,
+  value,
+  onSelect,
+  onReorder,
+}: {
+  categories: FavoriteCategory[];
+  value: string;
+  onSelect: (id: string) => void;
+  onReorder: (ids: string[]) => void;
+}) {
+  const ref = useScrollEdges<HTMLDivElement>('x');
+  const drag = useRef<Drag | null>(null);
+  const frame = useRef(0);
+  const suppressClick = useRef(false);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const ids = draft ?? categories.map(({ id }) => id);
+  const currentIds = useRef(ids);
+  const positions = useRef(new Map<string, number>());
+  const key = ids.join('\0');
+
+  // Animate displaced tabs only; the dragged tab follows the pointer directly.
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    currentIds.current = key ? key.split('\0') : [];
+    for (const tab of list.querySelectorAll<HTMLElement>('[data-category]')) {
+      const id = tab.dataset.category!;
+      const previous = positions.current.get(id);
+      const next = tab.offsetLeft;
+      if (
+        drag.current?.started &&
+        id !== drag.current.id &&
+        previous !== undefined &&
+        previous !== next &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        tab.animate(
+          [
+            { transform: `translateX(${previous - next}px)` },
+            { transform: 'translateX(0)' },
+          ],
+          { duration: 120, easing: 'ease-out' },
+        );
+      positions.current.set(id, next);
+    }
+    if (!drag.current?.started) {
+      const selected = [
+        ...list.querySelectorAll<HTMLElement>('[data-category]'),
+      ].find((tab) => tab.dataset.category === value);
+      if (selected) {
+        const inset = list.scrollWidth > list.clientWidth ? 12 : 0;
+        if (selected.offsetLeft < list.scrollLeft + inset)
+          list.scrollLeft = Math.max(0, selected.offsetLeft - inset);
+        else if (
+          selected.offsetLeft + selected.offsetWidth >
+          list.scrollLeft + list.clientWidth - inset
+        )
+          list.scrollLeft =
+            selected.offsetLeft +
+            selected.offsetWidth -
+            list.clientWidth +
+            inset;
+      }
+    }
+  }, [key, value, ref]);
+
+  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  function arrange() {
+    const list = ref.current;
+    const active = drag.current;
+    if (!list || !active?.started) return;
+    const left = list.getBoundingClientRect().left;
+    const tabs = [...list.querySelectorAll<HTMLElement>('[data-category]')];
+    const dragged = tabs.find((tab) => tab.dataset.category === active.id);
+    if (!dragged) return;
+    dragged.style.transform = `translateX(${active.x - left + list.scrollLeft - active.offset - dragged.offsetLeft}px)`;
+    const remaining = currentIds.current.filter((id) => id !== active.id);
+    const index = remaining.filter((id) => {
+      const tab = tabs.find((tab) => tab.dataset.category === id);
+      return (
+        tab &&
+        left + tab.offsetLeft - list.scrollLeft + tab.offsetWidth / 2 < active.x
+      );
+    }).length;
+    const next = [
+      ...remaining.slice(0, index),
+      active.id,
+      ...remaining.slice(index),
+    ];
+    if (next.join('\0') !== currentIds.current.join('\0')) {
+      currentIds.current = next;
+      setDraft(next);
+    }
+  }
+
+  function autoScroll() {
+    const list = ref.current;
+    const active = drag.current;
+    if (!list || !active?.started) return;
+    const bounds = list.getBoundingClientRect();
+    const edge = 28;
+    const delta =
+      active.x < bounds.left + edge
+        ? -Math.min(8, (bounds.left + edge - active.x) / 3)
+        : active.x > bounds.right - edge
+          ? Math.min(8, (active.x - bounds.right + edge) / 3)
+          : 0;
+    list.scrollLeft += delta;
+    arrange();
+    frame.current = requestAnimationFrame(autoScroll);
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const active = drag.current;
+    const list = ref.current;
+    if (!active || !list || event.pointerId !== active.pointerId) return;
+    if (!event.buttons) {
+      finish(true);
+      return;
+    }
+    active.x = event.clientX;
+    if (!active.started) {
+      if (Math.abs(event.clientX - active.startX) < 8) return;
+      if (
+        Math.abs(event.clientY - active.startY) >
+        Math.abs(event.clientX - active.startX)
+      ) {
+        drag.current = null;
+        return;
+      }
+      active.started = true;
+      list.dataset.reordering = 'true';
+      const tab = [
+        ...list.querySelectorAll<HTMLElement>('[data-category]'),
+      ].find((tab) => tab.dataset.category === active.id);
+      if (tab) tab.dataset.dragging = 'true';
+      list.focus({ preventScroll: true });
+      list.setPointerCapture(event.pointerId);
+      frame.current = requestAnimationFrame(autoScroll);
+    }
+    event.preventDefault();
+    arrange();
+  }
+
+  function finish(cancelled: boolean) {
+    const active = drag.current;
+    const list = ref.current;
+    if (!active || !list) return;
+    drag.current = null;
+    cancelAnimationFrame(frame.current);
+    delete list.dataset.reordering;
+    for (const tab of list.querySelectorAll<HTMLElement>('[data-category]')) {
+      tab.style.removeProperty('transform');
+      delete tab.dataset.dragging;
+    }
+    if (list.hasPointerCapture(active.pointerId))
+      list.releasePointerCapture(active.pointerId);
+    if (active.started) {
+      suppressClick.current = true;
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+      if (!cancelled) onReorder(currentIds.current);
+      setDraft(null);
+    }
+  }
+
+  return (
+    <TabsList
+      ref={ref}
+      className="nav-scroll category-tabs relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto rounded-lg bg-transparent p-0"
+      data-axis="x"
+      tabIndex={-1}
+      aria-label="常用网站分类"
+      onPointerMove={move}
+      onPointerUp={() => finish(false)}
+      onPointerCancel={() => finish(true)}
+      onPointerLeave={() => {
+        if (!drag.current?.started) drag.current = null;
+      }}
+      onLostPointerCapture={() => {
+        if (drag.current) finish(true);
+      }}
+      onClickCapture={(event) => {
+        if (suppressClick.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick.current = false;
+        }
+      }}
+      onKeyDownCapture={(event) => {
+        if (drag.current?.started && event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true);
+        }
+      }}
+    >
+      {ids.map((id) => {
+        const category = categories.find((category) => category.id === id);
+        if (!category) return null;
+        return (
+          <TabsTrigger
+            key={id}
+            value={id}
+            data-category={id}
+            className="shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
+            onPointerDown={(event) => {
+              if (
+                event.button ||
+                event.ctrlKey ||
+                event.altKey ||
+                event.metaKey ||
+                event.shiftKey
+              )
+                return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              drag.current = {
+                id,
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                x: event.clientX,
+                offset: event.clientX - bounds.left,
+                started: false,
+              };
+            }}
+            onMouseDown={(event) => {
+              if (event.button === 0) event.preventDefault();
+            }}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              onSelect(id);
+            }}
+          >
+            {category.name}
+          </TabsTrigger>
+        );
+      })}
+    </TabsList>
+  );
+}

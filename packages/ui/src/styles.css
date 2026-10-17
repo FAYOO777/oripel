@@ -143,6 +143,54 @@
   font-synthesis: none;
 }
 
+/* Navigation only: keep native input/keyboard scrolling without scrollbar chrome. */
+.nav-scroll {
+  --nav-fade-before: 0px;
+  --nav-fade-after: 0px;
+  --nav-fade-direction: to bottom;
+  scrollbar-width: none;
+  scroll-padding-block: 12px;
+  mask-image: linear-gradient(
+    var(--nav-fade-direction),
+    transparent,
+    #000 var(--nav-fade-before),
+    #000 calc(100% - var(--nav-fade-after)),
+    transparent
+  );
+}
+
+.nav-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.nav-scroll[data-axis='x'] {
+  --nav-fade-direction: to right;
+  scroll-padding-inline: 12px;
+  overscroll-behavior-x: contain;
+}
+.nav-scroll[data-before='true'] {
+  --nav-fade-before: 12px;
+}
+.nav-scroll[data-after='true'] {
+  --nav-fade-after: 12px;
+}
+.nav-scroll[data-before='false'][data-after='false'] {
+  mask-image: none;
+}
+.category-tabs [data-category] {
+  transition-property: color, background-color;
+}
+.category-tabs[data-reordering='true'] {
+  cursor: grabbing;
+}
+.category-tabs [data-dragging='true'] {
+  z-index: 1;
+  opacity: 0.85;
+  background: var(--sidebar-accent);
+  cursor: grabbing;
+}
+
 .search-greeting {
   opacity: 1;
   transition: opacity 180ms ease-out;

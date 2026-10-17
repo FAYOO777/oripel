@@ -1,0 +1,74 @@
+# 导航岛状态与交互
+
+基准提交：73d1b74。保留固定悬浮岛、8px 边距、17rem 桌面宽度、Vampiro One 字标和 -4px 光学位移。复用 Sidebar、Tabs、Resizable、Collapsible、Sheet 与既有设置入口，未引入新依赖。
+
+## 分类与网站
+
+- 移除「全部」派生视图。旧数据中的网站本来就各有具体分类，名称、URL、图标及归属均保留；没有需要拆分或删除的网站。
+- 分类与网站增加稳定 ID 和 order 字段。导航按 categoryOrder 覆盖分类顺序、按 siteOrder[categoryId] 覆盖网站顺序；新网站未进入覆盖列表时按原 order 追加。兼容以原 URL 表达的网站排序引用，不按名称或访问次数排序。
+- visibleCategories 先排序再过滤空分类，只影响显示，不修改源分类或偏好。未知／暂时隐藏的排序引用保留，旧 all 引用丢弃。所有分类为空时显示空状态，按钮打开已有设置入口；目前该入口仍是背景设置，网站管理需后续设置中心实现。
+- 分类选中状态仅保留在组件内。重新加载／进入首页／打开新标签页时，选择排序后第一个非空分类；没有上次选中分类、独立默认分类或网站列表滚动位置字段。
+- 切换时仅重新挂载当前网站列表，避免 Tabs 对隐藏容器的滚动位置恢复；书签树与 Resizable Group 不重新挂载。
+
+## 分类标签交互
+
+CategoryTabs 在现有胶囊 TabsTrigger 上使用指针事件排序：移动不足 8px 仍是点击；拖动中保留原分类选中状态，松开后保存新顺序。标签本身跟随指针，其他标签以 120ms 位移反馈；减少动态效果模式关闭位移动画。没有常驻手柄、箭头或编辑按钮。
+
+靠近横向视口两端时自动滚动；拖动期间滚轮不与自动滚动竞争。普通浏览时，纵向鼠标滚轮转换为横向位移，触控板原生横向滚动保留。选中变化后自动将标签完整移入可视范围。保留 Radix 的方向键、Home／End 和 Enter／空格交互。
+
+## 分区和滚动
+
+分类栏位于 Resizable Group 之外。60%／40% 只分配两个内容区，品牌、分类栏和固定设置按钮不参与计算；保留网站 120px、书签 140px 的最小高度。采用库提供的 onLayoutChanged 和 isUserInteraction，只在用户完成鼠标／键盘调整后保存 requestedLayout；临时尺寸约束和初次挂载不覆盖用户比例。极端请求限制在 1%–99%，实际显示仍受像素最小高度约束。
+
+useScrollEdges 观察真实 scrollTop／scrollLeft、scrollHeight／scrollWidth、clientHeight／clientWidth，更新 data-before／data-after。ResizeObserver 监听视口和子内容，MutationObserver 处理内容节点变化；字体、文件夹和窗口尺寸变化都会重新计算。CSS mask-image 仅施加在网站列表、书签滚动区和分类栏上，12px 轻微渐隐随真实溢出状态切换；无溢出时 mask 为 none。
+
+Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar。保留 overflow: auto、原生滚轮／触控板／键盘滚动，未引入惯性动画、遮挡点击的浮层或额外滚动按钮。
+
+## 书签与链接
+
+文件夹仍由整行 SidebarMenuButton + CollapsibleTrigger 展开，图标、标题和留白均属于同一按钮。子书签链接位于兄弟的 CollapsibleContent 内，不会触发文件夹按钮。
+
+展开状态按稳定文件夹 ID 保存，同名文件夹互不影响，未知／已移除 ID 在渲染时忽略；移动但 ID 未变的文件夹仍恢复状态。显式空数组表示全部折叠，不回退到默认工作空间。同步读偏好避免第一次渲染先展开再收起。
+
+网站和书签沿用真实 a href，普通点击／Enter 当前页，Ctrl/Cmd／中键沿用浏览器新标签页行为，右键不取消原生默认操作；链接目标始终是原始 URL。
+
+## 持久化
+
+继续使用 fff-start:preferences:v1，新增 navigation：
+
+```ts
+{
+  categoryOrder: string[];
+  siteOrder: Record<string, string[]>;
+  favoritesPercent: number | null; // null 使用 60/40
+  openFolderIds: string[];
+}
+```
+
+usePreferences 通过 useSyncExternalStore 让页面和导航订阅同一记录，更新时合并当前值，监听其他标签页的 storage 事件。背景、引擎和原有偏好字段保持兼容；存储受限时退回当前页内存。没有新增 localStorage 键、Dexie 表或并行配置体系。
+
+依据：[React useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore)、[MDN scrollbar-width](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scrollbar-width)。Resizable 回调语义以仓库实际安装的 4.14.5 类型定义为准。
+
+## 验证和文件
+
+新增 navigation.spec.ts 验证分类与空状态、持久化、拖动阈值和边缘滚动、四向渐隐、分区比例、独立滚动、同名文件夹、共享偏好和原生链接。完整回归使用 Chromium；导航专项另外在真实 Playwright Firefox 中运行：
+
+```sh
+pnpm test:e2e --workers=1
+pnpm exec playwright test --config playwright.navigation.config.ts
+```
+
+Firefox 测试浏览器和所需 GTK 等运行库已安装在开发 VM。导航的 Firefox 验证不代表 Zen 系统输入法或 Firefox 扩展授权／跨域请求已经实机验收。
+
+溢出场景通过 navigation-fixture.ts 在独立测试上下文中替换示例数据；不会向实际收藏或偏好写入测试网站。默认截图使用原有网站数据，溢出截图明确使用测试样例。
+
+本轮修改文件：
+
+- packages/core/src/navigation.ts、packages/core/src/preferences.ts
+- packages/ui/src/components/resource-sidebar.tsx、packages/ui/src/components/category-tabs.tsx
+- packages/ui/src/hooks/use-scroll-edges.ts、packages/ui/src/lib/use-preferences.ts、packages/ui/src/styles.css
+- tests/navigation.spec.ts、tests/navigation-fixture.ts、tests/start-page.spec.ts
+- playwright.navigation.config.ts、tsconfig.tooling.json
+- README.md、packages/ui/COMPONENTS.md、packages/ui/SEARCH.md、本文档
+
+分类／网站新增编辑删除、网站手动排序管理界面、空分类管理、内容自适应分区设置仍属于未来设置中心。当前导航岛仅提供分类排序与快速访问，不提供网站编辑菜单。
