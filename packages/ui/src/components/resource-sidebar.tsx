@@ -1,21 +1,20 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  ChevronDown,
   ChevronRight,
   Code2,
   Folder,
   Globe,
-  MousePointer2,
   NotebookPen,
-  PanelLeft,
   PenTool,
-  Pin,
   Play,
   Triangle,
+  type LucideIcon,
 } from 'lucide-react';
-import { BOOKMARK_FOLDERS, FAVORITES } from '@fff/core/navigation';
-import type { SidebarMode } from '@fff/core/preferences';
-import { Avatar, AvatarFallback } from './avatar';
+import {
+  BOOKMARK_FOLDERS,
+  FAVORITE_CATEGORIES,
+  FAVORITES,
+} from '@fff/core/navigation';
 import { Button } from './button';
 import {
   Collapsible,
@@ -23,13 +22,10 @@ import {
   CollapsibleTrigger,
 } from './collapsible';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from './dropdown-menu';
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from './resizable';
 import {
   Sidebar,
   SidebarContent,
@@ -49,187 +45,138 @@ import {
   SidebarTrigger,
   useSidebar,
 } from './sidebar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 
-const SITE_ICONS = {
+const SITE_ICONS: Record<string, LucideIcon> = {
   GitHub: Code2,
   Notion: NotebookPen,
   Figma: PenTool,
   YouTube: Play,
   Vercel: Triangle,
 };
-const MODES = [
-  { id: 'pinned', name: '固定展开', icon: Pin },
-  { id: 'hover', name: '悬停展开', icon: MousePointer2 },
-  { id: 'collapsed', name: '仅图标', icon: PanelLeft },
-] as const;
 
-function ResourceNavigation({
-  mode,
-  onModeChange,
-  onMenuOpenChange,
-}: {
-  mode: SidebarMode;
-  onModeChange: (mode: SidebarMode) => void;
-  onMenuOpenChange: (open: boolean) => void;
-}) {
-  const { open, isMobile, setOpenMobile } = useSidebar();
-  const [openFolders, setOpenFolders] = useState<Set<string>>(
-    () => new Set(['workspace']),
-  );
-  const compact = !isMobile && !open;
-  const pointerMenuSelection = useRef(false);
-  const activeMode = MODES.find(({ id }) => id === mode) ?? MODES[0];
-
-  function changeFolder(id: string, nextOpen: boolean) {
-    if (compact) onModeChange('pinned');
-    setOpenFolders((current) => {
-      const next = new Set(current);
-      if (compact || nextOpen) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
+function ResourceNavigation({ footer }: { footer: ReactNode }) {
+  const { setOpenMobile } = useSidebar();
+  const [openFolders, setOpenFolders] = useState(() => new Set(['workspace']));
+  const onNavigate = () => setOpenMobile(false);
 
   return (
     <>
-      <SidebarHeader>
-        <div className="flex items-center justify-between gap-2">
-          <SidebarMenu className="group-data-[collapsible=icon]:hidden">
-            <SidebarMenuItem>
-              <SidebarMenuButton size="lg" asChild>
-                <a href="/" aria-label="FFF Start">
-                  <Avatar size="sm">
-                    <AvatarFallback>F</AvatarFallback>
-                  </Avatar>
-                  <span>FFF Start</span>
-                </a>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-          <SidebarTrigger
-            aria-label={
-              isMobile ? '关闭资源导航' : open ? '折叠侧边栏' : '展开侧边栏'
-            }
-          />
-        </div>
+      <SidebarHeader className="flex-row items-center justify-between px-4 py-3">
+        <a
+          href="/"
+          className="rounded-sm text-sm font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          FFF Start
+        </a>
+        <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>
-      <SidebarSeparator />
-      <SidebarContent>
-        <nav aria-label="网站与书签">
-          <SidebarGroup>
-            <SidebarGroupLabel>常用网站</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {FAVORITES.map((site) => {
-                  const Icon =
-                    SITE_ICONS[site.name as keyof typeof SITE_ICONS] ?? Globe;
-                  return (
-                    <SidebarMenuItem key={site.url}>
-                      <SidebarMenuButton tooltip={site.name} asChild>
-                        <a
-                          href={site.url}
-                          aria-label={site.name}
-                          onClick={() => setOpenMobile(false)}
-                        >
-                          <Icon />
-                          <span>{site.name}</span>
-                        </a>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-          <SidebarGroup>
-            <SidebarGroupLabel>书签</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {BOOKMARK_FOLDERS.map((folder) => (
-                  <Collapsible
-                    key={folder.id}
-                    asChild
-                    className="group/folder"
-                    open={!compact && openFolders.has(folder.id)}
-                    onOpenChange={(value) => changeFolder(folder.id, value)}
-                  >
-                    <SidebarMenuItem>
-                      <CollapsibleTrigger asChild>
-                        <SidebarMenuButton
-                          tooltip={folder.name}
-                          aria-label={folder.name}
-                        >
-                          <Folder />
-                          <span>{folder.name}</span>
-                          <ChevronRight className="ml-auto transition-transform group-data-[state=open]/folder:rotate-90" />
-                        </SidebarMenuButton>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <SidebarMenuSub>
-                          {folder.links.map((site) => (
-                            <SidebarMenuSubItem key={site.url}>
-                              <SidebarMenuSubButton asChild>
-                                <a
-                                  href={site.url}
-                                  onClick={() => setOpenMobile(false)}
-                                >
-                                  {site.name}
-                                </a>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      </CollapsibleContent>
-                    </SidebarMenuItem>
-                  </Collapsible>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </nav>
-      </SidebarContent>
-      <SidebarFooter className="hidden md:flex">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu onOpenChange={onMenuOpenChange}>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton tooltip="侧边栏模式" aria-label="侧边栏模式">
-                  <activeMode.icon />
-                  <span>{activeMode.name}</span>
-                  <ChevronDown className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="right"
-                align="end"
-                onPointerDownCapture={() => {
-                  pointerMenuSelection.current = true;
-                }}
-                onKeyDownCapture={() => {
-                  pointerMenuSelection.current = false;
-                }}
-                onCloseAutoFocus={(event) => {
-                  if (pointerMenuSelection.current) {
-                    event.preventDefault();
-                    pointerMenuSelection.current = false;
-                  }
-                }}
+      <SidebarContent className="overflow-hidden">
+        <ResizablePanelGroup orientation="vertical">
+          <ResizablePanel id="favorites" defaultSize={240} minSize={120}>
+            <Tabs defaultValue="all" className="h-full min-h-0 gap-1 px-2">
+              <TabsList
+                variant="line"
+                className="mx-1 shrink-0"
+                aria-label="常用网站分类"
               >
-                <DropdownMenuLabel>侧边栏模式</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={mode}
-                  onValueChange={(value) => onModeChange(value as SidebarMode)}
+                {FAVORITE_CATEGORIES.map((category) => (
+                  <TabsTrigger
+                    key={category.id}
+                    value={category.id}
+                    className="px-2 text-xs"
+                  >
+                    {category.name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {FAVORITE_CATEGORIES.map((category) => (
+                <TabsContent
+                  key={category.id}
+                  value={category.id}
+                  className="min-h-0 overflow-y-auto py-2"
                 >
-                  {MODES.map((option) => (
-                    <DropdownMenuRadioItem key={option.id} value={option.id}>
-                      <option.icon />
-                      {option.name}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
+                  <SidebarMenu>
+                    {FAVORITES.filter(
+                      (site) =>
+                        category.id === 'all' || site.category === category.id,
+                    ).map((site) => {
+                      const Icon = SITE_ICONS[site.name] ?? Globe;
+                      return (
+                        <SidebarMenuItem key={site.url}>
+                          <SidebarMenuButton asChild>
+                            <a href={site.url} onClick={onNavigate}>
+                              <Icon className="text-muted-foreground" />
+                              <span>{site.name}</span>
+                            </a>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </TabsContent>
+              ))}
+            </Tabs>
+          </ResizablePanel>
+          <ResizableHandle
+            aria-label="调整网站与书签区域高度"
+            className="mx-3 aria-[orientation=horizontal]:w-auto"
+          />
+          <ResizablePanel id="bookmarks" minSize={140}>
+            <section className="h-full overflow-y-auto" aria-label="书签文件夹">
+              <SidebarGroup>
+                <SidebarGroupLabel>书签</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {BOOKMARK_FOLDERS.map((folder) => (
+                      <Collapsible
+                        key={folder.id}
+                        asChild
+                        open={openFolders.has(folder.id)}
+                        onOpenChange={(open) => {
+                          setOpenFolders((current) => {
+                            const next = new Set(current);
+                            if (open) next.add(folder.id);
+                            else next.delete(folder.id);
+                            return next;
+                          });
+                        }}
+                      >
+                        <SidebarMenuItem className="group/folder">
+                          <CollapsibleTrigger asChild>
+                            <SidebarMenuButton aria-label={folder.name}>
+                              <Folder className="text-muted-foreground" />
+                              <span>{folder.name}</span>
+                              <ChevronRight className="ml-auto text-muted-foreground transition-transform group-data-[state=open]/folder:rotate-90 motion-reduce:transition-none" />
+                            </SidebarMenuButton>
+                          </CollapsibleTrigger>
+                          <CollapsibleContent>
+                            <SidebarMenuSub>
+                              {folder.links.map((site) => (
+                                <SidebarMenuSubItem key={site.url}>
+                                  <SidebarMenuSubButton asChild>
+                                    <a href={site.url} onClick={onNavigate}>
+                                      <span>{site.name}</span>
+                                    </a>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              ))}
+                            </SidebarMenuSub>
+                          </CollapsibleContent>
+                        </SidebarMenuItem>
+                      </Collapsible>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </section>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </SidebarContent>
+      <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>{footer}</SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </>
@@ -237,69 +184,31 @@ function ResourceNavigation({
 }
 
 export function ResourceLayout({
-  mode,
-  onModeChange,
   children,
+  footer,
 }: {
-  mode: SidebarMode;
-  onModeChange: (mode: SidebarMode) => void;
   children: ReactNode;
+  footer: ReactNode;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const sidebarRef = useRef<HTMLDivElement>(null);
-  const expanded =
-    mode === 'pinned' || (mode === 'hover' && (hovered || focused || menuOpen));
-
-  function changeMenuOpen(open: boolean) {
-    setMenuOpen(open);
-    if (!open) setHovered(sidebarRef.current?.matches(':hover') ?? false);
-  }
-
   return (
     <SidebarProvider
-      open={expanded}
-      onOpenChange={(open) => onModeChange(open ? 'pinned' : 'collapsed')}
+      open
+      className="resource-layout"
+      style={{ '--sidebar-width': 'var(--navigation-width)' } as CSSProperties}
     >
       <Button
         asChild
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50"
+        className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
       >
-        <a href="#search-canvas">跳转到搜索</a>
+        <a href="#search-canvas">跳到搜索</a>
       </Button>
       <Sidebar
-        ref={sidebarRef}
-        collapsible="icon"
-        temporaryOverlay={mode === 'hover'}
-        mobileLabel="FFF Start"
+        variant="floating"
         role="complementary"
         aria-label="资源侧边栏"
-        data-expanded={expanded}
-        onPointerEnter={(event) => {
-          if (
-            event.pointerType === 'mouse' &&
-            event.target instanceof Node &&
-            event.currentTarget.contains(event.target)
-          )
-            setHovered(true);
-        }}
-        onPointerLeave={() => setHovered(false)}
-        onFocusCapture={(event) => {
-          // Portalled menu focus must not count as focus inside the sidebar.
-          if (event.currentTarget.contains(event.target))
-            setFocused(event.target.matches(':focus-visible'));
-        }}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget))
-            setFocused(false);
-        }}
+        mobileLabel="FFF Start"
       >
-        <ResourceNavigation
-          mode={mode}
-          onModeChange={onModeChange}
-          onMenuOpenChange={changeMenuOpen}
-        />
+        <ResourceNavigation footer={footer} />
       </Sidebar>
       {children}
     </SidebarProvider>

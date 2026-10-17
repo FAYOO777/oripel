@@ -31,13 +31,18 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['packages/ui/src/components/{button,sidebar,toggle}.tsx'],
+    files: ['packages/ui/src/components/{button,sidebar,tabs,toggle}.tsx'],
     rules: {
       'react-refresh/only-export-components': [
         'error',
         {
           allowConstantExport: true,
-          allowExportNames: ['buttonVariants', 'toggleVariants', 'useSidebar'],
+          allowExportNames: [
+            'buttonVariants',
+            'tabsListVariants',
+            'toggleVariants',
+            'useSidebar',
+          ],
         },
       ],
     },

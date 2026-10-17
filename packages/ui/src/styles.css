@@ -7,7 +7,7 @@
 @source '../../../apps/extension/src';
 @custom-variant dark (&:is(.dark *));
 
-/* Standard shadcn/ui neutral theme. Component styles stay in CLI-generated files. */
+/* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -74,6 +74,10 @@
   --canvas-ink: #151819;
   --canvas-slate: #1b252e;
   --canvas-pine: #1d2924;
+  --navigation-width: 17rem;
+  --search-width: 40rem;
+  --search-height: 3.75rem;
+  --island-shadow: 0 4px 16px rgb(0 0 0 / 16%);
 }
 
 .dark {
@@ -112,5 +116,45 @@
   }
   body {
     @apply min-w-80 bg-background font-sans text-foreground;
+  }
+}
+
+/* Wallpaper and search use the viewport; the floating Sidebar has no layout gap. */
+.resource-layout [data-slot='sidebar-gap'] {
+  display: none;
+}
+
+.resource-layout [data-slot='sidebar-inner'] {
+  box-shadow: var(--island-shadow);
+}
+
+.search-stage {
+  position: absolute;
+  top: calc(50svh - 5rem);
+  left: 50%;
+  width: calc(100% - 2rem);
+  max-width: var(--search-width);
+  transform: translateX(-50%);
+}
+
+.search-island {
+  height: var(--search-height);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  box-shadow: var(--island-shadow);
+}
+
+@media (min-width: 768px) {
+  .search-stage {
+    /* Remain centered on wide screens, clear the island on smaller desktops. */
+    left: max(
+      calc(var(--navigation-width) + 1.5rem),
+      calc(50% - var(--search-width) / 2)
+    );
+    width: min(
+      var(--search-width),
+      calc(100% - var(--navigation-width) - 3rem)
+    );
+    transform: none;
   }
 }

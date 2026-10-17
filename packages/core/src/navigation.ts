@@ -11,13 +11,55 @@ export interface BookmarkFolder {
   links: Website[];
 }
 
+export const FAVORITE_CATEGORIES = [
+  { id: 'all', name: '全部' },
+  { id: 'work', name: '工作' },
+  { id: 'design', name: '设计' },
+  { id: 'daily', name: '日常' },
+] as const;
+
+type FavoriteCategory = Exclude<
+  (typeof FAVORITE_CATEGORIES)[number]['id'],
+  'all'
+>;
+
 // Prototype fixtures. No browser bookmarks permission or network request is required.
-export const FAVORITES: Website[] = [
-  { name: 'GitHub', url: 'https://github.com/', mark: 'GH', tone: 'neutral' },
-  { name: 'Notion', url: 'https://www.notion.so/', mark: 'N', tone: 'neutral' },
-  { name: 'Figma', url: 'https://www.figma.com/', mark: 'F', tone: 'violet' },
-  { name: 'YouTube', url: 'https://www.youtube.com/', mark: '▶', tone: 'red' },
-  { name: 'Vercel', url: 'https://vercel.com/', mark: '▲', tone: 'neutral' },
+export const FAVORITES: (Website & { category: FavoriteCategory })[] = [
+  {
+    name: 'GitHub',
+    url: 'https://github.com/',
+    mark: 'GH',
+    tone: 'neutral',
+    category: 'work',
+  },
+  {
+    name: 'Notion',
+    url: 'https://www.notion.so/',
+    mark: 'N',
+    tone: 'neutral',
+    category: 'work',
+  },
+  {
+    name: 'Figma',
+    url: 'https://www.figma.com/',
+    mark: 'F',
+    tone: 'violet',
+    category: 'design',
+  },
+  {
+    name: 'YouTube',
+    url: 'https://www.youtube.com/',
+    mark: '▶',
+    tone: 'red',
+    category: 'daily',
+  },
+  {
+    name: 'Vercel',
+    url: 'https://vercel.com/',
+    mark: '▲',
+    tone: 'neutral',
+    category: 'work',
+  },
 ];
 
 export const BOOKMARK_FOLDERS: BookmarkFolder[] = [

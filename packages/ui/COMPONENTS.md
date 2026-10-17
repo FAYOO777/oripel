@@ -1,48 +1,59 @@
-# 组件复用实验
+# 组件复用与布局检查
 
-本轮使用 shadcn/ui 官方 CLI 生成组件源码，采用 `new-york` 配置、Neutral 主题与默认控件样式。组件源码作为项目代码提交，按 shadcn 的分发方式复用。
+当前分支为 `experiment/shadcn-components`，沿用 `2a1986b` 的组件实验；原 V0.1 保留在 `main` 的 `b50f037`。本轮不合并到 `main`。
+Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
-生成命令（CLI 版本固定为项目依赖中的 4.21.5）：
+## 检查结论
+
+已检查两个应用入口、共享页面组合、全部组件文件、主题变量、模拟数据、偏好与搜索逻辑，并在浏览器中对照 2560×1440 页面和移动端抽屉。
+已有组件与功能的对应关系合适；主要偏差来自应用层组合：
+
+- 默认 Sidebar 贴边、占据页面宽度，壁纸只覆盖右侧；中央区域相对剩余画布居中。
+- 顶部有多余的「常用网站」标题，缺少分类标签；网站与书签共用滚动容器。
+- InputGroup 本来就只有一层描边，但默认 36px 高，更接近普通表单控件；欢迎语字重较重。
+- 外观入口独立放在右下角，侧栏底部显示模式切换，与当前底部设置入口的目标不同。
+
+## 本轮组合与定制
+
+| 页面功能         | 实际复用组件                              | 调整                                                                |
+| ---------------- | ----------------------------------------- | ------------------------------------------------------------------- |
+| 固定悬浮导航岛   | Sidebar 的 floating 变体、SidebarMenu     | 使用内置 8px 留边、圆角和边框；取消布局占位，不显示桌面收起控件     |
+| 手机导航         | Sidebar 内置 Sheet、SidebarTrigger        | 保留焦点约束、关闭后返回焦点及断点处理                              |
+| 常用网站分类     | Tabs / List / Trigger / Content           | 官方 line 变体，使用现有五个网站的少量分类数据                      |
+| 两个独立滚动区域 | ResizablePanelGroup / Panel / Handle      | 官方竖向分区，拖动或方向键调节高度；每个区域用原生滚动              |
+| 书签文件夹       | Collapsible、SidebarMenuSub               | 保留独立展开状态与真实链接                                          |
+| 单层搜索岛       | InputGroup / Input / Button、Kbd          | 同一容器承担实体背景、边框和阴影；内部 Input 无边框和底色，默认聚焦 |
+| 搜索引擎         | DropdownMenuRadioGroup / RadioItem        | 保留引擎选择、焦点返回、真实搜索与网址跳转                          |
+| 底部设置入口     | SidebarFooter、SidebarMenuButton、Popover | 只打开原有背景选项，未开发完整设置中心                              |
+| 背景选项         | ToggleGroup / Item、AspectRatio、Button   | 保留本地图片、纯色和原有偏好保存                                    |
+| 分隔线与辅助入口 | Separator、Button                         | 修正底部分隔线因宽度与外边距叠加而越界的问题                        |
+
+布局必须由应用层定义：全屏壁纸、导航岛不占位、中央区域的视口定位、窄桌面避让、搜索岛尺寸。
+这些规则集中在 `styles.css`，沿用 shadcn 的语义色与圆角变量，补充导航宽度、搜索宽高和阴影变量；没有重写菜单、弹层、抽屉或分隔条的交互。
+
+保留旧 `sidebarMode` 偏好字段以兼容现有存储，但本轮界面不读取或修改它，桌面侧栏固定展开。
+分类、文件夹与分区高度只在当前页面内维护，不增加持久化系统。
+
+## 官方来源
+
+组件通过项目固定的 shadcn CLI 4.21.5 生成，使用 `new-york`、Neutral 配置：
 
 ```sh
+# 原实验：17 个组件和 use-mobile hook
 pnpm --filter @fff/ui ui add sidebar input-group collapsible dropdown-menu popover toggle-group avatar aspect-ratio kbd --yes
+# 本轮追加：Tabs 与 Resizable，共 19 个组件文件
+pnpm --filter @fff/ui ui add tabs resizable --yes
 ```
 
-共生成 17 个组件文件和 `use-mobile` hook，包含依赖的 Button、Input、Sheet、Tooltip、Separator、Skeleton、Textarea、Toggle。
-官方源码来自 `https://ui.shadcn.com/r/styles/new-york-v4/{name}.json`。
+来源：<https://ui.shadcn.com/r/styles/new-york-v4/tabs.json>、<https://ui.shadcn.com/r/styles/new-york-v4/resizable.json>，其余同一官方 registry。
+Resizable 使用 `react-resizable-panels` 4.14.5；其他组件继续使用既有 `radix-ui`。
 许可原文见 `SHADCN-LICENSE`，来源为 <https://github.com/shadcn-ui/ui/blob/main/LICENSE.md>。
 
-| 页面功能           | 复用组件                                           |
-| ------------------ | -------------------------------------------------- |
-| 桌面导航及图标栏   | Sidebar、SidebarMenu、SidebarMenuButton            |
-| 手机导航抽屉       | Sidebar 内置的 Sheet                               |
-| 书签文件夹         | Collapsible、SidebarMenuSub                        |
-| 搜索框             | InputGroup、InputGroupInput、InputGroupButton、Kbd |
-| 搜索引擎与侧栏模式 | DropdownMenuRadioGroup / RadioItem                 |
-| 背景选择           | Popover、ToggleGroup / Item、AspectRatio           |
-| 通用按钮与品牌占位 | Button、Avatar                                     |
+既有 Sidebar 的移动端标签、焦点返回、断点关闭抽屉与 Skeleton purity 适配保留。旧悬停布局适配未用于本轮固定侧栏。
+CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants 与 `useSidebar` 导出。
 
-`resource-sidebar.tsx`、`search-box.tsx`、`background-picker.tsx` 只组合这些组件并连接业务状态，保留原有模拟数据、搜索规则与本地偏好。
-原来的组件专用 CSS 已删除。`styles.css` 仅包含官方主题、Tailwind 配置、基础样式以及原有画布背景色。
-页面位置、宽度、背景图片和安全区仍需要应用层布局；排版参考官方 Typography 用法。
+## 留待后续
 
-## 必要适配
-
-保持官方组件默认的尺寸、圆角、描边、阴影和交互状态，只做以下适配：
-
-- `Sidebar` 增加 `temporaryOverlay`：悬停展开时仍仅保留图标栏的布局占位，不挤动搜索画布。
-- `Sidebar` 增加 `mobileLabel` 并本地化抽屉说明，提供正确的中文可访问名称。
-- `SidebarProvider` 记录移动端的外部触发按钮，Sheet 关闭时归还焦点。应用层区分鼠标与键盘选择侧栏模式，避免鼠标选择后的焦点返回阻止悬停收起。
-- `SidebarProvider` 在桌面断点关闭移动抽屉，避免缩回手机宽度后意外重新打开。应用层排除 Portal 菜单的焦点和指针事件，保留真实侧栏区域的悬停行为。
-- `SidebarMenuSkeleton` 的随机宽度由 `useMemo` 改为 `useState` 懒初始化，兼容项目的 React purity 检查；显示规则保持不变。
-- 图片背景上的 `InputGroup` 使用现有 `bg-background` 语义色作为不透明底色，保证内容可读，不改其默认控件样式。
-- 对官方导出的 `buttonVariants`、`toggleVariants` 和 `useSidebar` 配置精确的 Fast Refresh 规则例外；其余 ESLint 检查保持启用。
-
-组件源码经过项目 Prettier 格式化。后续运行 CLI 更新时，应复核上述 Sidebar 适配。
-
-## 比较与回退
-
-实验分支为 `experiment/shadcn-components`。原 V0.1 保留在 `main` 的提交 `b50f037`，本轮不合并到 `main`。
-没有未提交变更时，可通过 `git switch main` 切回原界面，通过 `git switch experiment/shadcn-components` 返回本轮界面。
-
-参考：[Sidebar](https://ui.shadcn.com/docs/components/radix/sidebar)、[Input Group](https://ui.shadcn.com/docs/components/radix/input-group)、[Theming](https://ui.shadcn.com/docs/theming)。
+搜索建议、分组结果、列表滚动与向下展开动画尚未实现。本轮没有引入参考页面的完整命令面板或动画依赖。
+后续在这个 InputGroup 外层实体结构中扩展结果区域，保持输入区顶部和宽度固定。
+图标仍为原有 Lucide 占位，不是网站专属图标资产；Logo 字体、完整设置中心与图库保持待定。

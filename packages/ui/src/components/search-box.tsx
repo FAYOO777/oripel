@@ -54,9 +54,11 @@ export function SearchBox({
 
   return (
     <form role="search" onSubmit={submit}>
-      <InputGroup className="bg-background dark:bg-background">
+      <InputGroup className="search-island has-[[data-slot=input-group-control]:focus-visible]:ring-0">
         <InputGroupInput
           ref={inputRef}
+          autoFocus
+          className="h-full text-base md:text-base"
           type="text"
           name="q"
           aria-label="搜索或输入网址"
@@ -81,6 +83,8 @@ export function SearchBox({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <InputGroupButton
+                size="sm"
+                className="text-muted-foreground"
                 aria-label={`切换搜索引擎，当前 ${engine.name}`}
               >
                 {engine.name}
@@ -123,7 +127,7 @@ export function SearchBox({
           <InputGroupButton
             type="submit"
             variant="default"
-            size="icon-xs"
+            size="icon-sm"
             aria-label="开始搜索或前往网址"
             disabled={!query.trim()}
           >

@@ -2,12 +2,13 @@
 
 轻量的个人浏览器起始页。当前为 V0.1 视觉与交互原型，Web/PWA 和 Firefox 新标签页扩展共用页面与核心逻辑。
 
-当前处于 `experiment/shadcn-components` 组件复用实验分支，使用实际生成的 shadcn/ui 组件和默认样式。原 V0.1 保留在 `main` 的 `b50f037`；组件来源、必要适配和比较方式见 `packages/ui/COMPONENTS.md`。
+当前处于 `experiment/shadcn-components` 组件复用实验分支，在实际生成的 shadcn/ui 组件基础上定制布局与尺寸。原 V0.1 保留在 `main` 的 `b50f037`；组件来源、必要适配和比较方式见 `packages/ui/COMPONENTS.md`。
 
-默认深色主题，左侧提供常用网站与书签文件夹，右侧仅保留欢迎语和搜索框。
-侧边栏支持固定展开、悬停临时展开及仅图标模式；小于 768px 时使用导航抽屉。
+默认深色主题，全屏壁纸上放置左侧固定悬浮导航岛，以及独立居中的欢迎语与单层搜索岛。
+导航岛包含网站分类、独立滚动的网站与书签区域、可调整高度的分隔条及底部设置入口。
+本轮桌面侧栏固定展开；小于 768px 时保留导航抽屉。
 Google、Bing、DuckDuckGo 搜索可真实提交，也能识别完整 HTTP(S) 网址及不带协议的域名。
-按 `Ctrl/Cmd + K` 聚焦搜索。右下角“外观”可切换内置山湖图片或三种纯色背景。
+搜索默认聚焦，也可按 `Ctrl/Cmd + K` 返回搜索。侧栏底部“设置”可切换内置山湖图片或三种纯色背景。
 
 ## 环境
 
@@ -35,7 +36,7 @@ packages/
     src/start-page.tsx          # 两端共用的页面组合
     src/components/            # shadcn 组件源码及资源导航、搜索、背景组合
     src/assets/                # 本地背景图片与来源说明
-    src/styles.css             # Tailwind 4、官方 Neutral 主题、背景色
+    src/styles.css             # Tailwind 4、Neutral 主题与应用布局变量
     src/lib/utils.ts           # cn() 类名合并工具
     components.json            # shadcn 组件生成目标
     COMPONENTS.md              # 官方组件来源与最小适配记录
@@ -84,7 +85,7 @@ pnpm format                 # 格式化源码
 首次运行浏览器测试前执行 `pnpm exec playwright install --with-deps chromium`。
 测试复用已运行的局域网开发服务器；没有服务时会自动启动。
 搜索和网址跳转测试拦截目标请求，检查导航地址与参数，不依赖外部站点的网络可用性。
-测试覆盖三种侧边栏模式、文件夹、三种搜索引擎、网址跳转、本地偏好、移动抽屉及窄屏布局。
+测试覆盖悬浮岛边距与全屏壁纸、中央定位、分类键盘导航、分区调整与独立滚动，以及文件夹、三种搜索引擎、网址跳转、本地偏好、移动抽屉和窄屏布局。
 
 Web 产物为 `apps/web/dist/`。构建后执行 `pnpm preview`，可在 <http://192.168.5.112:4173> 预览生产产物。
 
@@ -107,8 +108,8 @@ Web 开发预览不需要 VM 安装 Firefox。
 
 ## 共享组件与存储
 
-`packages/ui` 实际复用 shadcn/ui 的 Sidebar、Sheet、Collapsible、InputGroup、DropdownMenu、Popover、ToggleGroup 等组件。底层使用官方组件依赖的 `radix-ui`，图标使用 Lucide。
-控件尺寸、字体、圆角、描边、焦点与交互状态使用组件默认值。`src/styles.css` 保留官方主题与基础配置；不加载外部字体或 favicon。
+`packages/ui` 实际复用 shadcn/ui 的 Sidebar、Sheet、Tabs、Resizable、Collapsible、InputGroup、DropdownMenu、Popover、ToggleGroup 等组件。底层使用官方组件依赖的 `radix-ui`，图标使用 Lucide。
+菜单、抽屉、标签与分隔条沿用组件交互，搜索岛在 InputGroup 上调整实体底色、尺寸与焦点描边。`src/styles.css` 集中主题和必要的应用布局变量；不加载外部字体或 favicon。
 按需添加组件：
 
 ```sh
@@ -121,8 +122,8 @@ pnpm --filter @fff/ui ui add button
 首次查询才打开数据库；当前页面不创建示例数据库数据，也不在启动时依赖数据库。
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
 
-搜索引擎、侧边栏模式、背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。
-存储不可用时退回当前标签页内的状态。书签数据为静态模拟数据，文件夹展开状态仅保留在当前页面。
+搜索引擎、背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。旧侧边栏模式字段为兼容而保留，当前固定导航布局不读取或修改它。
+存储不可用时退回当前标签页内的状态。网站与书签为静态模拟数据，分类、文件夹展开和分区高度仅保留在当前页面。
 内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
 
 ## 下一步

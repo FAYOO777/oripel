@@ -1,8 +1,9 @@
-import { ArrowUpRight, Circle, Image, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, Circle, Image, Settings2 } from 'lucide-react';
 import type { BackgroundId } from '@fff/core/preferences';
 import mistyLake from '../assets/misty-lake.webp';
 import { AspectRatio } from './aspect-ratio';
 import { Button } from './button';
+import { SidebarMenuButton } from './sidebar';
 import {
   Popover,
   PopoverContent,
@@ -29,14 +30,14 @@ export function BackgroundPicker({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="更换背景">
-          <SlidersHorizontal />
-          外观
-        </Button>
+        <SidebarMenuButton aria-label="设置">
+          <Settings2 className="text-muted-foreground" />
+          <span>设置</span>
+        </SidebarMenuButton>
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        align="end"
+        align="start"
         className="space-y-4"
         aria-label="画布背景"
       >
