@@ -359,7 +359,9 @@ test('composition Enter is not cancelled and does not submit search', async ({
   );
   // This only tests the event guard; it does not run an OS candidate window.
   expect(accepted).toBe(true);
-  await expect(page).toHaveURL('http://192.168.5.112:5173/');
+  await expect(page).toHaveURL(
+    new URL('/', test.info().project.use.baseURL).href,
+  );
   await expect(input).toHaveValue('中文输入');
 });
 

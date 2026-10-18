@@ -19,7 +19,10 @@ import {
   reorderWebsites,
 } from '@fff/core/favorite-catalog';
 import { formatResultUrl } from '@fff/core/search';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferences,
+  usePreferencePersistence,
+} from '../lib/use-preferences';
 import { useReducedMotion } from '../lib/category-motion';
 import { Button } from './button';
 import { Input } from './input';
@@ -50,6 +53,7 @@ type Change = (nav: NavigationPreferences) => NavigationPreferences;
 
 export function WebsiteManagement({ active }: { active: boolean }) {
   const [preferences, update] = usePreferences();
+  const [saveStatus] = usePreferencePersistence();
   const nav = preferences.navigation;
   const catalog = favoriteCatalog(nav);
   const categories = orderedCategories(nav.categoryOrder, catalog.categories);
@@ -76,9 +80,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
         navigation: action(current.navigation),
       }));
       setError('');
-      setNotice(
-        persisted ? message : '当前浏览器无法保存，修改仅在当前标签页生效。',
-      );
+      setNotice(persisted ? message : '');
       return true;
     } catch (error) {
       setError(error instanceof Error ? error.message : '保存失败，请重试。');
@@ -287,7 +289,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
         ]}
       />
       <div role="status" aria-live="polite" className="management-notice">
-        {notice}
+        {saveStatus.state === 'saved' ? notice : ''}
       </div>
       {!editor && error && (
         <p role="alert" className="management-error">

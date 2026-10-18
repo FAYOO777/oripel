@@ -1178,7 +1178,9 @@ for (const target of ['website', 'bookmark'] as const) {
         );
         const next = await opening;
         await expect.poll(() => next.url()).toBe(url);
-        await expect(page).toHaveURL('http://192.168.5.112:5173/');
+        await expect(page).toHaveURL(
+          new URL('/', test.info().project.use.baseURL).href,
+        );
         if (target === 'bookmark')
           await expect(
             page.getByRole('button', { name: '工作空间', exact: true }),

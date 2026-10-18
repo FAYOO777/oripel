@@ -4,7 +4,10 @@ import {
   PREFERENCES_KEY,
   type Preferences,
 } from '@fff/core/preferences';
-import { createPreferencesStore } from '@fff/core/preferences-storage';
+import {
+  createPreferencesStore,
+  DEFAULT_SAVE_STATUS,
+} from '@fff/core/preferences-storage';
 
 const store = createPreferencesStore(() => localStorage);
 const listeners = new Set<() => void>();
@@ -42,4 +45,19 @@ export function usePreferences() {
     () => DEFAULT_PREFERENCES,
   );
   return [preferences, updatePreferences] as const;
+}
+
+function retryPreferences() {
+  const persisted = store.retry();
+  emit();
+  return persisted;
+}
+
+export function usePreferencePersistence() {
+  const status = useSyncExternalStore(
+    subscribe,
+    store.getSaveStatus,
+    () => DEFAULT_SAVE_STATUS,
+  );
+  return [status, retryPreferences] as const;
 }

@@ -43,12 +43,12 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    host: '192.168.5.112',
+    host: '10.200.10.41',
     port: 5173,
     strictPort: true,
   },
   preview: {
-    host: '192.168.5.112',
+    host: '10.200.10.41',
     port: 4173,
     strictPort: true,
   },

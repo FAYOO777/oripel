@@ -562,7 +562,7 @@ test('browser future schema prevents saves without erasing collections and repor
   await page.getByLabel('分类名称', { exact: true }).fill('临时修改');
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(
-    page.getByText('当前浏览器无法保存，修改仅在当前标签页生效。'),
+    page.getByText('部分修改尚未保存，刷新页面后可能丢失。'),
   ).toBeVisible();
   expect(await readRaw(page, PREFERENCES_KEY)).toBe(raw);
   await returnHome(page);

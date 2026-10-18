@@ -9,6 +9,7 @@ import {
 } from './components/settings-content';
 import { SettingsIsland } from './components/settings-island';
 import { SearchBox } from './components/search-box';
+import { PreferenceSaveNotice } from './components/preference-save-notice';
 import { ResourceLayout } from './components/resource-sidebar';
 import { SidebarMenuButton, SidebarTrigger } from './components/sidebar';
 import { usePreferences } from './lib/use-preferences';
@@ -84,6 +85,7 @@ export function StartPage({
           className="relative min-h-svh min-w-0 flex-1"
           tabIndex={-1}
         >
+          {!settings && <PreferenceSaveNotice className="home-save-notice" />}
           <div
             aria-hidden={settings || undefined}
             inert={settings}
@@ -134,15 +136,18 @@ export function StartPage({
                 </div>
               }
               settings={
-                <SettingsContent
-                  page={page}
-                  active={settings && !busy}
-                  background={preferences.background}
-                  onBackgroundChange={(background) =>
-                    updatePreferences({ background })
-                  }
-                  onReturn={toggleSettings}
-                />
+                <div className="settings-with-notice">
+                  <SettingsContent
+                    page={page}
+                    active={settings && !busy}
+                    background={preferences.background}
+                    onBackgroundChange={(background) =>
+                      updatePreferences({ background })
+                    }
+                    onReturn={toggleSettings}
+                  />
+                  {settings && <PreferenceSaveNotice />}
+                </div>
               }
             />
           </div>

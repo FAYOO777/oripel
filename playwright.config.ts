@@ -7,7 +7,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
   use: {
-    baseURL: 'http://192.168.5.112:5173',
+    baseURL: 'http://10.200.10.41:5173',
     viewport: { width: 1440, height: 960 },
     browserName: 'chromium',
     trace: 'retain-on-failure',
@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'pnpm dev',
-    url: 'http://192.168.5.112:5173',
+    url: 'http://10.200.10.41:5173',
     reuseExistingServer: !process.env.CI,
   },
 });

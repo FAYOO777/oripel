@@ -398,7 +398,9 @@ for (const action of ['click', 'enter', 'modifier', 'middle'] as const) {
       const next = await opening;
       await expect(next).toHaveURL(url);
       await next.close();
-      await expect(page).toHaveURL('http://192.168.5.112:5173/');
+      await expect(page).toHaveURL(
+        new URL('/', test.info().project.use.baseURL).href,
+      );
       for (const id of ['workspace', 'frontend', 'patterns'])
         await expect(trigger(page, id)).toHaveAttribute(
           'aria-expanded',
@@ -407,7 +409,7 @@ for (const action of ['click', 'enter', 'modifier', 'middle'] as const) {
       return;
     }
     await expect(page).toHaveURL(url);
-    await page.goto('http://192.168.5.112:5173/');
+    await page.goto('/');
     for (const id of ['workspace', 'frontend', 'patterns'])
       await expect(trigger(page, id)).toHaveAttribute('aria-expanded', 'true');
   });

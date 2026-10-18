@@ -455,6 +455,38 @@
   visibility: hidden;
   pointer-events: none;
 }
+.persistence-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.home-save-notice {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  z-index: 20;
+  max-width: min(28rem, calc(100% - 5rem));
+  box-shadow: var(--island-shadow);
+}
+.settings-with-notice {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.settings-with-notice > .settings-content {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.settings-with-notice > .persistence-notice {
+  flex: none;
+  margin: 0 16px 16px;
+}
 .settings-content {
   position: relative;
   width: 100%;

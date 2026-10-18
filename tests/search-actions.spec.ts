@@ -123,7 +123,9 @@ test('native link context menu and Meta-click are not cancelled by the applicati
   });
   await result.click({ button: 'right' });
   await expect(result).toHaveAttribute('data-context-prevented', 'false');
-  await expect(page).toHaveURL('http://192.168.5.112:5173/');
+  await expect(page).toHaveURL(
+    new URL('/', test.info().project.use.baseURL).href,
+  );
   await page.keyboard.press('Escape');
   // Linux cannot emulate macOS browser chrome; assert the Meta event reaches
   // native default handling, then cancel only in this test to keep the page open.
@@ -320,7 +322,9 @@ test('native composition after a wallpaper click commits Chinese once and preser
   });
   await cdp.send('Input.insertText', { text: '中文' });
   await expect(input).toHaveValue('已有 中文');
-  await expect(page).toHaveURL('http://192.168.5.112:5173/');
+  await expect(page).toHaveURL(
+    new URL('/', test.info().project.use.baseURL).href,
+  );
   await cdp.detach();
 });
 
