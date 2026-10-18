@@ -12,6 +12,11 @@ import {
   parsePreferences,
 } from '../packages/core/src/preferences';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
+import {
+  openWallpaperSettings,
+  returnHome,
+  waitForSettings,
+} from './settings-helpers';
 
 // Full Chromium handles native background tabs; Firefox uses its own engine.
 const test = base.extend({
@@ -543,7 +548,11 @@ test('all-empty categories show an honest empty state and the existing settings 
     bookmarks(page).getByRole('button', { name: '工作空间', exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: '前往设置', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '画布背景' })).toBeVisible();
+  await waitForSettings(page, true);
+  await expect(page.getByRole('region', { name: '设置中心' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '外观', exact: true }),
+  ).toBeVisible();
 });
 
 test('drag reorders and saves categories without changing the viewed category or site order', async ({
@@ -1113,12 +1122,9 @@ test('navigation updates preserve engine/background preferences and respect stab
 }) => {
   await seed(page, { siteOrder: { work: ['vercel', 'github', 'notion'] } });
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openWallpaperSettings(page);
   await page.getByRole('radio', { name: '使用深海背景' }).click();
-  await page.keyboard.press('Escape');
-  await expect(
-    page.getByRole('button', { name: '设置', exact: true }),
-  ).toBeFocused();
+  await returnHome(page);
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
   await page.getByRole('option', { name: 'Bing', exact: true }).click();
   await dragTab(page, '日常', '工作');

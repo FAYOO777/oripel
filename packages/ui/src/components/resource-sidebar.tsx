@@ -46,6 +46,7 @@ import {
 import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
 import { BookmarkFolderItem } from './bookmark-folder';
+import { SettingsNavigation, type SettingsPage } from './settings-content';
 import { usePreferences } from '../lib/use-preferences';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import {
@@ -224,12 +225,27 @@ function FavoritePanels({
   );
 }
 
-function ResourceNavigation({ footer }: { footer: ReactNode }) {
+function ResourceNavigation({
+  footer,
+  settings,
+  busy,
+  settingsPage,
+  onSettingsPage,
+  viewing,
+  onViewing,
+}: {
+  footer: ReactNode;
+  settings: boolean;
+  busy: boolean;
+  settingsPage: SettingsPage;
+  onSettingsPage: (page: SettingsPage) => void;
+  viewing: string;
+  onViewing: (value: string) => void;
+}) {
   const { setOpenMobile } = useSidebar();
   const [preferences, updatePreferences] = usePreferences();
   const navigation = preferences.navigation;
   const categories = visibleCategories(navigation.categoryOrder);
-  const [viewing, setViewing] = useState(() => categories[0]?.id ?? '');
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
@@ -249,126 +265,152 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
         </a>
         <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>
-      <SidebarContent className="overflow-hidden">
-        <Tabs
-          value={selected}
-          onValueChange={setViewing}
-          className="h-full min-h-0 gap-1"
+      <SidebarContent className="relative overflow-hidden">
+        <div
+          className="navigation-home navigation-mode-layer"
+          data-active={!settings}
+          aria-hidden={settings || undefined}
+          inert={settings || busy}
         >
-          {categories.length > 0 && (
-            <CategoryTabs
-              categories={categories}
-              value={selected}
-              onSelect={setViewing}
-              onReorder={(ids) =>
-                updatePreferences((current) => ({
-                  navigation: {
-                    ...current.navigation,
-                    categoryOrder: mergeCategoryOrder(
-                      current.navigation.categoryOrder,
-                      ids,
-                    ),
-                  },
-                }))
-              }
-            />
-          )}
-          <ResizablePanelGroup
-            orientation="vertical"
-            className="min-h-0 flex-1"
-            defaultLayout={{
-              favorites: navigation.favoritesPercent ?? 60,
-              bookmarks: 100 - (navigation.favoritesPercent ?? 60),
-            }}
-            onLayoutChanged={(layout, meta) => {
-              if (meta.isUserInteraction)
-                updatePreferences((current) => ({
-                  navigation: {
-                    ...current.navigation,
-                    favoritesPercent: Math.min(
-                      99,
-                      Math.max(1, (meta.requestedLayout ?? layout).favorites!),
-                    ),
-                  },
-                }));
-            }}
+          <Tabs
+            value={selected}
+            onValueChange={onViewing}
+            className="h-full min-h-0 gap-1"
           >
-            <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
-              {categories.length ? (
-                <FavoritePanels
-                  category={selected}
-                  categories={categories}
-                  orders={navigation.siteOrder}
-                  onNavigate={onNavigate}
-                />
-              ) : (
-                <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
-                  <p>暂无常用网站</p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-3"
-                    onClick={() =>
-                      footerRef.current?.querySelector('button')?.click()
-                    }
-                  >
-                    前往设置
-                  </Button>
-                </div>
-              )}
-            </ResizablePanel>
-            <ResizableHandle
-              aria-label="调整网站与书签区域高度"
-              className="mx-3 aria-[orientation=horizontal]:w-auto"
-            />
-            <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
-              <section
-                ref={bookmarksRef}
-                className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
-                data-axis="y"
-                aria-label="书签文件夹"
-              >
-                <SidebarGroup>
-                  <SidebarGroupLabel className="text-[13px] text-muted-foreground">
-                    书签
-                  </SidebarGroupLabel>
-                  <SidebarGroupContent>
-                    <SidebarMenu>
-                      {BOOKMARK_FOLDERS.map((folder) => (
-                        <BookmarkFolderItem
-                          key={folder.id}
-                          folder={folder}
-                          openFolders={openFolders}
-                          onNavigate={onNavigate}
-                          onToggle={(id, open) =>
-                            updatePreferences((current) => {
-                              const next = new Set(
-                                current.navigation.openFolderIds,
-                              );
-                              if (open) next.add(id);
-                              else next.delete(id);
-                              return {
-                                navigation: {
-                                  ...current.navigation,
-                                  openFolderIds: [...next],
-                                },
-                              };
-                            })
-                          }
-                        />
-                      ))}
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </SidebarGroup>
-              </section>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </Tabs>
+            {categories.length > 0 && (
+              <CategoryTabs
+                categories={categories}
+                value={selected}
+                onSelect={onViewing}
+                onReorder={(ids) =>
+                  updatePreferences((current) => ({
+                    navigation: {
+                      ...current.navigation,
+                      categoryOrder: mergeCategoryOrder(
+                        current.navigation.categoryOrder,
+                        ids,
+                      ),
+                    },
+                  }))
+                }
+              />
+            )}
+            <ResizablePanelGroup
+              orientation="vertical"
+              className="min-h-0 flex-1"
+              defaultLayout={{
+                favorites: navigation.favoritesPercent ?? 60,
+                bookmarks: 100 - (navigation.favoritesPercent ?? 60),
+              }}
+              onLayoutChanged={(layout, meta) => {
+                if (meta.isUserInteraction)
+                  updatePreferences((current) => ({
+                    navigation: {
+                      ...current.navigation,
+                      favoritesPercent: Math.min(
+                        99,
+                        Math.max(
+                          1,
+                          (meta.requestedLayout ?? layout).favorites!,
+                        ),
+                      ),
+                    },
+                  }));
+              }}
+            >
+              <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
+                {categories.length ? (
+                  <FavoritePanels
+                    category={selected}
+                    categories={categories}
+                    orders={navigation.siteOrder}
+                    onNavigate={onNavigate}
+                  />
+                ) : (
+                  <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
+                    <p>暂无常用网站</p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="-ml-3"
+                      onClick={() =>
+                        footerRef.current?.querySelector('button')?.click()
+                      }
+                    >
+                      前往设置
+                    </Button>
+                  </div>
+                )}
+              </ResizablePanel>
+              <ResizableHandle
+                aria-label="调整网站与书签区域高度"
+                className="mx-3 aria-[orientation=horizontal]:w-auto"
+              />
+              <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
+                <section
+                  ref={bookmarksRef}
+                  className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
+                  data-axis="y"
+                  aria-label="书签文件夹"
+                >
+                  <SidebarGroup>
+                    <SidebarGroupLabel className="text-[13px] text-muted-foreground">
+                      书签
+                    </SidebarGroupLabel>
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {BOOKMARK_FOLDERS.map((folder) => (
+                          <BookmarkFolderItem
+                            key={folder.id}
+                            folder={folder}
+                            openFolders={openFolders}
+                            onNavigate={onNavigate}
+                            onToggle={(id, open) =>
+                              updatePreferences((current) => {
+                                const next = new Set(
+                                  current.navigation.openFolderIds,
+                                );
+                                if (open) next.add(id);
+                                else next.delete(id);
+                                return {
+                                  navigation: {
+                                    ...current.navigation,
+                                    openFolderIds: [...next],
+                                  },
+                                };
+                              })
+                            }
+                          />
+                        ))}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </SidebarGroup>
+                </section>
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          </Tabs>
+        </div>
+        <div
+          className="navigation-settings navigation-mode-layer"
+          data-active={settings}
+          aria-hidden={!settings || undefined}
+          inert={!settings || busy}
+        >
+          <SettingsNavigation
+            page={settingsPage}
+            onSelect={(page) => {
+              onSettingsPage(page);
+              setOpenMobile(false);
+            }}
+          />
+        </div>
       </SidebarContent>
       <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem ref={footerRef}>{footer}</SidebarMenuItem>
+          <SidebarMenuItem ref={footerRef} onClick={() => setOpenMobile(false)}>
+            {footer}
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </>
@@ -378,10 +420,23 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
 export function ResourceLayout({
   children,
   footer,
+  settings,
+  busy,
+  settingsPage,
+  onSettingsPage,
 }: {
   children: ReactNode;
   footer: ReactNode;
+  settings: boolean;
+  busy: boolean;
+  settingsPage: SettingsPage;
+  onSettingsPage: (page: SettingsPage) => void;
 }) {
+  // Survive the mobile Sheet portal closing while switching page modes.
+  const [preferences] = usePreferences();
+  const [viewing, setViewing] = useState(
+    () => visibleCategories(preferences.navigation.categoryOrder)[0]?.id ?? '',
+  );
   return (
     <SidebarProvider
       open
@@ -392,7 +447,7 @@ export function ResourceLayout({
         asChild
         className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
       >
-        <a href="#search-canvas">跳到搜索</a>
+        <a href="#search-canvas">{settings ? '跳到设置内容' : '跳到搜索'}</a>
       </Button>
       <Sidebar
         variant="floating"
@@ -400,7 +455,15 @@ export function ResourceLayout({
         aria-label="资源侧边栏"
         mobileLabel="FFF Start"
       >
-        <ResourceNavigation footer={footer} />
+        <ResourceNavigation
+          footer={footer}
+          settings={settings}
+          busy={busy}
+          settingsPage={settingsPage}
+          onSettingsPage={onSettingsPage}
+          viewing={viewing}
+          onViewing={setViewing}
+        />
       </Sidebar>
       {children}
     </SidebarProvider>

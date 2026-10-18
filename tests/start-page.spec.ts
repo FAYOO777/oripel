@@ -1,5 +1,6 @@
 import { mockSuggestions } from './suggestion-fixture';
 import { useNavigationFixture } from './navigation-fixture';
+import { openWallpaperSettings, returnHome } from './settings-helpers';
 import { expect, test } from '@playwright/test';
 
 import { resolveDestination } from '../packages/core/src/search';
@@ -228,9 +229,9 @@ for (const [input, destination] of [
 
 test('appearance and engine preferences survive reload', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openWallpaperSettings(page);
   await page.getByRole('radio', { name: '使用松林背景' }).click();
-  await page.keyboard.press('Escape');
+  await returnHome(page);
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
     'rgb(29, 41, 36)',
@@ -245,7 +246,7 @@ test('appearance and engine preferences survive reload', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: '切换搜索引擎，当前 Bing' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openWallpaperSettings(page);
   await page.getByRole('radio', { name: '使用雾隐山湖背景' }).click();
   await expect(page.getByTestId('canvas-background')).toHaveCSS(
     'background-image',
@@ -271,16 +272,18 @@ test('mobile drawer traps focus, opens folders, dismisses and handles resize', a
   await expect(
     dialog.getByRole('link', { name: 'Are.na', exact: true }),
   ).toBeVisible();
-  const settings = dialog.getByRole('button', { name: '设置', exact: true });
-  await settings.click();
+  await openWallpaperSettings(page);
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeVisible();
-  await expect(settings).toBeFocused();
+  await returnHome(page);
+  await expect(dialog).toBeHidden();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
     'rgb(21, 24, 25)',
   );
+  await trigger.click();
+  await expect(
+    dialog.getByRole('button', { name: '设计灵感', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'true');
   await page.mouse.click(380, 400);
   await expect(dialog).toBeHidden();
   await trigger.click();
@@ -329,7 +332,7 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
   await expect(
     page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeFocused();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await openWallpaperSettings(page);
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',

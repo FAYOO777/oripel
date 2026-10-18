@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockSuggestions } from './suggestion-fixture';
+import { enterSettings, returnHome } from './settings-helpers';
 
 // Native background tabs need full Chromium; headless shell stalls these tabs
 // even for a standalone anchor on an otherwise empty HTTP page.
@@ -381,15 +382,11 @@ test('typing does not steal focus from editable fields, controls, overlays, engi
   await expect(
     page.getByRole('button', { name: 'Other control' }),
   ).toBeFocused();
-  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await enterSettings(page);
   await page.keyboard.type('p');
-  await expect(inputOf(page)).not.toBeFocused();
-  await expect(inputOf(page)).toHaveValue('original');
-  await page.keyboard.press('Escape');
-  // Wait for the popover's deferred focus restoration before opening another panel.
-  await expect(
-    page.getByRole('button', { name: '设置', exact: true }),
-  ).toBeFocused();
+  await expect(page.locator('input[name=q]')).not.toBeFocused();
+  await expect(page.locator('input[name=q]')).toHaveValue('original');
+  await returnHome(page);
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
   // Engine panel keeps its existing input focus and typing behavior; the canvas
   // handler must not append a second copy of any character.

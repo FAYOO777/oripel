@@ -100,3 +100,13 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 ## 导航岛状态完善
 
 Tabs／TabsTrigger 继续提供分类外观及键盘交互；CategoryTabs 补充指针排序和边缘自动滚动，没有拖拽库依赖。Resizable 保留像素最小高度，仅保存用户操作后的比例。Collapsible 文件夹整行按钮结构与树形引导线保留，按 ID 恢复展开状态。useScrollEdges 与导航局部 mask 隐藏原生滚动条并表达溢出，不改搜索结果滚动条。详见 NAVIGATION.md。
+
+## 设置中心第一阶段
+
+底部设置入口改为首页／设置切换，不再打开原来的背景 Popover。设置导航复用 SidebarGroup、SidebarMenu、SidebarMenuButton；外观子页使用 Tabs；移动端沿用 Sidebar 的 Sheet、SidebarTrigger；原背景选择的 ToggleGroup、AspectRatio 与偏好保存保持可用，入口移到「外观 → 壁纸」。
+
+参考 Motion 的 [Modal: Shared Layout](https://motion.dev/examples/react-modal-shared-layout) 公开演示的连续形态变化。新增固定版本 `motion@14.3.0`，仅使用 `motion/mini`。这里没有复制付费示例源码，也没有将首页和设置做成两个分别淡入的外框：`SettingsIsland` 始终保留同一个外壳，测量首页锚点和设置目标区域，用 400ms、`[0.22, 0.9, 0.3, 1]` 曲线过渡实际位置及宽高，避免缩放搜索文字或卸载原生输入框。中断时从当前几何继续；窗口大小变化时重新对齐，减少动态效果偏好下立即到达目标。外壳几何测量与局部布局 CSS 属于本应用独有的组合需求。
+
+首页导航和 SearchBox 保持挂载；隐藏内容立即设为 inert。设置期间只暂停首页搜索激活与快捷键，返回并完成转场后恢复原输入焦点及文本。组合输入期间请求切换会延后到 compositionend，测试只验证事件与 DOM 保留，不能代替 Zen 中真实输入法验证。分类、网站、书签动画及原有算法未改动；移动抽屉临时选中分类提升到 ResourceLayout 保存，避免抽屉关闭时丢失。
+
+左岛内容以整体 18px 位移切换；设置栏目仅执行内部 140ms 淡入淡出，外壳不动。首次加载不执行设置转场。壁纸在设置状态轻微压暗至 94%，无模糊或模态遮罩。主题、布局、真实首页预览、内容管理、常规设置仍是预留结构，不新增管理业务与持久化字段。

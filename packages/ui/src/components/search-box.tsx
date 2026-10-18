@@ -52,6 +52,7 @@ export function SearchBox({
   onQueryChange,
   onlineSuggestions,
   suggestionTransport,
+  active = true,
 }: {
   engineId: SearchEngineId;
   onEngineChange: (engine: SearchEngineId) => void;
@@ -59,6 +60,7 @@ export function SearchBox({
   onQueryChange: (query: string) => void;
   onlineSuggestions: boolean;
   suggestionTransport: SuggestionTransport;
+  active?: boolean;
 }) {
   const [query, setQuery] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
@@ -73,7 +75,7 @@ export function SearchBox({
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
   const wantsOpen =
-    (panel === 'engines' || Boolean(query.trim())) && !dismissed;
+    active && (panel === 'engines' || Boolean(query.trim())) && !dismissed;
   const online = useOnlineSuggestions(
     suggestionQuery,
     engineId,
@@ -107,6 +109,7 @@ export function SearchBox({
     SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
 
   useEffect(() => {
+    if (!active) return;
     function focusSearch(event: globalThis.KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -116,7 +119,11 @@ export function SearchBox({
     }
     window.addEventListener('keydown', focusSearch);
     return () => window.removeEventListener('keydown', focusSearch);
-  }, []);
+  }, [active]);
+
+  useEffect(() => {
+    if (active) inputRef.current?.focus({ preventScroll: true });
+  }, [active]);
 
   const changeQuery = useCallback(
     (value: string) => {
