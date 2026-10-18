@@ -10,6 +10,7 @@ export default defineConfig(base, {
     'website-management.spec.ts',
     'preferences-storage.spec.ts',
     'preferences-feedback.spec.ts',
+    'referrer-policy.spec.ts',
   ],
   workers: 1,
   use: { browserName: 'firefox' },

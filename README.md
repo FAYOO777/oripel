@@ -91,6 +91,7 @@ pnpm format                 # 格式化源码
 首次运行浏览器测试前执行 `pnpm exec playwright install --with-deps chromium firefox`。原有测试使用 headless shell；新增链接与输入交互测试使用完整 Chromium 通道，验证原生后台标签页与组合输入。导航专项的 Firefox 回归运行 `pnpm exec playwright test --config playwright.navigation.config.ts`。
 测试复用已运行的局域网开发服务器；没有服务时会自动启动。在线请求使用测试专用的可控响应，验证延迟、失败、取消及乱序，实际服务结果单独记录于 `packages/ui/SEARCH.md`。
 搜索和网址跳转测试拦截目标请求，检查导航地址与参数，不依赖外部站点的网络可用性。
+Referrer 隐私专项 `tests/referrer-policy.spec.ts` 则启动本机接收端，检查浏览器实际发送的 HTTP 请求头，包含无策略对照、三种引擎、原生链接及新标签页、生产 PWA 离线缓存入口。先执行 `pnpm build` 生成两端产物，再运行浏览器测试；Firefox 专项还会在隔离配置中临时安装扩展，通过 Firefox 调试协议操作真正的 `moz-extension://` 页面，不需要系统安装 Firefox，也不接触用户浏览器配置。
 测试覆盖悬浮岛边距与全屏壁纸、中央定位、分类键盘导航、分区调整与独立滚动，以及文件夹、三种搜索引擎、网址跳转、本地偏好、移动抽屉和窄屏布局；搜索专项覆盖默认不展开、按需展开、Esc、快速编辑、显式选择与结果滚动。
 
 Web 产物为 `apps/web/dist/`。构建后执行 `pnpm preview`，可在 <http://10.200.10.41:4173> 预览生产产物。
@@ -108,6 +109,9 @@ Web 开发预览不需要 VM 安装 Firefox。
 只预缓存应用自身的构建静态资源（包括内置 WebP 背景与品牌字体），清理过期预缓存；不缓存搜索结果或外部网站。
 导航回退仅匹配 `/` 与 `/index.html`。更新沿用等待激活流程，关闭旧页面后新版本生效，不强制刷新。
 开发模式关闭 Service Worker，避免干扰热更新。扩展不注册 Web Service Worker。
+
+Web/PWA 与 Firefox 扩展的新标签页 HTML 均在脚本之前静态声明 `<meta name="referrer" content="no-referrer">`。此文档级策略禁止外部导航发送 Referer，覆盖原生链接、新标签页及 `window.location.assign()`，不依赖部署主机地址或服务器配置，也不改变目标 URL。扩展使用相同声明，无需增加权限；`moz-extension://` 本身与 HTTP 页面来源不同，测试分别验证两种运行环境。在线建议已有的请求策略保持不变。
+已缓存的旧 PWA 页面需按既有 Service Worker 更新流程切换到新版本后才获得此策略；本次不强制激活或刷新旧页面。
 
 局域网 HTTP 地址适合页面开发预览，但不属于安全上下文，不能验证 Service Worker 注册和完整 PWA 安装体验。
 这部分应使用 VM 本机 `localhost` 的生产预览，或后续配置可信 HTTPS 的局域网环境验证；本轮不配置 HTTPS。
