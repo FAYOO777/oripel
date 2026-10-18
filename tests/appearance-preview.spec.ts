@@ -406,6 +406,7 @@ for (const percent of [1, 99]) {
 
 for (const viewport of [
   { width: 2560, height: 1440 },
+  { width: 1200, height: 800 },
   { width: 1000, height: 800 },
   { width: 1440, height: 400 },
   { width: 390, height: 844 },
@@ -448,9 +449,85 @@ for (const viewport of [
     const controls = (await page
       .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
       .boundingBox())!;
-    if (viewport.width <= 1023)
+    if (viewport.width <= 1279)
       expect(controls.y).toBeGreaterThanOrEqual(before!.y + before!.height);
     else expect(controls.x + controls.width).toBeLessThanOrEqual(before!.x);
+  });
+}
+
+for (const viewport of [
+  { width: 2560, height: 1440 },
+  { width: 1440, height: 900 },
+]) {
+  test(`appearance uses top-aligned 35/65 columns without a divider and keeps preview/header fixed while controls scroll at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await enterSettings(page);
+    const section = page.locator('#settings-page-appearance');
+    const columns = section.locator('.settings-appearance');
+    const left = columns.locator('.settings-panels-body');
+    const right = section.getByRole('complementary', {
+      name: '首页预览',
+      exact: true,
+    });
+    const island = (await primaryIsland(page).boundingBox())!;
+    const navigationIsland = (await page
+      .locator('[data-slot=sidebar-inner]')
+      .boundingBox())!;
+    expect(island.x - (navigationIsland.x + navigationIsland.width)).toBe(8);
+    const header = await section.locator('.settings-page-header').boundingBox();
+    const subnav = await section.locator('.settings-subnav').boundingBox();
+    for (const tab of ['主题', '布局', '壁纸']) {
+      await page.getByRole('tab', { name: tab, exact: true }).click();
+      const panel = section.locator('.settings-subpanel[data-active=true]');
+      await expect(panel).toHaveCSS('opacity', '1');
+      const available = (await columns.boundingBox())!;
+      const leftBounds = (await left.boundingBox())!;
+      const rightBounds = (await right.boundingBox())!;
+      expect(leftBounds.width / available.width).toBeCloseTo(0.35, 3);
+      expect(rightBounds.width / available.width).toBeCloseTo(0.65, 3);
+      expect(leftBounds.y).toBe(rightBounds.y);
+      await expect(right).toHaveCSS('border-left-width', '0px');
+      await expect(right).toHaveCSS('border-bottom-width', '0px');
+      const leftTitle = (await panel.locator('h2').boundingBox())!;
+      const previewTitle = (await preview(page).locator('h2').boundingBox())!;
+      expect(Math.abs(leftTitle.y - previewTitle.y)).toBeLessThan(1);
+    }
+    const controls = section.locator(
+      '.settings-subpanel[data-active=true] .settings-controls-scroll',
+    );
+    const before = await preview(page).boundingBox();
+    await controls.evaluate((node) => {
+      const content = document.createElement('div');
+      content.style.height = '2000px';
+      content.textContent = '隔离测试中的长设置内容';
+      node.append(content);
+    });
+    await controls.hover({ position: { x: 30, y: 30 } });
+    await page.mouse.wheel(0, 1000);
+    await expect
+      .poll(() => controls.evaluate((n) => n.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await preview(page).boundingBox()).toEqual(before);
+    expect(await primaryIsland(page).boundingBox()).toEqual(island);
+    expect(
+      await section.locator('.settings-page-header').boundingBox(),
+    ).toEqual(header);
+    expect(await section.locator('.settings-subnav').boundingBox()).toEqual(
+      subnav,
+    );
+    const frame = (await preview(page)
+      .locator('.home-preview-frame')
+      .boundingBox())!;
+    expect(frame.width / frame.height).toBeCloseTo(16 / 9, 2);
+    expect(
+      await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        height: document.documentElement.scrollHeight,
+      })),
+    ).toEqual(viewport);
   });
 }
 
