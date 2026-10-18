@@ -8,6 +8,7 @@
     "./navigation": "./src/navigation.ts",
     "./favorite-catalog": "./src/favorite-catalog.ts",
     "./preferences": "./src/preferences.ts",
+    "./preferences-storage": "./src/preferences-storage.ts",
     "./search": "./src/search.ts",
     "./storage": "./src/storage.ts",
     "./online-suggestions": "./src/online-suggestions.ts"

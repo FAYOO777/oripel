@@ -16,7 +16,7 @@ export function favoriteCatalog(
   );
 }
 
-// Legacy preferences have no catalog. Do not write or replace their data on load.
+// Legacy preferences without a catalog continue to use the existing defaults.
 export function parseFavoriteCatalog(
   value: unknown,
 ): FavoriteCatalog | undefined {
@@ -81,7 +81,7 @@ export function parseFavoriteCatalog(
       ...(typeof item.icon === 'string' ? { icon: item.icon } : {}),
     });
   }
-  return { categories, sites };
+  return { ...record, categories, sites };
 }
 
 function categoryName(

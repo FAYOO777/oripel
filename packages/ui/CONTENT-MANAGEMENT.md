@@ -1,6 +1,6 @@
 # 网站与分类管理
 
-本轮沿用 `fff-start:preferences:v1` 的偏好存储和 `usePreferences`，不新增数据库、独立配置键或启动写入。
+沿用统一偏好数据和 `usePreferences`，当前以 `fff-start:preferences:v2` 隔离旧页面写入。首次启动仅在 v2 不存在时自动复制 v1，并保留 v1 原文备份；不新增数据库或独立内容存储。版本及失败保护说明见根目录 README 的「共享组件与存储」。
 
 ## 兼容与顺序
 

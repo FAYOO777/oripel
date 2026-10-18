@@ -46,7 +46,10 @@ export function parseNavigationPreferences(
         )
       : {};
   const catalog = parseFavoriteCatalog(record.catalog);
+  const preserved = { ...record };
+  delete preserved.catalog;
   return {
+    ...preserved,
     ...(catalog ? { catalog } : {}),
     // 'all' was a derived view, never an owning category in the original data.
     categoryOrder: ids(record.categoryOrder).filter((id) => id !== 'all'),
@@ -73,12 +76,15 @@ export const DEFAULT_PREFERENCES: Preferences = {
   navigation: parseNavigationPreferences(null),
 };
 
-export const PREFERENCES_KEY = 'fff-start:preferences:v1';
+export const LEGACY_PREFERENCES_KEY = 'fff-start:preferences:v1';
+export const PREFERENCES_KEY = 'fff-start:preferences:v2';
+export const PREFERENCES_SCHEMA_VERSION = 2;
 
 export function parsePreferences(raw: string | null): Preferences {
   try {
     const value: unknown = JSON.parse(raw ?? 'null');
-    if (!value || typeof value !== 'object') return { ...DEFAULT_PREFERENCES };
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return { ...DEFAULT_PREFERENCES };
     const record = value as Record<string, unknown>;
     const ids = Array.isArray(record.enabledEngineIds)
       ? [...new Set(record.enabledEngineIds)].filter(
@@ -90,6 +96,7 @@ export function parsePreferences(raw: string | null): Preferences {
       ? ids
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
+      ...record,
       navigation: parseNavigationPreferences(record.navigation),
       enabledEngineIds,
       onlineSuggestions:

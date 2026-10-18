@@ -8,6 +8,7 @@ export default defineConfig(base, {
     'settings.spec.ts',
     'favorite-catalog.spec.ts',
     'website-management.spec.ts',
+    'preferences-storage.spec.ts',
   ],
   workers: 1,
   use: { browserName: 'firefox' },

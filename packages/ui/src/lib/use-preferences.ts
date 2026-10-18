@@ -2,27 +2,12 @@ import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
-  parsePreferences,
   type Preferences,
 } from '@fff/core/preferences';
+import { createPreferencesStore } from '@fff/core/preferences-storage';
 
-// Page and navigation share the existing record, with a synchronous first read.
-let snapshot = DEFAULT_PREFERENCES;
-let cachedRaw: string | null | undefined;
+const store = createPreferencesStore(() => localStorage);
 const listeners = new Set<() => void>();
-
-function getSnapshot() {
-  try {
-    const raw = localStorage.getItem(PREFERENCES_KEY);
-    if (raw !== cachedRaw) {
-      cachedRaw = raw;
-      snapshot = parsePreferences(raw);
-    }
-  } catch {
-    // Retain in-memory changes when localStorage is unavailable.
-  }
-  return snapshot;
-}
 
 function emit() {
   listeners.forEach((listener) => listener());
@@ -45,20 +30,7 @@ function updatePreferences(
   patch:
     Partial<Preferences> | ((current: Preferences) => Partial<Preferences>),
 ) {
-  const current = getSnapshot();
-  snapshot = {
-    ...current,
-    ...(typeof patch === 'function' ? patch(current) : patch),
-  };
-  let persisted = false;
-  try {
-    const raw = JSON.stringify(snapshot);
-    localStorage.setItem(PREFERENCES_KEY, raw);
-    cachedRaw = raw;
-    persisted = true;
-  } catch {
-    // Leave cachedRaw at the last stored value; failed writes stay in memory.
-  }
+  const persisted = store.update(patch);
   emit();
   return persisted;
 }
@@ -66,7 +38,7 @@ function updatePreferences(
 export function usePreferences() {
   const preferences = useSyncExternalStore(
     subscribe,
-    getSnapshot,
+    store.getSnapshot,
     () => DEFAULT_PREFERENCES,
   );
   return [preferences, updatePreferences] as const;

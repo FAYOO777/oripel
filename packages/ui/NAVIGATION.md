@@ -50,7 +50,7 @@ BookmarkFolder 新增可选 children，原有单层数据原样兼容；递归�
 
 ## 持久化
 
-继续使用 fff-start:preferences:v1，新增 navigation：
+导航状态仍在同一偏好记录的 navigation 内；当前存储键为 fff-start:preferences:v2（首次迁移 v1 并保留原文备份）：
 
 ```ts
 {

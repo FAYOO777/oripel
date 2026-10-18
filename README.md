@@ -50,6 +50,7 @@ packages/
     src/search.ts              # 网址识别、本地匹配排序与去重
     src/online-suggestions.ts  # 引擎接口、地址请求门禁与响应校验
     src/preferences.ts         # 界面偏好类型与校验
+    src/preferences-storage.ts # v2 版本隔离、v1 迁移和安全写入
     src/storage.ts             # Dexie 数据库定义
 eslint.config.mjs
 prettier.config.mjs
@@ -128,6 +129,8 @@ pnpm --filter @fff/ui ui add button
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
 
 搜索引擎、启用引擎顺序、在线建议开关和背景选择使用带版本号的 `localStorage` 键保存，读取时校验取值。旧侧边栏模式字段为兼容而保留，当前固定导航布局不读取或修改它。
+当前存储键为 `fff-start:preferences:v2`，记录含 `schemaVersion: 2`。仅在 v2 不存在时迁移 `fff-start:preferences:v1`，完整复制原记录并保留 v1 原文作为兼容备份；此后只写入、同步 v2，旧页面继续写 v1 不会覆盖新版收藏。迁移不生成网站快照、不重排内容。缺失的偏好字段按原规则补默认值；根对象、导航、内容目录及分类／网站记录中的未知附加字段会保留。
+无效 JSON、不完整的内容目录或不兼容的 `schemaVersion` 会阻止持久写入，保留原始数据，不用 v1 覆盖已有的 v2。可识别的数据仍可读取；读写异常时保留最近可读快照及当前标签页内修改，管理页沿用未保存提示。配额导致迁移失败时，下次启动或明确修改会重试 v2，始终不改写 v1。未来不兼容结构必须提升 `schemaVersion` 并增加迁移，不能只复用已有键。对应隔离存储及双浏览器测试见 `tests/preferences-storage.spec.ts`。
 存储不可用时退回当前标签页内的状态；管理页会明确提示修改未持久保存。网站与分类现在可在设置中心管理，数据保存在同一偏好记录的 `navigation.catalog`；旧记录在首次内容编辑前仍读取内置数据，首次编辑时保留现有 ID、图标和排序，明确保存的空列表不会恢复成默认网站。书签内容仍为原有数据，展开状态继续按 ID 保存。临时选中分类及网站滚动位置不持久化。
 分类顺序继续在首页拖动，网站顺序在设置中心拖动或通过手柄的方向键调整。跨标签页复用原有 storage 事件同步；同一记录的同时编辑以最后保存为准，没有云同步。详细数据约定与管理范围见 `packages/ui/CONTENT-MANAGEMENT.md`。
 内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
