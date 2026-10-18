@@ -71,6 +71,11 @@ async function sampleCategoryMotion(page: Page, time: number) {
         id: node.dataset.categoryPane,
         exiting: node.dataset.exiting === 'true',
         opacity: Number(style.opacity),
+        scale:
+          style.transform === 'none'
+            ? 1
+            : new DOMMatrixReadOnly(style.transform).a,
+        blur: Number(style.filter.match(/blur\(([\d.e+-]+)px\)/)?.[1] ?? 0),
         x:
           style.transform === 'none'
             ? 0
@@ -80,13 +85,36 @@ async function sampleCategoryMotion(page: Page, time: number) {
   }, time);
 }
 async function finishCategoryMotion(page: Page) {
-  await page.evaluate(() => {
-    for (const el of document.querySelectorAll(
-      '[data-category-indicator], [data-category-pane]',
-    ))
-      for (const animation of el.getAnimations()) animation.finish();
-  });
+  await expect
+    .poll(async () => {
+      return page.evaluate(() => {
+        for (const el of document.querySelectorAll(
+          '[data-category-indicator], [data-category-pane]',
+        ))
+          for (const animation of el.getAnimations()) animation.finish();
+        return document.querySelector<HTMLElement>('[data-category-viewport]')
+          ?.dataset.phase;
+      });
+    })
+    .toBe('idle');
   await expect(panes(page)).toHaveCount(1);
+}
+async function beginCategoryEntry(page: Page) {
+  await panes(page).evaluateAll((nodes) => {
+    for (const node of nodes)
+      for (const animation of node.getAnimations()) animation.finish();
+  });
+  await expect(page.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'entering',
+  );
+  await panes(page).evaluateAll((nodes) => {
+    for (const node of nodes)
+      for (const animation of node.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+  });
 }
 async function expectPillAligned(page: Page) {
   await expect(pill(page)).toHaveCount(1);
@@ -165,13 +193,18 @@ test('category motion slides entire lists in both directions without moving book
     ['工作', -1],
   ] as const) {
     await beginCategoryChange(page, name);
-    const layers = await sampleCategoryMotion(page, 100);
-    expect(layers).toHaveLength(2);
-    expect(layers.find((n) => !n.exiting)!.x * direction).toBeGreaterThan(0);
-    expect(layers.find((n) => n.exiting)!.x * direction).toBeLessThan(0);
+    const exiting = await sampleCategoryMotion(page, 80);
+    expect(exiting).toHaveLength(1);
+    expect(exiting[0]!.exiting).toBe(true);
+    expect(exiting[0]!.x * direction).toBeLessThan(0);
     await expect(
       page.locator('[data-category-pane][data-exiting=true]'),
     ).toHaveAttribute('inert', '');
+    await beginCategoryEntry(page);
+    const entering = await sampleCategoryMotion(page, 100);
+    expect(entering).toHaveLength(1);
+    expect(entering[0]!.exiting).toBe(false);
+    expect(entering[0]!.x * direction).toBeGreaterThan(0);
     await expect(page.locator('[data-category-viewport]')).toHaveCSS(
       'overflow',
       'hidden',
@@ -188,35 +221,76 @@ test('category motion slides entire lists in both directions without moving book
   }
 });
 
-test('category motion survives rapid interrupted and reversed selections without blank frames or stale layers', async ({
+test('category motion exits before entry, keeps text unscaled and restores sharp content', async ({
   page,
 }) => {
   await page.goto('/');
-  for (const [name, site] of [
-    ['设计', 'Figma'],
-    ['日常', 'YouTube'],
-    ['工作', 'GitHub'],
-    ['日常', 'YouTube'],
-    ['设计', 'Figma'],
-  ] as const) {
+  await beginCategoryChange(page, '设计');
+  expect((await sampleCategoryMotion(page, 0))[0]!).toMatchObject({
+    id: 'work',
+    x: 0,
+    scale: 1,
+    blur: 0,
+    opacity: 1,
+    exiting: true,
+  });
+  const leaving = (await sampleCategoryMotion(page, 80))[0]!;
+  expect(leaving.x).toBeLessThan(0);
+  expect(leaving.blur).toBeGreaterThan(0);
+  expect(leaving.opacity).toBeLessThan(1);
+  expect(leaving.scale).toBe(1);
+  await beginCategoryEntry(page);
+  expect((await sampleCategoryMotion(page, 0))[0]!).toMatchObject({
+    id: 'design',
+    x: 50,
+    scale: 1,
+    blur: 4,
+    opacity: 0,
+    exiting: false,
+  });
+  const entering = (await sampleCategoryMotion(page, 100))[0]!;
+  expect(entering.x).toBeGreaterThan(0);
+  expect(entering.x).toBeLessThan(50);
+  expect(entering.blur).toBeGreaterThan(0);
+  expect(entering.blur).toBeLessThan(4);
+  expect(entering.opacity).toBeGreaterThan(0);
+  expect(entering.scale).toBe(1);
+  await finishCategoryMotion(page);
+  await expect(panes(page)).toHaveCSS('transform', 'none');
+  await expect(panes(page)).toHaveCSS('filter', 'none');
+});
+
+test('category motion queues the latest selection and reverses without overlapping text layers', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const name of ['设计', '日常', '工作', '日常', '设计']) {
+    const previous = (await sampleCategoryMotion(page, 85))[0]!;
     const before = (await pill(page).boundingBox())!;
     await beginCategoryChange(page, name);
     const start = (await pill(page).boundingBox())!;
     expect(Math.abs(start.x - before.x)).toBeLessThan(1);
     const layers = await sampleCategoryMotion(page, 0);
-    expect(layers.length).toBeLessThanOrEqual(2);
-    expect(layers.reduce((sum, n) => sum + n.opacity, 0)).toBeGreaterThan(0.97);
-    await expect(
-      page
-        .getByRole('tabpanel', { name, exact: true })
-        .getByRole('link', { name: site, exact: true }),
-    ).toBeVisible();
+    expect(layers).toHaveLength(1);
+    expect(layers[0]!.id).toBe(previous.id);
+    expect(layers[0]!.x).toBeCloseTo(previous.x, 3);
+    expect(layers[0]!.opacity).toBeCloseTo(previous.opacity, 3);
+    expect(layers[0]!.blur).toBeCloseTo(previous.blur, 3);
     await sampleCategoryMotion(page, 85);
   }
+  await beginCategoryEntry(page);
+  expect((await sampleCategoryMotion(page, 80))[0]!.id).toBe('design');
+  // Interrupt an incoming panel too; only the final requested category may enter.
+  await beginCategoryChange(page, '日常');
+  await beginCategoryChange(page, '工作');
   await finishCategoryMotion(page);
-  await expect(selected(page)).toHaveText('设计');
+  await expect(selected(page)).toHaveText('工作');
+  await expect(panes(page)).toHaveAttribute('data-category-pane', 'work');
   await expect(
     page.getByRole('link', { name: 'GitHub', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Figma', exact: true }),
   ).toHaveCount(0);
   await expectPillAligned(page);
 });
@@ -232,9 +306,8 @@ test('category motion follows reordered directions and stays aligned through dra
   await expect(panes(page)).toHaveCount(1);
   await expectPillAligned(page);
   await beginCategoryChange(page, '日常');
-  expect(
-    (await sampleCategoryMotion(page, 100)).find((n) => !n.exiting)!.x,
-  ).toBeLessThan(0);
+  await beginCategoryEntry(page);
+  expect((await sampleCategoryMotion(page, 100))[0]!.x).toBeLessThan(0);
   await finishCategoryMotion(page);
   await selected(page).press('ArrowRight');
   await expect(selected(page)).toHaveText('工作');
@@ -281,8 +354,17 @@ test('category motion respects reduced motion initially and when enabled during 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await beginCategoryChange(page, '日常');
   await sampleCategoryMotion(page, 120);
-  await expect(panes(page)).toHaveCount(2);
+  await expect(page.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'exiting',
+  );
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'idle',
+  );
+  await expect(panes(page)).toHaveCSS('filter', 'none');
+  await expect(panes(page)).toHaveCSS('transform', 'none');
   await expect(panes(page)).toHaveCount(1);
   await expectPillAligned(page);
   expect(await pill(page).evaluate((n) => n.getAnimations().length)).toBe(0);
@@ -428,6 +510,9 @@ test('only nonempty categories appear; a reload and new page select the first vi
   ).toHaveCount(0);
   await expect(selected(page)).toHaveText('日常');
   await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await expect(
+    page.getByRole('tabpanel', { name: '工作', exact: true }),
+  ).toBeVisible();
   expect(
     (
       await page
@@ -482,6 +567,9 @@ test('drag reorders and saves categories without changing the viewed category or
   await page.reload();
   await expect(selected(page)).toHaveText('日常');
   await page.getByRole('tab', { name: '工作', exact: true }).click();
+  await expect(
+    page.getByRole('tabpanel', { name: '工作', exact: true }),
+  ).toBeVisible();
   expect(
     await page
       .getByRole('tabpanel', { name: '工作', exact: true })
@@ -1045,12 +1133,9 @@ test('navigation updates preserve engine/background preferences and respect stab
     },
   });
   await page.getByRole('tab', { name: '工作', exact: true }).click();
-  expect(
-    await page
-      .getByRole('tabpanel', { name: '工作', exact: true })
-      .getByRole('link')
-      .allTextContents(),
-  ).toEqual(['Vercel', 'GitHub', 'Notion']);
+  await expect(
+    page.getByRole('tabpanel', { name: '工作', exact: true }).getByRole('link'),
+  ).toHaveText(['Vercel', 'GitHub', 'Notion']);
 });
 
 for (const target of ['website', 'bookmark'] as const) {

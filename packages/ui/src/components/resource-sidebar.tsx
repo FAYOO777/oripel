@@ -59,7 +59,9 @@ import { usePreferences } from '../lib/use-preferences';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import {
   CATEGORY_SLIDE,
+  CATEGORY_BLUR,
   CATEGORY_TRANSITION,
+  CATEGORY_EXIT,
   useReducedMotion,
 } from '../lib/category-motion';
 
@@ -118,10 +120,10 @@ function FavoritePanel({
 function pose(node: HTMLElement) {
   const style = getComputedStyle(node);
   return {
-    x:
-      !style.transform || style.transform === 'none'
-        ? 0
-        : new DOMMatrixReadOnly(style.transform).m41,
+    x: new DOMMatrixReadOnly(
+      style.transform === 'none' ? undefined : style.transform,
+    ).m41,
+    blur: Number(style.filter.match(/blur\(([\d.e+-]+)px\)/)?.[1] ?? 0),
     opacity: Number(style.opacity),
   };
 }
@@ -140,120 +142,93 @@ function FavoritePanels({
   const reduce = useReducedMotion();
   const [slide, setSlide] = useState({
     active: category,
-    outgoing: null as string | null,
-    from: category,
+    target: category,
+    phase: 'idle' as 'idle' | 'exiting' | 'entering',
     direction: 1,
   });
-  const nodes = useRef(new Map<string, HTMLDivElement>());
-  const removed = useRef(new Map<string, ReturnType<typeof pose>>());
-  const animations = useRef(new Map<string, Animation>());
-  const generation = useRef(0);
-  if (slide.active !== category) {
+  const node = useRef<HTMLDivElement>(null);
+  const animation = useRef<{ id: string; value: Animation } | null>(null);
+  if (slide.target !== category) {
     setSlide({
-      active: category,
-      from: slide.active,
-      outgoing: reduce
-        ? null
-        : slide.outgoing && slide.outgoing !== category
-          ? slide.outgoing
-          : slide.active,
+      ...slide,
+      target: category,
+      phase: category === slide.active ? 'entering' : 'exiting',
       direction:
         categories.findIndex((c) => c.id === category) >
-        categories.findIndex((c) => c.id === slide.active)
+        categories.findIndex((c) => c.id === slide.target)
           ? 1
           : -1,
     });
-  } else if (reduce && slide.outgoing) {
-    setSlide({ ...slide, outgoing: null });
+  } else if (reduce && slide.phase !== 'idle') {
+    setSlide({ ...slide, active: category, phase: 'idle' });
   }
 
   useLayoutEffect(() => {
-    const token = ++generation.current;
-    const incoming = nodes.current.get(slide.active);
-    const outgoing = slide.outgoing
-      ? nodes.current.get(slide.outgoing)
-      : undefined;
-    const incomingPose =
-      incoming && animations.current.has(slide.active)
-        ? pose(incoming)
-        : undefined;
-    const outgoingPose = outgoing ? pose(outgoing) : undefined;
-    const carry = removed.current.get(slide.from);
-    for (const animation of animations.current.values()) animation.cancel();
-    animations.current.clear();
-    removed.current.clear();
-    if (!incoming || !outgoing || reduce) {
-      return;
-    }
-    // On rapid changes, retain the exiting layer and carry the visible incoming pose.
-    // This preserves brightness and continuity while keeping a strict two-layer limit.
-    const enter =
-      incomingPose ??
-      (slide.outgoing !== slide.from && carry
-        ? { x: slide.direction * Math.abs(carry.x), opacity: carry.opacity }
-        : { x: slide.direction * CATEGORY_SLIDE, opacity: 0 });
-    const frame = (p: { x: number; opacity: number }) => ({
+    const element = node.current;
+    if (!element) return;
+    const current =
+      animation.current?.id === slide.active ? pose(element) : undefined;
+    animation.current?.value.cancel();
+    animation.current = null;
+    if (reduce || slide.phase === 'idle') return;
+
+    const center = { x: 0, opacity: 1, blur: 0 };
+    const edge = {
+      x: slide.direction * CATEGORY_SLIDE,
+      opacity: 0,
+      blur: CATEGORY_BLUR,
+    };
+    const exiting = slide.phase === 'exiting';
+    const frame = (p: ReturnType<typeof pose>) => ({
       transform: `translateX(${p.x}px)`,
       opacity: p.opacity,
+      filter: `blur(${p.blur}px)`,
     });
-    const arrival = incoming.animate(
-      [frame(enter), frame({ x: 0, opacity: 1 })],
-      CATEGORY_TRANSITION,
-    );
-    const departure = outgoing.animate(
+    // Finish the visible panel's exit before mounting the latest requested panel.
+    // Interrupted/reversed selections continue from the rendered pose, with one layer.
+    const next = element.animate(
       [
-        frame(outgoingPose!),
-        frame({ x: -slide.direction * CATEGORY_SLIDE, opacity: 0 }),
+        frame(current ?? (exiting ? center : edge)),
+        frame(exiting ? { ...edge, x: -edge.x } : center),
       ],
-      { ...CATEGORY_TRANSITION, fill: 'forwards' },
+      { ...(exiting ? CATEGORY_EXIT : CATEGORY_TRANSITION), fill: 'both' },
     );
-    animations.current.set(slide.active, arrival);
-    animations.current.set(slide.outgoing!, departure);
-    arrival.onfinish = () => {
-      if (generation.current === token)
-        setSlide((s) => ({ ...s, outgoing: null }));
+    animation.current = { id: slide.active, value: next };
+    next.onfinish = () => {
+      if (animation.current?.value !== next) return;
+      setSlide((s) =>
+        exiting
+          ? { ...s, active: s.target, phase: 'entering' }
+          : { ...s, phase: 'idle' },
+      );
     };
   }, [slide, reduce]);
-  useLayoutEffect(
-    () => () => {
-      for (const animation of animations.current.values()) animation.cancel();
-    },
-    [],
-  );
+  useLayoutEffect(() => () => animation.current?.value.cancel(), []);
 
+  const inactive = slide.active !== category;
   return (
     <div
       className="relative h-full min-h-0 overflow-hidden"
       data-category-viewport=""
       data-direction={slide.direction}
+      data-phase={slide.phase}
     >
-      {[slide.outgoing, slide.active]
-        .filter((id): id is string => id !== null)
-        .map((id) => (
-          <div
-            key={id}
-            data-category-pane={id}
-            data-exiting={id !== slide.active}
-            aria-hidden={id !== slide.active || undefined}
-            inert={id !== slide.active}
-            className="absolute inset-0"
-            ref={(node) => {
-              if (node) nodes.current.set(id, node);
-              else {
-                const old = nodes.current.get(id);
-                if (old) removed.current.set(id, pose(old));
-                nodes.current.delete(id);
-              }
-            }}
-          >
-            <FavoritePanel
-              category={id}
-              order={orders[id] ?? []}
-              onNavigate={onNavigate}
-              inactive={id !== slide.active}
-            />
-          </div>
-        ))}
+      <div
+        key={slide.active}
+        ref={node}
+        data-category-pane={slide.active}
+        data-exiting={slide.phase === 'exiting'}
+        aria-hidden={inactive || undefined}
+        inert={inactive}
+        className="absolute inset-0"
+      >
+        <FavoritePanel
+          category={slide.active}
+          order={orders[slide.active] ?? []}
+          onNavigate={onNavigate}
+          inactive={inactive}
+        />
+      </div>
     </div>
   );
 }

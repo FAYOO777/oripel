@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
-// Fieldbook's directional panel rhythm, without its blur or scale effects.
+// Based on Motion Smooth Tabs' public demo: sequential exit/entry, 50px, 0.3s.
 export const CATEGORY_TRANSITION: KeyframeAnimationOptions = {
-  duration: 420,
-  easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)',
+  duration: 300,
+  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
 };
-export const CATEGORY_SLIDE = 34;
+export const CATEGORY_EXIT: KeyframeAnimationOptions = {
+  duration: 150,
+  easing: 'ease-out',
+};
+export const CATEGORY_SLIDE = 50;
+export const CATEGORY_BLUR = 4;
 
 const query = '(prefers-reduced-motion: reduce)';
 function subscribe(listener: () => void) {
