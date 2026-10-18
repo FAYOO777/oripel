@@ -242,7 +242,7 @@ test('category motion exits before entry, keeps text unscaled and restores sharp
   await beginCategoryEntry(page);
   expect((await sampleCategoryMotion(page, 0))[0]!).toMatchObject({
     id: 'design',
-    x: 50,
+    x: 10,
     scale: 1,
     blur: 4,
     opacity: 0,
@@ -250,7 +250,7 @@ test('category motion exits before entry, keeps text unscaled and restores sharp
   });
   const entering = (await sampleCategoryMotion(page, 100))[0]!;
   expect(entering.x).toBeGreaterThan(0);
-  expect(entering.x).toBeLessThan(50);
+  expect(entering.x).toBeLessThan(10);
   expect(entering.blur).toBeGreaterThan(0);
   expect(entering.blur).toBeLessThan(4);
   expect(entering.opacity).toBeGreaterThan(0);

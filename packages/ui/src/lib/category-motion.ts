@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// Based on Motion Smooth Tabs' public demo: sequential exit/entry, 50px, 0.3s.
+// Based on Motion Smooth Tabs' public demo, tuned to 10px travel and 0.3s entry.
 export const CATEGORY_TRANSITION: KeyframeAnimationOptions = {
   duration: 300,
   easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -9,7 +9,7 @@ export const CATEGORY_EXIT: KeyframeAnimationOptions = {
   duration: 150,
   easing: 'ease-out',
 };
-export const CATEGORY_SLIDE = 50;
+export const CATEGORY_SLIDE = 10;
 export const CATEGORY_BLUR = 4;
 
 const query = '(prefers-reduced-motion: reduce)';
