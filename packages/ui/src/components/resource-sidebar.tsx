@@ -14,7 +14,7 @@ import {
   type FavoriteWebsite,
 } from '@fff/core/navigation';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
-import { WebsiteIcon } from './website-icon';
+import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
 import {
   ResizableHandle,
@@ -30,7 +30,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarSeparator,
@@ -78,20 +77,10 @@ function FavoritePanel({
       className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
       data-axis="y"
     >
-      <SidebarMenu>
-        {categorySites(category, order, sites).map((site) => {
-          return (
-            <SidebarMenuItem key={site.id}>
-              <SidebarMenuButton asChild>
-                <a href={site.url} onClick={onNavigate}>
-                  <WebsiteIcon site={site} />
-                  <span>{site.name}</span>
-                </a>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
+      <WebsiteMenu
+        sites={categorySites(category, order, sites)}
+        onNavigate={onNavigate}
+      />
     </TabsContent>
   );
 }
@@ -253,12 +242,7 @@ function ResourceNavigation({
   return (
     <>
       <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
-        <a
-          href="/"
-          className="brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          Start
-        </a>
+        <BrandWordmark />
         <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>
       <SidebarContent className="relative overflow-hidden">
@@ -425,7 +409,7 @@ export function ResourceLayout({
   onSettingsPage,
   onManageSites,
 }: {
-  children: ReactNode;
+  children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
   busy: boolean;
@@ -474,7 +458,7 @@ export function ResourceLayout({
           onManageSites={onManageSites}
         />
       </Sidebar>
-      {children}
+      {children(viewing)}
     </SidebarProvider>
   );
 }

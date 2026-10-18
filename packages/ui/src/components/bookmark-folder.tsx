@@ -19,30 +19,45 @@ export function BookmarkFolderItem({
   openFolders,
   onToggle,
   onNavigate,
+  readOnly = false,
 }: {
   folder: BookmarkFolder;
   openFolders: ReadonlySet<string>;
   onToggle: (id: string, open: boolean) => void;
   onNavigate: () => void;
+  readOnly?: boolean;
 }) {
   const open = openFolders.has(folder.id);
+  const label = (
+    <>
+      <Folder className="text-muted-foreground" />
+      <span>{folder.name}</span>
+      <ChevronRight
+        data-open={open}
+        className="bookmark-chevron ml-auto text-muted-foreground"
+      />
+    </>
+  );
   return (
     <Collapsible
       asChild
       open={open}
-      onOpenChange={(next) => onToggle(folder.id, next)}
+      onOpenChange={(next) => {
+        if (!readOnly) onToggle(folder.id, next);
+      }}
     >
       <SidebarMenuItem className="bookmark-folder" data-folder={folder.id}>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton aria-label={folder.name} className="font-medium">
-            <Folder className="text-muted-foreground" />
-            <span>{folder.name}</span>
-            <ChevronRight
-              data-open={open}
-              className="bookmark-chevron ml-auto text-muted-foreground"
-            />
+        {readOnly ? (
+          <SidebarMenuButton asChild className="font-medium">
+            <span>{label}</span>
           </SidebarMenuButton>
-        </CollapsibleTrigger>
+        ) : (
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton aria-label={folder.name} className="font-medium">
+              {label}
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+        )}
         <CollapsibleContent
           forceMount
           aria-hidden={!open || undefined}
@@ -61,9 +76,15 @@ export function BookmarkFolderItem({
                       asChild
                       className="text-sidebar-foreground/85"
                     >
-                      <a href={site.url} onClick={onNavigate}>
-                        <span>{site.name}</span>
-                      </a>
+                      {readOnly ? (
+                        <span>
+                          <span>{site.name}</span>
+                        </span>
+                      ) : (
+                        <a href={site.url} onClick={onNavigate}>
+                          <span>{site.name}</span>
+                        </a>
+                      )}
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>
                 ))}
@@ -74,6 +95,7 @@ export function BookmarkFolderItem({
                     openFolders={openFolders}
                     onToggle={onToggle}
                     onNavigate={onNavigate}
+                    readOnly={readOnly}
                   />
                 ))}
               </SidebarMenuSub>

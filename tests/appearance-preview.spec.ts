@@ -1,0 +1,484 @@
+import { expect, test, type Page } from '@playwright/test';
+import { PREFERENCES_KEY } from '../packages/core/src/preferences';
+import {
+  FAVORITE_CATEGORIES,
+  FAVORITES,
+} from '../packages/core/src/navigation';
+import { compactNavigation } from './navigation-fixture';
+import { mockSuggestions } from './suggestion-fixture';
+import { enterSettings, returnHome, primaryIsland } from './settings-helpers';
+
+const preview = (page: Page) => page.getByTestId('home-preview');
+const canvas = (page: Page) => preview(page).locator('.home-preview-canvas');
+const navigation = (page: Page) =>
+  page.getByRole('navigation', { name: '设置导航' });
+const search = (page: Page) =>
+  page.getByRole('combobox', { name: '搜索或输入网址' });
+
+test.beforeEach(async ({ page }) => {
+  await mockSuggestions(page);
+  await page.addInitScript(
+    ({ key, catalog }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            onlineSuggestions: true,
+            navigation: {
+              catalog,
+              siteOrder: { work: ['vercel', 'github', 'notion'] },
+              favoritesPercent: 68,
+              openFolderIds: ['workspace'],
+            },
+          }),
+        );
+    },
+    {
+      key: PREFERENCES_KEY,
+      catalog: {
+        categories: compactNavigation.categories,
+        sites: compactNavigation.sites,
+      },
+    },
+  );
+});
+
+test('preview reuses the actual desktop geometry, wallpaper, type, icons and stored navigation state', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/');
+  // The preview is not mounted on the first home render.
+  await expect(preview(page)).toHaveCount(0);
+  const homeSearch = (await page.locator('.search-island').boundingBox())!;
+  const homeNavigation = (await page
+    .locator('[data-slot=sidebar-inner]')
+    .boundingBox())!;
+  const wallpaper = await page
+    .getByTestId('canvas-background')
+    .evaluate((n) => getComputedStyle(n).backgroundImage);
+  const wordmark = await page
+    .getByRole('link', { name: 'Start', exact: true })
+    .evaluate((n) => {
+      const s = getComputedStyle(n);
+      return {
+        font: s.fontFamily,
+        color: s.color,
+        size: s.fontSize,
+        transform: s.transform,
+      };
+    });
+  const names = await page
+    .getByRole('tabpanel', { name: '工作', exact: true })
+    .getByRole('link')
+    .allTextContents();
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await enterSettings(page);
+  await expect(preview(page)).toBeVisible();
+  const scaled = (await canvas(page).boundingBox())!;
+  const scale = scaled.width / 1600;
+  const normalize = (bounds: typeof homeSearch) => ({
+    x: (bounds.x - scaled.x) / scale,
+    y: (bounds.y - scaled.y) / scale,
+    width: bounds.width / scale,
+    height: bounds.height / scale,
+  });
+  const miniatureSearch = normalize(
+    (await preview(page).locator('.search-island').boundingBox())!,
+  );
+  const miniatureNav = normalize(
+    (await preview(page).locator('[data-preview-navigation]').boundingBox())!,
+  );
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(miniatureSearch[key] - homeSearch[key])).toBeLessThan(1.5);
+    expect(Math.abs(miniatureNav[key] - homeNavigation[key])).toBeLessThan(1.5);
+  }
+  expect(
+    await preview(page)
+      .locator('[data-home-wallpaper]')
+      .evaluate((n) => getComputedStyle(n).backgroundImage),
+  ).toBe(wallpaper);
+  expect(
+    await preview(page)
+      .locator('.brand-wordmark')
+      .evaluate((n) => {
+        const s = getComputedStyle(n);
+        return {
+          font: s.fontFamily,
+          color: s.color,
+          size: s.fontSize,
+          transform: s.transform,
+        };
+      }),
+  ).toEqual(wordmark);
+  await expect(
+    preview(page).locator(
+      '[data-preview-sites] [data-slot=sidebar-menu-button]',
+    ),
+  ).toHaveText(names);
+  await expect(
+    preview(page).locator('[data-preview-sites] [data-website-icon=Vercel]'),
+  ).toHaveCount(1);
+  await expect(
+    preview(page).locator('[data-bookmark-content=workspace]'),
+  ).toHaveAttribute('data-open', 'true');
+  const ratio = await preview(page)
+    .locator('.home-preview-sections')
+    .evaluate((n) => {
+      const rows = getComputedStyle(n)
+        .gridTemplateRows.split(' ')
+        .map(parseFloat);
+      return rows[0]! / (rows[0]! + rows[2]!);
+    });
+  expect(ratio).toBeCloseTo(0.68, 2);
+  await expect(preview(page).locator('.search-greeting')).toHaveText(
+    '欢迎回来。',
+  );
+  // The expanded settings island must not make the preview's search transparent.
+  await expect(preview(page).locator('.search-island')).not.toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+});
+
+test('the currently selected overflowing category remains visible inside the scaled preview without moving settings', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    ({ key, catalog }) => {
+      const p = JSON.parse(localStorage.getItem(key)!);
+      p.navigation.catalog = catalog;
+      localStorage.setItem(key, JSON.stringify(p));
+    },
+    {
+      key: PREFERENCES_KEY,
+      catalog: { categories: FAVORITE_CATEGORIES, sites: FAVORITES },
+    },
+  );
+  await page.goto('/');
+  await page.getByRole('tab', { name: '社区', exact: true }).click();
+  await enterSettings(page);
+  const strip = preview(page).locator('[data-slot=tabs-list]');
+  const active = strip.locator('[data-state=active]');
+  await expect(active).toHaveText('社区');
+  const selected = (await active.boundingBox())!;
+  const bounds = (await strip.boundingBox())!;
+  expect(selected.x).toBeGreaterThanOrEqual(bounds.x - 0.5);
+  expect(selected.x + selected.width).toBeLessThanOrEqual(
+    bounds.x + bounds.width + 0.5,
+  );
+  expect(await strip.evaluate((n) => n.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+  await returnHome(page);
+  await expect(
+    page.getByRole('tab', { name: '社区', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+});
+
+test('wallpaper preferences update the same preview immediately without remounting or resizing the setting island', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  const original = await preview(page).elementHandle();
+  const bounds = await primaryIsland(page).boundingBox();
+  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+  for (const [name, id, color] of [
+    ['深海', 'slate', 'rgb(27, 37, 46)'],
+    ['松林', 'pine', 'rgb(29, 41, 36)'],
+    ['墨黑', 'ink', 'rgb(21, 24, 25)'],
+    ['雾隐山湖', 'lake', 'rgb(21, 24, 25)'],
+  ]) {
+    await page.getByRole('radio', { name: `使用${name}背景` }).click();
+    await expect(canvas(page)).toHaveAttribute('data-preview-background', id!);
+    await expect(canvas(page)).toHaveCSS('background-color', color!);
+    await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(
+      id === 'lake' ? 1 : 0,
+    );
+    expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+      true,
+    );
+    expect(await primaryIsland(page).boundingBox()).toEqual(bounds);
+  }
+});
+
+test('read-only preview cannot focus, navigate, submit, request suggestions or write preferences', async ({
+  page,
+  context,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/__fff/suggestions/')) requests.push(r.url());
+  });
+  await page.goto('/');
+  await search(page).fill('preview query');
+  await expect.poll(() => requests.length).toBe(1);
+  await enterSettings(page);
+  const saved = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    PREFERENCES_KEY,
+  );
+  const source = page.url();
+  await expect(
+    preview(page).locator('a[href], form, [autofocus], input[name=q]'),
+  ).toHaveCount(0);
+  await expect(preview(page).locator('.home-preview-viewport')).toHaveAttribute(
+    'inert',
+    '',
+  );
+  const rectangle = (await preview(page)
+    .locator('.home-preview-frame')
+    .boundingBox())!;
+  await page.mouse.click(
+    rectangle.x + rectangle.width / 2,
+    rectangle.y + rectangle.height / 2,
+  );
+  expect(
+    await preview(page).evaluate((n) => n.contains(document.activeElement)),
+  ).toBe(false);
+  await preview(page).evaluate((node) => {
+    const input = node.querySelector('input')!;
+    input.focus();
+    input.value = 'must not search';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    for (const element of node.querySelectorAll<HTMLElement>(
+      'button, [data-slot=sidebar-menu-button]',
+    ))
+      element.click();
+  });
+  await page.waitForTimeout(550);
+  expect(requests).toHaveLength(1);
+  expect(context.pages()).toHaveLength(1);
+  await expect(page).toHaveURL(source);
+  expect(
+    await preview(page).evaluate((n) => n.contains(document.activeElement)),
+  ).toBe(false);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+  ).toBe(saved);
+  await returnHome(page);
+  await expect(search(page)).toHaveValue('preview query');
+  await expect(search(page)).toBeFocused();
+});
+
+test('category selection and live saved updates from another tab reach the preview without resetting home state', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await enterSettings(page);
+  await expect(
+    preview(page).locator('[data-state=active][data-slot=tabs-trigger]'),
+  ).toHaveText('设计');
+  await expect(preview(page).locator('[data-preview-sites]')).toContainText(
+    'Figma',
+  );
+  const other = await context.newPage();
+  try {
+    await other.goto('/');
+    await other.evaluate((key) => {
+      const p = JSON.parse(localStorage.getItem(key)!);
+      p.engine = 'bing';
+      p.background = 'pine';
+      p.navigation.catalog.sites.find(
+        (s: { id: string }) => s.id === 'figma',
+      ).name = 'Design updated in another tab';
+      p.navigation.openFolderIds = [];
+      localStorage.setItem(key, JSON.stringify(p));
+    }, PREFERENCES_KEY);
+    await expect(canvas(page)).toHaveAttribute(
+      'data-preview-background',
+      'pine',
+    );
+    await expect(preview(page).locator('[data-preview-sites]')).toContainText(
+      'Design updated in another tab',
+    );
+    await expect(preview(page).locator('[data-engine=bing]')).toHaveCount(1);
+    await expect(
+      preview(page).locator('[data-bookmark-content=workspace]'),
+    ).toHaveAttribute('data-open', 'false');
+  } finally {
+    await other.close();
+  }
+  await returnHome(page);
+  await expect(
+    page.getByRole('tab', { name: '设计', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByRole('tabpanel', { name: '设计', exact: true }),
+  ).toContainText('Design updated in another tab');
+});
+
+test('secondary tabs, primary settings pages and round trips retain one preview and the unsubmitted home input', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await search(page).fill('unsubmitted');
+  await enterSettings(page);
+  const original = await preview(page).elementHandle();
+  const bounds = await preview(page).boundingBox();
+  for (const tab of ['布局', '壁纸', '主题']) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+      true,
+    );
+    expect(await preview(page).boundingBox()).toEqual(bounds);
+  }
+  for (const name of ['网站与分类', '书签', '常规', '外观'])
+    await navigation(page).getByRole('button', { name, exact: true }).click();
+  expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+    true,
+  );
+  await returnHome(page);
+  await expect(search(page)).toHaveValue('unsubmitted');
+  await enterSettings(page);
+  expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+    true,
+  );
+});
+
+test('editing a website in the real manager updates the retained preview and the home search source', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  const original = await preview(page).elementHandle();
+  await navigation(page)
+    .getByRole('button', { name: '网站与分类', exact: true })
+    .click();
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await page
+    .getByRole('button', { name: '编辑网站 Vercel', exact: true })
+    .click();
+  await page
+    .getByLabel('网站名称', { exact: true })
+    .fill('Updated preview website');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await navigation(page)
+    .getByRole('button', { name: '外观', exact: true })
+    .click();
+  await expect(preview(page).locator('[data-preview-sites]')).toContainText(
+    'Updated preview website',
+  );
+  expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+    true,
+  );
+  await returnHome(page);
+  await expect(
+    page.getByRole('link', { name: 'Updated preview website', exact: true }),
+  ).toHaveAttribute('href', 'https://vercel.com/');
+  await search(page).fill('Updated preview website');
+  await expect(
+    page.getByRole('option', { name: /Updated preview website/ }),
+  ).toHaveAttribute('href', 'https://vercel.com/');
+});
+
+for (const percent of [1, 99]) {
+  test(`preview respects the same panel minimum heights as home for a ${percent}% saved split`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.addInitScript(
+      ({ key, percent }) => {
+        const p = JSON.parse(localStorage.getItem(key)!);
+        p.navigation.favoritesPercent = percent;
+        localStorage.setItem(key, JSON.stringify(p));
+      },
+      { key: PREFERENCES_KEY, percent },
+    );
+    await page.goto('/');
+    const panels = page.locator('[data-slot=resizable-panel]');
+    const heights = await panels.evaluateAll((nodes) =>
+      nodes.map((n) => n.getBoundingClientRect().height),
+    );
+    await enterSettings(page);
+    const rows = await preview(page)
+      .locator('.home-preview-sections')
+      .evaluate((n) =>
+        getComputedStyle(n).gridTemplateRows.split(' ').map(parseFloat),
+      );
+    expect(Math.abs(rows[0]! - heights[0]!)).toBeLessThan(2);
+    expect(Math.abs(rows[2]! - heights[1]!)).toBeLessThan(2);
+  });
+}
+
+for (const viewport of [
+  { width: 2560, height: 1440 },
+  { width: 1000, height: 800 },
+  { width: 1440, height: 400 },
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test(`preview stays 16:9 and the controls scroll independently at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (viewport.width < 768)
+      await page
+        .getByRole('button', { name: '打开资源导航', exact: true })
+        .click();
+    await enterSettings(page);
+    await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+    await expect(preview(page)).toBeVisible();
+    const frame = (await preview(page)
+      .locator('.home-preview-frame')
+      .boundingBox())!;
+    const island = (await primaryIsland(page).boundingBox())!;
+    expect(frame.width / frame.height).toBeCloseTo(16 / 9, 2);
+    expect(frame.x).toBeGreaterThan(island.x);
+    expect(frame.x + frame.width).toBeLessThan(island.x + island.width);
+    expect(frame.y).toBeGreaterThan(island.y);
+    expect(frame.y + frame.height).toBeLessThan(island.y + island.height);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(viewport.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBe(viewport.height);
+    const before = await preview(page).boundingBox();
+    await page
+      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+      .evaluate((n) => {
+        n.scrollTop = n.scrollHeight;
+      });
+    expect(await preview(page).boundingBox()).toEqual(before);
+    const controls = (await page
+      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+      .boundingBox())!;
+    if (viewport.width <= 1023)
+      expect(controls.y).toBeGreaterThanOrEqual(before!.y + before!.height);
+    else expect(controls.x + controls.width).toBeLessThanOrEqual(before!.x);
+  });
+}
+
+test('reduced motion updates the same preview without adding entrance or wallpaper transitions', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await enterSettings(page);
+  const original = await preview(page).elementHandle();
+  expect(
+    await preview(page).evaluate(
+      (n) => n.getAnimations({ subtree: true }).length,
+    ),
+  ).toBe(0);
+  await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCSS(
+    'transition-duration',
+    '0s',
+  );
+  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+  await page.getByRole('radio', { name: '使用深海背景' }).click();
+  await expect(canvas(page)).toHaveAttribute(
+    'data-preview-background',
+    'slate',
+  );
+  expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
+    true,
+  );
+  await returnHome(page);
+  await expect(search(page)).toBeFocused();
+});

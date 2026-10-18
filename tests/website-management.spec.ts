@@ -497,7 +497,7 @@ test('top secondary navigation moves one capsule, fades content and keeps the is
   const pill = list.locator('[data-settings-indicator]');
   const before = (await pill.boundingBox())!;
   const preview = await page
-    .getByRole('complementary', { name: '首页预览预留区域' })
+    .getByRole('complementary', { name: '首页预览', exact: true })
     .boundingBox();
   await page.getByRole('tab', { name: '布局', exact: true }).click();
   await pill.evaluate(async (node) => {
@@ -519,7 +519,7 @@ test('top secondary navigation moves one capsule, fades content and keeps the is
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   expect(
     await page
-      .getByRole('complementary', { name: '首页预览预留区域' })
+      .getByRole('complementary', { name: '首页预览', exact: true })
       .boundingBox(),
   ).toEqual(preview);
   expect((await list.boundingBox())!.y).toBeGreaterThan(

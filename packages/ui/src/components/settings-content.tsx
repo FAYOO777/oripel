@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
-import type { BackgroundId } from '@fff/core/preferences';
+import type { BackgroundId, Preferences } from '@fff/core/preferences';
+import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import {
   SidebarGroup,
@@ -74,20 +75,27 @@ export function SettingsNavigation({
 export function SettingsContent({
   page,
   active,
-  background,
+  visible,
+  preferences,
+  previewCategory,
   onBackgroundChange,
   onReturn,
 }: {
   page: SettingsPage;
   active: boolean;
-  background: BackgroundId;
+  visible: boolean;
+  preferences: Preferences;
+  previewCategory: string;
   onBackgroundChange: (background: BackgroundId) => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [appearanceTab, setAppearanceTab] = useState('theme');
   const [sitesVisited, setSitesVisited] = useState(false);
+  const [previewVisited, setPreviewVisited] = useState(false);
   if (page === 'sites' && !sitesVisited) setSitesVisited(true);
+  if (visible && page === 'appearance' && !previewVisited)
+    setPreviewVisited(true);
   useEffect(() => {
     if (active)
       ref.current
@@ -170,7 +178,7 @@ export function SettingsContent({
                     content: (
                       <div className="settings-controls-scroll settings-appearance-controls">
                         <BackgroundPicker
-                          background={background}
+                          background={preferences.background}
                           onChange={onBackgroundChange}
                         />
                       </div>
@@ -178,17 +186,14 @@ export function SettingsContent({
                   },
                 ]}
                 aside={
-                  <aside
-                    className="settings-preview"
-                    aria-label="首页预览预留区域"
-                  >
-                    <div>
-                      <h2 className="text-sm font-medium">首页预览</h2>
-                      <p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
-                        后续将在这里复用真实首页，展示外观调整效果。
-                      </p>
-                    </div>
-                  </aside>
+                  previewVisited ? (
+                    <HomePreview
+                      preferences={preferences}
+                      category={previewCategory}
+                    />
+                  ) : (
+                    <aside className="settings-preview" aria-label="首页预览" />
+                  )
                 }
               />
             ) : item.id === 'sites' ? (

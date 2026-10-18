@@ -10,15 +10,7 @@ import {
   type KeyboardEvent,
   type ComponentProps,
 } from 'react';
-import {
-  ArrowRight,
-  Bookmark,
-  Check,
-  ChevronDown,
-  Globe,
-  Search,
-  X,
-} from 'lucide-react';
+import { Bookmark, Check, Globe, Search, X } from 'lucide-react';
 import {
   SEARCH_ENGINES,
   getSearchSuggestions,
@@ -37,11 +29,16 @@ import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
 import {
-  InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from './input-group';
+import {
+  SearchSurface,
+  SearchInputRow,
+  SearchEngineButton,
+  SearchSubmitButton,
+} from './search-input-row';
 
 // A component child lets cmdk compose its list sizer with our controlled ARIA IDs.
 function SearchResultsSurface(props: ComponentProps<'div'>) {
@@ -327,9 +324,8 @@ export function SearchBox({
         onKeyDown={handleKeyDown}
         className="h-auto overflow-visible rounded-none bg-transparent"
       >
-        <InputGroup className="search-island flex-col items-stretch overflow-clip has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-          <div
-            className="search-input-row flex w-full shrink-0 items-center"
+        <SearchSurface>
+          <SearchInputRow
             onKeyDown={(event) => {
               // Buttons retain native keyboard behavior instead of submitting a Command item.
               if (event.target !== inputRef.current) event.stopPropagation();
@@ -379,9 +375,8 @@ export function SearchBox({
             <InputGroupAddon>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <InputGroupButton
-                    size="sm"
-                    className="h-10 gap-2 px-2.5 text-muted-foreground"
+                  <SearchEngineButton
+                    engineId={engineId}
                     aria-label={`切换搜索引擎，当前 ${engine.name}`}
                     aria-haspopup="listbox"
                     aria-expanded={open && panel === 'engines'}
@@ -396,13 +391,7 @@ export function SearchBox({
                         showEngines();
                       }
                     }}
-                  >
-                    <SearchEngineIcon
-                      engineId={engineId}
-                      className="size-4.5 shrink-0"
-                    />
-                    <ChevronDown className="size-3.5" />
-                  </InputGroupButton>
+                  />
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={8}>
                   切换搜索引擎 · {engine.name}
@@ -422,18 +411,12 @@ export function SearchBox({
               >
                 <X />
               </InputGroupButton>
-              <InputGroupButton
-                type="submit"
-                variant="ghost"
-                className="text-muted-foreground"
-                size="icon-sm"
+              <SearchSubmitButton
                 aria-label="开始搜索或前往网址"
                 disabled={!query.trim()}
-              >
-                <ArrowRight />
-              </InputGroupButton>
+              />
             </InputGroupAddon>
-          </div>
+          </SearchInputRow>
           <CommandList
             ref={listRef}
             asChild
@@ -546,7 +529,7 @@ export function SearchBox({
               )}
             </SearchResultsSurface>
           </CommandList>
-        </InputGroup>
+        </SearchSurface>
       </Command>
     </form>
   );

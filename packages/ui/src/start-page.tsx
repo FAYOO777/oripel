@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
-import { DEFAULT_GREETING } from '@fff/core/defaults';
-import mistyLake from './assets/misty-lake.webp';
+import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
   SettingsContent,
   type SettingsPage,
@@ -39,23 +38,13 @@ export function StartPage({
   }, []);
   const settled = useCallback(() => setBusy(false), []);
   return (
-    <div
+    <HomeCanvas
+      background={preferences.background}
+      wallpaperClassName="fixed"
+      wallpaperTestId="canvas-background"
       className={cn('start-page relative isolate min-h-svh', className)}
       data-settings={settings}
-      style={{
-        backgroundColor: `var(--canvas-${preferences.background === 'lake' ? 'ink' : preferences.background})`,
-      }}
     >
-      {preferences.background === 'lake' && (
-        <div
-          data-testid="canvas-background"
-          className="fixed inset-0 -z-10 bg-cover bg-center"
-          style={{
-            backgroundImage: `linear-gradient(#0d14164d, #0d14164d), url(${mistyLake})`,
-          }}
-          aria-hidden="true"
-        />
-      )}
       <ResourceLayout
         settings={settings}
         busy={busy}
@@ -79,80 +68,81 @@ export function StartPage({
           </SidebarMenuButton>
         }
       >
-        <main
-          id="search-canvas"
-          data-type-to-search={settings || busy ? undefined : ''}
-          className="relative min-h-svh min-w-0 flex-1"
-          tabIndex={-1}
-        >
-          {!settings && <PreferenceSaveNotice className="home-save-notice" />}
-          <div
-            aria-hidden={settings || undefined}
-            inert={settings}
-            className={`absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden ${settings ? 'invisible' : ''}`}
+        {(viewing) => (
+          <main
+            id="search-canvas"
+            data-type-to-search={settings || busy ? undefined : ''}
+            className="relative min-h-svh min-w-0 flex-1"
+            tabIndex={-1}
           >
-            <SidebarTrigger
-              aria-label="打开资源导航"
-              className="size-9 border bg-sidebar shadow-sm"
-            />
-          </div>
-          <div data-search-background className="search-stage space-y-6">
-            <h1
-              data-search-background
-              data-hidden={hasQuery || settings}
-              aria-hidden={hasQuery || settings}
-              className="search-greeting text-center text-xl font-normal tracking-wide text-white sm:text-2xl"
+            {!settings && <PreferenceSaveNotice className="home-save-notice" />}
+            <div
+              aria-hidden={settings || undefined}
+              inert={settings}
+              className={`absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden ${settings ? 'invisible' : ''}`}
             >
-              {DEFAULT_GREETING}
-            </h1>
-            <SettingsIsland
-              expanded={settings}
-              busy={busy}
-              onSettled={settled}
-              home={
-                <div
-                  onCompositionStartCapture={() => {
-                    composing.current = true;
-                  }}
-                  onCompositionEndCapture={() => {
-                    composing.current = false;
-                    if (pendingSettings.current) {
-                      pendingSettings.current = false;
-                      queueMicrotask(toggleSettings);
-                    }
-                  }}
-                >
-                  <SearchBox
-                    active={!settings && !busy}
-                    engineId={preferences.engine}
-                    onlineSuggestions={preferences.onlineSuggestions}
-                    suggestionTransport={suggestionTransport}
-                    enabledEngineIds={preferences.enabledEngineIds}
-                    onQueryChange={(query) =>
-                      setHasQuery(Boolean(query.trim()))
-                    }
-                    onEngineChange={(engine) => updatePreferences({ engine })}
-                  />
-                </div>
-              }
-              settings={
-                <div className="settings-with-notice">
-                  <SettingsContent
-                    page={page}
-                    active={settings && !busy}
-                    background={preferences.background}
-                    onBackgroundChange={(background) =>
-                      updatePreferences({ background })
-                    }
-                    onReturn={toggleSettings}
-                  />
-                  {settings && <PreferenceSaveNotice />}
-                </div>
-              }
-            />
-          </div>
-        </main>
+              <SidebarTrigger
+                aria-label="打开资源导航"
+                className="size-9 border bg-sidebar shadow-sm"
+              />
+            </div>
+            <div data-search-background className="search-stage space-y-6">
+              <HomeGreeting
+                data-search-background
+                data-hidden={hasQuery || settings}
+                aria-hidden={hasQuery || settings}
+              />
+              <SettingsIsland
+                expanded={settings}
+                busy={busy}
+                onSettled={settled}
+                home={
+                  <div
+                    onCompositionStartCapture={() => {
+                      composing.current = true;
+                    }}
+                    onCompositionEndCapture={() => {
+                      composing.current = false;
+                      if (pendingSettings.current) {
+                        pendingSettings.current = false;
+                        queueMicrotask(toggleSettings);
+                      }
+                    }}
+                  >
+                    <SearchBox
+                      active={!settings && !busy}
+                      engineId={preferences.engine}
+                      onlineSuggestions={preferences.onlineSuggestions}
+                      suggestionTransport={suggestionTransport}
+                      enabledEngineIds={preferences.enabledEngineIds}
+                      onQueryChange={(query) =>
+                        setHasQuery(Boolean(query.trim()))
+                      }
+                      onEngineChange={(engine) => updatePreferences({ engine })}
+                    />
+                  </div>
+                }
+                settings={
+                  <div className="settings-with-notice">
+                    <SettingsContent
+                      page={page}
+                      active={settings && !busy}
+                      visible={settings}
+                      preferences={preferences}
+                      previewCategory={viewing}
+                      onBackgroundChange={(background) =>
+                        updatePreferences({ background })
+                      }
+                      onReturn={toggleSettings}
+                    />
+                    {settings && <PreferenceSaveNotice />}
+                  </div>
+                }
+              />
+            </div>
+          </main>
+        )}
       </ResourceLayout>
-    </div>
+    </HomeCanvas>
   );
 }

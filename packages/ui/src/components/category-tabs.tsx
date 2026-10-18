@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { FavoriteCategory } from '@fff/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
-import { TabsList, TabsTrigger } from './tabs';
+import { TabsList } from './tabs';
+import { CategoryTab } from './navigation-presentation';
 import { CATEGORY_TRANSITION, useReducedMotion } from '../lib/category-motion';
 
 interface Drag {
@@ -317,11 +318,10 @@ export function CategoryTabs({
         const category = categories.find((category) => category.id === id);
         if (!category) return null;
         return (
-          <TabsTrigger
+          <CategoryTab
             key={id}
             value={id}
             data-category={id}
-            className="z-10 shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 text-[13px] after:hidden focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent"
             onPointerDown={(event) => {
               if (
                 event.button ||
@@ -351,7 +351,7 @@ export function CategoryTabs({
             }}
           >
             {category.name}
-          </TabsTrigger>
+          </CategoryTab>
         );
       })}
     </TabsList>
