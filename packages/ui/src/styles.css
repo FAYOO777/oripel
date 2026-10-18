@@ -450,7 +450,7 @@
   position: fixed;
   top: 8px;
   bottom: 8px;
-  left: calc(var(--navigation-width) + 8px);
+  left: var(--navigation-width);
   right: 8px;
   visibility: hidden;
   pointer-events: none;
