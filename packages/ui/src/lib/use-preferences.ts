@@ -50,14 +50,17 @@ function updatePreferences(
     ...current,
     ...(typeof patch === 'function' ? patch(current) : patch),
   };
+  let persisted = false;
   try {
     const raw = JSON.stringify(snapshot);
     localStorage.setItem(PREFERENCES_KEY, raw);
     cachedRaw = raw;
+    persisted = true;
   } catch {
     // Leave cachedRaw at the last stored value; failed writes stay in memory.
   }
   emit();
+  return persisted;
 }
 
 export function usePreferences() {

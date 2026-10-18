@@ -551,7 +551,7 @@ test('all-empty categories show an honest empty state and the existing settings 
   await waitForSettings(page, true);
   await expect(page.getByRole('region', { name: '设置中心' })).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: '外观', exact: true }),
+    page.getByRole('heading', { name: '网站与分类', exact: true }),
   ).toBeVisible();
 });
 

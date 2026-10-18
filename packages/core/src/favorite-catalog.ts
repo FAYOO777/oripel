@@ -1,0 +1,335 @@
+import {
+  FAVORITE_CATEGORIES,
+  FAVORITES,
+  categorySites,
+  orderedCategories,
+  type FavoriteCatalog,
+  type FavoriteWebsite,
+  type NavigationPreferences,
+} from './navigation';
+
+export function favoriteCatalog(
+  navigation: NavigationPreferences,
+): FavoriteCatalog {
+  return (
+    navigation.catalog ?? { categories: FAVORITE_CATEGORIES, sites: FAVORITES }
+  );
+}
+
+// Legacy preferences have no catalog. Do not write or replace their data on load.
+export function parseFavoriteCatalog(
+  value: unknown,
+): FavoriteCatalog | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.categories) || !Array.isArray(record.sites))
+    return undefined;
+  const categories: FavoriteCatalog['categories'] = [];
+  const sites: FavoriteWebsite[] = [];
+  const used = new Set<string>();
+  const unique = (value: unknown, fallback: string) => {
+    let id =
+      typeof value === 'string' && value && value !== 'all' ? value : fallback;
+    while (used.has(id)) id += '-copy';
+    used.add(id);
+    return id;
+  };
+  for (const [index, item] of record.categories.entries()) {
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string')
+      continue;
+    categories.push({
+      ...item,
+      id: unique(item.id, `legacy-category-${index}`),
+      name: item.name === '全部' ? '导入分类' : item.name,
+      order: Number.isFinite(item.order) ? item.order : index,
+    });
+  }
+  used.clear();
+  for (const [index, item] of record.sites.entries()) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      typeof item.url !== 'string' ||
+      !item.url
+    )
+      continue;
+    const name =
+      typeof item.name === 'string' && item.name ? item.name : item.url;
+    let category =
+      typeof item.category === 'string' && item.category !== 'all'
+        ? item.category
+        : 'legacy-import';
+    if (!categories.some(({ id }) => id === category)) {
+      if (!category) category = 'legacy-import';
+      categories.push({
+        id: category,
+        name: '导入分类',
+        order: categories.length,
+      });
+    }
+    sites.push({
+      ...item,
+      id: unique(item.id, `legacy-site-${index}`),
+      name,
+      url: item.url,
+      category,
+      order: Number.isFinite(item.order) ? item.order : index,
+      mark: typeof item.mark === 'string' ? item.mark : Array.from(name)[0]!,
+      tone: ['neutral', 'violet', 'red', 'blue'].includes(item.tone)
+        ? item.tone
+        : 'neutral',
+      ...(typeof item.icon === 'string' ? { icon: item.icon } : {}),
+    });
+  }
+  return { categories, sites };
+}
+
+function categoryName(
+  input: string,
+  catalog: FavoriteCatalog,
+  except?: string,
+) {
+  const name = input.trim();
+  if (!name || name.length > 80)
+    throw new Error('分类名称需要为 1–80 个字符。');
+  if (name === '全部') throw new Error('不能使用「全部」作为分类名称。');
+  if (catalog.categories.some((c) => c.id !== except && c.name === name))
+    throw new Error('已有同名分类，请换一个名称。');
+  return name;
+}
+
+export function addCategory(
+  nav: NavigationPreferences,
+  id: string,
+  input: string,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  if (!id || id === 'all' || catalog.categories.some((c) => c.id === id))
+    throw new Error('分类标识无效。');
+  const name = categoryName(input, catalog);
+  return {
+    ...nav,
+    categoryOrder: [
+      ...new Set([
+        ...orderedCategories(nav.categoryOrder, catalog.categories).map(
+          (c) => c.id,
+        ),
+        ...nav.categoryOrder,
+        id,
+      ]),
+    ],
+    catalog: {
+      ...catalog,
+      categories: [
+        ...catalog.categories,
+        { id, name, order: catalog.categories.length },
+      ],
+    },
+  };
+}
+
+export function renameCategory(
+  nav: NavigationPreferences,
+  id: string,
+  input: string,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  if (!catalog.categories.some((c) => c.id === id))
+    throw new Error('该分类已不存在，请重新选择。');
+  const name = categoryName(input, catalog, id);
+  return {
+    ...nav,
+    catalog: {
+      ...catalog,
+      categories: catalog.categories.map((c) =>
+        c.id === id ? { ...c, name } : c,
+      ),
+    },
+  };
+}
+
+export function deleteCategory(
+  nav: NavigationPreferences,
+  id: string,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  if (catalog.sites.some((s) => s.category === id))
+    throw new Error('请先将该分类的网站移动到其他分类，再删除分类。');
+  const siteOrder = { ...nav.siteOrder };
+  delete siteOrder[id];
+  return {
+    ...nav,
+    categoryOrder: nav.categoryOrder.filter((key) => key !== id),
+    siteOrder,
+    catalog: {
+      ...catalog,
+      categories: catalog.categories.filter((c) => c.id !== id),
+    },
+  };
+}
+
+export function validateWebsiteUrl(input: string): string {
+  const value = input.trim();
+  const candidate = /^https?:\/\//iu.test(value)
+    ? value
+    : /^(?:localhost(?::\d+)?|[\p{L}\p{N}-]+:\d+|(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+(?::\d+)?|\[[\da-f:]+\](?::\d+)?)(?:[/?#]\S*)?$/iu.test(
+          value,
+        )
+      ? `https://${value}`
+      : '';
+  try {
+    const url = new URL(candidate);
+    if (
+      url.hostname &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      !/\s/u.test(value)
+    )
+      return candidate;
+  } catch {
+    /* Report a validation error without rewriting a valid target. */
+  }
+  throw new Error(
+    '请输入有效的 HTTP 或 HTTPS 网址，例如 https://example.com/docs。',
+  );
+}
+
+type WebsiteFields = Pick<FavoriteWebsite, 'name' | 'url' | 'category'>;
+function websiteFields(
+  input: WebsiteFields,
+  catalog: FavoriteCatalog,
+  previous?: FavoriteWebsite,
+): WebsiteFields {
+  const name = input.name.trim();
+  if (!name || name.length > 120)
+    throw new Error('网站名称需要为 1–120 个字符。');
+  if (!catalog.categories.some((c) => c.id === input.category))
+    throw new Error('请选择一个现有分类。');
+  return {
+    name,
+    category: input.category,
+    url:
+      previous?.url === input.url
+        ? previous.url
+        : validateWebsiteUrl(input.url),
+  };
+}
+
+function ordered(
+  nav: NavigationPreferences,
+  category: string,
+  catalog = favoriteCatalog(nav),
+) {
+  return categorySites(category, nav.siteOrder[category], catalog.sites).map(
+    (s) => s.id,
+  );
+}
+function saveOrder(
+  nav: NavigationPreferences,
+  catalog: FavoriteCatalog,
+  category: string,
+  ids: string[],
+): NavigationPreferences {
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  return {
+    ...nav,
+    siteOrder: { ...nav.siteOrder, [category]: ids },
+    catalog: {
+      ...catalog,
+      sites: catalog.sites.map((s) =>
+        s.category === category
+          ? { ...s, order: rank.get(s.id) ?? s.order }
+          : s,
+      ),
+    },
+  };
+}
+
+export function addWebsite(
+  nav: NavigationPreferences,
+  id: string,
+  input: WebsiteFields,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  if (!id || catalog.sites.some((s) => s.id === id))
+    throw new Error('网站标识无效。');
+  const fields = websiteFields(input, catalog);
+  const site: FavoriteWebsite = {
+    ...fields,
+    id,
+    order: 0,
+    mark: Array.from(fields.name)[0]!,
+    tone: 'neutral',
+  };
+  return saveOrder(
+    nav,
+    { ...catalog, sites: [...catalog.sites, site] },
+    fields.category,
+    [...ordered(nav, fields.category), id],
+  );
+}
+
+export function editWebsite(
+  nav: NavigationPreferences,
+  id: string,
+  input: WebsiteFields,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  const previous = catalog.sites.find((s) => s.id === id);
+  if (!previous) throw new Error('该网站已不存在，请重新选择。');
+  const fields = websiteFields(input, catalog, previous);
+  const next = {
+    ...catalog,
+    sites: catalog.sites.map((s) =>
+      s.id === id ? { ...s, ...fields, icon: s.icon ?? s.name } : s,
+    ),
+  };
+  if (previous.category === fields.category)
+    return {
+      ...nav,
+      catalog: next,
+      // Materialize legacy URL-based ranks before an edited URL stops matching them.
+      siteOrder: {
+        ...nav.siteOrder,
+        [fields.category]: ordered(nav, fields.category, catalog),
+      },
+    };
+  const source = saveOrder(
+    nav,
+    next,
+    previous.category,
+    ordered(nav, previous.category).filter((key) => key !== id),
+  );
+  return saveOrder(source, source.catalog!, fields.category, [
+    ...ordered(nav, fields.category).filter((key) => key !== id),
+    id,
+  ]);
+}
+
+export function deleteWebsite(
+  nav: NavigationPreferences,
+  id: string,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  const site = catalog.sites.find((s) => s.id === id);
+  if (!site) return nav;
+  return saveOrder(
+    nav,
+    { ...catalog, sites: catalog.sites.filter((s) => s.id !== id) },
+    site.category,
+    ordered(nav, site.category).filter((key) => key !== id),
+  );
+}
+
+export function reorderWebsites(
+  nav: NavigationPreferences,
+  category: string,
+  requested: string[],
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  const current = ordered(nav, category);
+  // Merge a drag with fresh data: preserve concurrent additions, never resurrect deletions.
+  const ids = [
+    ...new Set([...requested.filter((id) => current.includes(id)), ...current]),
+  ];
+  return saveOrder(nav, catalog, category, ids);
+}

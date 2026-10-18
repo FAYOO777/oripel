@@ -278,12 +278,14 @@ test('wallpaper controls still work and only the inner control area scrolls', as
     'rgb(29, 41, 36)',
   );
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
-  await page.locator('.settings-controls-scroll').evaluate((n) => {
-    n.scrollTop = n.scrollHeight;
-  });
+  await page
+    .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+    .evaluate((n) => {
+      n.scrollTop = n.scrollHeight;
+    });
   expect(
     await page
-      .locator('.settings-controls-scroll')
+      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
       .evaluate((n) => n.scrollTop),
   ).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(

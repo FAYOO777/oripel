@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
 import type { BackgroundId } from '@fff/core/preferences';
 import { BackgroundPicker } from './background-picker';
@@ -10,7 +10,12 @@ import {
   SidebarMenuItem,
   SidebarTrigger,
 } from './sidebar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
+import { SettingsTabs } from './settings-tabs';
+const WebsiteManagement = lazy(() =>
+  import('./website-management').then((module) => ({
+    default: module.WebsiteManagement,
+  })),
+);
 import { Button } from './button';
 
 export type SettingsPage = 'appearance' | 'sites' | 'bookmarks' | 'general';
@@ -80,6 +85,9 @@ export function SettingsContent({
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [appearanceTab, setAppearanceTab] = useState('theme');
+  const [sitesVisited, setSitesVisited] = useState(false);
+  if (page === 'sites' && !sitesVisited) setSitesVisited(true);
   useEffect(() => {
     if (active)
       ref.current
@@ -127,54 +135,77 @@ export function SettingsContent({
               </Button>
             </header>
             {item.id === 'appearance' ? (
-              <div className="settings-appearance">
-                <Tabs defaultValue="theme" className="settings-controls">
-                  <TabsList aria-label="外观设置分类" className="shrink-0">
-                    <TabsTrigger value="theme">主题</TabsTrigger>
-                    <TabsTrigger value="layout">布局</TabsTrigger>
-                    <TabsTrigger value="wallpaper">壁纸</TabsTrigger>
-                  </TabsList>
-                  <div className="settings-controls-scroll">
-                    <TabsContent value="theme">
-                      <Placeholder title="主题" text="主题设置将在后续开放。" />
-                    </TabsContent>
-                    <TabsContent value="layout">
-                      <Placeholder title="布局" text="布局设置将在后续开放。" />
-                    </TabsContent>
-                    <TabsContent value="wallpaper">
-                      <BackgroundPicker
-                        background={background}
-                        onChange={onBackgroundChange}
-                      />
-                    </TabsContent>
-                  </div>
-                </Tabs>
-                <aside
-                  className="settings-preview"
-                  aria-label="首页预览预留区域"
+              <SettingsTabs
+                label="外观设置分类"
+                value={appearanceTab}
+                onChange={setAppearanceTab}
+                tabs={[
+                  {
+                    id: 'theme',
+                    label: '主题',
+                    content: (
+                      <div className="settings-controls-scroll settings-appearance-controls">
+                        <Placeholder
+                          title="主题"
+                          text="主题设置将在后续开放。"
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'layout',
+                    label: '布局',
+                    content: (
+                      <div className="settings-controls-scroll settings-appearance-controls">
+                        <Placeholder
+                          title="布局"
+                          text="布局设置将在后续开放。"
+                        />
+                      </div>
+                    ),
+                  },
+                  {
+                    id: 'wallpaper',
+                    label: '壁纸',
+                    content: (
+                      <div className="settings-controls-scroll settings-appearance-controls">
+                        <BackgroundPicker
+                          background={background}
+                          onChange={onBackgroundChange}
+                        />
+                      </div>
+                    ),
+                  },
+                ]}
+                aside={
+                  <aside
+                    className="settings-preview"
+                    aria-label="首页预览预留区域"
+                  >
+                    <div>
+                      <h2 className="text-sm font-medium">首页预览</h2>
+                      <p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
+                        后续将在这里复用真实首页，展示外观调整效果。
+                      </p>
+                    </div>
+                  </aside>
+                }
+              />
+            ) : item.id === 'sites' ? (
+              sitesVisited && (
+                <Suspense
+                  fallback={
+                    <div className="settings-page-scroll text-sm text-muted-foreground">
+                      正在打开管理页面…
+                    </div>
+                  }
                 >
-                  <div>
-                    <h2 className="text-sm font-medium">首页预览</h2>
-                    <p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">
-                      后续将在这里复用真实首页，展示外观调整效果。
-                    </p>
-                  </div>
-                </aside>
-              </div>
+                  <WebsiteManagement active={active && page === 'sites'} />
+                </Suspense>
+              )
             ) : (
               <div className="settings-page-scroll">
-                {item.id === 'sites' ? (
-                  <>
-                    <Placeholder
-                      title="分类与网站"
-                      text="分类和网站管理将在后续开放。"
-                    />
-                    <Placeholder
-                      title="网站顺序"
-                      text="手动排序管理将在这里提供。"
-                    />
-                  </>
-                ) : item.id === 'bookmarks' ? (
+                {item.id === 'bookmarks' ? (
                   <Placeholder
                     title="书签管理"
                     text="书签编辑与管理将在后续开放。"

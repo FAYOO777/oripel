@@ -3,6 +3,7 @@ export interface Website {
   url: string;
   mark: string;
   tone: 'neutral' | 'violet' | 'red' | 'blue';
+  icon?: string;
 }
 
 export interface BookmarkFolder {
@@ -25,10 +26,16 @@ export interface FavoriteWebsite extends Website {
 }
 
 export interface NavigationPreferences {
+  catalog?: FavoriteCatalog;
   categoryOrder: string[];
   siteOrder: Record<string, string[]>;
   favoritesPercent: number | null;
   openFolderIds: string[];
+}
+
+export interface FavoriteCatalog {
+  categories: FavoriteCategory[];
+  sites: FavoriteWebsite[];
 }
 
 export const FAVORITE_CATEGORIES: FavoriteCategory[] = [
@@ -252,10 +259,11 @@ export function categorySites(
 export function mergeCategoryOrder(
   previous: readonly string[],
   visible: string[],
+  categories = FAVORITE_CATEGORIES,
 ) {
   const all = [
     ...new Set([
-      ...orderedCategories(previous).map(({ id }) => id),
+      ...orderedCategories(previous, categories).map(({ id }) => id),
       ...previous.filter((id) => id !== 'all'),
     ]),
   ];

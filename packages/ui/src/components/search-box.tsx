@@ -29,6 +29,9 @@ import {
   type SearchSuggestionGroup,
 } from '@fff/core/search';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
+import { BOOKMARK_FOLDERS } from '@fff/core/navigation';
+import { favoriteCatalog } from '@fff/core/favorite-catalog';
+import { usePreferences } from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
@@ -62,6 +65,8 @@ export function SearchBox({
   suggestionTransport: SuggestionTransport;
   active?: boolean;
 }) {
+  const [preferences] = usePreferences();
+  const { sites } = favoriteCatalog(preferences.navigation);
   const [query, setQuery] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
   const [suggestionQuery, setSuggestionQuery] = useState('');
@@ -84,7 +89,10 @@ export function SearchBox({
     suggestionTransport,
   );
   const groups = useMemo<SearchSuggestionGroup[]>(() => {
-    const local = getSearchSuggestions(suggestionQuery);
+    const local = getSearchSuggestions(suggestionQuery, {
+      favorites: sites,
+      bookmarks: BOOKMARK_FOLDERS,
+    });
     if (!online.length) return local;
     return [
       {
@@ -100,7 +108,7 @@ export function SearchBox({
       },
       ...local,
     ];
-  }, [suggestionQuery, online, engineId]);
+  }, [suggestionQuery, online, engineId, sites]);
   const open = wantsOpen && (panel === 'engines' || groups.length > 0);
   const enabledEngines = enabledEngineIds.flatMap((id) =>
     SEARCH_ENGINES.filter((engine) => engine.id === id),

@@ -1,5 +1,6 @@
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
+import { parseFavoriteCatalog } from './favorite-catalog';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
@@ -44,7 +45,9 @@ export function parseNavigationPreferences(
           ]),
         )
       : {};
+  const catalog = parseFavoriteCatalog(record.catalog);
   return {
+    ...(catalog ? { catalog } : {}),
     // 'all' was a derived view, never an owning category in the original data.
     categoryOrder: ids(record.categoryOrder).filter((id) => id !== 'all'),
     siteOrder,

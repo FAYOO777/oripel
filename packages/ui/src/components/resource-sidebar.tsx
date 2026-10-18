@@ -6,21 +6,15 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  Code2,
-  Globe,
-  NotebookPen,
-  PenTool,
-  Play,
-  Triangle,
-  type LucideIcon,
-} from 'lucide-react';
-import {
   BOOKMARK_FOLDERS,
   categorySites,
   mergeCategoryOrder,
   visibleCategories,
   type FavoriteCategory,
+  type FavoriteWebsite,
 } from '@fff/core/navigation';
+import { favoriteCatalog } from '@fff/core/favorite-catalog';
+import { WebsiteIcon } from './website-icon';
 import { Button } from './button';
 import {
   ResizableHandle,
@@ -57,24 +51,18 @@ import {
   useReducedMotion,
 } from '../lib/category-motion';
 
-const SITE_ICONS: Record<string, LucideIcon> = {
-  GitHub: Code2,
-  Notion: NotebookPen,
-  Figma: PenTool,
-  YouTube: Play,
-  Vercel: Triangle,
-};
-
 function FavoritePanel({
   category,
   order,
   onNavigate,
   inactive = false,
+  sites,
 }: {
   category: string;
   order: string[];
   onNavigate: () => void;
   inactive?: boolean;
+  sites: FavoriteWebsite[];
 }) {
   const ref = useScrollEdges<HTMLDivElement>('y');
   useLayoutEffect(() => {
@@ -91,13 +79,12 @@ function FavoritePanel({
       data-axis="y"
     >
       <SidebarMenu>
-        {categorySites(category, order).map((site) => {
-          const Icon = SITE_ICONS[site.name] ?? Globe;
+        {categorySites(category, order, sites).map((site) => {
           return (
             <SidebarMenuItem key={site.id}>
               <SidebarMenuButton asChild>
                 <a href={site.url} onClick={onNavigate}>
-                  <Icon className="text-muted-foreground" />
+                  <WebsiteIcon site={site} />
                   <span>{site.name}</span>
                 </a>
               </SidebarMenuButton>
@@ -125,11 +112,13 @@ function FavoritePanels({
   categories,
   orders,
   onNavigate,
+  sites,
 }: {
   category: string;
   categories: FavoriteCategory[];
   orders: Record<string, string[]>;
   onNavigate: () => void;
+  sites: FavoriteWebsite[];
 }) {
   const reduce = useReducedMotion();
   const [slide, setSlide] = useState({
@@ -219,6 +208,7 @@ function FavoritePanels({
           order={orders[slide.active] ?? []}
           onNavigate={onNavigate}
           inactive={inactive}
+          sites={sites}
         />
       </div>
     </div>
@@ -233,6 +223,7 @@ function ResourceNavigation({
   onSettingsPage,
   viewing,
   onViewing,
+  onManageSites,
 }: {
   footer: ReactNode;
   settings: boolean;
@@ -241,16 +232,21 @@ function ResourceNavigation({
   onSettingsPage: (page: SettingsPage) => void;
   viewing: string;
   onViewing: (value: string) => void;
+  onManageSites: () => void;
 }) {
   const { setOpenMobile } = useSidebar();
   const [preferences, updatePreferences] = usePreferences();
   const navigation = preferences.navigation;
-  const categories = visibleCategories(navigation.categoryOrder);
+  const catalog = favoriteCatalog(navigation);
+  const categories = visibleCategories(
+    navigation.categoryOrder,
+    catalog.categories,
+    catalog.sites,
+  );
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
-  const footerRef = useRef<HTMLLIElement>(null);
   const openFolders = new Set(navigation.openFolderIds);
   const onNavigate = () => setOpenMobile(false);
 
@@ -289,6 +285,7 @@ function ResourceNavigation({
                       categoryOrder: mergeCategoryOrder(
                         current.navigation.categoryOrder,
                         ids,
+                        favoriteCatalog(current.navigation).categories,
                       ),
                     },
                   }))
@@ -325,6 +322,7 @@ function ResourceNavigation({
                     categories={categories}
                     orders={navigation.siteOrder}
                     onNavigate={onNavigate}
+                    sites={catalog.sites}
                   />
                 ) : (
                   <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
@@ -333,9 +331,10 @@ function ResourceNavigation({
                       variant="ghost"
                       size="sm"
                       className="-ml-3"
-                      onClick={() =>
-                        footerRef.current?.querySelector('button')?.click()
-                      }
+                      onClick={() => {
+                        onManageSites();
+                        setOpenMobile(false);
+                      }}
                     >
                       前往设置
                     </Button>
@@ -408,7 +407,7 @@ function ResourceNavigation({
       <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem ref={footerRef} onClick={() => setOpenMobile(false)}>
+          <SidebarMenuItem onClick={() => setOpenMobile(false)}>
             {footer}
           </SidebarMenuItem>
         </SidebarMenu>
@@ -424,6 +423,7 @@ export function ResourceLayout({
   busy,
   settingsPage,
   onSettingsPage,
+  onManageSites,
 }: {
   children: ReactNode;
   footer: ReactNode;
@@ -431,12 +431,20 @@ export function ResourceLayout({
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
+  onManageSites: () => void;
 }) {
   // Survive the mobile Sheet portal closing while switching page modes.
   const [preferences] = usePreferences();
-  const [viewing, setViewing] = useState(
-    () => visibleCategories(preferences.navigation.categoryOrder)[0]?.id ?? '',
-  );
+  const [viewing, setViewing] = useState(() => {
+    const catalog = favoriteCatalog(preferences.navigation);
+    return (
+      visibleCategories(
+        preferences.navigation.categoryOrder,
+        catalog.categories,
+        catalog.sites,
+      )[0]?.id ?? ''
+    );
+  });
   return (
     <SidebarProvider
       open
@@ -463,6 +471,7 @@ export function ResourceLayout({
           onSettingsPage={onSettingsPage}
           viewing={viewing}
           onViewing={setViewing}
+          onManageSites={onManageSites}
         />
       </Sidebar>
       {children}

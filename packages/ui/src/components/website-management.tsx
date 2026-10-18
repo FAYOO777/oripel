@@ -1,0 +1,752 @@
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { motion, Reorder, useDragControls } from 'motion/react';
+import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  categorySites,
+  orderedCategories,
+  type FavoriteCategory,
+  type FavoriteWebsite,
+  type NavigationPreferences,
+} from '@fff/core/navigation';
+import {
+  addCategory,
+  renameCategory,
+  deleteCategory,
+  addWebsite,
+  editWebsite,
+  deleteWebsite,
+  favoriteCatalog,
+  reorderWebsites,
+} from '@fff/core/favorite-catalog';
+import { formatResultUrl } from '@fff/core/search';
+import { usePreferences } from '../lib/use-preferences';
+import { useReducedMotion } from '../lib/category-motion';
+import { Button } from './button';
+import { Input } from './input';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from './dialog';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from './select';
+import { SettingsTabs } from './settings-tabs';
+import { WebsiteIcon } from './website-icon';
+
+type Editor = {
+  type: 'category' | 'site' | 'delete-category' | 'delete-site';
+  id: string | null;
+  category: string;
+};
+type Change = (nav: NavigationPreferences) => NavigationPreferences;
+
+export function WebsiteManagement({ active }: { active: boolean }) {
+  const [preferences, update] = usePreferences();
+  const nav = preferences.navigation;
+  const catalog = favoriteCatalog(nav);
+  const categories = orderedCategories(nav.categoryOrder, catalog.categories);
+  const [tab, setTab] = useState('categories');
+  const [viewing, setViewing] = useState('');
+  const category = categories.some((c) => c.id === viewing)
+    ? viewing
+    : (categories[0]?.id ?? '');
+  const sites = categorySites(category, nav.siteOrder[category], catalog.sites);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const opener = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  function open(next: Editor, element: HTMLElement) {
+    opener.current = element;
+    setError('');
+    setEditor(next);
+  }
+  function change(action: Change, message = '已保存。') {
+    try {
+      const persisted = update((current) => ({
+        navigation: action(current.navigation),
+      }));
+      setError('');
+      setNotice(
+        persisted ? message : '当前浏览器无法保存，修改仅在当前标签页生效。',
+      );
+      return true;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '保存失败，请重试。');
+      return false;
+    }
+  }
+  const manageCategory = (id: string) => {
+    setViewing(id);
+    setTab('websites');
+    setEditor(null);
+  };
+  return (
+    <>
+      <SettingsTabs
+        label="网站与分类设置分类"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: 'categories',
+            label: '分类管理',
+            content: (
+              <div className="settings-page-scroll">
+                <div className="management-toolbar">
+                  <div>
+                    <h2
+                      ref={heading}
+                      tabIndex={-1}
+                      className="text-base font-medium outline-none"
+                    >
+                      分类管理
+                    </h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      按首页分类顺序排列，可在首页拖动非空分类调整顺序。
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={(e) =>
+                      open(
+                        { type: 'category', id: null, category: '' },
+                        e.currentTarget,
+                      )
+                    }
+                  >
+                    <Plus />
+                    新增分类
+                  </Button>
+                </div>
+                {categories.length ? (
+                  <ol aria-label="分类列表" className="management-list">
+                    {categories.map((item, index) => {
+                      const count = catalog.sites.filter(
+                        (s) => s.category === item.id,
+                      ).length;
+                      return (
+                        <li
+                          key={item.id}
+                          data-category-id={item.id}
+                          className="management-category-row"
+                        >
+                          <span
+                            className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
+                            aria-label={`排序 ${index + 1}`}
+                          >
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">
+                              {item.name}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
+                            </p>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`重命名分类 ${item.name}`}
+                            title="重命名"
+                            onClick={(e) =>
+                              open(
+                                { type: 'category', id: item.id, category: '' },
+                                e.currentTarget,
+                              )
+                            }
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`删除分类 ${item.name}`}
+                            title="删除分类"
+                            onClick={(e) =>
+                              open(
+                                {
+                                  type: 'delete-category',
+                                  id: item.id,
+                                  category: item.id,
+                                },
+                                e.currentTarget,
+                              )
+                            }
+                          >
+                            <Trash2 />
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="py-8 text-sm text-muted-foreground">
+                    还没有分类，新增分类后即可添加网站。
+                  </p>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: 'websites',
+            label: '网站管理',
+            content: (
+              <div className="website-manager">
+                <div className="management-toolbar">
+                  <div>
+                    <h2
+                      tabIndex={-1}
+                      className="text-base font-medium outline-none"
+                    >
+                      网站管理
+                    </h2>
+                    <p
+                      className="mt-2 text-sm text-muted-foreground"
+                      id="website-order-help"
+                    >
+                      拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={!category}
+                    onClick={(e) =>
+                      open(
+                        { type: 'site', id: null, category },
+                        e.currentTarget,
+                      )
+                    }
+                  >
+                    <Plus />
+                    新增网站
+                  </Button>
+                </div>
+                {categories.length ? (
+                  <>
+                    <CategorySelect
+                      label="管理分类"
+                      value={category}
+                      categories={categories}
+                      onChange={setViewing}
+                    />
+                    <WebsiteOrder
+                      key={category}
+                      sites={sites}
+                      active={active && tab === 'websites'}
+                      onOrder={(ids) =>
+                        change(
+                          (nav) => reorderWebsites(nav, category, ids),
+                          '网站顺序已保存。',
+                        )
+                      }
+                      onEdit={(site, element) =>
+                        open({ type: 'site', id: site.id, category }, element)
+                      }
+                      onDelete={(site, element) =>
+                        open(
+                          { type: 'delete-site', id: site.id, category },
+                          element,
+                        )
+                      }
+                    />
+                  </>
+                ) : (
+                  <div className="py-8">
+                    <p className="mb-4 text-sm text-muted-foreground">
+                      请先新增分类，再添加网站。
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        setTab('categories');
+                        open(
+                          { type: 'category', id: null, category: '' },
+                          e.currentTarget,
+                        );
+                      }}
+                    >
+                      新增分类
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+      <div role="status" aria-live="polite" className="management-notice">
+        {notice}
+      </div>
+      {!editor && error && (
+        <p role="alert" className="management-error">
+          {error}
+        </p>
+      )}
+      <Dialog
+        open={active && Boolean(editor)}
+        onOpenChange={(open) => {
+          if (!open) setEditor(null);
+        }}
+      >
+        {editor && (
+          <DialogContent
+            className="max-h-[calc(100svh-2rem)] overflow-y-auto data-[state=open]:animate-none data-[state=closed]:animate-none"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const target = opener.current;
+              if (target?.isConnected && !target.closest('[inert]'))
+                target.focus({ preventScroll: true });
+              else
+                heading.current
+                  ?.closest('[data-settings-page]')
+                  ?.querySelector<HTMLElement>(
+                    '.settings-subpanel[data-active=true] h2',
+                  )
+                  ?.focus({ preventScroll: true });
+            }}
+          >
+            {editor.type.startsWith('delete-') ? (
+              <DeleteConfirmation
+                editor={editor}
+                categories={categories}
+                sites={catalog.sites}
+                error={error}
+                onCancel={() => setEditor(null)}
+                onManage={manageCategory}
+                onConfirm={() => {
+                  if (
+                    change(
+                      (nav) =>
+                        editor.type === 'delete-category'
+                          ? deleteCategory(nav, editor.id!)
+                          : deleteWebsite(nav, editor.id!),
+                      '已删除。',
+                    )
+                  )
+                    setEditor(null);
+                }}
+              />
+            ) : (
+              <EditorForm
+                key={`${editor.type}:${editor.id}`}
+                editor={editor}
+                categories={categories}
+                sites={catalog.sites}
+                error={error}
+                onCancel={() => setEditor(null)}
+                onSave={(fields) => {
+                  // getRandomValues also works on the LAN HTTP preview origin.
+                  const id =
+                    editor.id ??
+                    `item-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+                  const saved = change((nav) =>
+                    editor.type === 'category'
+                      ? editor.id
+                        ? renameCategory(nav, id, fields.name)
+                        : addCategory(nav, id, fields.name)
+                      : editor.id
+                        ? editWebsite(nav, id, fields)
+                        : addWebsite(nav, id, fields),
+                  );
+                  if (saved) {
+                    if (editor.type === 'category' && !editor.id)
+                      setViewing(id);
+                    setEditor(null);
+                  }
+                }}
+              />
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function CategorySelect({
+  label,
+  value,
+  onChange,
+  categories,
+}: {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  categories: FavoriteCategory[];
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="w-full max-w-xs">
+        <SelectValue placeholder="选择分类" />
+      </SelectTrigger>
+      <SelectContent className="data-[state=open]:animate-none data-[state=closed]:animate-none">
+        {categories.map((c) => (
+          <SelectItem key={c.id} value={c.id}>
+            {c.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function EditorForm({
+  editor,
+  categories,
+  sites,
+  error,
+  onSave,
+  onCancel,
+}: {
+  editor: Editor;
+  categories: FavoriteCategory[];
+  sites: FavoriteWebsite[];
+  error: string;
+  onSave: (fields: { name: string; url: string; category: string }) => void;
+  onCancel: () => void;
+}) {
+  const existing =
+    editor.type === 'site'
+      ? sites.find((s) => s.id === editor.id)
+      : categories.find((c) => c.id === editor.id);
+  const site = sites.find((s) => s.id === editor.id);
+  const [name, setName] = useState(existing?.name ?? '');
+  const [url, setUrl] = useState(site?.url ?? '');
+  const [category, setCategory] = useState(site?.category ?? editor.category);
+  const id = useId();
+  const isSite = editor.type === 'site';
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSave({ name, url, category });
+  }
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      <DialogHeader>
+        <DialogTitle>
+          {editor.id
+            ? isSite
+              ? '编辑网站'
+              : '重命名分类'
+            : isSite
+              ? '新增网站'
+              : '新增分类'}
+        </DialogTitle>
+        <DialogDescription>
+          {isSite
+            ? '设置名称、网址及所属分类。'
+            : '空分类会保留在设置中心，添加网站后显示在首页。'}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-2">
+        <label className="text-sm" htmlFor={`${id}-name`}>
+          {isSite ? '网站名称' : '分类名称'}
+        </label>
+        <Input
+          id={`${id}-name`}
+          required
+          maxLength={isSite ? 120 : 80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      {isSite && (
+        <>
+          <div className="space-y-2">
+            <label className="text-sm" htmlFor={`${id}-url`}>
+              网站网址
+            </label>
+            <Input
+              id={`${id}-url`}
+              required
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://example.com/docs"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm">所属分类</p>
+            <CategorySelect
+              label="所属分类"
+              value={category}
+              onChange={setCategory}
+              categories={categories}
+            />
+          </div>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          取消
+        </Button>
+        <Button type="submit">保存</Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function DeleteConfirmation({
+  editor,
+  categories,
+  sites,
+  error,
+  onCancel,
+  onConfirm,
+  onManage,
+}: {
+  editor: Editor;
+  categories: FavoriteCategory[];
+  sites: FavoriteWebsite[];
+  error: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+  onManage: (id: string) => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const category = editor.type === 'delete-category';
+  const item = category
+    ? categories.find((c) => c.id === editor.id)
+    : sites.find((s) => s.id === editor.id);
+  const count = category
+    ? sites.filter((s) => s.category === editor.id).length
+    : 0;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{category ? '删除分类' : '删除网站'}</DialogTitle>
+        <DialogDescription>
+          {!item
+            ? '该项目已被删除。'
+            : count
+              ? `「${item.name}」包含 ${count} 个网站。请先在网站管理中将它们移动到其他分类，再删除此分类。`
+              : `确定删除「${item.name}」吗？此操作无法撤销。`}
+        </DialogDescription>
+      </DialogHeader>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button ref={cancel} autoFocus variant="outline" onClick={onCancel}>
+          取消
+        </Button>
+        {count > 0 && (
+          <Button variant="outline" onClick={() => onManage(editor.id!)}>
+            管理分类中的网站
+          </Button>
+        )}
+        <Button
+          variant="destructive"
+          disabled={count > 0 || !item}
+          onClick={onConfirm}
+        >
+          确认删除
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function WebsiteOrder({
+  sites,
+  active,
+  onOrder,
+  onEdit,
+  onDelete,
+}: {
+  sites: FavoriteWebsite[];
+  active: boolean;
+  onOrder: (ids: string[]) => void;
+  onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
+  onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const current = useRef<string[] | null>(null);
+  const ids = [
+    ...new Set([
+      ...(draft ?? []).filter((id) => sites.some((s) => s.id === id)),
+      ...sites.map((s) => s.id),
+    ]),
+  ];
+  const finish = () => {
+    if (current.current && active) onOrder(current.current);
+    current.current = null;
+    setDraft(null);
+  };
+  return (
+    <motion.div
+      ref={list}
+      layoutScroll
+      className="website-order"
+      data-testid="website-scroll"
+    >
+      <Reorder.Group
+        axis="y"
+        values={ids}
+        onReorder={(ids) => {
+          current.current = ids;
+          setDraft(ids);
+        }}
+        aria-label="网站列表"
+        className="management-list"
+      >
+        {ids.map((id, index) => {
+          const site = sites.find((s) => s.id === id)!;
+          return (
+            <WebsiteRow
+              key={id}
+              site={site}
+              list={list}
+              onEnd={finish}
+              onCancel={() => {
+                current.current = null;
+                setDraft(null);
+              }}
+              onMove={(direction) => {
+                const next = [...ids];
+                const to = index + direction;
+                if (to < 0 || to >= next.length) return;
+                [next[index], next[to]] = [next[to]!, next[index]!];
+                onOrder(next);
+              }}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          );
+        })}
+        {!sites.length && (
+          <li className="py-8 text-sm text-muted-foreground">
+            该分类还没有网站。
+          </li>
+        )}
+      </Reorder.Group>
+    </motion.div>
+  );
+}
+
+function WebsiteRow({
+  site,
+  list,
+  onEnd,
+  onCancel,
+  onMove,
+  onEdit,
+  onDelete,
+}: {
+  site: FavoriteWebsite;
+  list: RefObject<HTMLDivElement | null>;
+  onEnd: () => void;
+  onCancel: () => void;
+  onMove: (direction: number) => void;
+  onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
+  onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
+}) {
+  const drag = useDragControls();
+  const reduce = useReducedMotion();
+  return (
+    <Reorder.Item
+      value={site.id}
+      layout="position"
+      initial={false}
+      dragListener={false}
+      dragControls={drag}
+      dragConstraints={list}
+      dragElastic={0}
+      dragMomentum={false}
+      onDragEnd={onEnd}
+      transition={{
+        type: 'tween',
+        duration: reduce ? 0 : 0.15,
+        ease: 'easeOut',
+      }}
+      className="management-site-row"
+      data-site-id={site.id}
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        aria-label={`调整 ${site.name} 顺序`}
+        aria-describedby="website-order-help"
+        onPointerDown={(event) => {
+          if (
+            event.button === 0 &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+          )
+            drag.start(event, { distanceThreshold: 6 });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            onMove(event.key === 'ArrowUp' ? -1 : 1);
+          } else if (event.key === 'Escape') {
+            drag.cancel();
+            onCancel();
+          }
+        }}
+      >
+        <GripVertical />
+      </Button>
+      <WebsiteIcon
+        site={site}
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 flex-1">
+        <a
+          href={site.url}
+          className="block truncate text-sm font-medium hover:underline"
+        >
+          {site.name}
+        </a>
+        <p
+          className="mt-1 truncate text-xs text-muted-foreground"
+          title={site.url}
+        >
+          {formatResultUrl(site.url)}
+        </p>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`编辑网站 ${site.name}`}
+        title="编辑网站"
+        onClick={(e) => onEdit(site, e.currentTarget)}
+      >
+        <Pencil />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`删除网站 ${site.name}`}
+        title="删除网站"
+        onClick={(e) => onDelete(site, e.currentTarget)}
+      >
+        <Trash2 />
+      </Button>
+    </Reorder.Item>
+  );
+}

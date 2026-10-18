@@ -60,6 +60,10 @@ export function StartPage({
         busy={busy}
         settingsPage={page}
         onSettingsPage={setPage}
+        onManageSites={() => {
+          setPage('sites');
+          toggleSettings();
+        }}
         footer={
           <SidebarMenuButton
             aria-label={settings ? '返回首页' : '设置'}
