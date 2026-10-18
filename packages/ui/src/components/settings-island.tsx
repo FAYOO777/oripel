@@ -34,8 +34,15 @@ export function SettingsIsland({
       const from = node.getBoundingClientRect();
       animation.current?.stop();
       const homeBounds = anchor.getBoundingClientRect();
+      const settingsBounds = target.getBoundingClientRect();
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
-      const bounds = expanded ? target.getBoundingClientRect() : homeBounds;
+      // Lay out settings at their destination height throughout either direction.
+      // The moving shell clips the unrevealed content instead of compressing it.
+      node.style.setProperty(
+        '--settings-viewport-height',
+        `${settingsBounds.height}px`,
+      );
+      const bounds = expanded ? settingsBounds : homeBounds;
       const height = expanded
         ? bounds.height
         : Number.parseFloat(
@@ -96,6 +103,12 @@ export function SettingsIsland({
       window.removeEventListener('resize', resized);
     };
   }, [expanded, reduce, onSettled]);
+  useLayoutEffect(() => {
+    // Keep the height until React commits the latest settled home state too;
+    // removing it in the animation promise briefly leaves a morphing layer at 0px.
+    if (!expanded && !busy && !animation.current)
+      shell.current?.style.removeProperty('--settings-viewport-height');
+  }, [expanded, busy]);
   useLayoutEffect(
     () => () => {
       animation.current?.stop();

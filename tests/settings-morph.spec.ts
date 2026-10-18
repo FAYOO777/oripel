@@ -1,0 +1,343 @@
+import { writeFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import { compactNavigation, useNavigationFixture } from './navigation-fixture';
+import { mockSuggestions } from './suggestion-fixture';
+import {
+  enterSettings,
+  primaryIsland,
+  waitForSettings,
+} from './settings-helpers';
+
+const viewports = [
+  { width: 2560, height: 1440 },
+  { width: 1200, height: 800 },
+  { width: 390, height: 844 },
+];
+const pages = ['主题', '布局', '壁纸', '网站管理', '书签', '常规'];
+
+test.beforeEach(async ({ page }) => {
+  await useNavigationFixture(page, compactNavigation);
+  await mockSuggestions(page);
+});
+
+async function openDrawer(page: Page, settings = false) {
+  if (page.viewportSize()!.width < 768)
+    await page
+      .getByRole('button', {
+        name: settings ? '打开设置导航' : '打开资源导航',
+        exact: true,
+      })
+      .click();
+}
+
+async function selectPage(page: Page, name: string) {
+  await openDrawer(page, true);
+  const section = ['主题', '布局', '壁纸'].includes(name)
+    ? '外观'
+    : name === '网站管理'
+      ? '网站与分类'
+      : name;
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name: section, exact: true })
+    .click();
+  if (name !== section)
+    await page.getByRole('tab', { name, exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: section, exact: true }),
+  ).toBeVisible();
+}
+
+// Record real rAF frames, including native scroll geometry, rather than relying
+// on a screenshot or assuming every legitimately long settings page fits.
+async function record(page: Page, expanded: boolean, interrupt = false) {
+  if (expanded) await openDrawer(page);
+  return page.evaluate(
+    async ({ expanded, interrupt }) => {
+      const shell = document.querySelector<HTMLElement>('.primary-island')!;
+      const settings = shell.querySelector<HTMLElement>('.primary-settings')!;
+      const target = document.querySelector<HTMLElement>(
+        '.settings-destination',
+      )!;
+      const toggle = () => {
+        const returnButton = shell.querySelector<HTMLButtonElement>(
+          '.settings-page[data-active=true] .settings-page-header button:last-child',
+        );
+        const button =
+          shell.dataset.expanded === 'true'
+            ? returnButton
+            : (document.querySelector<HTMLButtonElement>(
+                '[data-slot=sidebar-footer] button',
+              ) ?? returnButton);
+        if (!button) throw new Error('Missing settings toggle');
+        button.click();
+      };
+      const started = performance.now();
+      const frames: {
+        time: number;
+        shell: number;
+        settings: number;
+        target: number;
+        busy: boolean;
+        expanded: boolean;
+        top: number;
+        clipped: boolean;
+        rootOverflow: boolean;
+        scroll: {
+          name: string;
+          client: number;
+          content: number;
+          overflow: boolean;
+        }[];
+      }[] = [];
+      let reversed = false;
+      let resumed = false;
+      toggle();
+      while (performance.now() - started < 1000) {
+        await new Promise(requestAnimationFrame);
+        const time = performance.now() - started;
+        const busy = shell.dataset.morphing === 'true';
+        const isExpanded = shell.dataset.expanded === 'true';
+        if (busy || isExpanded) {
+          const bounds = shell.getBoundingClientRect();
+          const inner = settings.getBoundingClientRect();
+          const active = settings.querySelector(
+            '.settings-page[data-active=true]',
+          )!;
+          const scroll = [
+            ...active.querySelectorAll<HTMLElement>(
+              '.settings-controls-scroll, .settings-page-scroll, .website-order',
+            ),
+          ]
+            .filter((n) => !n.closest('.settings-subpanel[data-active=false]'))
+            .map((n) => ({
+              name: [...n.classList].find((c) =>
+                [
+                  'settings-controls-scroll',
+                  'settings-page-scroll',
+                  'website-order',
+                ].includes(c),
+              )!,
+              client: n.clientHeight,
+              content: n.scrollHeight,
+              overflow: n.scrollHeight > n.clientHeight + 1,
+            }));
+          frames.push({
+            time,
+            shell: bounds.height,
+            settings: inner.height,
+            target: target.getBoundingClientRect().height,
+            busy,
+            expanded: isExpanded,
+            top: inner.top - bounds.top,
+            clipped: getComputedStyle(shell).overflowY === 'hidden',
+            rootOverflow:
+              document.documentElement.scrollHeight > innerHeight ||
+              document.documentElement.scrollWidth > innerWidth,
+            scroll,
+          });
+        }
+        // Reverse twice while running, then settle in the originally requested mode.
+        if (interrupt && time > 95 && !reversed) {
+          toggle();
+          reversed = true;
+        }
+        if (interrupt && time > 190 && !resumed) {
+          toggle();
+          resumed = true;
+        }
+        if (time > (interrupt ? 680 : 470) && !busy && isExpanded === expanded)
+          break;
+      }
+      return frames;
+    },
+    { expanded, interrupt },
+  );
+}
+
+function assertFrames(frames: Awaited<ReturnType<typeof record>>) {
+  const moving = frames.filter((frame) => frame.busy);
+  expect(moving.length).toBeGreaterThan(2);
+  for (const frame of moving) {
+    expect(Math.abs(frame.settings - frame.target)).toBeLessThan(1);
+    expect(Math.abs(frame.top)).toBeLessThan(1);
+    expect(frame.clipped).toBe(true);
+    expect(frame.rootOverflow).toBe(false);
+  }
+}
+
+for (const viewport of viewports) {
+  test(`settings keep target-height layout without transient scrollbars at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const initial = await record(page, true);
+    await waitForSettings(page, true);
+    await writeFile(
+      info.outputPath('initial-frames.json'),
+      JSON.stringify(initial, null, 2),
+    );
+    const preview = await page.getByTestId('home-preview').elementHandle();
+    const samples = [];
+    for (const name of pages) {
+      await selectPage(page, name);
+      const baseline = await page
+        .locator('.settings-page[data-active=true]')
+        .evaluate((n) =>
+          [
+            ...n.querySelectorAll<HTMLElement>(
+              '.settings-controls-scroll, .settings-page-scroll, .website-order',
+            ),
+          ]
+            .filter((n) => !n.closest('.settings-subpanel[data-active=false]'))
+            .map((n) => ({
+              name: n.classList[0]!,
+              overflow: n.scrollHeight > n.clientHeight + 1,
+            })),
+        );
+      const closing = await record(page, false);
+      await waitForSettings(page, false);
+      await expect(page.locator('input[name=q]')).toBeFocused();
+      expect(
+        await primaryIsland(page).evaluate((n) =>
+          n.style.getPropertyValue('--settings-viewport-height'),
+        ),
+      ).toBe('');
+      const opening = await record(page, true);
+      await waitForSettings(page, true);
+      await expect(
+        page.locator('.settings-page[data-active=true] > header h1'),
+      ).toBeFocused();
+      samples.push({ name, baseline, opening, closing });
+    }
+    const path = info.outputPath('frames.json');
+    await writeFile(path, JSON.stringify(samples, null, 2));
+    await info.attach('rAF settings morph frames', {
+      path,
+      contentType: 'application/json',
+    });
+    assertFrames(initial);
+    for (const sample of samples) {
+      for (const frames of [sample.opening, sample.closing]) {
+        assertFrames(frames);
+        for (const frame of frames.filter((frame) => frame.busy))
+          for (const scroll of frame.scroll) {
+            const stable = sample.baseline.find(
+              (item) => item.name === scroll.name,
+            )!;
+            if (!stable.overflow)
+              expect(scroll.overflow, `${sample.name} at ${frame.time}ms`).toBe(
+                false,
+              );
+          }
+      }
+    }
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((n, original) => n === original, preview),
+    ).toBe(true);
+  });
+}
+
+for (const viewport of viewports) {
+  test(`interrupted morphs retain target layout and clean up after the latest closing at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    assertFrames(await record(page, true, true));
+    await waitForSettings(page, true);
+    const preview = await page.getByTestId('home-preview').elementHandle();
+    assertFrames(await record(page, false, true));
+    await waitForSettings(page, false);
+    expect(
+      await primaryIsland(page).evaluate((n) =>
+        n.style.getPropertyValue('--settings-viewport-height'),
+      ),
+    ).toBe('');
+    await expect(page.locator('input[name=q]')).toBeFocused();
+    await record(page, true);
+    await waitForSettings(page, true);
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((n, original) => n === original, preview),
+    ).toBe(true);
+  });
+}
+
+test('target height follows viewport resizes, and genuinely long controls still scroll after morphing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() =>
+        page
+          .locator('.primary-settings')
+          .evaluate((n) => n.getBoundingClientRect().height),
+      )
+      .toBe(viewport.height - 16);
+  }
+  for (const [name, selector] of [
+    ['壁纸', '.settings-subpanel[data-active=true] .settings-controls-scroll'],
+    ['网站管理', '.settings-subpanel[data-active=true] .website-order'],
+    ['书签', '.settings-page-scroll'],
+  ]) {
+    await selectPage(page, name!);
+    const scroll = page
+      .locator('.settings-page[data-active=true]')
+      .locator(selector!);
+    await scroll.evaluate((n) => {
+      const content = document.createElement('div');
+      content.style.height = '2000px';
+      n.append(content);
+    });
+    await scroll.hover();
+    await page.mouse.wheel(0, 650);
+    // Headless Firefox can resolve declared "thin" to "none" even in a blank
+    // document. Verify actual scrolling rather than platform scrollbar chrome.
+    await expect
+      .poll(() => scroll.evaluate((n) => n.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await scroll.evaluate((n) => getComputedStyle(n).overflowY)).toBe(
+      'auto',
+    );
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
+    844,
+  );
+});
+
+test('reduced motion uses the final height immediately and releases the temporary height on return', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await enterSettings(page);
+  expect(
+    await page
+      .locator('.primary-settings')
+      .evaluate((n) => n.getBoundingClientRect().height),
+  ).toBe(944);
+  expect(
+    await primaryIsland(page).evaluate((n) => n.getAnimations().length),
+  ).toBe(0);
+  await page
+    .locator(
+      '.settings-page[data-active=true] .settings-page-header button:last-child',
+    )
+    .evaluate((n: HTMLButtonElement) => n.click());
+  await waitForSettings(page, false);
+  expect(
+    await primaryIsland(page).evaluate((n) =>
+      n.style.getPropertyValue('--settings-viewport-height'),
+    ),
+  ).toBe('');
+  await expect(page.locator('input[name=q]')).toBeFocused();
+});

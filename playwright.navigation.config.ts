@@ -6,6 +6,7 @@ export default defineConfig(base, {
     'navigation.spec.ts',
     'bookmark-tree.spec.ts',
     'settings.spec.ts',
+    'settings-morph.spec.ts',
     'favorite-catalog.spec.ts',
     'website-management.spec.ts',
     'preferences-storage.spec.ts',

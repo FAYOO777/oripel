@@ -439,6 +439,11 @@
     opacity 100ms ease-out,
     visibility 0s 100ms;
 }
+.primary-island[data-morphing='true'] > .primary-settings,
+.primary-island[data-expanded='true'] > .primary-settings {
+  bottom: auto;
+  height: var(--settings-viewport-height);
+}
 .primary-settings[data-active='true'] {
   opacity: 1;
   visibility: visible;
