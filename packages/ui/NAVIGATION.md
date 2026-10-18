@@ -36,6 +36,14 @@ Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar
 
 文件夹仍由整行 SidebarMenuButton + CollapsibleTrigger 展开，图标、标题和留白均属于同一按钮。子书签链接位于兄弟的 CollapsibleContent 内，不会触发文件夹按钮。
 
+书签动画参考 [SmoothUI File Tree](https://smoothui.dev/docs/components/file-tree) 的公开源码：250ms、cubic-bezier(0.645, 0.045, 0.355, 1)。在既有 Radix Collapsible 外壳内使用 0fr／1fr 网格高度过渡，内部 min-height: 0 与 overflow: hidden 逐渐裁剪子树，后续文件夹随真实布局高度移动。过渡放在内部网格上，避免 Radix 为尺寸测量临时禁用外壳 transition 影响连续反向操作。未添加 opacity、缩放、模糊、逐条入场或新的动画依赖；箭头采用同一时长与曲线，不保留参考中轻微的弹簧回弹。
+
+CollapsibleContent 使用 forceMount 保留嵌套状态，折叠时 aria-hidden + inert 排除不可见内容的辅助技术访问与 Tab 焦点。关闭后实际高度为零；空文件夹也不产生额外内边距。初始展开值直接来自已有偏好，不额外设置初始动画。prefers-reduced-motion 同时关闭高度和箭头过渡，运行中启用也立即到达最终状态。图标、行高、缩进、链接与引导线继续复用 Sidebar 组件；箭头直接绑定自己的文件夹状态，避免嵌套祖先样式串扰。
+
+BookmarkFolder 新增可选 children，原有单层数据原样兼容；递归组件复用同一个 openFolderIds 集合，父级关闭不删除子级 ID。嵌套书签在核心检索入口中展开遍历，沿用原有匹配、排序、去重与链接身份，不改搜索岛。实际默认书签未新增或重排；多层样例仅由 tests/bookmark-fixture.ts 注入隔离测试与录屏上下文。滚动渐隐继续由原来的 ResizeObserver 观察整个书签内容区高度，每个过渡帧按实际溢出更新，无新增遮罩动画。
+
+运动参数与结构参考来源：https://github.com/educlopez/smoothui/blob/main/packages/smoothui/components/file-tree/index.tsx 。许可证见 src/components/SmoothUI-LICENSE（MIT，Copyright (c) 2024 Eduardo Calvo）。
+
 展开状态按稳定文件夹 ID 保存，同名文件夹互不影响，未知／已移除 ID 在渲染时忽略；移动但 ID 未变的文件夹仍恢复状态。显式空数组表示全部折叠，不回退到默认工作空间。同步读偏好避免第一次渲染先展开再收起。
 
 网站和书签沿用真实 a href，普通点击／Enter 当前页，Ctrl/Cmd／中键沿用浏览器新标签页行为，右键不取消原生默认操作；链接目标始终是原始 URL。
@@ -59,23 +67,26 @@ usePreferences 通过 useSyncExternalStore 让页面和导航订阅同一记录�
 
 ## 验证和文件
 
-新增 navigation.spec.ts 验证分类与空状态、持久化、拖动阈值和边缘滚动、四向渐隐、分区比例、独立滚动、同名文件夹、共享偏好和原生链接。完整回归使用 Chromium；导航专项另外在真实 Playwright Firefox 中运行：
+navigation.spec.ts 验证分类与空状态、持久化、拖动阈值和边缘滚动、四向渐隐、分区比例、独立滚动、同名文件夹、共享偏好和原生链接。完整回归使用 Chromium；导航专项另外在真实 Playwright Firefox 中运行：
 
 ```sh
 pnpm test:e2e --workers=1
 pnpm exec playwright test --config playwright.navigation.config.ts
 ```
 
-Firefox 测试浏览器和所需 GTK 等运行库已安装在开发 VM。导航的 Firefox 验证不代表 Zen 系统输入法或 Firefox 扩展授权／跨域请求已经实机验收。
+Firefox 测试浏览器和所需 GTK 等运行库已安装在开发 VM。bookmark-tree.spec.ts 另覆盖多层高度过渡、反向衔接、初始恢复、原生嵌套链接、动态高度、逐帧溢出及减少动态效果；同样在 Chromium 与 Firefox 运行。
+
+导航的 Firefox 验证不代表 Zen 系统输入法或 Firefox 扩展授权／跨域请求已经实机验收。
 
 溢出场景通过 navigation-fixture.ts 在独立测试上下文中替换示例数据；不会向实际收藏或偏好写入测试网站。默认截图使用原有网站数据，溢出截图明确使用测试样例。
 
-本轮修改文件：
+导航相关文件：
 
 - packages/core/src/navigation.ts、packages/core/src/preferences.ts
-- packages/ui/src/components/resource-sidebar.tsx、packages/ui/src/components/category-tabs.tsx
+- packages/ui/src/components/resource-sidebar.tsx、packages/ui/src/components/category-tabs.tsx、packages/ui/src/components/bookmark-folder.tsx
+- packages/ui/src/components/SmoothUI-LICENSE
 - packages/ui/src/hooks/use-scroll-edges.ts、packages/ui/src/lib/use-preferences.ts、packages/ui/src/styles.css
-- tests/navigation.spec.ts、tests/navigation-fixture.ts、tests/start-page.spec.ts
+- tests/navigation.spec.ts、tests/navigation-fixture.ts、tests/start-page.spec.ts、tests/bookmark-tree.spec.ts、tests/bookmark-fixture.ts
 - playwright.navigation.config.ts、tsconfig.tooling.json
 - README.md、packages/ui/COMPONENTS.md、packages/ui/SEARCH.md、本文档
 

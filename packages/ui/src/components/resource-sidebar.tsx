@@ -6,9 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  ChevronRight,
   Code2,
-  Folder,
   Globe,
   NotebookPen,
   PenTool,
@@ -25,11 +23,6 @@ import {
 } from '@fff/core/navigation';
 import { Button } from './button';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from './collapsible';
-import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -45,9 +38,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarProvider,
   SidebarSeparator,
   SidebarTrigger,
@@ -55,6 +45,7 @@ import {
 } from './sidebar';
 import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
+import { BookmarkFolderItem } from './bookmark-folder';
 import { usePreferences } from '../lib/use-preferences';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import {
@@ -344,17 +335,18 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
                   <SidebarGroupContent>
                     <SidebarMenu>
                       {BOOKMARK_FOLDERS.map((folder) => (
-                        <Collapsible
+                        <BookmarkFolderItem
                           key={folder.id}
-                          asChild
-                          open={openFolders.has(folder.id)}
-                          onOpenChange={(open) =>
+                          folder={folder}
+                          openFolders={openFolders}
+                          onNavigate={onNavigate}
+                          onToggle={(id, open) =>
                             updatePreferences((current) => {
                               const next = new Set(
                                 current.navigation.openFolderIds,
                               );
-                              if (open) next.add(folder.id);
-                              else next.delete(folder.id);
+                              if (open) next.add(id);
+                              else next.delete(id);
                               return {
                                 navigation: {
                                   ...current.navigation,
@@ -363,39 +355,7 @@ function ResourceNavigation({ footer }: { footer: ReactNode }) {
                               };
                             })
                           }
-                        >
-                          <SidebarMenuItem
-                            className="group/folder"
-                            data-folder={folder.id}
-                          >
-                            <CollapsibleTrigger asChild>
-                              <SidebarMenuButton
-                                aria-label={folder.name}
-                                className="font-medium"
-                              >
-                                <Folder className="text-muted-foreground" />
-                                <span>{folder.name}</span>
-                                <ChevronRight className="ml-auto text-muted-foreground transition-transform group-data-[state=open]/folder:rotate-90 motion-reduce:transition-none" />
-                              </SidebarMenuButton>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <SidebarMenuSub>
-                                {folder.links.map((site) => (
-                                  <SidebarMenuSubItem key={site.url}>
-                                    <SidebarMenuSubButton
-                                      asChild
-                                      className="text-sidebar-foreground/85"
-                                    >
-                                      <a href={site.url} onClick={onNavigate}>
-                                        <span>{site.name}</span>
-                                      </a>
-                                    </SidebarMenuSubButton>
-                                  </SidebarMenuSubItem>
-                                ))}
-                              </SidebarMenuSub>
-                            </CollapsibleContent>
-                          </SidebarMenuItem>
-                        </Collapsible>
+                        />
                       ))}
                     </SidebarMenu>
                   </SidebarGroupContent>

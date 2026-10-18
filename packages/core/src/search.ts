@@ -81,6 +81,7 @@ export interface LocalSearchData {
     id: string;
     name: string;
     links: readonly Pick<Website, 'name' | 'url'>[];
+    children?: LocalSearchData['bookmarks'];
   }[];
 }
 
@@ -147,7 +148,11 @@ export function getSearchSuggestions(
       value: site.url,
     }))
     .filter(unique);
-  const bookmarks = data.bookmarks
+  const folders = (
+    nodes: LocalSearchData['bookmarks'],
+  ): LocalSearchData['bookmarks'] =>
+    nodes.flatMap((folder) => [folder, ...folders(folder.children ?? [])]);
+  const bookmarks = folders(data.bookmarks)
     .flatMap((folder) =>
       folder.links.map((site) => ({ site, folder, rank: rank(site) })),
     )

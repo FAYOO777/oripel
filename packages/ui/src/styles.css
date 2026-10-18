@@ -144,6 +144,36 @@
 }
 
 /* Navigation only: keep native input/keyboard scrolling without scrollbar chrome. */
+.bookmark-folder {
+  --bookmark-duration: 250ms;
+  --bookmark-ease: cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.bookmark-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--bookmark-duration) var(--bookmark-ease);
+}
+
+.bookmark-reveal[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+
+.bookmark-chevron {
+  transition: transform var(--bookmark-duration) var(--bookmark-ease);
+}
+
+.bookmark-chevron[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookmark-reveal,
+  .bookmark-chevron {
+    transition: none;
+  }
+}
+
 .nav-scroll {
   --nav-fade-before: 0px;
   --nav-fade-after: 0px;

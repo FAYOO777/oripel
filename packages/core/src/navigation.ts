@@ -9,6 +9,7 @@ export interface BookmarkFolder {
   id: string;
   name: string;
   links: Website[];
+  children?: BookmarkFolder[];
 }
 
 export interface FavoriteCategory {
