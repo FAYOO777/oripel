@@ -60,7 +60,7 @@ import { useScrollEdges } from '../hooks/use-scroll-edges';
 import {
   CATEGORY_SLIDE,
   CATEGORY_BLUR,
-  CATEGORY_TRANSITION,
+  CATEGORY_ENTER,
   CATEGORY_EXIT,
   useReducedMotion,
 } from '../lib/category-motion';
@@ -191,7 +191,7 @@ function FavoritePanels({
         frame(current ?? (exiting ? center : edge)),
         frame(exiting ? { ...edge, x: -edge.x } : center),
       ],
-      { ...(exiting ? CATEGORY_EXIT : CATEGORY_TRANSITION), fill: 'both' },
+      { ...(exiting ? CATEGORY_EXIT : CATEGORY_ENTER), fill: 'both' },
     );
     animation.current = { id: slide.active, value: next };
     next.onfinish = () => {

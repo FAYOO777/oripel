@@ -1,9 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
-// Based on Motion Smooth Tabs' public demo, tuned to 10px travel and 0.3s entry.
+// Based on Motion Smooth Tabs' public demo, tuned to 10px travel and 0.15s entry.
 export const CATEGORY_TRANSITION: KeyframeAnimationOptions = {
   duration: 300,
   easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+};
+export const CATEGORY_ENTER: KeyframeAnimationOptions = {
+  ...CATEGORY_TRANSITION,
+  duration: 150,
 };
 export const CATEGORY_EXIT: KeyframeAnimationOptions = {
   duration: 150,
