@@ -726,12 +726,6 @@
   max-width: 38rem;
   padding-block: 12px 28px;
 }
-[data-home-wallpaper] {
-  transition: filter 400ms ease-out;
-}
-.start-page[data-settings='true'] > [data-home-wallpaper] {
-  filter: brightness(0.94);
-}
 @media (max-width: 1279px) {
   .settings-appearance {
     grid-template-columns: minmax(0, 1fr);

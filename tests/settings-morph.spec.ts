@@ -83,6 +83,8 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
         top: number;
         clipped: boolean;
         rootOverflow: boolean;
+        wallpaperFilter: string;
+        wallpaperOpacity: string;
         scroll: {
           name: string;
           client: number;
@@ -101,6 +103,9 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
         if (busy || isExpanded) {
           const bounds = shell.getBoundingClientRect();
           const inner = settings.getBoundingClientRect();
+          const wallpaper = getComputedStyle(
+            document.querySelector('.start-page > [data-home-wallpaper]')!,
+          );
           const active = settings.querySelector(
             '.settings-page[data-active=true]',
           )!;
@@ -134,6 +139,8 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
             rootOverflow:
               document.documentElement.scrollHeight > innerHeight ||
               document.documentElement.scrollWidth > innerWidth,
+            wallpaperFilter: wallpaper.filter,
+            wallpaperOpacity: wallpaper.opacity,
             scroll,
           });
         }
@@ -163,6 +170,10 @@ function assertFrames(frames: Awaited<ReturnType<typeof record>>) {
     expect(Math.abs(frame.top)).toBeLessThan(1);
     expect(frame.clipped).toBe(true);
     expect(frame.rootOverflow).toBe(false);
+    // Fullscreen dimming competes with both island transitions in Firefox.
+    // Keep the wallpaper static; geometry checks above still require a real morph.
+    expect(frame.wallpaperFilter).toBe('none');
+    expect(frame.wallpaperOpacity).toBe('1');
   }
 }
 
