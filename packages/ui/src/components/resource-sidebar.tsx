@@ -4,6 +4,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from 'react';
 import {
   BOOKMARK_FOLDERS,
@@ -205,6 +206,7 @@ function FavoritePanels({
 }
 
 function ResourceNavigation({
+  navigationRef,
   footer,
   settings,
   busy,
@@ -214,6 +216,7 @@ function ResourceNavigation({
   onViewing,
   onManageSites,
 }: {
+  navigationRef: Ref<HTMLDivElement>;
   footer: ReactNode;
   settings: boolean;
   busy: boolean;
@@ -245,7 +248,10 @@ function ResourceNavigation({
         <BrandWordmark />
         <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
       </SidebarHeader>
-      <SidebarContent className="relative overflow-hidden">
+      <SidebarContent
+        ref={navigationRef}
+        className="navigation-modes relative overflow-hidden"
+      >
         <div
           className="navigation-home navigation-mode-layer"
           data-active={!settings}
@@ -401,6 +407,7 @@ function ResourceNavigation({
 }
 
 export function ResourceLayout({
+  navigationRef,
   children,
   footer,
   settings,
@@ -409,6 +416,7 @@ export function ResourceLayout({
   onSettingsPage,
   onManageSites,
 }: {
+  navigationRef: Ref<HTMLDivElement>;
   children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
@@ -448,6 +456,7 @@ export function ResourceLayout({
         mobileLabel="FFF Start"
       >
         <ResourceNavigation
+          navigationRef={navigationRef}
           footer={footer}
           settings={settings}
           busy={busy}

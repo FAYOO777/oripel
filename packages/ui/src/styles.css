@@ -236,7 +236,8 @@
   transition: opacity 180ms ease-out;
 }
 
-.search-greeting[data-hidden='true'] {
+.search-greeting[data-hidden='true'],
+.search-stage[data-island-view='settings'] > .search-greeting {
   opacity: 0;
 }
 
@@ -358,7 +359,8 @@
 .navigation-settings {
   transform: translateX(18px);
 }
-.navigation-mode-layer[data-active='true'] {
+.navigation-modes:not([data-island-view='settings']) > .navigation-home,
+.navigation-modes[data-island-view='settings'] > .navigation-settings {
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
@@ -380,7 +382,9 @@
   overflow: hidden;
   border-radius: var(--radius-xl);
 }
-.primary-island[data-expanded='true'] {
+.search-stage[data-island-view='settings']
+  > .primary-island-slot
+  > .primary-island {
   border-radius: var(--radius-lg);
 }
 .primary-island-surface {
@@ -394,16 +398,16 @@
   visibility: hidden;
   transition: border-color 400ms ease-out;
 }
-.primary-island[data-expanded='true'] .primary-island-surface {
+.search-stage[data-island-view='settings'] .primary-island-surface {
   background: var(--sidebar);
   border-color: var(--sidebar-border);
 }
-.primary-island[data-morphing='true'] .primary-island-surface,
-.primary-island[data-expanded='true'] .primary-island-surface {
+.primary-island[data-playing='true'] .primary-island-surface,
+.search-stage[data-island-view='settings'] .primary-island-surface {
   visibility: visible;
 }
-.primary-island[data-morphing='true'] > .primary-home .search-island,
-.primary-island[data-expanded='true'] > .primary-home .search-island {
+.primary-island[data-playing='true'] > .primary-home .search-island,
+.search-stage[data-island-view='settings'] .primary-home .search-island {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -420,14 +424,16 @@
 .primary-island[data-expanded='true'] .primary-home {
   width: var(--home-width);
 }
-.primary-home[data-active='false'] {
+.search-stage[data-island-view='settings'] .primary-home {
   opacity: 0;
   visibility: hidden;
   transition:
     opacity 100ms ease-out,
     visibility 0s 100ms;
 }
-.primary-island[data-morphing='true'][data-expanded='false'] .primary-home {
+.search-stage:not([data-island-view='settings'])
+  .primary-island[data-morphing='true']
+  .primary-home {
   transition-delay: 140ms;
 }
 .primary-settings {
@@ -444,7 +450,7 @@
   bottom: auto;
   height: var(--settings-viewport-height);
 }
-.primary-settings[data-active='true'] {
+.search-stage[data-island-view='settings'] .primary-settings {
   opacity: 1;
   visibility: visible;
   transition:

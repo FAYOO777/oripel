@@ -20,10 +20,14 @@ async function togglePaused(page: Page) {
     .locator('[data-slot=sidebar-footer] button')
     .evaluate(async (n) => {
       (n as HTMLButtonElement).click();
-      await new Promise(requestAnimationFrame);
-      const animations = document
-        .querySelector('[data-testid=primary-island]')!
-        .getAnimations();
+      const shell = document.querySelector('[data-testid=primary-island]')!;
+      // Preparation precedes the shared playback tick; do not assume the first
+      // rAF callback registered by this test runs after the app's callback.
+      let animations: Animation[];
+      do {
+        await new Promise(requestAnimationFrame);
+        animations = shell.getAnimations();
+      } while (!animations.some((a) => !(a instanceof CSSTransition)));
       for (const animation of animations) animation.pause();
       await Promise.all(animations.map((animation) => animation.ready));
       for (const animation of animations) animation.currentTime = 0;

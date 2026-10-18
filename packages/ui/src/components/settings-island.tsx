@@ -8,12 +8,14 @@ export function SettingsIsland({
   expanded,
   busy,
   onSettled,
+  onPlay,
   home,
   settings,
 }: {
   expanded: boolean;
   busy: boolean;
   onSettled: (expanded: boolean) => void;
+  onPlay: (expanded: boolean) => void;
   home: ReactNode;
   settings: ReactNode;
 }) {
@@ -21,6 +23,8 @@ export function SettingsIsland({
   const shell = useRef<HTMLDivElement>(null);
   const destination = useRef<HTMLDivElement>(null);
   const animation = useRef<ReturnType<typeof animate> | null>(null);
+  const playbackFrame = useRef<number | null>(null);
+  const sequence = useRef(0);
   const previous = useRef(expanded);
   const reduce = useReducedMotion();
 
@@ -31,8 +35,13 @@ export function SettingsIsland({
     if (!node || !anchor || !target) return;
     function move(instant = false) {
       if (!node || !anchor || !target) return;
+      const version = ++sequence.current;
+      if (playbackFrame.current !== null)
+        cancelAnimationFrame(playbackFrame.current);
+      playbackFrame.current = null;
       const from = node.getBoundingClientRect();
       animation.current?.stop();
+      animation.current = null;
       const homeBounds = anchor.getBoundingClientRect();
       const settingsBounds = target.getBoundingClientRect();
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
@@ -55,38 +64,71 @@ export function SettingsIsland({
         width: `${from.width}px`,
         height: `${from.height}px`,
       });
-      const next = animate(
-        node,
-        {
-          left: [from.x - homeBounds.x, bounds.x - homeBounds.x],
-          top: [from.y - homeBounds.y, bounds.y - homeBounds.y],
-          width: [from.width, bounds.width],
-          height: [from.height, height],
-        },
-        { duration: reduce || instant ? 0 : 0.4, ease: [0.22, 0.9, 0.3, 1] },
-      );
-      animation.current = next;
-      void next.then(() => {
-        if (animation.current !== next) return;
-        animation.current = null;
-        if (!expanded) {
-          for (const property of [
-            'position',
-            'left',
-            'top',
-            'width',
-            'height',
-            '--home-width',
-          ])
-            node.style.removeProperty(property);
-        }
-        onSettled(expanded);
-      });
+      // Finish layout while both CSS layers still have their previous targets.
+      // In Gecko, starting a CSS transition before these reads can backdate the
+      // later WAAPI start and skip the beginning on its first visible frame.
+      void node.offsetHeight;
+      const play = () => {
+        if (sequence.current !== version) return;
+        playbackFrame.current = null;
+        // No layout reads or React commit between the CSS and WAAPI starts.
+        node.setAttribute('data-playing', 'true');
+        onPlay(expanded);
+        const next = animate(
+          node,
+          {
+            left: [from.x - homeBounds.x, bounds.x - homeBounds.x],
+            top: [from.y - homeBounds.y, bounds.y - homeBounds.y],
+            width: [from.width, bounds.width],
+            height: [from.height, height],
+          },
+          { duration: reduce || instant ? 0 : 0.4, ease: [0.22, 0.9, 0.3, 1] },
+        );
+        animation.current = next;
+        void next.then(() => {
+          if (sequence.current !== version || animation.current !== next)
+            return;
+          animation.current = null;
+          if (!expanded) {
+            for (const property of [
+              'position',
+              'left',
+              'top',
+              'width',
+              'height',
+              '--home-width',
+            ])
+              node.style.removeProperty(property);
+          }
+          onSettled(expanded);
+        });
+      };
+      // Start against a fresh rendering tick, rather than a timeline sampled
+      // before the synchronous preparation. Keep the current pose until then.
+      if (reduce || instant) play();
+      else {
+        const preparedAt = performance.now();
+        const start = (timestamp: number) => {
+          if (sequence.current !== version) return;
+          // Gecko can deliver an already-sampled tick after a long commit.
+          // Wait for a tick newer than preparation, not a fixed timeout.
+          if (timestamp < preparedAt)
+            playbackFrame.current = requestAnimationFrame(start);
+          else play();
+        };
+        playbackFrame.current = requestAnimationFrame(start);
+      }
     }
-    if (previous.current !== expanded || animation.current) move();
+    if (
+      previous.current !== expanded ||
+      animation.current ||
+      playbackFrame.current !== null
+    )
+      move();
     previous.current = expanded;
     const resized = () => {
-      if (expanded || animation.current) move(true);
+      if (expanded || animation.current || playbackFrame.current !== null)
+        move(true);
     };
     // The responsive Sidebar may restore its canvas space after window.resize.
     const canvas = anchor.closest('main') ?? anchor;
@@ -102,15 +144,26 @@ export function SettingsIsland({
       observer.disconnect();
       window.removeEventListener('resize', resized);
     };
-  }, [expanded, reduce, onSettled]);
+  }, [expanded, reduce, onSettled, onPlay]);
   useLayoutEffect(() => {
     // Keep the height until React commits the latest settled home state too;
     // removing it in the animation promise briefly leaves a morphing layer at 0px.
-    if (!expanded && !busy && !animation.current)
+    if (
+      !expanded &&
+      !busy &&
+      !animation.current &&
+      playbackFrame.current === null
+    )
       shell.current?.style.removeProperty('--settings-viewport-height');
+    if (!busy && !animation.current && playbackFrame.current === null)
+      shell.current?.removeAttribute('data-playing');
   }, [expanded, busy]);
   useLayoutEffect(
     () => () => {
+      sequence.current++;
+      if (playbackFrame.current !== null)
+        cancelAnimationFrame(playbackFrame.current);
+      playbackFrame.current = null;
       animation.current?.stop();
       animation.current = null;
     },

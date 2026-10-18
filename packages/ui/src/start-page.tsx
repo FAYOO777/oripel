@@ -26,6 +26,25 @@ export function StartPage({
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<SettingsPage>('appearance');
+  const stage = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  const presentedSettings = useRef(false);
+  // Logical state prepares content/accessibility first. Only this playback
+  // boundary changes the CSS targets, after SettingsIsland finishes layout.
+  const play = useCallback((expanded: boolean) => {
+    presentedSettings.current = expanded;
+    const view = expanded ? 'settings' : 'home';
+    navigation.current?.setAttribute('data-island-view', view);
+    stage.current?.setAttribute('data-island-view', view);
+  }, []);
+  const bindNavigation = useCallback((node: HTMLDivElement | null) => {
+    navigation.current = node;
+    // The mobile Sheet can remount independently of an island transition.
+    node?.setAttribute(
+      'data-island-view',
+      presentedSettings.current ? 'settings' : 'home',
+    );
+  }, []);
   const composing = useRef(false);
   const pendingSettings = useRef(false);
   const toggleSettings = useCallback(() => {
@@ -46,6 +65,7 @@ export function StartPage({
       data-settings={settings}
     >
       <ResourceLayout
+        navigationRef={bindNavigation}
         settings={settings}
         busy={busy}
         settingsPage={page}
@@ -86,16 +106,21 @@ export function StartPage({
                 className="size-9 border bg-sidebar shadow-sm"
               />
             </div>
-            <div data-search-background className="search-stage space-y-6">
+            <div
+              ref={stage}
+              data-search-background
+              className="search-stage space-y-6"
+            >
               <HomeGreeting
                 data-search-background
-                data-hidden={hasQuery || settings}
+                data-hidden={hasQuery}
                 aria-hidden={hasQuery || settings}
               />
               <SettingsIsland
                 expanded={settings}
                 busy={busy}
                 onSettled={settled}
+                onPlay={play}
                 home={
                   <div
                     onCompositionStartCapture={() => {
