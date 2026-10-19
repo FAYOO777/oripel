@@ -27,7 +27,7 @@ Web 的 Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读�
 
 `src/styles.css` 保留原有深色数值，浅色使用同一组 shadcn 语义变量：background、foreground、card、popover、input、border、muted、accent、sidebar 等。新增控件优先使用这些变量，不在组件里分支硬编码深浅颜色。Portal 挂到 body 时也继承 html 的主题，无需复制一份类名或偏好状态。
 
-`--brand` 独立于模式，始终为 `#A93F3F`。`--canvas-foreground` 表示壁纸／当前深色纯色预设上的欢迎语前景，当前为白色；它不是设置面板的 foreground。主题切换不改变用户壁纸与画布预设，不能为了浅色模式擅自替换背景。
+`--brand` 独立于模式，始终为 `#A93F3F`。`--canvas-foreground` 表示画布欢迎语前景：壁纸使用白色，纯色由画布依据背景亮度选择黑／白；它不是设置面板的 foreground。背景管理与存储边界见 [BACKGROUNDS.md](BACKGROUNDS.md)。主题切换不改变用户壁纸与画布预设，不能为了浅色模式擅自替换背景。
 
 实时预览继续复用首页呈现，直接继承文档主题，不嵌套另一个应用或主题 store。更改模式仅更新配色，不重挂载预览、重置分类／书签／引擎，不重新发起在线建议或导航请求，不改 1600×900 画布、16:9 缩放与 35%／65% 分栏。
 

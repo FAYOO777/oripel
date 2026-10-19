@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Settings2, X } from 'lucide-react';
+import { backgroundSettings } from '@fff/core/background';
 import type { Preferences } from '@fff/core/preferences';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
 import {
@@ -49,9 +50,11 @@ const noop = () => {};
 export function HomePreview({
   preferences,
   category,
+  wallpaperUrl,
 }: {
   preferences: Preferences;
   category: string;
+  wallpaperUrl: string;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -126,6 +129,8 @@ export function HomePreview({
             >
               <HomeCanvas
                 background={preferences.background}
+                settings={backgroundSettings(preferences)}
+                wallpaperUrl={wallpaperUrl}
                 className="home-preview-canvas"
                 data-preview-background={preferences.background}
                 style={

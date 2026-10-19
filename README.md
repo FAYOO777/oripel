@@ -131,7 +131,7 @@ pnpm --filter @fff/ui ui add button
 
 组件保存在 `packages/ui/src/components/`，Web 与扩展都通过 `@fff/ui/components/...` 引用。
 
-`@fff/core/storage` 导出 Dexie 实例 `db`，数据库名为 `fff-start`，版本 1 只有 `settings` 表，以 `key` 为主键，目前只预留 `greeting` 设置。
+`@fff/core/storage` 导出 Dexie 实例 `db`，数据库名为 `fff-start`，逻辑版本 2 保留原 `settings` 表，新增壁纸缩略图与图片 Blob 表；具体兼容和限制见 [背景管理](packages/ui/BACKGROUNDS.md)。
 首次查询才打开数据库；当前页面不创建示例数据库数据，也不在启动时依赖数据库。
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
 
@@ -141,7 +141,7 @@ pnpm --filter @fff/ui ui add button
 存储不可用时保留当前标签页内的状态；首页和设置中心共用持续可见的未保存提示，不自动消失、不弹出重复 Toast，重试真实写入成功后才清除。网站与分类现在可在设置中心管理，数据保存在同一偏好记录的 `navigation.catalog`；旧记录在首次内容编辑前仍读取内置数据，首次编辑时保留现有 ID、图标和排序，明确保存的空列表不会恢复成默认网站。书签内容仍为原有数据，展开状态继续按 ID 保存。临时选中分类及网站滚动位置不持久化。
 统一存储层维护 `saved`／`unsaved`／`unavailable` 状态，以及独立的读取、写入（含迁移）和数据保护错误，保留错误名称、来源键及必要信息；这些状态仅在内存中，不写入偏好记录。所有 `usePreferences` 更新自动参与反馈，包括引擎、在线建议、背景、导航和内容管理。写入失败时按偏好字段及 navigation 子字段保留待保存值；其他标签页更新会补入未改动的字段，不清空本页待保存值，也不把远端写入视为本页保存成功。同一字段冲突时保留本页待保存选择，之后明确重试或下一次成功保存按既有的最后保存规则处理；没有事务或目录内容的逐项冲突合并。详情和隔离测试见 `tests/preferences-feedback.spec.ts`。
 分类顺序继续在首页拖动，网站顺序在设置中心拖动或通过手柄的方向键调整。跨标签页复用原有 storage 事件同步；同一记录的同时编辑以最后保存为准，没有云同步。详细数据约定与管理范围见 `packages/ui/CONTENT-MANAGEMENT.md`。
-内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
+背景管理支持互斥的壁纸／纯色模式、自定义静态图片的上传保存、选择和删除；图片存 IndexedDB，模式、ID 和颜色存现有 v2 偏好。内置背景随两端打包，图片来源和许可记录于 `packages/ui/src/assets/ATTRIBUTION.md`；没有运行时远程图片请求。
 
 ## 实时建议的运行边界
 

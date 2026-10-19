@@ -1,3 +1,7 @@
+import {
+  selectBackgroundMode,
+  selectBackgroundPreset,
+} from './settings-helpers';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import {
@@ -333,7 +337,7 @@ test('wallpaper failure stays visible on settings and home, reserves content spa
   await page.goto('/');
   await openWallpaperSettings(page);
   await failWrites(page);
-  await page.getByRole('radio', { name: '使用松林背景' }).click();
+  await selectBackgroundPreset(page, '松林');
   await assertWarning(page);
   await expect(notice(page)).toContainText('浏览器存储空间不足。');
   expect((await stored(page)).background).toBe('lake');
@@ -498,7 +502,7 @@ test('real other-tab storage events preserve local pending edits and never clear
   await page.goto('/');
   await openWallpaperSettings(page);
   await failWrites(page);
-  await page.getByRole('radio', { name: '使用松林背景' }).click();
+  await selectBackgroundPreset(page, '松林');
   await returnHome(page);
   const next = await context.newPage();
   await useNavigationFixture(next, compactNavigation);
@@ -556,6 +560,7 @@ test('the narrow layout keeps one notice and accessible settings controls withou
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await openWallpaperSettings(page);
   await failWrites(page);
+  await selectBackgroundMode(page, '纯色');
   const option = page.getByRole('radio', { name: '使用松林背景' });
   await option.click();
   await assertWarning(page);

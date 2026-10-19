@@ -1,3 +1,4 @@
+import { parseBackgroundSettings, type BackgroundSettings } from './background';
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
@@ -7,6 +8,7 @@ export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
 
 export interface Preferences {
+  backgroundSettings?: BackgroundSettings;
   themeMode: ThemeMode;
   sidebarMode: SidebarMode;
   background: BackgroundId;
@@ -100,6 +102,16 @@ export function parsePreferences(raw: string | null): Preferences {
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
       ...record,
+      ...(Object.hasOwn(record, 'backgroundSettings')
+        ? {
+            backgroundSettings: parseBackgroundSettings(
+              record.backgroundSettings,
+              ['ink', 'slate', 'pine'].includes(String(record.background))
+                ? (record.background as BackgroundId)
+                : 'lake',
+            ),
+          }
+        : {}),
       themeMode: parseThemeMode(record.themeMode),
       navigation: parseNavigationPreferences(record.navigation),
       enabledEngineIds,

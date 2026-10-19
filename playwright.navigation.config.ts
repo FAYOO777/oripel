@@ -7,6 +7,7 @@ export default defineConfig(base, {
     'motion.spec.ts',
     'content-motion.spec.ts',
     'theme.spec.ts',
+    'wallpaper-management.spec.ts',
     'search-actions.spec.ts',
     'bookmark-tree.spec.ts',
     'settings.spec.ts',

@@ -1,6 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
-import type { BackgroundId, Preferences } from '@fff/core/preferences';
+import type { Preferences } from '@fff/core/preferences';
+import {
+  backgroundSettings,
+  type BackgroundUpdate,
+} from '@fff/core/background';
 import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
@@ -82,6 +86,7 @@ export function SettingsContent({
   preferences,
   previewCategory,
   onBackgroundChange,
+  wallpaperUrl,
   onThemeChange,
   onReturn,
 }: {
@@ -90,7 +95,8 @@ export function SettingsContent({
   visible: boolean;
   preferences: Preferences;
   previewCategory: string;
-  onBackgroundChange: (background: BackgroundId) => void;
+  onBackgroundChange: (background: BackgroundUpdate) => void;
+  wallpaperUrl: string;
   onThemeChange: (mode: ThemeMode) => void;
   onReturn: () => void;
 }) {
@@ -196,7 +202,12 @@ export function SettingsContent({
                     content: (
                       <div className="settings-controls-scroll settings-appearance-controls">
                         <BackgroundPicker
-                          background={preferences.background}
+                          background={backgroundSettings(preferences)}
+                          active={
+                            visible &&
+                            page === 'appearance' &&
+                            appearanceTab === 'wallpaper'
+                          }
                           onChange={onBackgroundChange}
                         />
                       </div>
@@ -208,6 +219,7 @@ export function SettingsContent({
                     <HomePreview
                       preferences={preferences}
                       category={previewCategory}
+                      wallpaperUrl={wallpaperUrl}
                     />
                   ) : (
                     <aside className="settings-preview" aria-label="首页预览" />

@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./background": "./src/background.ts",
+    "./wallpapers": "./src/wallpapers.ts",
     "./defaults": "./src/defaults.ts",
     "./navigation": "./src/navigation.ts",
     "./favorite-catalog": "./src/favorite-catalog.ts",

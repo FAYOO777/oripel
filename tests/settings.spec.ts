@@ -1,3 +1,7 @@
+import {
+  selectBackgroundMode,
+  selectBackgroundPreset,
+} from './settings-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { mockSuggestions } from './suggestion-fixture';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
@@ -276,11 +280,37 @@ test('wallpaper controls still work and only the inner control area scrolls', as
   await enterSettings(page);
   const frame = await primaryIsland(page).boundingBox();
   await page.getByRole('tab', { name: '壁纸', exact: true }).click();
-  await page.getByRole('radio', { name: '使用松林背景' }).click();
+  await selectBackgroundPreset(page, '松林');
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
     'rgb(29, 41, 36)',
   );
+  expect(await primaryIsland(page).boundingBox()).toEqual(frame);
+  // Solid controls now fit without overflow. Exercise real gallery content
+  // rather than requiring a scrollbar for a short form.
+  await selectBackgroundMode(page, '壁纸');
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 2;
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  for (let i = 0; i < 8; i++) {
+    await page.getByLabel('上传壁纸文件').setInputFiles({
+      name: `scroll-${i}.png`,
+      mimeType: 'image/png',
+      buffer: Buffer.from(image, 'base64'),
+    });
+    await expect(
+      page.getByRole('radio', {
+        name: `使用壁纸 scroll-${i}.png`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '上传并保存壁纸', exact: true }),
+    ).toBeEnabled();
+  }
+  await expect(page.locator('[data-wallpaper-id]')).toHaveCount(8);
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   await page
     .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')

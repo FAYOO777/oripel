@@ -1,3 +1,4 @@
+import { selectBackgroundPreset } from './settings-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import {
@@ -190,7 +191,7 @@ test('wallpaper preferences update the same preview immediately without remounti
     ['墨黑', 'ink', 'rgb(21, 24, 25)'],
     ['雾隐山湖', 'lake', 'rgb(21, 24, 25)'],
   ]) {
-    await page.getByRole('radio', { name: `使用${name}背景` }).click();
+    await selectBackgroundPreset(page, name!);
     await expect(canvas(page)).toHaveAttribute('data-preview-background', id!);
     await expect(canvas(page)).toHaveCSS('background-color', color!);
     await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(
@@ -549,7 +550,7 @@ test('reduced motion updates the same preview without adding entrance or wallpap
     '0s',
   );
   await page.getByRole('tab', { name: '壁纸', exact: true }).click();
-  await page.getByRole('radio', { name: '使用深海背景' }).click();
+  await selectBackgroundPreset(page, '深海');
   await expect(canvas(page)).toHaveAttribute(
     'data-preview-background',
     'slate',

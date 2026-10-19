@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
+import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
   SettingsContent,
@@ -13,6 +14,8 @@ import { ResourceLayout } from './components/resource-sidebar';
 import { SidebarMenuButton, SidebarTrigger } from './components/sidebar';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
+import { backgroundSettings, legacyBackground } from '@fff/core/background';
+import { useWallpaper } from './hooks/use-wallpaper';
 import { useTheme } from './hooks/use-theme';
 
 export function StartPage({
@@ -24,6 +27,8 @@ export function StartPage({
 }) {
   const [preferences, updatePreferences] = usePreferences();
   useTheme(preferences.themeMode);
+  const background = backgroundSettings(preferences);
+  const wallpaper = useWallpaper(background.wallpaperId);
   const [hasQuery, setHasQuery] = useState(false);
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,11 +66,21 @@ export function StartPage({
   return (
     <HomeCanvas
       background={preferences.background}
+      settings={background}
+      wallpaperUrl={wallpaper.url}
       wallpaperClassName="fixed"
       wallpaperTestId="canvas-background"
       className={cn('start-page relative isolate min-h-svh', className)}
       data-settings={settings}
     >
+      {background.mode === 'wallpaper' && wallpaper.error && (
+        <div className="background-load-notice" role="status">
+          <span>{wallpaper.error}</span>
+          <Button variant="ghost" size="sm" onClick={wallpaper.retry}>
+            重试读取壁纸
+          </Button>
+        </div>
+      )}
       <ResourceLayout
         navigationRef={bindNavigation}
         settings={settings}
@@ -157,8 +172,21 @@ export function StartPage({
                       visible={settings}
                       preferences={preferences}
                       previewCategory={viewing}
-                      onBackgroundChange={(background) =>
-                        updatePreferences({ background })
+                      wallpaperUrl={wallpaper.url}
+                      onBackgroundChange={(patch) =>
+                        updatePreferences((current) => {
+                          const previous = backgroundSettings(current);
+                          const next = {
+                            ...previous,
+                            ...(typeof patch === 'function'
+                              ? patch(previous)
+                              : patch),
+                          };
+                          return {
+                            background: legacyBackground(next),
+                            backgroundSettings: next,
+                          };
+                        })
                       }
                       onThemeChange={(themeMode) =>
                         updatePreferences({ themeMode })
