@@ -1,11 +1,43 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
 import { applyDocumentTheme } from '../lib/theme';
 
 export function useTheme(mode: ThemeMode) {
+  const initialized = useRef(false);
+  const cleanupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
+  useLayoutEffect(
+    () => () => {
+      clearTimeout(cleanupTimer.current);
+      document.documentElement.removeAttribute('data-theme-transition');
+    },
+    [],
+  );
+
   useLayoutEffect(() => {
     const media = matchMedia(THEME_ENVIRONMENT.systemQuery);
-    const apply = () => applyDocumentTheme(mode, THEME_ENVIRONMENT);
+    const apply = () => {
+      const root = document.documentElement;
+      const resolved =
+        mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
+      if (initialized.current && root.dataset.theme !== resolved) {
+        // Read before changing the theme; repeated changes continue the current
+        // CSS transition instead of removing and restarting its styling.
+        const duration = parseFloat(
+          getComputedStyle(root).getPropertyValue('--motion-theme'),
+        );
+        clearTimeout(cleanupTimer.current);
+        root.setAttribute('data-theme-transition', '');
+        // Allow the final frame to settle before restoring normal hover timing.
+        cleanupTimer.current = setTimeout(() => {
+          root.removeAttribute('data-theme-transition');
+        }, duration + 50);
+      }
+      applyDocumentTheme(mode, THEME_ENVIRONMENT);
+      initialized.current = true;
+    };
     apply();
     if (mode === 'system') {
       media.addEventListener('change', apply);

@@ -60,6 +60,7 @@
   --motion-greeting: 300ms;
   --motion-bookmark: 400ms;
   --motion-popup: 350ms;
+  --motion-theme: 240ms;
   --motion-blur: 2px;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -867,4 +868,83 @@
   background: var(--card);
   color: var(--foreground);
   font-size: 13px;
+}
+
+/* Only a live theme change opts these painted surfaces/controls in. Keep
+   geometry, content opacity, wallpaper and normal hover timing independent. */
+html[data-theme-transition]
+  :is(
+    body,
+    .primary-island-surface,
+    .settings-page-header,
+    .management-category-row,
+    .management-site-row,
+    .persistence-notice,
+    .background-load-notice,
+    .bg-border,
+    .bg-sidebar-accent,
+    .text-foreground,
+    .text-muted-foreground,
+    .text-destructive,
+    [data-slot='sidebar'],
+    [data-slot='sidebar-inner'],
+    [data-slot='sidebar-menu-button'],
+    [data-slot='sidebar-menu-sub-button'],
+    [data-slot='sidebar-menu-sub'],
+    [data-slot='sidebar-separator'],
+    [data-slot='button'],
+    [data-slot='toggle'],
+    [data-slot='toggle-group-item'],
+    [data-slot='tabs-trigger'],
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='input-group'],
+    [data-slot='input-group-control'],
+    [data-slot='input-group-addon'],
+    [data-slot='input-group-button'],
+    [data-slot='command'],
+    [data-slot='command-group'],
+    [data-slot='command-item'],
+    [cmdk-group-heading],
+    [data-slot='separator'],
+    [data-slot='resizable-handle'],
+    [data-slot='select-trigger'],
+    [data-slot='select-content'],
+    [data-slot='select-item'],
+    [data-slot='dialog-content'],
+    [data-slot='sheet-content'],
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-item'],
+    [data-slot='tooltip-content']
+  ):not(
+    .search-suggestions,
+    .navigation-mode-layer,
+    .settings-page,
+    .settings-subpanel
+  ) {
+  transition:
+    background-color var(--motion-theme) var(--motion-ease),
+    border-color var(--motion-theme) var(--motion-ease),
+    color var(--motion-theme) var(--motion-ease),
+    box-shadow var(--motion-theme) var(--motion-ease);
+}
+
+html[data-theme-transition] :is(input, textarea)::placeholder {
+  transition: color var(--motion-theme) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The muted chevron also rotates; a theme change must not cancel that. */
+  html[data-theme-transition] .bookmark-chevron {
+    transition:
+      transform var(--bookmark-duration) var(--bookmark-ease),
+      color var(--motion-theme) var(--motion-ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-theme: 0ms;
+  }
 }
