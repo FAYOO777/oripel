@@ -35,7 +35,7 @@ Web 的 Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读�
 
 主题页复用现有 shadcn ToggleGroup 的单选、纵向 outline 组合，三个真实选项即时保存，不允许点击当前项后变为空选择，不新增保存按钮或假开关。
 
-沿用 `SettingsTabs` 和 `useContentSwitch` 的稳定面板 ID 注册；主题更新不重新启动页面转场。运行期实际配色改变时，`useTheme` 临时设置 `data-theme-transition`，明确列出的岛屿表面、控件及必要文字按 `--motion-theme: 240ms` 统一过渡颜色。右岛边框仅在换肤时采用该时长，双岛形变仍沿用原有 600ms；过渡结束后恢复控件原有反馈。首次应用主题不启用该标记，reduced-motion 将主题时长设为 0。无需通配符动画、颜色扫屏、壁纸滤镜、布局补间或额外分层。其他动效规则见 [MOTION.md](MOTION.md)。
+沿用 `SettingsTabs` 和 `useContentSwitch` 的稳定面板 ID 注册；主题更新不重新启动页面转场。运行期实际配色改变时，`useTheme` 临时设置 `data-theme-transition`：文字与背景原子切换，仅左右岛屿、搜索岛和预览导航等持久视觉容器的边框按 `--motion-theme: 240ms` 过渡；右岛边框仅在换肤时采用该时长，双岛形变仍沿用原有 600ms。换肤期间临时关闭控件已有的短颜色反馈，标记移除后恢复。首次应用主题不启用该标记，reduced-motion 将主题时长设为 0。无需通配符动画、颜色扫屏、壁纸滤镜、布局补间或额外分层。其他动效规则见 [MOTION.md](MOTION.md)。
 
 ## 验证与边界
 

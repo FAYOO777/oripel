@@ -28,12 +28,14 @@ export function useTheme(mode: ThemeMode) {
         const duration = parseFloat(
           getComputedStyle(root).getPropertyValue('--motion-theme'),
         );
-        clearTimeout(cleanupTimer.current);
-        root.setAttribute('data-theme-transition', '');
-        // Allow the final frame to settle before restoring normal hover timing.
-        cleanupTimer.current = setTimeout(() => {
-          root.removeAttribute('data-theme-transition');
-        }, duration + 50);
+        if (duration > 0) {
+          clearTimeout(cleanupTimer.current);
+          root.setAttribute('data-theme-transition', '');
+          // Allow the final frame to settle before restoring normal hover timing.
+          cleanupTimer.current = setTimeout(() => {
+            root.removeAttribute('data-theme-transition');
+          }, duration + 50);
+        }
       }
       applyDocumentTheme(mode, THEME_ENVIRONMENT);
       initialized.current = true;
