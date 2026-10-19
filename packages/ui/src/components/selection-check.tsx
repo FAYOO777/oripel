@@ -12,8 +12,9 @@ export function SelectionCheck({
     <Check
       aria-hidden
       className={cn(
-        'size-4 rounded-full text-white',
-        tone === 'image' ? 'bg-black/60' : 'bg-[#863030] dark:bg-[#C94E4E]',
+        tone === 'image'
+          ? 'size-4 rounded-full bg-black/60 text-white'
+          : 'size-3.5 text-muted-foreground',
         className,
       )}
     />

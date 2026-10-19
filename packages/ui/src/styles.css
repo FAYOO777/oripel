@@ -964,15 +964,25 @@ html[data-theme-reveal]::view-transition-new(root) {
   );
 }
 
-/* Theme modes use a stronger neutral selected state than the shared accent
-   hover state. The brand color is limited to the small check badge. */
+/* Theme modes use a quiet neutral selected state. The light surface gets only
+   a trace of ink; the dark surface gets a trace of light. The border carries
+   most of the selected affordance, with a small muted check as confirmation. */
 .theme-option[data-state='on'] {
-  background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
-  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+
+.dark .theme-option[data-state='on'] {
+  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
 }
 
 .theme-option[data-state='on']:hover {
-  background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.dark .theme-option[data-state='on']:hover {
+  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
 .theme-option[data-state='on']:focus-visible {
