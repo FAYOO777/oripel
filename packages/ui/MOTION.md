@@ -30,7 +30,7 @@
 
 ## 同级内容接替的统一实现
 
-主题模式切换使用独立的 `--motion-theme: 240ms`，仅统一左右岛屿、搜索岛及预览导航等持久容器的边框颜色；文字与背景原子切换，避免中间低对比帧。不改变本表的结构动效时长／曲线，不作用于壁纸或几何尺寸。换肤期间暂停控件的短颜色反馈，结束后恢复原有交互过渡。首次加载和 reduced-motion 不播放主题过渡。主题控件仍位于既有的稳定 ID 面板内，具体作用域及启动规则见 [THEMING.md](THEMING.md)。
+用户主动换肤使用 400ms Circle Reveal（View Transitions API + 新快照圆形 `clip-path`），从所选主题选项中心扩散，旧/新主题各自保持完整配色，不做背景或文字颜色插值。`data-theme-reveal` 仅在扩散期间暂停既有边框和控件短颜色过渡，双岛形变仍为 600ms；非 View Transition 回退继续使用 240ms 边框过渡。首次加载、reduced-motion、系统变化、跨标签同步及不支持 API 时直接应用最终主题；快速连续操作只保留最后一次选择并跳过未完成的扩散。主题控件仍位于既有稳定 ID 面板内，具体作用域及启动规则见 [THEMING.md](THEMING.md)。
 
 一级设置页与所有二级标签复用 `src/hooks/use-content-switch.ts`。新增主题、布局或管理功能时，在现有 `SettingsTabs` 中填充内容即可，不再自己维护一套 opacity 状态或延迟定时器。
 

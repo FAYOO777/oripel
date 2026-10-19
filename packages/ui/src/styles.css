@@ -908,6 +908,62 @@ html[data-theme-transition]
   transition: none;
 }
 
+/* Circle Reveal snapshots must contain final theme colors. Disable existing
+   color/border transitions only for the duration of the view transition. */
+html[data-theme-reveal]
+  :is(
+    .primary-island-surface,
+    [data-slot='sidebar-inner'],
+    .search-island,
+    [data-slot='input-group'],
+    .home-preview-navigation,
+    [data-slot='button'],
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='input-group-control'],
+    [data-slot='input-group-button'],
+    [data-slot='toggle'],
+    [data-slot='toggle-group-item'],
+    [data-slot='tabs-trigger'],
+    [data-slot='select-trigger'],
+    [data-slot='select-item'],
+    [data-slot='command-item'],
+    [data-slot='dropdown-menu-item'],
+    [data-slot='tooltip-trigger'],
+    .category-tabs [data-category]
+  ) {
+  transition: none;
+}
+
+/* Keep this styling scoped to the theme reveal; other View Transitions retain
+   the browser's default behavior. The new snapshot is revealed by the WAAPI
+   clip-path animation, while the old snapshot remains fully visible. */
+html[data-theme-reveal]::view-transition-group(root) {
+  animation: none;
+  pointer-events: none;
+}
+
+html[data-theme-reveal]::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+
+html[data-theme-reveal]::view-transition-old(root),
+html[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-reveal]::view-transition-old(root) {
+  z-index: 1;
+}
+
+html[data-theme-reveal]::view-transition-new(root) {
+  z-index: 2;
+  clip-path: circle(
+    0px at var(--theme-circle-x, 50vw) var(--theme-circle-y, 50vh)
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-theme: 0ms;

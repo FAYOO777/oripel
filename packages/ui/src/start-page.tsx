@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
+import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
 import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
@@ -17,6 +18,7 @@ import { cn } from './lib/utils';
 import { backgroundSettings, legacyBackground } from '@fff/core/background';
 import { useWallpaper } from './hooks/use-wallpaper';
 import { useTheme } from './hooks/use-theme';
+import { useThemeReveal } from './hooks/use-theme-reveal';
 
 export function StartPage({
   className,
@@ -27,6 +29,31 @@ export function StartPage({
 }) {
   const [preferences, updatePreferences] = usePreferences();
   useTheme(preferences.themeMode);
+  const revealTheme = useThemeReveal();
+  const changeTheme = useCallback(
+    (themeMode: ThemeMode) => {
+      const nextResolved =
+        themeMode === 'system'
+          ? matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+            ? 'dark'
+            : 'light'
+          : themeMode;
+      // A mode change can leave the visible theme unchanged (for example
+      // dark -> system while the system is dark). Do not reveal in that case.
+      if (
+        themeMode === preferences.themeMode ||
+        nextResolved === document.documentElement.dataset.theme
+      ) {
+        updatePreferences({ themeMode });
+        return;
+      }
+      const origin = document.querySelector<HTMLElement>(
+        `[data-theme-option="${themeMode}"]`,
+      );
+      revealTheme(origin, () => updatePreferences({ themeMode }));
+    },
+    [preferences.themeMode, revealTheme, updatePreferences],
+  );
   const background = backgroundSettings(preferences);
   const wallpaper = useWallpaper(background.wallpaperId);
   const [hasQuery, setHasQuery] = useState(false);
@@ -188,9 +215,7 @@ export function StartPage({
                           };
                         })
                       }
-                      onThemeChange={(themeMode) =>
-                        updatePreferences({ themeMode })
-                      }
+                      onThemeChange={changeTheme}
                       onReturn={toggleSettings}
                     />
                     {settings && <PreferenceSaveNotice />}

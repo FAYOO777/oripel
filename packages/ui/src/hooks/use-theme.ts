@@ -22,7 +22,13 @@ export function useTheme(mode: ThemeMode) {
       const root = document.documentElement;
       const resolved =
         mode === 'system' ? (media.matches ? 'dark' : 'light') : mode;
-      if (initialized.current && root.dataset.theme !== resolved) {
+      // Circle Reveal snapshots must use the final border colors, so the
+      // normal short border transition is skipped while it is active.
+      if (
+        initialized.current &&
+        !root.hasAttribute('data-theme-reveal') &&
+        root.dataset.theme !== resolved
+      ) {
         // Read before changing the theme; repeated changes continue the current
         // CSS transition instead of removing and restarting its styling.
         const duration = parseFloat(

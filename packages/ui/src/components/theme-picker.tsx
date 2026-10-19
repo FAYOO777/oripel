@@ -39,6 +39,7 @@ export function ThemePicker({
           <ToggleGroupItem
             key={id}
             value={id}
+            data-theme-option={id}
             aria-label={label}
             className="justify-start"
           >
