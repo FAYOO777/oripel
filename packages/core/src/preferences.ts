@@ -1,11 +1,13 @@
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
+import { parseThemeMode, type ThemeMode } from './theme';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
 
 export interface Preferences {
+  themeMode: ThemeMode;
   sidebarMode: SidebarMode;
   background: BackgroundId;
   engine: SearchEngineId;
@@ -68,6 +70,7 @@ export function parseNavigationPreferences(
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
+  themeMode: 'dark',
   sidebarMode: 'pinned',
   background: 'lake',
   engine: 'google',
@@ -97,6 +100,7 @@ export function parsePreferences(raw: string | null): Preferences {
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
       ...record,
+      themeMode: parseThemeMode(record.themeMode),
       navigation: parseNavigationPreferences(record.navigation),
       enabledEngineIds,
       onlineSuggestions:

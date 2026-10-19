@@ -43,6 +43,7 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-canvas-foreground: var(--canvas-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -92,6 +93,8 @@
   --canvas-ink: #151819;
   --canvas-slate: #1b252e;
   --canvas-pine: #1d2924;
+  --canvas-foreground: #fff;
+  --brand: #a93f3f;
   --navigation-width: 17rem;
   --search-width: 33.75rem;
   --search-height: 3.75rem;
@@ -145,7 +148,7 @@
 
 .brand-wordmark {
   transform: translateX(-4px);
-  color: #a93f3f;
+  color: var(--brand);
   font-family: 'Vampiro One', cursive;
   font-size: 26px;
   font-weight: 400;

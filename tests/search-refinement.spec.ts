@@ -187,6 +187,13 @@ test('engine expansion keeps heading anchored, never scrolls a short list, and h
     expect(frame.gutter).toBe(0);
   }
   const list = page.getByRole('listbox', { name: '搜索引擎' });
+  // Sampling covers the reveal in progress; final insets require its actual
+  // completion (the shared reveal duration is 350ms, not the old 320ms window).
+  await list.evaluate(async (node) => {
+    await Promise.all(
+      node.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const last = list.getByRole('option', { name: 'DuckDuckGo', exact: true });
   await expect(last).toHaveAttribute('aria-selected', 'true');
   const region = (await list.boundingBox())!;

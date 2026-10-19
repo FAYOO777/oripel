@@ -265,14 +265,24 @@ for (const kind of ['favorite', 'bookmark', 'result'] as const) {
   }
 }
 
-test('production PWA cached offline HTML retains the policy on its next real navigation', async ({
+test('production PWA cached offline HTML retains the policy and saved light theme on its next real navigation', async ({
   page,
   context,
   productionOrigin,
   receiver,
 }) => {
   test.setTimeout(45_000);
-  await seed(page);
+  await page.addInitScript((key) => {
+    if (localStorage.getItem(key) === null)
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          themeMode: 'light',
+          onlineSuggestions: false,
+        }),
+      );
+  }, PREFERENCES_KEY);
   await page.goto(productionOrigin);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.reload();
@@ -286,6 +296,14 @@ test('production PWA cached offline HTML retains the policy on its next real nav
   await expect(
     page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('meta[name=color-scheme]')).toHaveAttribute(
+    'content',
+    'light',
+  );
+  await expect(page.locator('head > script[src*="theme-init-"]')).toHaveCount(
+    1,
+  );
   await context.setOffline(false);
   const target = `${receiver.origin}/collect/pwa-offline?raw=1#original`;
   await page.getByRole('combobox', { name: '搜索或输入网址' }).fill(target);
@@ -391,6 +409,7 @@ test('installed Firefox new-tab extension sends no referrer through its native l
     const favorite = `${receiver.origin}/collect/extension-favorite?raw=1#original`;
     const preferences = {
       schemaVersion: 2,
+      themeMode: 'light',
       onlineSuggestions: false,
       navigation: {
         catalog: {
@@ -420,6 +439,19 @@ test('installed Firefox new-tab extension sends no referrer through its native l
         ),
       )
       .toBe(true);
+    expect(await evaluate('document.documentElement.dataset.theme')).toBe(
+      'light',
+    );
+    expect(
+      await evaluate(
+        'document.querySelector("meta[name=color-scheme]").content',
+      ),
+    ).toBe('light');
+    expect(
+      await evaluate(
+        'document.querySelector("head > script[src*=theme-init-]").type',
+      ),
+    ).toBe('');
     await evaluate(
       `document.querySelector('a[href*="extension-favorite"]').click()`,
     );

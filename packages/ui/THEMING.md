@@ -1,0 +1,54 @@
+# 主题系统：第一阶段
+
+支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。品牌 `--brand: #A93F3F`、字体、几何尺寸、壁纸选择与动画参数不变。
+
+## 数据与应用范围
+
+- `Preferences.themeMode` 是现有 `fff-start:preferences:v2` 中的一个顶层字段，继续使用 `schemaVersion: 2`。不另设主题存储键，不修改 v1 备份或迁移算法。
+- 通过现有 `usePreferences` 保存；保存失败仍应用本页内存选择，并由共用未保存提示告知用户，恢复写入后可重试。
+- 跨标签页沿用现有 storage 同步，系统配色改变只改变解析后的外观，不将 `system` 改写为 `dark / light`。
+- 系统跟随的是浏览器提供的 `(prefers-color-scheme: dark)`，浏览器自身的配色覆盖也会影响该值。
+
+`packages/core/src/theme.ts` 维护模式解析及启动环境；`src/lib/theme.ts` 的 `applyDocumentTheme` 是启动和运行期共用的 DOM 应用函数。`StartPage` 只挂载一份 `useTheme`，使用 layout effect 在绘制前同步主题，跟随系统时注册、清理 MediaQueryList 监听器。
+
+主题统一设置在 `document.documentElement`：`.dark` 驱动 Tailwind dark 变体，`data-theme` 标识解析结果，`data-theme-mode` 标识用户选择，`color-scheme` 同步原生控件。`color-scheme` 与 `theme-color` 元数据由同一函数维护，避免静态深色元数据覆盖浅色选择。
+
+## 首次加载与 CSP
+
+Web/PWA 和 WXT 使用同一个 `tooling/theme-bootstrap.ts` 插件，生成内容指纹命名的 `theme-init-*.js`。这是位于 head 前部、无 async/defer 的外部经典脚本，先读 v2，只有 v2 不存在时才读 v1；JSON、存储异常或无效模式按深色降级。启动脚本只读取偏好，不写入、迁移或删除数据。随后现有偏好 store 负责原有的校验、迁移与数据保护。
+
+经典脚本在 React 模块执行前设置根节点主题及初始背景，避免已保存浅色时先渲染深色首页。脚本与运行期复用相同的解析和 DOM 函数；序列化的函数必须自包含，不可悄悄加入运行时 import、外部闭包或网络请求。对应阻断主模块的浏览器用例可检查这个约束。
+
+脚本单独生成是为了兼容 Firefox MV3 的自身资源 CSP；没有内联脚本、eval 或新增扩展权限。根目录 Vite 开发依赖复用工作区已有的同版本 catalog，仅用于共享插件的类型与构建工具声明，不增加运行时主题库。
+
+Web 的 Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读取已保存模式。安装态 PWA 的操作系统启动画面仍由静态 manifest 的深色 `background_color / theme_color` 决定，不能由浏览器内的每个用户偏好重写；这与文档内部的错误主题闪屏是不同层次。iPhone 安装态启动画面及浏览器是否采用动态 theme-color 需实机验收。
+
+## 配色与预览
+
+`src/styles.css` 保留原有深色数值，浅色使用同一组 shadcn 语义变量：background、foreground、card、popover、input、border、muted、accent、sidebar 等。新增控件优先使用这些变量，不在组件里分支硬编码深浅颜色。Portal 挂到 body 时也继承 html 的主题，无需复制一份类名或偏好状态。
+
+`--brand` 独立于模式，始终为 `#A93F3F`。`--canvas-foreground` 表示壁纸／当前深色纯色预设上的欢迎语前景，当前为白色；它不是设置面板的 foreground。主题切换不改变用户壁纸与画布预设，不能为了浅色模式擅自替换背景。
+
+实时预览继续复用首页呈现，直接继承文档主题，不嵌套另一个应用或主题 store。更改模式仅更新配色，不重挂载预览、重置分类／书签／引擎，不重新发起在线建议或导航请求，不改 1600×900 画布、16:9 缩放与 35%／65% 分栏。
+
+## 控件与动效
+
+主题页复用现有 shadcn ToggleGroup 的单选、纵向 outline 组合，三个真实选项即时保存，不允许点击当前项后变为空选择，不新增保存按钮或假开关。
+
+沿用 `SettingsTabs` 和 `useContentSwitch` 的稳定面板 ID 注册；主题更新不重新启动页面转场。换肤及时应用，不新增颜色扫屏、大范围过渡、布局补间、强制分层或字体抗锯齿处理。组件已有的短悬停反馈不等于新主题切换动画。reduced-motion 下也直接应用最终主题。其他动效规则见 [MOTION.md](MOTION.md)。
+
+## 验证与边界
+
+`tests/theme.spec.ts` 覆盖默认深色原有配色、三模式及实时系统变化、刷新／新标签页／跨标签同步、原始收藏和未知字段保留、保存失败恢复、预览身份与几何保持、无额外请求、浅色输入／搜索／Portal 浮层、快速切换和 reduced-motion。
+
+阻断 React 主模块的用例验证保存的浅色、跟随系统、v1、旧数据、损坏 JSON 和 SecurityError 的启动结果，确认初始化脚本不改写存储。生产 PWA 离线以及实际安装 Firefox 扩展的主题读取同时复用 `tests/referrer-policy.spec.ts` 的隔离运行环境验证，不触碰真实用户数据。
+
+```sh
+pnpm exec playwright test tests/theme.spec.ts --browser=chromium --workers=1
+pnpm exec playwright test tests/theme.spec.ts --browser=firefox --workers=1
+pnpm test:motion
+pnpm check
+pnpm build
+```
+
+自动化覆盖浏览器提供的系统配色信号，不等同于 Mint／Zen、Firefox Nightly、iPhone 系统实际设置与图形输出验收。此前搁置的 Zen 分类文字收尾清晰度问题不属于本轮修复范围。

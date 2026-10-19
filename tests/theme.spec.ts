@@ -1,0 +1,517 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  parsePreferences,
+  PREFERENCES_KEY,
+  LEGACY_PREFERENCES_KEY,
+} from '../packages/core/src/preferences';
+import { createPreferencesStore } from '../packages/core/src/preferences-storage';
+import { parseThemeMode } from '../packages/core/src/theme';
+import { enterSettings, returnHome } from './settings-helpers';
+import { compactNavigation, useNavigationFixture } from './navigation-fixture';
+import { mockSuggestions } from './suggestion-fixture';
+
+test.beforeEach(async ({ page }) => {
+  await useNavigationFixture(page, compactNavigation);
+  await mockSuggestions(page);
+});
+
+async function expectTheme(page: Page, mode: string, resolved: string) {
+  await expect(page.locator('html')).toHaveAttribute('data-theme-mode', mode);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', resolved);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', resolved);
+  await expect(page.locator('meta[name=color-scheme]')).toHaveAttribute(
+    'content',
+    resolved,
+  );
+  expect(await page.locator('meta[name=theme-color]').count()).toBe(1);
+}
+
+test('theme parsing defaults old and invalid data to dark without dropping unknown fields', () => {
+  for (const value of [undefined, null, '', 'auto', 1, {}, true])
+    expect(parseThemeMode(value)).toBe('dark');
+  for (const mode of ['dark', 'light', 'system'])
+    expect(
+      parsePreferences(JSON.stringify({ themeMode: mode })).themeMode,
+    ).toBe(mode);
+  expect(parsePreferences(null).themeMode).toBe('dark');
+  expect(parsePreferences('{bad').themeMode).toBe('dark');
+  expect(parsePreferences('{"future":{"preserve":true}}')).toMatchObject({
+    themeMode: 'dark',
+    future: { preserve: true },
+  });
+});
+
+test('theme updates keep v2 collections, ordering and the original v1 backup intact', () => {
+  const navigation = {
+    categoryOrder: ['personal'],
+    siteOrder: { personal: ['original'] },
+    favoritesPercent: 48,
+    openFolderIds: ['workspace'],
+    catalog: {
+      categories: [{ id: 'personal', name: '个人分类', order: 0 }],
+      sites: [
+        {
+          id: 'original',
+          name: '原网站',
+          url: 'https://example.com:8443/docs?q=one#two',
+          category: 'personal',
+          order: 0,
+          icon: 'GitHub',
+          mark: '原',
+          tone: 'neutral',
+        },
+      ],
+    },
+  };
+  const original = {
+    schemaVersion: 2,
+    themeMode: 'dark',
+    navigation,
+    background: 'pine',
+    engine: 'bing',
+    enabledEngineIds: ['bing'],
+    onlineSuggestions: false,
+    future: { preserve: true },
+  };
+  const records = new Map([
+    [PREFERENCES_KEY, JSON.stringify(original)],
+    [LEGACY_PREFERENCES_KEY, 'legacy backup'],
+  ]);
+  const store = createPreferencesStore(() => ({
+    getItem: (key) => records.get(key) ?? null,
+    setItem: (key, value) => {
+      records.set(key, value);
+    },
+  }));
+  const before = store.getSnapshot();
+  expect(store.update({ themeMode: 'light' })).toBe(true);
+  expect(store.getSnapshot()).toEqual({ ...before, themeMode: 'light' });
+  expect(JSON.parse(records.get(PREFERENCES_KEY)!)).toMatchObject({
+    ...original,
+    themeMode: 'light',
+  });
+  expect(records.get(LEGACY_PREFERENCES_KEY)).toBe('legacy backup');
+});
+
+test('default dark retains the existing palette and ignores the OS light default', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expectTheme(page, 'dark', 'dark');
+  const palette = await page.evaluate(() => {
+    const style = (selector: string) =>
+      getComputedStyle(document.querySelector(selector)!);
+    return {
+      body: style('body').backgroundColor,
+      foreground: style('body').color,
+      sidebar: style('[data-slot=sidebar-inner]').backgroundColor,
+      search: style('.search-island').backgroundColor,
+      border: style('.search-island').borderColor,
+      brand: style('.brand-wordmark').color,
+      greeting: style('.search-greeting').color,
+    };
+  });
+  expect(palette).toEqual({
+    body: 'oklch(0.145 0 0)',
+    foreground: 'oklch(0.985 0 0)',
+    sidebar: 'oklch(0.205 0 0)',
+    search: 'oklch(0.205 0 0)',
+    border: 'oklch(1 0 0 / 0.15)',
+    brand: 'rgb(169, 63, 63)',
+    greeting: 'rgb(255, 255, 255)',
+  });
+  await enterSettings(page);
+  await expect(
+    page.getByRole('radio', { name: '深色', exact: true }),
+  ).toBeChecked();
+});
+
+test('three modes react immediately, persist only the selected mode and follow live OS changes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await enterSettings(page);
+  for (const [label, mode, resolved] of [
+    ['浅色', 'light', 'light'],
+    ['跟随系统', 'system', 'light'],
+    ['深色', 'dark', 'dark'],
+  ] as const) {
+    await page.getByRole('radio', { name: label, exact: true }).click();
+    await expectTheme(page, mode!, resolved!);
+    await expect(
+      page.getByRole('radio', { name: label, exact: true }),
+    ).toBeChecked();
+  }
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await expectTheme(page, 'light', 'light');
+  await page.getByRole('radio', { name: '跟随系统', exact: true }).click();
+  await expectTheme(page, 'system', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectTheme(page, 'system', 'light');
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).themeMode,
+      PREFERENCES_KEY,
+    ),
+  ).toBe('system');
+});
+
+test('reload, new tabs and cross-tab updates retain the mode without resetting home state', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await page.locator('[data-category-viewport][data-phase=idle]').waitFor();
+  await page.locator('input[name=q]').fill('kept query');
+  await enterSettings(page);
+  const before = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  const after = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  expect(parsePreferences(JSON.stringify(after))).toEqual({
+    ...parsePreferences(JSON.stringify(before)),
+    themeMode: 'light',
+  });
+  await returnHome(page);
+  await expect(page.locator('input[name=q]')).toHaveValue('kept query');
+  await expect(
+    page.getByRole('tab', { name: '设计', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expectTheme(page, 'light', 'light');
+  const other = await context.newPage();
+  await other.goto('/');
+  await expectTheme(other, 'light', 'light');
+  await enterSettings(other);
+  await other.getByRole('radio', { name: '深色', exact: true }).click();
+  await expectTheme(page, 'dark', 'dark');
+  await other.close();
+});
+
+test('preview inherits the actual theme without remounts, geometry changes, state resets or requests', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await enterSettings(page);
+  await page.evaluate(() => document.fonts.ready);
+  const preview = page.getByTestId('home-preview');
+  const original = await preview.elementHandle();
+  const frame = await preview.locator('.home-preview-frame').boundingBox();
+  const island = await page.getByTestId('primary-island').boundingBox();
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  for (const [label, mode] of [
+    ['浅色', 'light'],
+    ['深色', 'dark'],
+  ] as const) {
+    await page.getByRole('radio', { name: label, exact: true }).click();
+    await expectTheme(page, mode!, mode!);
+    expect(
+      await preview.evaluate((node, original) => node === original, original),
+    ).toBe(true);
+    expect(await preview.locator('.home-preview-frame').boundingBox()).toEqual(
+      frame,
+    );
+    expect(await page.getByTestId('primary-island').boundingBox()).toEqual(
+      island,
+    );
+    const colors = await preview.evaluate((node) => ({
+      sidebar: getComputedStyle(
+        node.querySelector('[data-slot=sidebar-inner]') ??
+          node.querySelector('.home-preview-navigation')!,
+      ).backgroundColor,
+      search: getComputedStyle(node.querySelector('.search-island')!)
+        .backgroundColor,
+    }));
+    expect(colors.search).toBe(
+      mode === 'light' ? 'oklch(1 0 0)' : 'oklch(0.205 0 0)',
+    );
+    await expect(
+      preview.getByRole('tab', {
+        name: '设计',
+        exact: true,
+        includeHidden: true,
+      }),
+    ).toHaveAttribute('aria-selected', 'true');
+  }
+  expect(requests).toEqual([]);
+});
+
+test('light mode covers native input, suggestions, Select portals and dialogs with readable semantic tokens', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await page.getByRole('button', { name: '网站与分类', exact: true }).click();
+  await page.getByRole('button', { name: '新增分类', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveCSS('background-color', 'oklch(1 0 0)');
+  await expect(dialog).toHaveCSS('color', 'oklch(0.145 0 0)');
+  await expect(dialog.locator('input')).toHaveCSS(
+    'border-color',
+    'oklch(0.708 0 0)',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await page.getByRole('combobox', { name: '管理分类', exact: true }).click();
+  const select = page.locator('[data-slot=select-content]');
+  await expect(select).toHaveCSS('background-color', 'oklch(1 0 0)');
+  await expect(select).toHaveCSS('color', 'oklch(0.145 0 0)');
+  await page.keyboard.press('Escape');
+  await returnHome(page);
+  await page.locator('input[name=q]').fill('react');
+  await expect(page.locator('.search-suggestions')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.primary-home .search-island')).toHaveCSS(
+    'background-color',
+    'oklch(1 0 0)',
+  );
+  await expect(page.locator('input[name=q]')).toHaveCSS(
+    'color',
+    'oklch(0.145 0 0)',
+  );
+  await expect(page.locator('.brand-wordmark').first()).toHaveCSS(
+    'color',
+    'rgb(169, 63, 63)',
+  );
+});
+
+for (const scenario of [
+  {
+    name: 'saved light',
+    raw: '{"schemaVersion":2,"themeMode":"light"}',
+    mode: 'light',
+    resolved: 'light',
+    system: 'dark',
+    legacy: false,
+  },
+  {
+    name: 'system light',
+    raw: '{"schemaVersion":2,"themeMode":"system"}',
+    mode: 'system',
+    resolved: 'light',
+    system: 'light',
+    legacy: false,
+  },
+  {
+    name: 'legacy light',
+    raw: '{"themeMode":"light","future":"keep"}',
+    mode: 'light',
+    resolved: 'light',
+    system: 'dark',
+    legacy: true,
+  },
+  {
+    name: 'old data',
+    raw: '{"schemaVersion":2,"background":"pine"}',
+    mode: 'dark',
+    resolved: 'dark',
+    system: 'light',
+    legacy: false,
+  },
+  {
+    name: 'invalid JSON',
+    raw: '{broken',
+    mode: 'dark',
+    resolved: 'dark',
+    system: 'light',
+    legacy: false,
+  },
+  {
+    name: 'blocked storage',
+    raw: '',
+    mode: 'dark',
+    resolved: 'dark',
+    system: 'light',
+    legacy: false,
+    blocked: true,
+  },
+] as const) {
+  test(`blocking bootstrap applies ${scenario.name} before React can run and does not write storage`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scenario.system });
+    const blocked = 'blocked' in scenario && scenario.blocked;
+    if (blocked)
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'localStorage', {
+          get() {
+            throw new DOMException(
+              'Theme test storage blocked',
+              'SecurityError',
+            );
+          },
+        });
+      });
+    else
+      await page.addInitScript(
+        ({ key, raw }) => localStorage.setItem(key, raw),
+        {
+          key: scenario.legacy ? LEGACY_PREFERENCES_KEY : PREFERENCES_KEY,
+          raw: scenario.raw,
+        },
+      );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/src/main.tsx', async (route) => {
+      await gate;
+      await route.continue();
+    });
+    try {
+      await page.goto('/', { waitUntil: 'commit' });
+      await expectTheme(page, scenario.mode, scenario.resolved);
+      await expect(page.locator('#root')).toBeEmpty();
+      if (!blocked) {
+        const persisted = await page.evaluate(
+          ({ v1, v2 }) => [localStorage.getItem(v1), localStorage.getItem(v2)],
+          { v1: LEGACY_PREFERENCES_KEY, v2: PREFERENCES_KEY },
+        );
+        expect(persisted).toEqual(
+          scenario.legacy ? [scenario.raw, null] : [null, scenario.raw],
+        );
+      }
+      const script = page.locator('head > script[src*="theme-init-"]');
+      await expect(script).toHaveCount(1);
+      expect(await script.getAttribute('type')).toBeNull();
+      expect(await script.getAttribute('defer')).toBeNull();
+      expect(await script.getAttribute('async')).toBeNull();
+    } finally {
+      release();
+      await page.waitForLoadState('load');
+    }
+  });
+}
+
+for (const viewport of [
+  { width: 2560, height: 1440 },
+  { width: 1200, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`theme changes preserve island and preview geometry at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    if (viewport.width < 768)
+      await page
+        .getByRole('button', { name: '打开资源导航', exact: true })
+        .click();
+    await enterSettings(page);
+    await page.evaluate(() => document.fonts.ready);
+    const frame = page.locator('.home-preview-frame');
+    const island = page.getByTestId('primary-island');
+    const before = await frame.boundingBox();
+    const bounds = await island.boundingBox();
+    for (const name of ['浅色', '深色', '浅色']) {
+      await page.getByRole('radio', { name, exact: true }).click();
+      expect(await island.boundingBox()).toEqual(bounds);
+      expect(await frame.boundingBox()).toEqual(before);
+    }
+    expect(before!.width / before!.height).toBeCloseTo(16 / 9, 2);
+    expect(
+      await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        height: document.documentElement.scrollHeight,
+      })),
+    ).toEqual(viewport);
+    await expectTheme(page, 'light', 'light');
+  });
+}
+
+test('failed theme saves use the shared unsaved notice and recover without discarding the selected mode', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  await page.evaluate((key) => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key)
+        throw new DOMException('Theme test quota', 'QuotaExceededError');
+      return setItem.call(this, name, value);
+    };
+    Reflect.set(window, 'restoreThemeStorage', () => {
+      Storage.prototype.setItem = setItem;
+    });
+  }, PREFERENCES_KEY);
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await expectTheme(page, 'light', 'light');
+  await expect(
+    page.getByText('部分修改尚未保存，刷新页面后可能丢失。', { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).themeMode,
+      PREFERENCES_KEY,
+    ),
+  ).not.toBe('light');
+  await page.evaluate(() => Reflect.get(window, 'restoreThemeStorage')());
+  await page.getByRole('button', { name: '重试保存', exact: true }).click();
+  await expect(
+    page.getByText('部分修改尚未保存，刷新页面后可能丢失。', { exact: true }),
+  ).toBeHidden();
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).themeMode,
+      PREFERENCES_KEY,
+    ),
+  ).toBe('light');
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`rapid theme/tab/page changes retain the latest mode and preview (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion, colorScheme: 'light' });
+    await page.goto('/');
+    await enterSettings(page);
+    const original = await page.getByTestId('home-preview').elementHandle();
+    for (const name of ['浅色', '跟随系统', '深色', '浅色'])
+      await page.getByRole('radio', { name, exact: true }).click();
+    for (const name of ['布局', '壁纸', '主题'])
+      await page.getByRole('tab', { name, exact: true }).click();
+    for (const name of ['常规', '外观'])
+      await page
+        .getByRole('navigation', { name: '设置导航' })
+        .getByRole('button', { name, exact: true })
+        .click();
+    await expect(page.locator('.settings-content')).toHaveAttribute(
+      'data-content-phase',
+      'idle',
+    );
+    await expect(
+      page.locator('[data-settings-page=appearance] .settings-panels-body'),
+    ).toHaveAttribute('data-content-phase', 'idle');
+    await expectTheme(page, 'light', 'light');
+    await expect(
+      page.getByRole('radio', { name: '浅色', exact: true }),
+    ).toBeChecked();
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((node, original) => node === original, original),
+    ).toBe(true);
+    expect(
+      await page
+        .locator('.settings-subpanel[data-active=true]')
+        .first()
+        .evaluate((node) => node.getAnimations().length),
+    ).toBe(0);
+    await returnHome(page);
+    await expect(page.locator('input[name=q]')).toBeFocused();
+  });
+}

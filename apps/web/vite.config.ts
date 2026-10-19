@@ -4,10 +4,12 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { suggestionRelay } from './suggestion-relay';
+import { themeBootstrap } from '../../tooling/theme-bootstrap';
 
 export default defineConfig({
   plugins: [
     suggestionRelay(),
+    themeBootstrap(),
     react(),
     tailwindcss(),
     VitePWA({

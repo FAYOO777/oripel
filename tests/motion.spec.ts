@@ -126,7 +126,9 @@ test('settings contents exit before entry, settle on the latest target and retai
     'data-content-phase',
     'idle',
   );
-  await expect(page.getByText('主题设置将在后续开放。')).toBeVisible();
+  await expect(
+    page.getByRole('radio', { name: '深色', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('[data-testid=home-preview]')).toHaveAttribute(
     'data-retained',
     'yes',

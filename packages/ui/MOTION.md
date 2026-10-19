@@ -30,6 +30,8 @@
 
 ## 同级内容接替的统一实现
 
+主题模式切换即时应用语义配色，不新增大面积颜色动画或改变此处任何时长／曲线；主题控件仍位于既有的稳定 ID 面板内。具体主题作用域、启动及预览规则见 [THEMING.md](THEMING.md)。
+
 一级设置页与所有二级标签复用 `src/hooks/use-content-switch.ts`。新增主题、布局或管理功能时，在现有 `SettingsTabs` 中填充内容即可，不再自己维护一套 opacity 状态或延迟定时器。
 
 - 逻辑目标与实际显示内容分离：`target` 是用户最新选择，`displayed` 是当前动画承载面板，`phase` 为 `idle / exiting / entering`。

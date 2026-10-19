@@ -48,7 +48,7 @@ export function HomeGreeting(props: ComponentProps<'h1'>) {
     <h1
       {...props}
       className={cn(
-        'search-greeting text-center text-xl font-normal tracking-wide text-white sm:text-2xl',
+        'search-greeting text-center text-xl font-normal tracking-wide text-canvas-foreground sm:text-2xl',
         props.className,
       )}
     >

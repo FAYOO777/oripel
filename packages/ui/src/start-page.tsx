@@ -13,6 +13,7 @@ import { ResourceLayout } from './components/resource-sidebar';
 import { SidebarMenuButton, SidebarTrigger } from './components/sidebar';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
+import { useTheme } from './hooks/use-theme';
 
 export function StartPage({
   className,
@@ -22,6 +23,7 @@ export function StartPage({
   suggestionTransport?: SuggestionTransport;
 }) {
   const [preferences, updatePreferences] = usePreferences();
+  useTheme(preferences.themeMode);
   const [hasQuery, setHasQuery] = useState(false);
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -157,6 +159,9 @@ export function StartPage({
                       previewCategory={viewing}
                       onBackgroundChange={(background) =>
                         updatePreferences({ background })
+                      }
+                      onThemeChange={(themeMode) =>
+                        updatePreferences({ themeMode })
                       }
                       onReturn={toggleSettings}
                     />

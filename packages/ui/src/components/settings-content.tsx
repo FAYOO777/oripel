@@ -3,6 +3,8 @@ import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
 import type { BackgroundId, Preferences } from '@fff/core/preferences';
 import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
+import { ThemePicker } from './theme-picker';
+import type { ThemeMode } from '@fff/core/theme';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -80,6 +82,7 @@ export function SettingsContent({
   preferences,
   previewCategory,
   onBackgroundChange,
+  onThemeChange,
   onReturn,
 }: {
   page: SettingsPage;
@@ -88,6 +91,7 @@ export function SettingsContent({
   preferences: Preferences;
   previewCategory: string;
   onBackgroundChange: (background: BackgroundId) => void;
+  onThemeChange: (mode: ThemeMode) => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -167,9 +171,9 @@ export function SettingsContent({
                     label: '主题',
                     content: (
                       <div className="settings-controls-scroll settings-appearance-controls">
-                        <Placeholder
-                          title="主题"
-                          text="主题设置将在后续开放。"
+                        <ThemePicker
+                          mode={preferences.themeMode}
+                          onChange={onThemeChange}
                         />
                       </div>
                     ),

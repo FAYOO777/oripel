@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
+import { themeBootstrap } from '../../tooling/theme-bootstrap';
 
 export default defineConfig({
   srcDir: 'src',
@@ -21,5 +22,5 @@ export default defineConfig({
       },
     },
   },
-  vite: () => ({ plugins: [tailwindcss()] }),
+  vite: () => ({ plugins: [themeBootstrap(), tailwindcss()] }),
 });

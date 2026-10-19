@@ -95,7 +95,7 @@ test('v1 migration copies all custom collections and preferences without rewriti
   const storage = memoryStorage({ [LEGACY_PREFERENCES_KEY]: legacyRaw });
   const store = storage.store();
   const snapshot = store.getSnapshot();
-  expect(snapshot).toEqual(legacy);
+  expect(snapshot).toEqual({ ...legacy, themeMode: 'dark' });
   expect(
     categorySites(
       'projects',
