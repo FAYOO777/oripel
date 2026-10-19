@@ -249,7 +249,7 @@ test('category motion exits before entry, keeps text unscaled and restores sharp
     id: 'design',
     x: 10,
     scale: 1,
-    blur: 4,
+    blur: 2,
     opacity: 0,
     exiting: false,
   });
@@ -257,12 +257,12 @@ test('category motion exits before entry, keeps text unscaled and restores sharp
   expect(entering.x).toBeGreaterThan(0);
   expect(entering.x).toBeLessThan(10);
   expect(entering.blur).toBeGreaterThan(0);
-  expect(entering.blur).toBeLessThan(4);
+  expect(entering.blur).toBeLessThan(2);
   expect(entering.opacity).toBeGreaterThan(0);
   expect(entering.scale).toBe(1);
   await finishCategoryMotion(page);
-  await expect(panes(page)).toHaveCSS('transform', 'none');
-  await expect(panes(page)).toHaveCSS('filter', 'none');
+  await expect(panes(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await expect(panes(page)).toHaveCSS('filter', 'blur(0px)');
 });
 
 test('category motion queues the latest selection and reverses without overlapping text layers', async ({
@@ -368,8 +368,8 @@ test('category motion respects reduced motion initially and when enabled during 
     'data-phase',
     'idle',
   );
-  await expect(panes(page)).toHaveCSS('filter', 'none');
-  await expect(panes(page)).toHaveCSS('transform', 'none');
+  await expect(panes(page)).toHaveCSS('filter', 'blur(0px)');
+  await expect(panes(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
   await expect(panes(page)).toHaveCount(1);
   await expectPillAligned(page);
   expect(await pill(page).evaluate((n) => n.getAnimations().length)).toBe(0);

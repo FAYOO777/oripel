@@ -46,6 +46,15 @@ async function selectPage(page: Page, name: string) {
   await expect(
     page.getByRole('heading', { name: section, exact: true }),
   ).toBeVisible();
+  await expect(page.locator('.settings-content')).toHaveAttribute(
+    'data-content-phase',
+    'idle',
+  );
+  const panels = page.locator(
+    '.settings-page[data-active=true] .settings-panels-body',
+  );
+  if (await panels.count())
+    await expect(panels).toHaveAttribute('data-content-phase', 'idle');
 }
 
 // Record real rAF frames, including native scroll geometry, rather than relying

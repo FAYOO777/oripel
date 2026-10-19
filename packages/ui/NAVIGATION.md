@@ -1,5 +1,7 @@
 # 导航岛状态与交互
 
+当前统一动效参数以 [MOTION.md](MOTION.md) 为准；下文保留各阶段实现记录。
+
 基准提交：73d1b74。保留固定悬浮岛、8px 边距、17rem 桌面宽度、Vampiro One 字标和 -4px 光学位移。复用 Sidebar、Tabs、Resizable、Collapsible、Sheet 与既有设置入口，未引入新依赖。
 
 ## 分类与网站

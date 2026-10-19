@@ -481,7 +481,8 @@ for (const viewport of [
     const subnav = await section.locator('.settings-subnav').boundingBox();
     for (const tab of ['主题', '布局', '壁纸']) {
       await page.getByRole('tab', { name: tab, exact: true }).click();
-      const panel = section.locator('.settings-subpanel[data-active=true]');
+      // With exit-before-entry, the outgoing panel remains displayed briefly.
+      const panel = section.getByRole('tabpanel', { name: tab, exact: true });
       await expect(panel).toHaveCSS('opacity', '1');
       const available = (await columns.boundingBox())!;
       const leftBounds = (await left.boundingBox())!;

@@ -4,6 +4,8 @@ import base from './playwright.config';
 export default defineConfig(base, {
   testMatch: [
     'navigation.spec.ts',
+    'motion.spec.ts',
+    'search-actions.spec.ts',
     'bookmark-tree.spec.ts',
     'settings.spec.ts',
     'settings-morph.spec.ts',

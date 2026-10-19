@@ -30,4 +30,7 @@ export async function returnHome(page: Page) {
 export async function openWallpaperSettings(page: Page) {
   await enterSettings(page);
   await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+  await expect(
+    page.getByRole('tabpanel', { name: '壁纸', exact: true }),
+  ).toHaveCSS('opacity', '1');
 }

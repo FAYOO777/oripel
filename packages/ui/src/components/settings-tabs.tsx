@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
-import { CATEGORY_TRANSITION, useReducedMotion } from '../lib/category-motion';
+import { useContentSwitch } from '../hooks/use-content-switch';
+import { motionTiming } from '../lib/motion';
+import { useReducedMotion } from '../lib/category-motion';
 
 export function SettingsTabs({
   label,
@@ -16,6 +18,7 @@ export function SettingsTabs({
   tabs: { id: string; label: string; content: ReactNode }[];
   aside?: ReactNode;
 }) {
+  const content = useContentSwitch(value);
   const list = useScrollEdges<HTMLDivElement>('x');
   const pill = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
@@ -42,7 +45,7 @@ export function SettingsTabs({
       if (moving && !reduce)
         animation.current = indicator.animate(
           [from, target],
-          CATEGORY_TRANSITION,
+          motionTiming(indicator, 'content'),
         );
       const inset = node.scrollWidth > node.clientWidth ? 12 : 0;
       if (tab.offsetLeft < node.scrollLeft + inset)
@@ -98,15 +101,27 @@ export function SettingsTabs({
       <div
         className={`settings-subpanels ${aside ? 'settings-appearance' : ''}`}
       >
-        <div className="settings-panels-body">
+        <div
+          className="settings-panels-body"
+          data-content-phase={content.phase}
+        >
           {tabs.map((tab) => (
             <TabsContent
               key={tab.id}
               value={tab.id}
               forceMount
-              data-active={value === tab.id}
-              aria-hidden={value !== tab.id || undefined}
-              inert={value !== tab.id}
+              ref={(node) => {
+                if (content.displayed === tab.id) content.ref.current = node;
+              }}
+              data-active={content.displayed === tab.id}
+              aria-hidden={
+                value !== tab.id || content.displayed !== tab.id || undefined
+              }
+              inert={
+                value !== tab.id ||
+                content.displayed !== tab.id ||
+                content.phase === 'exiting'
+              }
               className="settings-subpanel"
             >
               {tab.content}

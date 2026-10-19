@@ -3,7 +3,8 @@ import type { FavoriteCategory } from '@fff/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
-import { CATEGORY_TRANSITION, useReducedMotion } from '../lib/category-motion';
+import { motionTiming } from '../lib/motion';
+import { useReducedMotion } from '../lib/category-motion';
 
 interface Drag {
   id: string;
@@ -81,7 +82,7 @@ export function CategoryTabs({
     if (animate && !reduce)
       indicatorAnimation.current = pill.animate(
         [from, next],
-        CATEGORY_TRANSITION,
+        motionTiming(pill, 'content'),
       );
   }
 

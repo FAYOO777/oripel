@@ -42,14 +42,9 @@ import { CategoryTabs } from './category-tabs';
 import { BookmarkFolderItem } from './bookmark-folder';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import { usePreferences } from '../lib/use-preferences';
+import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
-import {
-  CATEGORY_SLIDE,
-  CATEGORY_BLUR,
-  CATEGORY_ENTER,
-  CATEGORY_EXIT,
-  useReducedMotion,
-} from '../lib/category-motion';
+import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
 
 function FavoritePanel({
   category,
@@ -147,7 +142,7 @@ function FavoritePanels({
     const edge = {
       x: slide.direction * CATEGORY_SLIDE,
       opacity: 0,
-      blur: CATEGORY_BLUR,
+      blur: motionBlur(element),
     };
     const exiting = slide.phase === 'exiting';
     const frame = (p: ReturnType<typeof pose>) => ({
@@ -162,7 +157,7 @@ function FavoritePanels({
         frame(current ?? (exiting ? center : edge)),
         frame(exiting ? { ...edge, x: -edge.x } : center),
       ],
-      { ...(exiting ? CATEGORY_EXIT : CATEGORY_ENTER), fill: 'both' },
+      { ...motionTiming(element, 'content-half'), fill: 'both' },
     );
     animation.current = { id: slide.active, value: next };
     next.onfinish = () => {
@@ -185,7 +180,6 @@ function FavoritePanels({
       data-phase={slide.phase}
     >
       <div
-        key={slide.active}
         ref={node}
         data-category-pane={slide.active}
         data-exiting={slide.phase === 'exiting'}
@@ -194,6 +188,7 @@ function FavoritePanels({
         className="absolute inset-0"
       >
         <FavoritePanel
+          key={slide.active}
           category={slide.active}
           order={orders[slide.active] ?? []}
           onNavigate={onNavigate}

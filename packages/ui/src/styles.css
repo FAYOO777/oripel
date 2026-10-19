@@ -50,6 +50,16 @@
 }
 
 :root {
+  --motion-ease: cubic-bezier(0.45, 0, 0.55, 1);
+  --motion-island: 600ms;
+  --motion-island-half: 300ms;
+  --motion-content: 450ms;
+  --motion-content-half: 225ms;
+  --motion-reveal: 350ms;
+  --motion-greeting: 300ms;
+  --motion-bookmark: 400ms;
+  --motion-popup: 350ms;
+  --motion-blur: 2px;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -145,8 +155,8 @@
 
 /* Navigation only: keep native input/keyboard scrolling without scrollbar chrome. */
 .bookmark-folder {
-  --bookmark-duration: 250ms;
-  --bookmark-ease: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --bookmark-duration: var(--motion-bookmark);
+  --bookmark-ease: var(--motion-ease);
 }
 
 .bookmark-reveal {
@@ -233,7 +243,7 @@
 
 .search-greeting {
   opacity: 1;
-  transition: opacity 180ms ease-out;
+  transition: opacity var(--motion-greeting) var(--motion-ease);
 }
 
 .search-greeting[data-hidden='true'],
@@ -275,9 +285,9 @@
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent)
     transparent;
   transition:
-    height 180ms cubic-bezier(0.2, 0, 0.2, 1),
-    opacity 120ms ease-out,
-    visibility 0s linear 180ms;
+    height var(--motion-reveal) var(--motion-ease),
+    opacity var(--motion-reveal) var(--motion-ease),
+    visibility 0s linear var(--motion-reveal);
 }
 
 .search-suggestions[data-open='true'] {
@@ -285,8 +295,8 @@
   opacity: 1;
   visibility: visible;
   transition:
-    height 180ms cubic-bezier(0.2, 0, 0.2, 1),
-    opacity 120ms ease-out,
+    height var(--motion-reveal) var(--motion-ease),
+    opacity var(--motion-reveal) var(--motion-ease),
     visibility 0s;
 }
 
@@ -348,10 +358,13 @@
   inset: 0;
   opacity: 0;
   visibility: hidden;
+  filter: blur(var(--motion-blur));
+  will-change: transform, opacity, filter;
   transition:
-    opacity 180ms ease-out,
-    transform 220ms cubic-bezier(0.22, 0.9, 0.3, 1),
-    visibility 0s 220ms;
+    opacity var(--motion-island-half) var(--motion-ease),
+    transform var(--motion-island-half) var(--motion-ease),
+    filter var(--motion-island-half) var(--motion-ease),
+    visibility 0s linear var(--motion-island-half);
 }
 .navigation-home {
   transform: translateX(-18px);
@@ -364,7 +377,14 @@
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
-  transition-delay: 0s;
+  filter: blur(0px);
+  transition-delay: var(--motion-island-half);
+}
+/* Keep the same rasterization conditions after a list's WAAPI effect is released. */
+[data-category-pane] {
+  transform: translateX(0px);
+  filter: blur(0px);
+  will-change: transform, opacity, filter;
 }
 .primary-island-slot {
   position: relative;
@@ -374,7 +394,7 @@
   position: relative;
   isolation: isolate;
   border-radius: var(--radius-xl);
-  transition: border-radius 400ms ease-out;
+  transition: border-radius var(--motion-island) var(--motion-ease);
 }
 .primary-island[data-morphing='true'],
 .primary-island[data-expanded='true'] {
@@ -396,7 +416,7 @@
   background: var(--card);
   box-shadow: var(--island-shadow);
   visibility: hidden;
-  transition: border-color 400ms ease-out;
+  transition: border-color var(--motion-island) var(--motion-ease);
 }
 .search-stage[data-island-view='settings'] .primary-island-surface {
   background: var(--sidebar);
@@ -417,8 +437,9 @@
   opacity: 1;
   visibility: visible;
   transition:
-    opacity 140ms ease-out,
-    visibility 0s;
+    opacity var(--motion-island-half) var(--motion-ease)
+      var(--motion-island-half),
+    visibility 0s linear var(--motion-island-half);
 }
 .primary-island[data-morphing='true'] .primary-home,
 .primary-island[data-expanded='true'] .primary-home {
@@ -428,22 +449,19 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 100ms ease-out,
-    visibility 0s 100ms;
-}
-.search-stage:not([data-island-view='settings'])
-  .primary-island[data-morphing='true']
-  .primary-home {
-  transition-delay: 140ms;
+    opacity var(--motion-island-half) var(--motion-ease),
+    visibility 0s linear var(--motion-island-half);
 }
 .primary-settings {
   position: absolute;
   inset: 0;
+  /* Clip hidden descendants after the home shell returns to normal flow too. */
+  overflow: clip;
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 100ms ease-out,
-    visibility 0s 100ms;
+    opacity var(--motion-island-half) var(--motion-ease),
+    visibility 0s linear var(--motion-island-half);
 }
 .primary-island[data-morphing='true'] > .primary-settings,
 .primary-island[data-expanded='true'] > .primary-settings {
@@ -454,9 +472,23 @@
   opacity: 1;
   visibility: visible;
   transition:
-    opacity 180ms ease-out 100ms,
-    visibility 0s;
+    opacity var(--motion-island-half) var(--motion-ease)
+      var(--motion-island-half),
+    visibility 0s linear var(--motion-island-half);
 }
+.search-stage > .search-greeting {
+  transition: opacity var(--motion-greeting) var(--motion-ease)
+    var(--motion-island-half);
+}
+.search-stage[data-island-view='settings'] > .search-greeting {
+  transition-delay: 0s;
+}
+/* Query changes remain independent of the mode transition. */
+.search-stage:not(:has(.primary-island[data-morphing='true']))
+  > .search-greeting {
+  transition-delay: 0s;
+}
+
 .settings-destination {
   position: fixed;
   top: 8px;
@@ -510,14 +542,10 @@
   flex-direction: column;
   opacity: 0;
   visibility: hidden;
-  transition:
-    opacity 140ms ease-out,
-    visibility 0s 140ms;
 }
 .settings-page[data-active='true'] {
   opacity: 1;
   visibility: visible;
-  transition-delay: 0s;
 }
 .settings-page-header {
   display: flex;
@@ -573,14 +601,10 @@
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
-  transition:
-    opacity 140ms ease-out,
-    visibility 0s 140ms;
 }
 .settings-subpanel[data-active='true'] {
   opacity: 1;
   visibility: visible;
-  transition-delay: 0s;
 }
 .settings-appearance-controls {
   padding: 24px 32px 32px;
@@ -790,5 +814,33 @@
   [data-slot='dialog-overlay'],
   [data-slot='select-content'] {
     animation: none !important;
+  }
+}
+
+/* Radix retains presence/focus management; only its existing animation timing changes. */
+[data-slot='dialog-content'],
+[data-slot='dialog-overlay'],
+[data-slot='select-content'] {
+  animation-duration: var(--motion-popup);
+  animation-timing-function: var(--motion-ease);
+}
+[data-slot='sheet-content'][data-state],
+[data-slot='sheet-overlay'] {
+  animation-duration: var(--motion-island);
+  animation-timing-function: var(--motion-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='select-content'],
+  [data-slot='sheet-content'],
+  [data-slot='sheet-overlay'],
+  [data-slot='tooltip-content'] {
+    animation: none !important;
+    transition: none !important;
+  }
+  [data-category-pane],
+  .navigation-mode-layer {
+    will-change: auto;
   }
 }

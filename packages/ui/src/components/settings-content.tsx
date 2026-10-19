@@ -11,6 +11,7 @@ import {
   SidebarMenuItem,
   SidebarTrigger,
 } from './sidebar';
+import { useContentSwitch } from '../hooks/use-content-switch';
 import { SettingsTabs } from './settings-tabs';
 const WebsiteManagement = lazy(() =>
   import('./website-management').then((module) => ({
@@ -90,6 +91,7 @@ export function SettingsContent({
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const content = useContentSwitch(page);
   const [appearanceTab, setAppearanceTab] = useState('theme');
   const [sitesVisited, setSitesVisited] = useState(false);
   const [previewVisited, setPreviewVisited] = useState(false);
@@ -97,13 +99,17 @@ export function SettingsContent({
   if (visible && page === 'appearance' && !previewVisited)
     setPreviewVisited(true);
   useEffect(() => {
-    if (active)
+    if (active && content.displayed === page && content.phase === 'idle')
       ref.current
         ?.querySelector<HTMLElement>(`#settings-page-${page} h1`)
         ?.focus({ preventScroll: true });
-  }, [page, active]);
+  }, [page, active, content.displayed, content.phase]);
   return (
-    <div ref={ref} className="settings-content">
+    <div
+      ref={ref}
+      className="settings-content"
+      data-content-phase={content.phase}
+    >
       {sections
         .flatMap<{ id: SettingsPage; label: string }>(
           (section) => section.items,
@@ -114,9 +120,18 @@ export function SettingsContent({
             id={`settings-page-${item.id}`}
             data-settings-page={item.id}
             className="settings-page"
-            data-active={page === item.id}
-            aria-hidden={page !== item.id || undefined}
-            inert={page !== item.id}
+            ref={(node) => {
+              if (content.displayed === item.id) content.ref.current = node;
+            }}
+            data-active={content.displayed === item.id}
+            aria-hidden={
+              page !== item.id || content.displayed !== item.id || undefined
+            }
+            inert={
+              page !== item.id ||
+              content.displayed !== item.id ||
+              content.phase === 'exiting'
+            }
             aria-labelledby={`settings-title-${item.id}`}
           >
             <header className="settings-page-header">
@@ -205,7 +220,14 @@ export function SettingsContent({
                     </div>
                   }
                 >
-                  <WebsiteManagement active={active && page === 'sites'} />
+                  <WebsiteManagement
+                    active={
+                      active &&
+                      page === 'sites' &&
+                      content.displayed === 'sites' &&
+                      content.phase === 'idle'
+                    }
+                  />
                 </Suspense>
               )
             ) : (

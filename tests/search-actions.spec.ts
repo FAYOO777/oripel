@@ -1,15 +1,44 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome } from './settings-helpers';
 
 // Native background tabs need full Chromium; headless shell stalls these tabs
 // even for a standalone anchor on an otherwise empty HTTP page.
-test.use({ channel: 'chromium' });
+const test = base.extend({
+  browser: [
+    async ({ playwright, browserName }, use) => {
+      const browser = await playwright[browserName].launch(
+        browserName === 'chromium' ? { channel: 'chromium' } : {},
+      );
+      try {
+        await use(browser);
+      } finally {
+        await browser.close();
+      }
+    },
+    { scope: 'worker' },
+  ],
+});
 
 const inputOf = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
 const resultOf = (page: Page, name: RegExp) =>
   page.getByRole('listbox', { name: '搜索结果' }).getByRole('option', { name });
+
+async function waitForResults(page: Page, query: string) {
+  // The mocked online group can arrive during expansion and move local rows.
+  // Test native link actions on their settled targets, not between two layouts.
+  await expect(
+    resultOf(page, new RegExp(`${query} 官网 Google`)),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator('.search-suggestions')
+        .evaluate((node) => node.getAnimations().length),
+    )
+    .toBe(0);
+}
 
 test.beforeEach(async ({ page, context }) => {
   await mockSuggestions(page);
@@ -40,6 +69,7 @@ for (const action of ['modifier', 'middle'] as const) {
       await page.goto('/');
       const originalUrl = page.url();
       await inputOf(page).fill(query);
+      await waitForResults(page, query);
       const result = resultOf(page, name);
       await expect(result).toHaveAttribute('href', destination);
       expect(await result.evaluate((node) => node.tagName)).toBe('A');
@@ -79,6 +109,7 @@ test('plain click and Enter on a focused link each navigate exactly once in the 
   for (const action of ['click', 'enter']) {
     await page.goto('/');
     await inputOf(page).fill('github');
+    await waitForResults(page, 'github');
     const result = resultOf(page, /GitHub github.com/);
     let destinations = 0;
     const count = (request: import('@playwright/test').Request) => {
@@ -106,6 +137,7 @@ test('native link context menu and Meta-click are not cancelled by the applicati
 }) => {
   await page.goto('/');
   await inputOf(page).fill('github');
+  await waitForResults(page, 'github');
   const result = resultOf(page, /GitHub github.com/);
   await result.evaluate((node) => {
     node.addEventListener(
@@ -286,7 +318,12 @@ test('clicking blank wallpaper after a sidebar control restores input focus befo
 test('native composition after a wallpaper click commits Chinese once and preserves the prefix (not a real system IME test)', async ({
   page,
   context,
+  browserName,
 }) => {
+  test.skip(
+    browserName !== 'chromium',
+    'Chromium CDP composition transport only; real system IME still needs manual verification',
+  );
   await page.goto('/');
   const input = inputOf(page);
   await input.fill('已有 ');

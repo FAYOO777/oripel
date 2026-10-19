@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { animate } from 'motion/mini';
+import { motionCurve, motionTiming } from '../lib/motion';
 import { createPortal } from 'react-dom';
 import { useReducedMotion } from '../lib/category-motion';
 
@@ -67,6 +68,7 @@ export function SettingsIsland({
       // Finish layout while both CSS layers still have their previous targets.
       // In Gecko, starting a CSS transition before these reads can backdate the
       // later WAAPI start and skip the beginning on its first visible frame.
+      const timing = motionTiming(node, 'island');
       void node.offsetHeight;
       const play = () => {
         if (sequence.current !== version) return;
@@ -82,10 +84,21 @@ export function SettingsIsland({
             width: [from.width, bounds.width],
             height: [from.height, height],
           },
-          { duration: reduce || instant ? 0 : 0.4, ease: [0.22, 0.9, 0.3, 1] },
+          {
+            duration: reduce || instant ? 0 : Number(timing.duration) / 1000,
+            ease: motionCurve(timing.easing!),
+          },
         );
         animation.current = next;
-        void next.then(() => {
+        void next.then(async () => {
+          // A resize (or an interrupted shell) may finish geometry before its
+          // delayed incoming content. Don't restore focus or release layout
+          // while that content is still invisible. Reversals cancel these
+          // promises, and the sequence guard leaves the newer playback intact.
+          const content = [
+            ...node.querySelectorAll('.primary-home, .primary-settings'),
+          ].flatMap((layer) => layer.getAnimations());
+          await Promise.allSettled(content.map((effect) => effect.finished));
           if (sequence.current !== version || animation.current !== next)
             return;
           animation.current = null;
