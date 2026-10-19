@@ -964,6 +964,21 @@ html[data-theme-reveal]::view-transition-new(root) {
   );
 }
 
+/* Theme modes use a stronger neutral selected state than the shared accent
+   hover state. The brand color is limited to the small check badge. */
+.theme-option[data-state='on'] {
+  background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
+.theme-option[data-state='on']:hover {
+  background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.theme-option[data-state='on']:focus-visible {
+  border-color: var(--ring);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-theme: 0ms;

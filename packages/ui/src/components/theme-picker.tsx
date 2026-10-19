@@ -1,6 +1,7 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import type { ThemeMode } from '@fff/core/theme';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import { SelectionCheck } from './selection-check';
 
 const MODES = [
   { id: 'dark', label: '深色', icon: Moon },
@@ -41,10 +42,13 @@ export function ThemePicker({
             value={id}
             data-theme-option={id}
             aria-label={label}
-            className="justify-start"
+            className="theme-option justify-start"
           >
             <Icon aria-hidden="true" />
             {label}
+            {mode === id && (
+              <SelectionCheck tone="theme" className="ml-auto shrink-0" />
+            )}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Trash2, Upload } from 'lucide-react';
+import { ArrowUpRight, Trash2, Upload } from 'lucide-react';
 import {
   SOLID_BACKGROUNDS,
   normalizeHex,
@@ -17,6 +17,7 @@ import { AspectRatio } from './aspect-ratio';
 import { Button } from './button';
 import { Input } from './input';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import { SelectionCheck } from './selection-check';
 import {
   Dialog,
   DialogContent,
@@ -184,10 +185,7 @@ export function BackgroundPicker({
                   />
                 </AspectRatio>
                 {!background.wallpaperId && (
-                  <Check
-                    aria-hidden
-                    className="absolute right-2 bottom-2 size-4 rounded-full bg-black/60 text-white"
-                  />
+                  <SelectionCheck className="absolute right-2 bottom-2" />
                 )}
               </ToggleGroupItem>
               <p className="mt-2 text-xs text-muted-foreground">
@@ -209,10 +207,7 @@ export function BackgroundPicker({
                     <Thumbnail blob={item.thumbnail} />
                   </AspectRatio>
                   {background.wallpaperId === item.id && (
-                    <Check
-                      aria-hidden
-                      className="absolute right-2 bottom-2 size-4 rounded-full bg-black/60 text-white"
-                    />
+                    <SelectionCheck className="absolute right-2 bottom-2" />
                   )}
                 </ToggleGroupItem>
                 <div className="mt-1 flex min-w-0 items-center gap-1">
