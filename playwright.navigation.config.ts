@@ -5,6 +5,7 @@ export default defineConfig(base, {
   testMatch: [
     'navigation.spec.ts',
     'motion.spec.ts',
+    'content-motion.spec.ts',
     'search-actions.spec.ts',
     'bookmark-tree.spec.ts',
     'settings.spec.ts',

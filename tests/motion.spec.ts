@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { expectContentHandoff } from './content-motion-helpers';
 import { enterSettings, returnHome } from './settings-helpers';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
@@ -104,33 +105,6 @@ for (const width of [2560, 1200, 390]) {
   });
 }
 
-async function singleContentDuringSwitch(
-  page: Page,
-  selector: string,
-  button: string,
-) {
-  return page
-    .getByRole('tab', { name: button, exact: true })
-    .evaluate(async (node, selector) => {
-      (node as HTMLButtonElement).click();
-      const frames = [];
-      const begin = performance.now();
-      do {
-        await new Promise(requestAnimationFrame);
-        const visible = [...document.querySelectorAll(selector)].filter(
-          (node) => {
-            const style = getComputedStyle(node);
-            return (
-              style.visibility === 'visible' && Number(style.opacity) > 0.001
-            );
-          },
-        );
-        frames.push(visible.length);
-      } while (performance.now() - begin < 600);
-      return frames;
-    }, selector);
-}
-
 test('settings contents exit before entry, settle on the latest target and retain the preview', async ({
   page,
 }) => {
@@ -139,18 +113,15 @@ test('settings contents exit before entry, settle on the latest target and retai
   await page
     .locator('[data-testid=home-preview]')
     .evaluate((node) => node.setAttribute('data-retained', 'yes'));
-  const frames = await singleContentDuringSwitch(
-    page,
-    '.settings-subpanel',
-    '布局',
-  );
-  expect(Math.max(...frames)).toBe(1);
-  await page
-    .getByRole('tab', { name: '壁纸', exact: true })
-    .evaluate((node) => (node as HTMLButtonElement).click());
-  await page
-    .getByRole('tab', { name: '主题', exact: true })
-    .evaluate((node) => (node as HTMLButtonElement).click());
+  await expectContentHandoff({
+    root: page.locator('[data-settings-page=appearance] .settings-panels-body'),
+    panels: '.settings-subpanel',
+    trigger: page.getByRole('tab', { name: '布局', exact: true }),
+    from: 'theme',
+    to: 'layout',
+  });
+  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+  await page.getByRole('tab', { name: '主题', exact: true }).click();
   await expect(page.locator('.settings-panels-body')).toHaveAttribute(
     'data-content-phase',
     'idle',

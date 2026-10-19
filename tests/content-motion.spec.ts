@@ -1,0 +1,352 @@
+import { expect, test, type Page } from '@playwright/test';
+import { enterSettings } from './settings-helpers';
+import {
+  expectContentHandoff,
+  observeContentMotion,
+  recordContentHandoff,
+} from './content-motion-helpers';
+import { compactNavigation, useNavigationFixture } from './navigation-fixture';
+import { mockSuggestions } from './suggestion-fixture';
+
+test.beforeEach(async ({ page }) => {
+  await useNavigationFixture(page, compactNavigation);
+  await mockSuggestions(page);
+  await page.goto('/');
+  await enterSettings(page);
+});
+
+const appearanceTabs = { theme: '主题', layout: '布局', wallpaper: '壁纸' };
+const settingsPages = {
+  appearance: '外观',
+  sites: '网站与分类',
+  bookmarks: '书签',
+  general: '常规',
+};
+const appearanceRoot = (page: Page) =>
+  page.locator('[data-settings-page=appearance] .settings-panels-body');
+const pageRoot = (page: Page) => page.locator('.settings-content');
+
+async function settle(page: Page, id: string, primary = false) {
+  const root = primary ? pageRoot(page) : appearanceRoot(page);
+  await expect(root).toHaveAttribute('data-content-phase', 'idle');
+  await expect(root.locator(':scope > [data-active=true]')).toHaveAttribute(
+    'data-content-id',
+    id,
+  );
+}
+
+for (const [from, fromLabel] of Object.entries(appearanceTabs)) {
+  for (const [to, toLabel] of Object.entries(appearanceTabs)) {
+    if (from === to) continue;
+    test(`appearance ${from} → ${to} fades the actual outgoing and incoming panels`, async ({
+      page,
+    }, info) => {
+      await page.getByRole('tab', { name: fromLabel, exact: true }).click();
+      await settle(page, from);
+      const preview = page.getByTestId('home-preview');
+      const original = await preview.elementHandle();
+      const shell = await page.getByTestId('primary-island').boundingBox();
+      const samples = await expectContentHandoff({
+        root: appearanceRoot(page),
+        panels: '.settings-subpanel',
+        trigger: page.getByRole('tab', { name: toLabel, exact: true }),
+        from,
+        to,
+      });
+      await info.attach('exit and entry midpoint samples', {
+        body: JSON.stringify(samples),
+        contentType: 'application/json',
+      });
+      expect(
+        await preview.evaluate((node, original) => node === original, original),
+      ).toBe(true);
+      expect(await page.getByTestId('primary-island').boundingBox()).toEqual(
+        shell,
+      );
+      await expect(
+        page.getByRole('tab', { name: toLabel, exact: true }),
+      ).toHaveAttribute('aria-selected', 'true');
+    });
+  }
+}
+
+for (const [from, fromLabel] of Object.entries(settingsPages)) {
+  for (const [to, toLabel] of Object.entries(settingsPages)) {
+    if (from === to) continue;
+    test(`settings ${from} → ${to} follows the same content handoff contract`, async ({
+      page,
+    }) => {
+      const navigation = page.getByRole('navigation', { name: '设置导航' });
+      await navigation
+        .getByRole('button', { name: fromLabel, exact: true })
+        .click();
+      await settle(page, from, true);
+      await expectContentHandoff({
+        root: pageRoot(page),
+        panels: '.settings-page',
+        trigger: navigation.getByRole('button', { name: toLabel, exact: true }),
+        from,
+        to,
+      });
+      await expect(page.locator(`#settings-title-${to}`)).toBeFocused();
+    });
+  }
+}
+
+for (const reverse of [false, true]) {
+  test(`management secondary tabs ${reverse ? 'websites → categories' : 'categories → websites'} reuse the handoff`, async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: '网站与分类', exact: true }).click();
+    await settle(page, 'sites', true);
+    if (reverse) {
+      await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+      await expect(
+        page.locator(
+          '[data-settings-page=sites] .settings-subpanel[data-active=true]',
+        ),
+      ).toHaveAttribute('data-content-id', 'websites');
+      await expect(
+        page.locator('[data-settings-page=sites] .settings-panels-body'),
+      ).toHaveAttribute('data-content-phase', 'idle');
+    }
+    await expectContentHandoff({
+      root: page.locator('[data-settings-page=sites] .settings-panels-body'),
+      panels: '.settings-subpanel',
+      trigger: page.getByRole('tab', {
+        name: reverse ? '分类管理' : '网站管理',
+        exact: true,
+      }),
+      from: reverse ? 'websites' : 'categories',
+      to: reverse ? 'categories' : 'websites',
+    });
+  });
+}
+
+for (const phase of ['exiting', 'entering'] as const) {
+  for (const reverse of [false, true]) {
+    test(`${phase} interrupted by ${reverse ? 'reversal' : 'a third tab'} keeps the rendered opacity and latest target`, async ({
+      page,
+    }) => {
+      const root = appearanceRoot(page);
+      const probe = await observeContentMotion(root, '.settings-subpanel');
+      try {
+        await page.getByRole('tab', { name: '布局', exact: true }).click();
+        let index = 0;
+        await probe.sample(index, 0.5);
+        if (phase === 'entering') {
+          await probe.finish(index++);
+          await probe.sample(index, 0.5);
+        }
+        const to = reverse ? 'theme' : 'wallpaper';
+        await page
+          .getByRole('tab', { name: appearanceTabs[to], exact: true })
+          .click();
+        const start = await probe.sample(++index, 0);
+        const active = start.panels.find((panel) => panel.active)!;
+        expect(start.owner).toBe(phase === 'entering' ? 'layout' : 'theme');
+        expect(active.opacity).toBeCloseTo(0.5, 2);
+        expect(start.phase).toBe(
+          phase === 'exiting' && reverse ? 'entering' : 'exiting',
+        );
+        await probe.finish(index++);
+        if (!(phase === 'exiting' && reverse)) {
+          const entry = await probe.sample(index, 0.5);
+          expect(entry.owner).toBe(to);
+          expect(
+            entry.panels.find((panel) => panel.active)!.opacity,
+          ).toBeCloseTo(0.5, 2);
+          await probe.finish(index);
+        }
+        await settle(page, to);
+      } finally {
+        await probe.stop();
+      }
+    });
+  }
+}
+
+test('wallpaper preference updates and resizing do not restart the incoming panel or remount the preview', async ({
+  page,
+}) => {
+  const root = appearanceRoot(page);
+  const preview = await page.getByTestId('home-preview').elementHandle();
+  const probe = await observeContentMotion(root, '.settings-subpanel');
+  try {
+    await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+    await probe.sample(0, 0.5);
+    await probe.finish(0);
+    await probe.sample(1, 0.5);
+    await page
+      .getByRole('radio', { name: '使用深海背景', exact: true })
+      .click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const during = await probe.sample(1, 0.5);
+    expect(during.owner).toBe('wallpaper');
+    expect(during.panels.find((panel) => panel.active)!.opacity).toBeCloseTo(
+      0.5,
+      2,
+    );
+    expect(
+      await page.evaluate(() => window.contentMotionProbe!.animations.length),
+    ).toBe(2);
+    await probe.finish(1);
+    await settle(page, 'wallpaper');
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((node, old) => node === old, preview),
+    ).toBe(true);
+    await expect(page.locator('[data-preview-background]')).toHaveAttribute(
+      'data-preview-background',
+      'slate',
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  } finally {
+    await probe.stop();
+  }
+});
+
+test('keyboard activation and clicking the selected tab use the same handoff without extra animations', async ({
+  page,
+}) => {
+  const root = appearanceRoot(page);
+  const probe = await observeContentMotion(root, '.settings-subpanel');
+  try {
+    await page.getByRole('tab', { name: '主题', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    const exit = await probe.sample(0, 0.5);
+    expect(exit.owner).toBe('theme');
+    await probe.finish(0);
+    const entry = await probe.sample(1, 0.5);
+    expect(entry.owner).toBe('layout');
+    expect(entry.panels.find((panel) => panel.active)!.opacity).toBeCloseTo(
+      0.5,
+      2,
+    );
+    await probe.finish(1);
+    await settle(page, 'layout');
+    await page.getByRole('tab', { name: '布局', exact: true }).click();
+    expect(
+      await page.evaluate(() => window.contentMotionProbe!.animations.length),
+    ).toBe(2);
+  } finally {
+    await probe.stop();
+  }
+});
+
+for (const phase of ['exiting', 'entering'] as const) {
+  test(`enabling reduced motion during ${phase} cancels the handoff and reveals the latest target`, async ({
+    page,
+  }) => {
+    const root = appearanceRoot(page);
+    const probe = await observeContentMotion(root, '.settings-subpanel');
+    try {
+      await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+      await probe.sample(0, 0.5);
+      if (phase === 'entering') {
+        await probe.finish(0);
+        await probe.sample(1, 0.5);
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await settle(page, 'wallpaper');
+      await expect(root.locator('[data-content-id=wallpaper]')).toHaveCSS(
+        'opacity',
+        '1',
+      );
+      expect(
+        await root
+          .locator('.settings-subpanel')
+          .evaluateAll(
+            (nodes) => nodes.flatMap((node) => node.getAnimations()).length,
+          ),
+      ).toBe(0);
+    } finally {
+      await probe.stop();
+    }
+  });
+}
+
+test('reduced motion switches every appearance tab immediately without an initial content animation', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const root = appearanceRoot(page);
+  for (const [id, label] of Object.entries(appearanceTabs)) {
+    await page.getByRole('tab', { name: label, exact: true }).click();
+    await settle(page, id);
+    expect(
+      await root
+        .locator('.settings-subpanel')
+        .evaluateAll(
+          (nodes) => nodes.flatMap((node) => node.getAnimations()).length,
+        ),
+    ).toBe(0);
+  }
+});
+
+for (const viewport of [
+  { width: 2560, height: 1440 },
+  { width: 1200, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`natural content fades remain continuous across all appearance directions at ${viewport.width}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    const root = appearanceRoot(page);
+    const preview = await page.getByTestId('home-preview').elementHandle();
+    const traces = [];
+    // Every directed pair, including both directions involving the last tab.
+    for (const to of [
+      'layout',
+      'wallpaper',
+      'theme',
+      'wallpaper',
+      'layout',
+      'theme',
+    ]) {
+      const frames = await recordContentHandoff(
+        root,
+        '.settings-subpanel',
+        () =>
+          page
+            .getByRole('tab', {
+              name: appearanceTabs[to as keyof typeof appearanceTabs],
+              exact: true,
+            })
+            .click(),
+      );
+      traces.push({ to, frames });
+      for (const phase of ['exiting', 'entering']) {
+        expect(
+          frames.some(
+            (frame) =>
+              frame.phase === phase &&
+              frame.opacity > 0.05 &&
+              frame.opacity < 0.95,
+          ),
+          `${to} needs a visible intermediate ${phase} frame`,
+        ).toBe(true);
+      }
+      expect(
+        frames.every((frame) => frame.visible <= 1 && !frame.overflow),
+      ).toBe(true);
+      expect(frames.at(-1)!.active).toBe(to);
+      expect(frames.at(-1)!.opacity).toBe(1);
+    }
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((node, old) => node === old, preview),
+    ).toBe(true);
+    await info.attach('natural content handoffs', {
+      body: JSON.stringify(traces),
+      contentType: 'application/json',
+    });
+  });
+}

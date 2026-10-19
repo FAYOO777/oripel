@@ -119,10 +119,9 @@ export function SettingsContent({
             key={item.id}
             id={`settings-page-${item.id}`}
             data-settings-page={item.id}
+            data-content-id={item.id}
             className="settings-page"
-            ref={(node) => {
-              if (content.displayed === item.id) content.ref.current = node;
-            }}
+            ref={content.panelRef(item.id)}
             data-active={content.displayed === item.id}
             aria-hidden={
               page !== item.id || content.displayed !== item.id || undefined

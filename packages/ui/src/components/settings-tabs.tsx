@@ -110,9 +110,8 @@ export function SettingsTabs({
               key={tab.id}
               value={tab.id}
               forceMount
-              ref={(node) => {
-                if (content.displayed === tab.id) content.ref.current = node;
-              }}
+              data-content-id={tab.id}
+              ref={content.panelRef(tab.id)}
               data-active={content.displayed === tab.id}
               aria-hidden={
                 value !== tab.id || content.displayed !== tab.id || undefined

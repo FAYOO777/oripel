@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionTiming } from '../lib/motion';
 
@@ -6,7 +6,22 @@ import { motionTiming } from '../lib/motion';
 // time. Like category lists, interrupted transitions continue from their pose.
 export function useContentSwitch<T extends string>(target: T) {
   const reduce = useReducedMotion();
-  const ref = useRef<HTMLElement>(null);
+  const panels = useRef(new Map<T, HTMLElement>());
+  const callbacks = useRef(new Map<T, (node: HTMLElement | null) => void>());
+  // Radix Presence keeps its composed ref stable: changing a ref callback's
+  // closure does not re-register the active node. Register every panel by ID
+  // once, then resolve the displayed panel when the transition phase changes.
+  const panelRef = useCallback((id: T) => {
+    let callback = callbacks.current.get(id);
+    if (!callback) {
+      callback = (node) => {
+        if (node) panels.current.set(id, node);
+        else panels.current.delete(id);
+      };
+      callbacks.current.set(id, callback);
+    }
+    return callback;
+  }, []);
   const animation = useRef<{ id: T; value: Animation } | null>(null);
   const [state, setState] = useState({
     active: target,
@@ -23,15 +38,14 @@ export function useContentSwitch<T extends string>(target: T) {
     });
   }
   useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node) return;
+    const node = panels.current.get(state.active);
     const from =
-      animation.current?.id === state.active
+      node && animation.current?.id === state.active
         ? Number(getComputedStyle(node).opacity)
         : undefined;
     animation.current?.value.cancel();
     animation.current = null;
-    if (reduce || state.phase === 'idle') return;
+    if (!node || reduce || state.phase === 'idle') return;
     const exiting = state.phase === 'exiting';
     const next = node.animate(
       [{ opacity: from ?? (exiting ? 1 : 0) }, { opacity: exiting ? 0 : 1 }],
@@ -48,5 +62,5 @@ export function useContentSwitch<T extends string>(target: T) {
     };
   }, [state, reduce]);
   useLayoutEffect(() => () => animation.current?.value.cancel(), []);
-  return { ref, displayed: state.active, phase: state.phase };
+  return { panelRef, displayed: state.active, phase: state.phase };
 }
