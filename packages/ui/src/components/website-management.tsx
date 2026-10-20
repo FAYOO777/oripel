@@ -944,23 +944,24 @@ function WebsiteRow({
       >
         <GripVertical />
       </Button>
-      <WebsiteIcon
-        site={site}
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-      <div className="min-w-0 flex-1">
-        <a
-          href={site.url}
-          className="block truncate text-sm font-medium hover:underline"
-        >
-          {site.name}
-        </a>
-        <p
-          className="mt-1 truncate text-xs text-muted-foreground"
-          title={site.url}
-        >
-          {formatResultUrl(site.url)}
-        </p>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="grid size-7 shrink-0 place-items-center">
+          <WebsiteIcon site={site} className="size-5 text-muted-foreground" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <a
+            href={site.url}
+            className="block truncate text-sm font-medium hover:underline"
+          >
+            {site.name}
+          </a>
+          <p
+            className="mt-1 truncate text-xs text-muted-foreground"
+            title={site.url}
+          >
+            {formatResultUrl(site.url)}
+          </p>
+        </div>
       </div>
       <Button
         variant="ghost"
