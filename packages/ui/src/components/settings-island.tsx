@@ -43,6 +43,8 @@ export function SettingsIsland({
       const from = node.getBoundingClientRect();
       animation.current?.stop();
       animation.current = null;
+      // Capture the settled viewport pose before releasing its CSS constraints.
+      node.removeAttribute('data-settings-settled');
       const homeBounds = anchor.getBoundingClientRect();
       const settingsBounds = target.getBoundingClientRect();
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
@@ -59,9 +61,9 @@ export function SettingsIsland({
             getComputedStyle(node.querySelector('.search-island')!).minHeight,
           );
       Object.assign(node.style, {
-        position: 'absolute',
-        left: `${from.x - homeBounds.x}px`,
-        top: `${from.y - homeBounds.y}px`,
+        position: 'fixed',
+        left: `${from.x}px`,
+        top: `${from.y}px`,
         width: `${from.width}px`,
         height: `${from.height}px`,
       });
@@ -79,8 +81,8 @@ export function SettingsIsland({
         const next = animate(
           node,
           {
-            left: [from.x - homeBounds.x, bounds.x - homeBounds.x],
-            top: [from.y - homeBounds.y, bounds.y - homeBounds.y],
+            left: [from.x, bounds.x],
+            top: [from.y, bounds.y],
             width: [from.width, bounds.width],
             height: [from.height, height],
           },
@@ -102,17 +104,12 @@ export function SettingsIsland({
           if (sequence.current !== version || animation.current !== next)
             return;
           animation.current = null;
-          if (!expanded) {
-            for (const property of [
-              'position',
-              'left',
-              'top',
-              'width',
-              'height',
-              '--home-width',
-            ])
-              node.style.removeProperty(property);
-          }
+          // Stable settings share the destination's responsive viewport insets.
+          // No pixel offset remains tied to the movable home/search anchor.
+          if (expanded) node.setAttribute('data-settings-settled', '');
+          for (const property of ['position', 'left', 'top', 'width', 'height'])
+            node.style.removeProperty(property);
+          if (!expanded) node.style.removeProperty('--home-width');
           onSettled(expanded);
         });
       };
@@ -140,7 +137,18 @@ export function SettingsIsland({
       move();
     previous.current = expanded;
     const resized = () => {
-      if (expanded || animation.current || playbackFrame.current !== null)
+      if (expanded && node.hasAttribute('data-settings-settled')) {
+        // Outer geometry follows CSS immediately; only the clipped content's
+        // target height needs refreshing when the viewport itself resizes.
+        node.style.setProperty(
+          '--settings-viewport-height',
+          `${target.getBoundingClientRect().height}px`,
+        );
+      } else if (
+        expanded ||
+        animation.current ||
+        playbackFrame.current !== null
+      )
         move(true);
     };
     // The responsive Sidebar may restore its canvas space after window.resize.
@@ -148,13 +156,14 @@ export function SettingsIsland({
     let width = canvas.clientWidth;
     let anchorWidth = anchor.clientWidth;
     const observer = new ResizeObserver(() => {
+      const canvasChanged = canvas.clientWidth !== width;
       if (canvas.clientWidth === width && anchor.clientWidth === anchorWidth)
         return;
       width = canvas.clientWidth;
       anchorWidth = anchor.clientWidth;
-      // Search presets move the centered home anchor without resizing main.
-      // Rebase the expanded shell against the same settings destination so its
-      // viewport geometry stays independent of the homepage search width.
+      // Anchor changes can retarget an in-flight morph, but settled settings
+      // never need a position correction when a search preset changes.
+      if (!canvasChanged && node.hasAttribute('data-settings-settled')) return;
       resized();
     });
     observer.observe(canvas);

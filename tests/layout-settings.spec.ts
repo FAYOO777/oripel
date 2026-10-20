@@ -65,11 +65,37 @@ test('search width changes preview / homepage without moving expanded settings',
       return { left, top, width, height, right };
     });
   const baseline = await geometry();
+  // Observe actual intermediate frames, before ResizeObserver can conceal a
+  // temporary anchor-relative displacement with an instant correction.
+  const recorder = await island.evaluateHandle((node) => {
+    let active = true;
+    const frames: {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      right: number;
+    }[] = [];
+    const sample = () => {
+      if (!active) return;
+      const { left, top, width, height, right } = node.getBoundingClientRect();
+      frames.push({ left, top, width, height, right });
+      requestAnimationFrame(sample);
+    };
+    sample();
+    return {
+      stop: () => {
+        active = false;
+        return frames;
+      },
+    };
+  });
   const measurements = [];
   for (const [label, preset, width] of [
     ['紧凑', 'compact', 480],
     ['标准', 'standard', 540],
     ['宽敞', 'spacious', 600],
+    ['紧凑', 'compact', 480],
   ] as const) {
     await search.getByRole('radio', { name: label, exact: true }).click();
     await expect(root).toHaveAttribute('data-search-width', preset);
@@ -93,6 +119,13 @@ test('search width changes preview / homepage without moving expanded settings',
     await expect(preview).toHaveAttribute('data-retained', 'yes');
     measurements.push({ preset, previewSearchWidth: width, ...measured });
   }
+  const frames = await recorder.evaluate((recorder) => recorder.stop());
+  await recorder.dispose();
+  expect(frames.length).toBeGreaterThan(4);
+  for (const frame of frames)
+    for (const key of ['left', 'top', 'width', 'height', 'right'] as const)
+      expect(Math.abs(frame[key] - baseline[key])).toBeLessThan(0.5);
+  await search.getByRole('radio', { name: '宽敞', exact: true }).click();
   await returnHome(page);
   await expect(page.locator('#search-canvas > .search-stage')).toHaveCSS(
     'width',
@@ -142,6 +175,7 @@ test('search width changes preview / homepage without moving expanded settings',
     baseline,
     measurements,
     widerNavigation,
+    frames,
   };
   await testInfo.attach('settings-layout-geometry', {
     body: JSON.stringify(report, null, 2),

@@ -280,10 +280,13 @@
 .search-stage {
   position: absolute;
   top: calc(var(--home-canvas-height, 100svh) / 2 - 5rem);
-  left: 50%;
+  left: 0;
+  right: 0;
   width: calc(100% - 2rem);
   max-width: var(--search-width);
-  transform: translateX(-50%);
+  /* Center without a transform containing block: the morphing shell uses
+     viewport coordinates, independent of the home search maximum width. */
+  margin-inline: auto;
 }
 
 .search-island {
@@ -515,12 +518,19 @@
   transition-delay: 0s;
 }
 
-.settings-destination {
+.settings-destination,
+.primary-island[data-settings-settled] {
   position: fixed;
   top: 8px;
   bottom: 8px;
   left: var(--navigation-width);
   right: 8px;
+}
+.primary-island[data-settings-settled] {
+  width: auto;
+  height: auto;
+}
+.settings-destination {
   visibility: hidden;
   pointer-events: none;
 }
@@ -797,7 +807,8 @@
   }
 }
 @media (max-width: 767px) {
-  .settings-destination {
+  .settings-destination,
+  .primary-island[data-settings-settled] {
     left: 8px;
   }
   .settings-page-header {
