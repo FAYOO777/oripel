@@ -111,7 +111,7 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 ## 内容管理导航岛预览
 
-「网站与分类」复用 `SettingsTabs` 的固定侧栏，左侧 35% 管理、右侧 65% 预览；窄窗口上下排列。两个管理面板分别使用共享 `ScrollArea`，网站排序的 `layoutScroll` 挂在实际 Viewport 上，不再嵌套列表滚动条。
+「网站与分类」复用 `SettingsTabs` 的固定侧栏，左侧 35% 管理、右侧 65% 预览；窄窗口上下排列。两个管理面板分别使用共享 `ScrollArea`，分类与网站排序的 `layoutScroll` 挂在实际 Viewport 上，不再嵌套列表滚动条。分类管理左侧提供手柄及键盘排序，右侧预览同步保存后的顺序。
 
 `resource-sidebar.tsx` 的 `NavigationIslandPreview` 使用首页同一 `ResourceNavigation`，以普通文档流外框承载，不复制导航岛 JSX，也不嵌套首页应用。实际宽度继承 `--navigation-width` 并扣除既有两侧外边距；预览不横向拉伸，面板 ID 与首页隔离。
 

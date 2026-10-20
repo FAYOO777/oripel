@@ -1,8 +1,17 @@
-import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from 'react';
 import { motion, Reorder, useDragControls } from 'motion/react';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   categorySites,
+  mergeCategoryOrder,
   orderedCategories,
   type FavoriteCategory,
   type FavoriteWebsite,
@@ -114,12 +123,12 @@ export function WebsiteManagement({ active }: { active: boolean }) {
               <ScrollArea
                 className="settings-controls-scroll"
                 viewportProps={{
-                  className: 'management-controls',
+                  asChild: true,
                   role: 'region',
                   'aria-label': '分类管理内容',
                 }}
               >
-                <div>
+                <motion.div layoutScroll className="management-controls">
                   <div className="management-toolbar">
                     <div>
                       <h2
@@ -129,8 +138,11 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                       >
                         分类管理
                       </h2>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        按首页分类顺序排列，可在首页拖动非空分类调整顺序。
+                      <p
+                        id="category-order-help"
+                        className="mt-2 text-sm text-muted-foreground"
+                      >
+                        拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
                       </p>
                     </div>
                     <Button
@@ -147,77 +159,44 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                     </Button>
                   </div>
                   {categories.length ? (
-                    <ol aria-label="分类列表" className="management-list">
-                      {categories.map((item, index) => {
-                        const count = catalog.sites.filter(
-                          (s) => s.category === item.id,
-                        ).length;
-                        return (
-                          <li
-                            key={item.id}
-                            data-category-id={item.id}
-                            className="management-category-row"
-                          >
-                            <span
-                              className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
-                              aria-label={`排序 ${index + 1}`}
-                            >
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium">
-                                {item.name}
-                              </p>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
-                              </p>
-                            </div>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`重命名分类 ${item.name}`}
-                              title="重命名"
-                              onClick={(e) =>
-                                open(
-                                  {
-                                    type: 'category',
-                                    id: item.id,
-                                    category: '',
-                                  },
-                                  e.currentTarget,
-                                )
-                              }
-                            >
-                              <Pencil />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`删除分类 ${item.name}`}
-                              title="删除分类"
-                              onClick={(e) =>
-                                open(
-                                  {
-                                    type: 'delete-category',
-                                    id: item.id,
-                                    category: item.id,
-                                  },
-                                  e.currentTarget,
-                                )
-                              }
-                            >
-                              <Trash2 />
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ol>
+                    <CategoryOrder
+                      categories={categories}
+                      sites={catalog.sites}
+                      active={active && tab === 'categories' && !editor}
+                      onOrder={(ids) => {
+                        // Pin even the initial/fallback selection before the first item changes.
+                        setViewing(category);
+                        change((current) => {
+                          const latest = favoriteCatalog(current).categories;
+                          const valid = [...new Set(ids)].filter((id) =>
+                            latest.some((item) => item.id === id),
+                          );
+                          return {
+                            ...current,
+                            categoryOrder: mergeCategoryOrder(
+                              current.categoryOrder,
+                              valid,
+                              latest,
+                            ),
+                          };
+                        }, '分类顺序已保存。');
+                      }}
+                      onEdit={(id, element) =>
+                        open({ type: 'category', id, category: '' }, element)
+                      }
+                      onDelete={(id, element) =>
+                        open(
+                          { type: 'delete-category', id, category: id },
+                          element,
+                        )
+                      }
+                    />
                   ) : (
                     <p className="py-8 text-sm text-muted-foreground">
                       还没有分类，新增分类后即可添加网站。
                     </p>
                   )}
-                </div>
+                </motion.div>
               </ScrollArea>
             ),
           },
@@ -410,6 +389,227 @@ export function WebsiteManagement({ active }: { active: boolean }) {
         )}
       </Dialog>
     </div>
+  );
+}
+
+function CategoryOrder({
+  categories,
+  sites,
+  active,
+  onOrder,
+  onEdit,
+  onDelete,
+}: {
+  categories: FavoriteCategory[];
+  sites: FavoriteWebsite[];
+  active: boolean;
+  onOrder: (ids: string[]) => void;
+  onEdit: (id: string, element: HTMLElement) => void;
+  onDelete: (id: string, element: HTMLElement) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const pending = useRef<string[] | null>(null);
+  const ids = [
+    ...new Set([
+      ...(draft ?? []).filter((id) =>
+        categories.some((item) => item.id === id),
+      ),
+      ...categories.map((item) => item.id),
+    ]),
+  ];
+  const cancel = useCallback(() => {
+    pending.current = null;
+    setDraft(null);
+  }, []);
+  const finish = () => {
+    const next = pending.current;
+    cancel();
+    if (next && active && !list.current?.closest('[inert]')) onOrder(next);
+  };
+  return (
+    <div ref={list}>
+      <Reorder.Group
+        as="ol"
+        axis="y"
+        values={ids}
+        onReorder={(next) => {
+          pending.current = next;
+          setDraft(next);
+        }}
+        aria-label="分类列表"
+        className="management-list"
+      >
+        {ids.map((id, index) => {
+          const item = categories.find((category) => category.id === id)!;
+          return (
+            <CategoryRow
+              key={id}
+              item={item}
+              index={index}
+              count={sites.filter((site) => site.category === id).length}
+              list={list}
+              active={active}
+              onEnd={finish}
+              onCancel={cancel}
+              onMove={(direction) => {
+                const to = index + direction;
+                if (!active || to < 0 || to >= ids.length) return;
+                const next = [...ids];
+                [next[index], next[to]] = [next[to]!, next[index]!];
+                onOrder(next);
+              }}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          );
+        })}
+      </Reorder.Group>
+    </div>
+  );
+}
+
+function CategoryRow({
+  item,
+  index,
+  count,
+  list,
+  active,
+  onEnd,
+  onCancel,
+  onMove,
+  onEdit,
+  onDelete,
+}: {
+  item: FavoriteCategory;
+  index: number;
+  count: number;
+  list: RefObject<HTMLDivElement | null>;
+  active: boolean;
+  onEnd: () => void;
+  onCancel: () => void;
+  onMove: (direction: number) => void;
+  onEdit: (id: string, element: HTMLElement) => void;
+  onDelete: (id: string, element: HTMLElement) => void;
+}) {
+  const drag = useDragControls();
+  const reduce = useReducedMotion();
+  const dragging = useRef(false);
+  const handle = useRef<HTMLButtonElement>(null);
+  const keyboardMove = useRef(false);
+  const cancelDrag = useCallback(() => {
+    // Clear the pending write before Motion can dispatch a late drag-end.
+    dragging.current = false;
+    onCancel();
+    drag.cancel();
+  }, [drag, onCancel]);
+  useLayoutEffect(() => {
+    if (!active) cancelDrag();
+    return cancelDrag;
+  }, [active, cancelDrag]);
+  useLayoutEffect(() => {
+    if (!keyboardMove.current) return;
+    handle.current?.focus({ preventScroll: true });
+    handle.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (reduce) keyboardMove.current = false;
+  }, [index, reduce]);
+  return (
+    <Reorder.Item
+      value={item.id}
+      layout="position"
+      initial={false}
+      dragListener={false}
+      dragControls={drag}
+      dragConstraints={list}
+      dragElastic={0}
+      dragMomentum={false}
+      onDragStart={() => {
+        dragging.current = true;
+      }}
+      onDragEnd={() => {
+        dragging.current = false;
+        onEnd();
+      }}
+      onPointerCancel={cancelDrag}
+      onLayoutAnimationComplete={() => {
+        if (!keyboardMove.current) return;
+        handle.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        keyboardMove.current = false;
+      }}
+      transition={{
+        type: 'tween',
+        duration: reduce ? 0 : 0.15,
+        ease: 'easeOut',
+      }}
+      className="management-category-row"
+      data-category-id={item.id}
+    >
+      <Button
+        ref={handle}
+        variant="ghost"
+        size="icon"
+        className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        aria-label={`调整分类 ${item.name} 顺序`}
+        aria-describedby="category-order-help"
+        onPointerDown={(event) => {
+          if (
+            active &&
+            event.button === 0 &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+          ) {
+            event.currentTarget.focus({ preventScroll: true });
+            drag.start(event, { distanceThreshold: 6 });
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelDrag();
+          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (dragging.current) return;
+            keyboardMove.current = true;
+            onMove(event.key === 'ArrowUp' ? -1 : 1);
+          }
+        }}
+      >
+        <GripVertical />
+      </Button>
+      <span
+        className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
+        aria-label={`排序 ${index + 1}`}
+      >
+        {String(index + 1).padStart(2, '0')}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium" title={item.name}>
+          {item.name}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
+        </p>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`重命名分类 ${item.name}`}
+        title="重命名"
+        onClick={(event) => onEdit(item.id, event.currentTarget)}
+      >
+        <Pencil />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`删除分类 ${item.name}`}
+        title="删除分类"
+        onClick={(event) => onDelete(item.id, event.currentTarget)}
+      >
+        <Trash2 />
+      </Button>
+    </Reorder.Item>
   );
 }
 

@@ -762,6 +762,11 @@
   min-width: 0;
   padding: 24px 32px 32px;
 }
+/* Bound Radix's measuring table to the viewport so long labels can truncate. */
+.website-management .management-controls > div {
+  width: 100%;
+  table-layout: fixed;
+}
 .website-management .management-toolbar {
   flex-wrap: wrap;
   gap: 12px;
