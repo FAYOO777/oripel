@@ -9,6 +9,7 @@ import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
 import { LayoutPicker } from './layout-picker';
+import { ScrollArea } from './scroll-area';
 import type { ThemeMode } from '@fff/core/theme';
 import {
   SidebarGroup,
@@ -169,21 +170,30 @@ export function SettingsContent({
             </header>
             {item.id === 'appearance' ? (
               <div className="settings-appearance">
-                <div className="settings-controls-scroll settings-appearance-controls space-y-10">
-                  <ThemePicker
-                    mode={preferences.themeMode}
-                    onChange={onThemeChange}
-                  />
-                  <LayoutPicker
-                    layout={preferences.layout}
-                    onChange={onLayoutChange}
-                  />
-                  <BackgroundPicker
-                    background={backgroundSettings(preferences)}
-                    active={visible && page === 'appearance'}
-                    onChange={onBackgroundChange}
-                  />
-                </div>
+                <ScrollArea
+                  className="settings-controls-scroll"
+                  viewportProps={{
+                    className: 'settings-appearance-controls',
+                    role: 'region',
+                    'aria-label': '外观设置内容',
+                  }}
+                >
+                  <div className="space-y-10">
+                    <ThemePicker
+                      mode={preferences.themeMode}
+                      onChange={onThemeChange}
+                    />
+                    <LayoutPicker
+                      layout={preferences.layout}
+                      onChange={onLayoutChange}
+                    />
+                    <BackgroundPicker
+                      background={backgroundSettings(preferences)}
+                      active={visible && page === 'appearance'}
+                      onChange={onBackgroundChange}
+                    />
+                  </div>
+                </ScrollArea>
                 {previewVisited ? (
                   <HomePreview
                     preferences={preferences}
