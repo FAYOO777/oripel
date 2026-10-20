@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { expectContentHandoff } from './content-motion-helpers';
+import {
+  expectContentHandoff,
+  observeContentMotion,
+} from './content-motion-helpers';
 import { enterSettings, returnHome } from './settings-helpers';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
@@ -7,6 +10,54 @@ import { mockSuggestions } from './suggestion-fixture';
 test.beforeEach(async ({ page }) => {
   await useNavigationFixture(page, compactNavigation);
   await mockSuggestions(page);
+});
+
+test('minified seconds preserve category and settings content timings', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // Reproduce production CSS serialization without changing the actual timings.
+  await page.evaluate(() => {
+    const style = document.documentElement.style;
+    style.setProperty('--motion-content-half', '.225s');
+    style.setProperty('--motion-content', '.45s');
+    style.setProperty('--motion-island', '.6s');
+  });
+  const categoryRoot = page.locator('[data-category-viewport]');
+  const category = await observeContentMotion(
+    categoryRoot,
+    '[data-category-pane]',
+  );
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  expect((await category.sample(0, 0.5)).duration).toBe(225);
+  expect(
+    await page
+      .locator('[data-category-indicator]')
+      .evaluate(
+        (node) => node.getAnimations()[0]!.effect!.getTiming().duration,
+      ),
+  ).toBe(450);
+  await category.finish(0);
+  expect((await category.sample(1, 0.5)).duration).toBe(225);
+  await category.finish(1);
+  await expect(categoryRoot).toHaveAttribute('data-phase', 'idle');
+  await category.stop();
+
+  await enterSettings(page);
+  const root = page.locator('.settings-content');
+  const settings = await observeContentMotion(root, '.settings-page');
+  await page.getByRole('button', { name: '书签', exact: true }).click();
+  const exit = await settings.sample(0, 0.5);
+  expect(exit.duration).toBe(225);
+  expect(exit.panels.find((panel) => panel.active)?.opacity).toBeCloseTo(0.5);
+  await settings.finish(0);
+  const entry = await settings.sample(1, 0.5);
+  expect(entry.duration).toBe(225);
+  expect(entry.owner).toBe('bookmarks');
+  expect(entry.panels.find((panel) => panel.active)?.opacity).toBeCloseTo(0.5);
+  await settings.finish(1);
+  await expect(root).toHaveAttribute('data-content-phase', 'idle');
+  await settings.stop();
 });
 
 for (const width of [2560, 1200, 390]) {

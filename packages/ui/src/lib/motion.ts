@@ -5,8 +5,11 @@ export function motionTiming(
   kind: 'island' | 'content' | 'content-half' | 'background',
 ): KeyframeAnimationOptions {
   const style = getComputedStyle(node);
+  const duration = style.getPropertyValue(`--motion-${kind}`).trim();
   return {
-    duration: Number.parseFloat(style.getPropertyValue(`--motion-${kind}`)),
+    // Production CSS can minify 225ms to .225s; WAAPI always expects milliseconds.
+    duration:
+      Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000),
     easing: style.getPropertyValue('--motion-ease').trim(),
   };
 }
