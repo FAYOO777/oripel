@@ -826,9 +826,9 @@ test('wallpaper effects follow the resolved theme without restarting backgrounds
     page.locator('[data-search-background] > .search-greeting'),
     preview(page).locator('.search-greeting'),
   ];
-  for (const [label, mode, rgb, foreground, endpoint] of [
-    ['深色', 'dark', '0, 0, 0', 'rgb(255, 255, 255)', '较暗'],
-    ['浅色', 'light', '255, 255, 255', 'rgb(21, 24, 25)', '较亮'],
+  for (const [label, mode, rgb, endpoint] of [
+    ['深色', 'dark', '0, 0, 0', '较暗'],
+    ['浅色', 'light', '255, 255, 255', '较亮'],
   ] as const) {
     await theme.getByRole('radio', { name: label, exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', mode!);
@@ -856,7 +856,12 @@ test('wallpaper effects follow the resolved theme without restarting backgrounds
         );
       }
       for (const greeting of greetings)
-        await expect(greeting).toHaveCSS('color', foreground!);
+        await expect(greeting).toHaveCSS(
+          'color',
+          mode === 'light' && strength > 0
+            ? 'rgb(0, 0, 0)'
+            : 'rgb(255, 255, 255)',
+        );
       if (strength === 50)
         await page.screenshot({ path: `.output/wallpaper-theme/${mode}.png` });
     }
@@ -870,7 +875,7 @@ test('wallpaper effects follow the resolved theme without restarting backgrounds
     );
     await expect(preview(page).locator('.search-greeting')).toHaveCSS(
       'color',
-      colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(21, 24, 25)',
+      colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)',
     );
   }
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
@@ -912,7 +917,7 @@ test('wallpaper effects follow the resolved theme without restarting backgrounds
   ] as const) {
     await page.getByRole('radio', { name: label, exact: true }).click();
     for (const greeting of greetings) {
-      await expect(greeting).toHaveCSS('color', foreground!);
+      await expect(greeting).toHaveCSS('color', foreground);
       await expect(greeting).toHaveCSS('text-shadow', 'none');
     }
   }

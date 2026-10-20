@@ -111,7 +111,9 @@
   --canvas-foreground: #fff;
   --wallpaper-overlay-rgb: 255 255 255;
   --wallpaper-foreground: #151819;
-  --wallpaper-text-shadow: 0 1px 3px #fffc, 0 0 8px #fff8;
+  --greeting-dark-text-shadow: 0 1px 3px #fffc, 0 0 8px #fff8;
+  --greeting-light-text-shadow: 0 1px 3px #000, 0 0 8px #0008;
+  --wallpaper-text-shadow: var(--greeting-dark-text-shadow);
   --brand: #a93f3f;
   --navigation-width: 17rem;
   --search-width: 33.75rem;
@@ -138,7 +140,7 @@
   color-scheme: dark;
   --wallpaper-overlay-rgb: 0 0 0;
   --wallpaper-foreground: #fff;
-  --wallpaper-text-shadow: 0 1px 3px #000, 0 0 8px #0008;
+  --wallpaper-text-shadow: var(--greeting-light-text-shadow);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

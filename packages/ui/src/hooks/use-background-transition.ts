@@ -4,6 +4,7 @@ import { solidForeground, type BackgroundSettings } from '@fff/core/background';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionCurve, motionTiming } from '../lib/motion';
 import type { RetainWallpaper } from './use-wallpaper';
+import { GreetingContrast } from '../lib/greeting-contrast';
 
 type Tween = { from: number; started: number };
 type ColorTween = { from: string; to: string; started: number };
@@ -37,7 +38,7 @@ export class BackgroundTransition {
   private layers: Layer[];
   private nextId = 0;
   private listeners = new Set<() => void>();
-  private canvases = new Set<HTMLElement>();
+  private canvases = new Map<HTMLElement, GreetingContrast>();
   private frame: number | null = null;
   private duration = 600;
   private ease = cubicBezier(0.45, 0, 0.55, 1);
@@ -80,17 +81,29 @@ export class BackgroundTransition {
     };
   }
   attachCanvas(node: HTMLElement) {
-    this.canvases.add(node);
+    const contrast = new GreetingContrast(node, this.requestPaint);
+    this.canvases.set(node, contrast);
     this.paint();
     return () => {
+      contrast.dispose();
       this.canvases.delete(node);
     };
   }
+  refreshContrast() {
+    for (const contrast of this.canvases.values()) contrast.invalidateStyles();
+    this.paint();
+  }
+  private requestPaint = (immediate = false) => {
+    if (immediate) this.paint();
+    else if (this.frame === null) this.frame = requestAnimationFrame(this.run);
+  };
   private paintLayer(layer: Layer, node: HTMLElement) {
     node.style.setProperty('--background-layer-opacity', `${layer.opacity}`);
     node.style.setProperty('--background-layer-color', layer.color);
   }
   private paint() {
+    // Batch geometry/style reads before any background or greeting writes.
+    for (const contrast of this.canvases.values()) contrast.measure();
     let color = '#151819';
     let wallpaper = 0;
     let custom = false;
@@ -106,17 +119,12 @@ export class BackgroundTransition {
       if (layer.mode === 'wallpaper') custom = true;
       for (const node of layer.nodes) this.paintLayer(layer, node);
     }
-    for (const canvas of this.canvases) {
+    for (const [canvas, contrast] of this.canvases) {
       canvas.style.setProperty('--background-scene-color', color);
-      canvas.style.setProperty(
-        '--background-scene-foreground',
-        wallpaper > 0 && custom
-          ? 'var(--wallpaper-foreground)'
-          : solidForeground(color),
-      );
-      canvas.style.setProperty(
-        '--background-scene-shadow',
-        wallpaper > 0 && custom ? 'var(--wallpaper-text-shadow)' : 'none',
+      contrast.paint(
+        this.layers,
+        solidForeground(color),
+        wallpaper > 0 && custom,
       );
     }
   }
@@ -153,7 +161,10 @@ export class BackgroundTransition {
   private run = (now: number) => {
     this.frame = null;
     this.advance(now);
-    if (this.layers.some((layer) => layer.fade || layer.tint))
+    if (
+      this.layers.some((layer) => layer.fade || layer.tint) ||
+      [...this.canvases.values()].some((contrast) => contrast.moving)
+    )
       this.frame = requestAnimationFrame(this.run);
   };
   update(surface: Surface, instant: boolean, retain: RetainWallpaper) {
@@ -180,13 +191,18 @@ export class BackgroundTransition {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
     this.paint();
-    if (this.layers.some((layer) => layer.fade || layer.tint))
+    if (
+      this.layers.some((layer) => layer.fade || layer.tint) ||
+      [...this.canvases.values()].some((contrast) => contrast.moving)
+    )
       this.frame = requestAnimationFrame(this.run);
   }
   dispose() {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
     for (const layer of this.layers) this.retired(layer);
+    for (const contrast of this.canvases.values()) contrast.dispose();
+    this.canvases.clear();
   }
   finish() {
     if (this.frame !== null) cancelAnimationFrame(this.frame);

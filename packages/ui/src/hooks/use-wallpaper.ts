@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, liveQuery } from '@fff/core/storage';
+import {
+  forgetWallpaperSample,
+  rememberWallpaperSample,
+} from '../lib/wallpaper-sampling';
 
 const noop = () => {};
 export type RetainWallpaper = (url: string) => () => void;
@@ -22,6 +26,7 @@ export function useWallpaper(id: string | null) {
       if (remaining) references.current.set(url, remaining);
       else {
         references.current.delete(url);
+        forgetWallpaperSample(url);
         URL.revokeObjectURL(url);
       }
     };
@@ -84,7 +89,8 @@ export function useWallpaper(id: string | null) {
             () => {
               pending.delete(release);
               if (disposed || revision !== current) release();
-              else
+              else {
+                rememberWallpaperSample(url, image);
                 setResource({
                   url,
                   error: '',
@@ -92,6 +98,7 @@ export function useWallpaper(id: string | null) {
                   selection: id,
                   release,
                 });
+              }
             },
             () => {
               release();

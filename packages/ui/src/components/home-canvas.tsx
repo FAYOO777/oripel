@@ -1,4 +1,6 @@
 import {
+  useCallback,
+  useLayoutEffect,
   useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
@@ -65,15 +67,19 @@ export function HomeCanvas({
   const wallpaper = effective.mode === 'wallpaper' && Boolean(wallpaperUrl);
   const wallpaperOverlay = effective.wallpaperOverlay;
   const wallpaperBlur = effective.wallpaperBlur;
+  const bindCanvas = useCallback(
+    (node: HTMLDivElement | null) =>
+      node && scene ? scene.attachCanvas(node) : undefined,
+    [scene],
+  );
+  useLayoutEffect(() => {
+    scene?.refreshContrast();
+  }, [scene, wallpaperOverlay, wallpaperBlur]);
   // Loading/fallback still shows the old decoded surface. Change its overlay
   // and greeting shadow only when the actual custom image is ready as well.
   return (
     <div
-      ref={
-        scene
-          ? (node) => (node ? scene.attachCanvas(node) : undefined)
-          : undefined
-      }
+      ref={bindCanvas}
       className={cn('relative isolate', className)}
       style={
         {
@@ -92,6 +98,8 @@ export function HomeCanvas({
             : wallpaper
               ? 'var(--wallpaper-text-shadow)'
               : 'none',
+          '--wallpaper-overlay-strength': wallpaperOverlay,
+          '--wallpaper-blur': wallpaperBlur,
           ...style,
         } as CSSProperties
       }
@@ -158,6 +166,7 @@ export function HomeGreeting(props: ComponentProps<'h1'>) {
   return (
     <h1
       {...props}
+      data-home-greeting=""
       className={cn(
         'search-greeting text-center text-xl font-normal tracking-wide text-canvas-foreground sm:text-2xl',
         props.className,
