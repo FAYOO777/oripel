@@ -40,7 +40,7 @@ export function CategoryTabs({
   categories: FavoriteCategory[];
   value: string;
   onSelect: (id: string) => void;
-  onReorder: (ids: string[]) => void;
+  onReorder?: ((ids: string[]) => void) | undefined;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('x');
   const drag = useRef<Drag | null>(null);
@@ -264,7 +264,7 @@ export function CategoryTabs({
       setTimeout(() => {
         suppressClick.current = false;
       }, 0);
-      if (!cancelled) onReorder(currentIds.current);
+      if (!cancelled) onReorder?.(currentIds.current);
       setDraft(null);
     }
   }
@@ -325,6 +325,7 @@ export function CategoryTabs({
             data-category={id}
             onPointerDown={(event) => {
               if (
+                !onReorder ||
                 event.button ||
                 event.ctrlKey ||
                 event.altKey ||

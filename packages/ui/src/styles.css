@@ -751,6 +751,61 @@
   color: var(--destructive);
   font-size: 13px;
 }
+.website-management {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.website-management .management-controls {
+  min-width: 0;
+  padding: 24px 32px 32px;
+}
+.website-management .management-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.website-management .management-toolbar > div {
+  flex: 1 1 160px;
+}
+.website-management .management-category-row,
+.website-management .management-site-row {
+  gap: 6px;
+}
+.website-management .website-manager {
+  display: block;
+}
+.website-management .website-manager [data-slot='select-trigger'] {
+  margin-bottom: 16px;
+}
+.website-management .website-order-content {
+  flex: none;
+  overflow: visible;
+  padding-bottom: 0;
+}
+.management-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 32px 32px 0;
+}
+.management-navigation-island {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: calc(var(--navigation-width) - 16px);
+  max-width: 100%;
+  min-height: 0;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
 .settings-controls-scroll {
   flex: 1;
   min-height: 0;
@@ -873,6 +928,11 @@
   .settings-preview .home-preview {
     max-width: min(28rem, calc(32svh * 16 / 9));
   }
+  .management-preview {
+    grid-row: 1;
+    height: clamp(300px, 42svh, 420px);
+    padding: 16px 20px;
+  }
 }
 @media (max-width: 767px) {
   .settings-destination,
@@ -886,6 +946,9 @@
     padding: 16px 20px 0;
   }
   .settings-appearance-controls {
+    padding: 20px;
+  }
+  .website-management .management-controls {
     padding: 20px;
   }
   .website-manager {

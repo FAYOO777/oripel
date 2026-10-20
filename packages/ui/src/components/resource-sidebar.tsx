@@ -1,4 +1,5 @@
 import {
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,11 +11,13 @@ import {
   BOOKMARK_FOLDERS,
   categorySites,
   mergeCategoryOrder,
+  orderedCategories,
   visibleCategories,
   type FavoriteCategory,
   type FavoriteWebsite,
 } from '@fff/core/navigation';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
+import { Settings2 } from 'lucide-react';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
 import {
@@ -31,6 +34,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   SidebarSeparator,
@@ -52,14 +56,17 @@ function FavoritePanel({
   onNavigate,
   inactive = false,
   sites,
+  readOnly = false,
 }: {
   category: string;
   order: string[];
   onNavigate: () => void;
   inactive?: boolean;
   sites: FavoriteWebsite[];
+  readOnly?: boolean;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('y');
+  const items = categorySites(category, order, sites);
   useLayoutEffect(() => {
     if (!inactive && ref.current) ref.current.scrollTop = 0;
   }, [inactive, ref]);
@@ -73,10 +80,12 @@ function FavoritePanel({
       className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
       data-axis="y"
     >
-      <WebsiteMenu
-        sites={categorySites(category, order, sites)}
-        onNavigate={onNavigate}
-      />
+      <WebsiteMenu sites={items} onNavigate={onNavigate} readOnly={readOnly} />
+      {readOnly && !items.length && (
+        <p className="px-2 py-3 text-sm text-muted-foreground">
+          该分类还没有网站。
+        </p>
+      )}
     </TabsContent>
   );
 }
@@ -98,12 +107,14 @@ function FavoritePanels({
   orders,
   onNavigate,
   sites,
+  readOnly = false,
 }: {
   category: string;
   categories: FavoriteCategory[];
   orders: Record<string, string[]>;
   onNavigate: () => void;
   sites: FavoriteWebsite[];
+  readOnly?: boolean;
 }) {
   const reduce = useReducedMotion();
   const [slide, setSlide] = useState({
@@ -194,6 +205,7 @@ function FavoritePanels({
           onNavigate={onNavigate}
           inactive={inactive}
           sites={sites}
+          readOnly={readOnly}
         />
       </div>
     </div>
@@ -210,6 +222,7 @@ function ResourceNavigation({
   viewing,
   onViewing,
   onManageSites,
+  previewMode = false,
 }: {
   navigationRef: Ref<HTMLDivElement>;
   footer: ReactNode;
@@ -220,28 +233,39 @@ function ResourceNavigation({
   viewing: string;
   onViewing: (value: string) => void;
   onManageSites: () => void;
+  previewMode?: boolean;
 }) {
   const { setOpenMobile } = useSidebar();
   const [preferences, updatePreferences] = usePreferences();
   const navigation = preferences.navigation;
   const catalog = favoriteCatalog(navigation);
-  const categories = visibleCategories(
-    navigation.categoryOrder,
-    catalog.categories,
-    catalog.sites,
-  );
+  // Management shows empty categories too; the real home keeps its existing filter.
+  const categories = previewMode
+    ? orderedCategories(navigation.categoryOrder, catalog.categories)
+    : visibleCategories(
+        navigation.categoryOrder,
+        catalog.categories,
+        catalog.sites,
+      );
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
   const openFolders = new Set(navigation.openFolderIds);
-  const onNavigate = () => setOpenMobile(false);
+  const onNavigate = () => {
+    if (!previewMode) setOpenMobile(false);
+  };
+  const instanceId = useId();
+  const favoritesId = previewMode ? `${instanceId}-favorites` : 'favorites';
+  const bookmarksId = previewMode ? `${instanceId}-bookmarks` : 'bookmarks';
 
   return (
     <>
       <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
-        <BrandWordmark />
-        <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
+        <BrandWordmark readOnly={previewMode} />
+        {!previewMode && (
+          <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
+        )}
       </SidebarHeader>
       <SidebarContent
         ref={navigationRef}
@@ -263,17 +287,20 @@ function ResourceNavigation({
                 categories={categories}
                 value={selected}
                 onSelect={onViewing}
-                onReorder={(ids) =>
-                  updatePreferences((current) => ({
-                    navigation: {
-                      ...current.navigation,
-                      categoryOrder: mergeCategoryOrder(
-                        current.navigation.categoryOrder,
-                        ids,
-                        favoriteCatalog(current.navigation).categories,
-                      ),
-                    },
-                  }))
+                onReorder={
+                  previewMode
+                    ? undefined
+                    : (ids) =>
+                        updatePreferences((current) => ({
+                          navigation: {
+                            ...current.navigation,
+                            categoryOrder: mergeCategoryOrder(
+                              current.navigation.categoryOrder,
+                              ids,
+                              favoriteCatalog(current.navigation).categories,
+                            ),
+                          },
+                        }))
                 }
               />
             )}
@@ -281,11 +308,11 @@ function ResourceNavigation({
               orientation="vertical"
               className="min-h-0 flex-1"
               defaultLayout={{
-                favorites: navigation.favoritesPercent ?? 60,
-                bookmarks: 100 - (navigation.favoritesPercent ?? 60),
+                [favoritesId]: navigation.favoritesPercent ?? 60,
+                [bookmarksId]: 100 - (navigation.favoritesPercent ?? 60),
               }}
               onLayoutChanged={(layout, meta) => {
-                if (meta.isUserInteraction)
+                if (!previewMode && meta.isUserInteraction)
                   updatePreferences((current) => ({
                     navigation: {
                       ...current.navigation,
@@ -293,14 +320,18 @@ function ResourceNavigation({
                         99,
                         Math.max(
                           1,
-                          (meta.requestedLayout ?? layout).favorites!,
+                          (meta.requestedLayout ?? layout)[favoritesId]!,
                         ),
                       ),
                     },
                   }));
               }}
             >
-              <ResizablePanel id="favorites" defaultSize="60%" minSize={120}>
+              <ResizablePanel
+                id={favoritesId}
+                defaultSize="60%"
+                minSize={previewMode ? 60 : 120}
+              >
                 {categories.length ? (
                   <FavoritePanels
                     category={selected}
@@ -308,21 +339,24 @@ function ResourceNavigation({
                     orders={navigation.siteOrder}
                     onNavigate={onNavigate}
                     sites={catalog.sites}
+                    readOnly={previewMode}
                   />
                 ) : (
                   <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
                     <p>暂无常用网站</p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="-ml-3"
-                      onClick={() => {
-                        onManageSites();
-                        setOpenMobile(false);
-                      }}
-                    >
-                      前往设置
-                    </Button>
+                    {!previewMode && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3"
+                        onClick={() => {
+                          onManageSites();
+                          setOpenMobile(false);
+                        }}
+                      >
+                        前往设置
+                      </Button>
+                    )}
                   </div>
                 )}
               </ResizablePanel>
@@ -330,7 +364,11 @@ function ResourceNavigation({
                 aria-label="调整网站与书签区域高度"
                 className="mx-3 aria-[orientation=horizontal]:w-auto"
               />
-              <ResizablePanel id="bookmarks" defaultSize="40%" minSize={140}>
+              <ResizablePanel
+                id={bookmarksId}
+                defaultSize="40%"
+                minSize={previewMode ? 80 : 140}
+              >
                 <section
                   ref={bookmarksRef}
                   className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
@@ -349,6 +387,7 @@ function ResourceNavigation({
                             folder={folder}
                             openFolders={openFolders}
                             onNavigate={onNavigate}
+                            readOnly={previewMode}
                             onToggle={(id, open) =>
                               updatePreferences((current) => {
                                 const next = new Set(
@@ -374,30 +413,67 @@ function ResourceNavigation({
             </ResizablePanelGroup>
           </Tabs>
         </div>
-        <div
-          className="navigation-settings navigation-mode-layer"
-          data-active={settings}
-          aria-hidden={!settings || undefined}
-          inert={!settings || busy}
-        >
-          <SettingsNavigation
-            page={settingsPage}
-            onSelect={(page) => {
-              onSettingsPage(page);
-              setOpenMobile(false);
-            }}
-          />
-        </div>
+        {!previewMode && (
+          <div
+            className="navigation-settings navigation-mode-layer"
+            data-active={settings}
+            aria-hidden={!settings || undefined}
+            inert={!settings || busy}
+          >
+            <SettingsNavigation
+              page={settingsPage}
+              onSelect={(page) => {
+                onSettingsPage(page);
+                setOpenMobile(false);
+              }}
+            />
+          </div>
+        )}
       </SidebarContent>
       <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem onClick={() => setOpenMobile(false)}>
-            {footer}
-          </SidebarMenuItem>
+          <SidebarMenuItem onClick={onNavigate}>{footer}</SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
     </>
+  );
+}
+
+// Same navigation tree as home, in a normal-flow frame rather than a fixed Sidebar.
+export function NavigationIslandPreview({
+  category,
+  onCategory,
+}: {
+  category: string;
+  onCategory: (id: string) => void;
+}) {
+  const navigationRef = useRef<HTMLDivElement>(null);
+  return (
+    <aside className="management-preview" aria-label="导航岛预览">
+      <p className="text-sm text-muted-foreground">导航岛预览</p>
+      <div className="management-navigation-island" data-slot="sidebar-inner">
+        <ResourceNavigation
+          previewMode
+          navigationRef={navigationRef}
+          settings={false}
+          busy={false}
+          settingsPage="sites"
+          onSettingsPage={() => {}}
+          onManageSites={() => {}}
+          viewing={category}
+          onViewing={onCategory}
+          footer={
+            <SidebarMenuButton asChild>
+              <span>
+                <Settings2 className="text-muted-foreground" />
+                <span>设置</span>
+              </span>
+            </SidebarMenuButton>
+          }
+        />
+      </div>
+    </aside>
   );
 }
 

@@ -17,6 +17,7 @@
 
 ## 组件与交互
 
+- 管理页面采用左侧 35% 编辑、右侧 65% 固定导航岛预览，沿用外观页布局机制与响应式堆叠。分类管理／网站管理切换不重置预览分类；左右分类选择双向联动，已生效的 CRUD 和排序直接同步。复用与安全模式见 [COMPONENTS.md](COMPONENTS.md#内容管理导航岛预览)，定向用例见 `tests/management-preview.spec.ts`。
 - 右岛标题下复用 shadcn Tabs，单个背景胶囊使用既有 300ms 曲线移动，二级内容 140ms 淡入淡出；隐藏内容 inert。标签横向滚动与渐隐复用现有 hook，首次加载无入场动画。
 - 分类列表显示顺序、数量和空分类状态；新增／重命名使用已有 Dialog、Input、Button。所有删除先确认；非空分类确认按钮禁用，提供进入其网站管理的入口，不连带删除网站。
 - 分类选择使用项目固定 shadcn CLI 4.21.5 引入的 Select（官方 new-york-v4 registry）；底层沿用已有 radix-ui，许可延续 `SHADCN-LICENSE`。未增加运行依赖。

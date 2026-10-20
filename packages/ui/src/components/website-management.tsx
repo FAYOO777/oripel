@@ -43,6 +43,8 @@ import {
 } from './select';
 import { SettingsTabs } from './settings-tabs';
 import { WebsiteIcon } from './website-icon';
+import { ScrollArea } from './scroll-area';
+import { NavigationIslandPreview } from './resource-sidebar';
 
 type Editor = {
   type: 'category' | 'site' | 'delete-category' | 'delete-site';
@@ -93,197 +95,229 @@ export function WebsiteManagement({ active }: { active: boolean }) {
     setEditor(null);
   };
   return (
-    <>
+    <div className="website-management">
       <SettingsTabs
         label="网站与分类设置分类"
         value={tab}
         onChange={setTab}
+        aside={
+          <NavigationIslandPreview
+            category={category}
+            onCategory={manageCategory}
+          />
+        }
         tabs={[
           {
             id: 'categories',
             label: '分类管理',
             content: (
-              <div className="settings-page-scroll">
-                <div className="management-toolbar">
-                  <div>
-                    <h2
-                      ref={heading}
-                      tabIndex={-1}
-                      className="text-base font-medium outline-none"
+              <ScrollArea
+                className="settings-controls-scroll"
+                viewportProps={{
+                  className: 'management-controls',
+                  role: 'region',
+                  'aria-label': '分类管理内容',
+                }}
+              >
+                <div>
+                  <div className="management-toolbar">
+                    <div>
+                      <h2
+                        ref={heading}
+                        tabIndex={-1}
+                        className="text-base font-medium outline-none"
+                      >
+                        分类管理
+                      </h2>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        按首页分类顺序排列，可在首页拖动非空分类调整顺序。
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={(e) =>
+                        open(
+                          { type: 'category', id: null, category: '' },
+                          e.currentTarget,
+                        )
+                      }
                     >
-                      分类管理
-                    </h2>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      按首页分类顺序排列，可在首页拖动非空分类调整顺序。
-                    </p>
+                      <Plus />
+                      新增分类
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    onClick={(e) =>
-                      open(
-                        { type: 'category', id: null, category: '' },
-                        e.currentTarget,
-                      )
-                    }
-                  >
-                    <Plus />
-                    新增分类
-                  </Button>
+                  {categories.length ? (
+                    <ol aria-label="分类列表" className="management-list">
+                      {categories.map((item, index) => {
+                        const count = catalog.sites.filter(
+                          (s) => s.category === item.id,
+                        ).length;
+                        return (
+                          <li
+                            key={item.id}
+                            data-category-id={item.id}
+                            className="management-category-row"
+                          >
+                            <span
+                              className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
+                              aria-label={`排序 ${index + 1}`}
+                            >
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">
+                                {item.name}
+                              </p>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`重命名分类 ${item.name}`}
+                              title="重命名"
+                              onClick={(e) =>
+                                open(
+                                  {
+                                    type: 'category',
+                                    id: item.id,
+                                    category: '',
+                                  },
+                                  e.currentTarget,
+                                )
+                              }
+                            >
+                              <Pencil />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`删除分类 ${item.name}`}
+                              title="删除分类"
+                              onClick={(e) =>
+                                open(
+                                  {
+                                    type: 'delete-category',
+                                    id: item.id,
+                                    category: item.id,
+                                  },
+                                  e.currentTarget,
+                                )
+                              }
+                            >
+                              <Trash2 />
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="py-8 text-sm text-muted-foreground">
+                      还没有分类，新增分类后即可添加网站。
+                    </p>
+                  )}
                 </div>
-                {categories.length ? (
-                  <ol aria-label="分类列表" className="management-list">
-                    {categories.map((item, index) => {
-                      const count = catalog.sites.filter(
-                        (s) => s.category === item.id,
-                      ).length;
-                      return (
-                        <li
-                          key={item.id}
-                          data-category-id={item.id}
-                          className="management-category-row"
-                        >
-                          <span
-                            className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
-                            aria-label={`排序 ${index + 1}`}
-                          >
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium">
-                              {item.name}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
-                            </p>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`重命名分类 ${item.name}`}
-                            title="重命名"
-                            onClick={(e) =>
-                              open(
-                                { type: 'category', id: item.id, category: '' },
-                                e.currentTarget,
-                              )
-                            }
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`删除分类 ${item.name}`}
-                            title="删除分类"
-                            onClick={(e) =>
-                              open(
-                                {
-                                  type: 'delete-category',
-                                  id: item.id,
-                                  category: item.id,
-                                },
-                                e.currentTarget,
-                              )
-                            }
-                          >
-                            <Trash2 />
-                          </Button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : (
-                  <p className="py-8 text-sm text-muted-foreground">
-                    还没有分类，新增分类后即可添加网站。
-                  </p>
-                )}
-              </div>
+              </ScrollArea>
             ),
           },
           {
             id: 'websites',
             label: '网站管理',
             content: (
-              <div className="website-manager">
-                <div className="management-toolbar">
-                  <div>
-                    <h2
-                      tabIndex={-1}
-                      className="text-base font-medium outline-none"
-                    >
-                      网站管理
-                    </h2>
-                    <p
-                      className="mt-2 text-sm text-muted-foreground"
-                      id="website-order-help"
-                    >
-                      拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    disabled={!category}
-                    onClick={(e) =>
-                      open(
-                        { type: 'site', id: null, category },
-                        e.currentTarget,
-                      )
-                    }
-                  >
-                    <Plus />
-                    新增网站
-                  </Button>
-                </div>
-                {categories.length ? (
-                  <>
-                    <CategorySelect
-                      label="管理分类"
-                      value={category}
-                      categories={categories}
-                      onChange={setViewing}
-                    />
-                    <WebsiteOrder
-                      key={category}
-                      sites={sites}
-                      active={active && tab === 'websites'}
-                      onOrder={(ids) =>
-                        change(
-                          (nav) => reorderWebsites(nav, category, ids),
-                          '网站顺序已保存。',
-                        )
-                      }
-                      onEdit={(site, element) =>
-                        open({ type: 'site', id: site.id, category }, element)
-                      }
-                      onDelete={(site, element) =>
-                        open(
-                          { type: 'delete-site', id: site.id, category },
-                          element,
-                        )
-                      }
-                    />
-                  </>
-                ) : (
-                  <div className="py-8">
-                    <p className="mb-4 text-sm text-muted-foreground">
-                      请先新增分类，再添加网站。
-                    </p>
+              <ScrollArea
+                className="settings-controls-scroll"
+                viewportProps={{
+                  asChild: true,
+                  role: 'region',
+                  'aria-label': '网站管理内容',
+                }}
+              >
+                <motion.div
+                  layoutScroll
+                  className="website-manager website-order management-controls"
+                  data-testid="website-scroll"
+                >
+                  <div className="management-toolbar">
+                    <div>
+                      <h2
+                        tabIndex={-1}
+                        className="text-base font-medium outline-none"
+                      >
+                        网站管理
+                      </h2>
+                      <p
+                        className="mt-2 text-sm text-muted-foreground"
+                        id="website-order-help"
+                      >
+                        拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
+                      </p>
+                    </div>
                     <Button
-                      variant="outline"
                       size="sm"
-                      onClick={(e) => {
-                        setTab('categories');
+                      disabled={!category}
+                      onClick={(e) =>
                         open(
-                          { type: 'category', id: null, category: '' },
+                          { type: 'site', id: null, category },
                           e.currentTarget,
-                        );
-                      }}
+                        )
+                      }
                     >
-                      新增分类
+                      <Plus />
+                      新增网站
                     </Button>
                   </div>
-                )}
-              </div>
+                  {categories.length ? (
+                    <>
+                      <CategorySelect
+                        label="管理分类"
+                        value={category}
+                        categories={categories}
+                        onChange={setViewing}
+                      />
+                      <WebsiteOrder
+                        key={category}
+                        sites={sites}
+                        active={active && tab === 'websites'}
+                        onOrder={(ids) =>
+                          change(
+                            (nav) => reorderWebsites(nav, category, ids),
+                            '网站顺序已保存。',
+                          )
+                        }
+                        onEdit={(site, element) =>
+                          open({ type: 'site', id: site.id, category }, element)
+                        }
+                        onDelete={(site, element) =>
+                          open(
+                            { type: 'delete-site', id: site.id, category },
+                            element,
+                          )
+                        }
+                      />
+                    </>
+                  ) : (
+                    <div className="py-8">
+                      <p className="mb-4 text-sm text-muted-foreground">
+                        请先新增分类，再添加网站。
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          setTab('categories');
+                          open(
+                            { type: 'category', id: null, category: '' },
+                            e.currentTarget,
+                          );
+                        }}
+                      >
+                        新增分类
+                      </Button>
+                    </div>
+                  )}
+                </motion.div>
+              </ScrollArea>
             ),
           },
         ]}
@@ -365,6 +399,8 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                   if (saved) {
                     if (editor.type === 'category' && !editor.id)
                       setViewing(id);
+                    else if (editor.type === 'site')
+                      setViewing(fields.category);
                     setEditor(null);
                   }
                 }}
@@ -373,7 +409,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
           </DialogContent>
         )}
       </Dialog>
-    </>
+    </div>
   );
 }
 
@@ -598,12 +634,7 @@ function WebsiteOrder({
     setDraft(null);
   };
   return (
-    <motion.div
-      ref={list}
-      layoutScroll
-      className="website-order"
-      data-testid="website-scroll"
-    >
+    <div ref={list} className="website-order-content">
       <Reorder.Group
         axis="y"
         values={ids}
@@ -644,7 +675,7 @@ function WebsiteOrder({
           </li>
         )}
       </Reorder.Group>
-    </motion.div>
+    </div>
   );
 }
 
