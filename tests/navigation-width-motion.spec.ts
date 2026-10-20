@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { enterSettings, returnHome } from './settings-helpers';
 
-test('navigation width shares one continuous layout with settings and preview', async ({
+test('layout widths animate continuously while keeping settings and preview stable', async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -22,7 +22,7 @@ test('navigation width shares one continuous layout with settings and preview', 
   const root = page.locator('html');
   const gap = page.locator('.resource-layout [data-slot=sidebar-gap]');
   await expect(gap).toHaveCSS('width', '240px');
-  await expect(root).not.toHaveAttribute('data-navigation-motion');
+  await expect(root).not.toHaveAttribute('data-layout-motion');
   await enterSettings(page);
   const island = page.getByTestId('primary-island');
   const preview = page.locator('.home-preview-viewport');
@@ -36,6 +36,73 @@ test('navigation width shares one continuous layout with settings and preview', 
     name: '导航岛宽度',
     exact: true,
   });
+  const search = page.getByRole('radiogroup', {
+    name: '搜索岛宽度',
+    exact: true,
+  });
+  const previewSearch = page.locator('.home-preview-main .search-stage');
+  const searchRecorder = await island.evaluateHandle((node) => {
+    let active = true;
+    const frames: {
+      at: number;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      right: number;
+      previewWidth: number;
+    }[] = [];
+    const started = performance.now();
+    const sample = () => {
+      if (!active) return;
+      const { left, top, width, height, right } = node.getBoundingClientRect();
+      frames.push({
+        at: performance.now() - started,
+        left,
+        top,
+        width,
+        height,
+        right,
+        previewWidth: Number.parseFloat(
+          getComputedStyle(
+            document.querySelector('.home-preview-main .search-stage')!,
+          ).width,
+        ),
+      });
+      requestAnimationFrame(sample);
+    };
+    sample();
+    return {
+      stop() {
+        active = false;
+        return frames;
+      },
+    };
+  });
+  await search.getByRole('radio', { name: '紧凑', exact: true }).click();
+  await expect(previewSearch).toHaveCSS('width', '480px');
+  await search.getByRole('radio', { name: '宽敞', exact: true }).click();
+  await expect
+    .poll(() => previewSearch.evaluate((node) => getComputedStyle(node).width))
+    .not.toBe('480px');
+  await search.getByRole('radio', { name: '标准', exact: true }).click();
+  await expect(previewSearch).toHaveCSS('width', '540px');
+  const searchFrames = await searchRecorder.evaluate((record) => record.stop());
+  expect(
+    searchFrames.some(
+      ({ previewWidth }) => previewWidth > 481 && previewWidth < 539,
+    ),
+  ).toBe(true);
+  for (const frame of searchFrames) {
+    expect(frame.left).toBe(240);
+    expect(frame.top).toBe(8);
+    expect(frame.width).toBe(1352);
+    expect(frame.height).toBe(884);
+    expect(frame.right).toBe(1592);
+  }
+  await expect(preview).toHaveAttribute('data-retained', 'yes');
+  expect(await view.evaluate((node) => node.scrollTop)).toBe(scrollTop);
+
   const recorder = await page.evaluateHandle(() => {
     const root = document.documentElement;
     const nav = document.querySelector('[data-slot=sidebar-inner]')!;
@@ -153,6 +220,8 @@ test('navigation width shares one continuous layout with settings and preview', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await choices.getByRole('radio', { name: '宽敞', exact: true }).click();
   await expect(gap).toHaveCSS('width', '304px');
+  await search.getByRole('radio', { name: '紧凑', exact: true }).click();
+  await expect(previewSearch).toHaveCSS('width', '480px');
   expect(
     await root.evaluate((node) =>
       node.getAnimations().some((effect) => effect.playState === 'running'),
@@ -160,14 +229,18 @@ test('navigation width shares one continuous layout with settings and preview', 
   ).toBe(false);
   await page.reload();
   await expect(gap).toHaveCSS('width', '304px');
-  await expect(root).not.toHaveAttribute('data-navigation-motion');
+  await expect(page.locator('#search-canvas > .search-stage')).toHaveCSS(
+    'width',
+    '480px',
+  );
+  await expect(root).not.toHaveAttribute('data-layout-motion');
   await mkdir('.output/navigation-width-motion', { recursive: true });
   await writeFile(
     '.output/navigation-width-motion/chromium.json',
-    JSON.stringify(steady, null, 2),
+    JSON.stringify({ ...steady, searchFrames }, null, 2),
   );
   await info.attach('navigation-width-frames', {
-    body: JSON.stringify(steady),
+    body: JSON.stringify({ ...steady, searchFrames }),
     contentType: 'application/json',
   });
 });

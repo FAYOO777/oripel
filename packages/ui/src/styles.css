@@ -15,12 +15,17 @@
   font-display: swap;
 }
 
-/* One interpolated length drives the sidebar, its space, settings and preview.
+/* Shared interpolated lengths drive the actual layout and read-only preview.
    Unregistered custom properties would switch discretely instead. */
 @property --navigation-width {
   syntax: '<length>';
   inherits: true;
   initial-value: 272px;
+}
+@property --search-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 540px;
 }
 
 /* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
@@ -170,8 +175,10 @@
   --search-width: 37.5rem;
 }
 
-:root[data-navigation-motion] {
-  transition: --navigation-width var(--motion-island) var(--motion-ease);
+:root[data-layout-motion] {
+  transition-property: --navigation-width, --search-width;
+  transition-duration: var(--motion-island);
+  transition-timing-function: var(--motion-ease);
 }
 
 /* Consumers use the same interpolated length, with no second width transition
@@ -898,7 +905,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-navigation-motion] {
+  :root[data-layout-motion] {
     transition: none;
   }
   .navigation-mode-layer,

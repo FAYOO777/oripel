@@ -28,13 +28,15 @@
 | 按钮、链接、选中行、Tooltip      | 保留 shadcn / Tailwind 原有短反馈与 Tooltip 入退场                                        | 不机械改为 450／600ms。Tooltip 尚未纳入 350ms 弹层时长；悬停不能决定导航或真实选中结果              |
 | 壁纸切换、实时首页预览           | 当前壁纸直接同步；预览复用 1600×900 呈现并等比缩放                                        | 没有设置模式专用的壁纸压暗、全屏模糊或预览重挂载入场；不能为了新设置控制项重建整份首页              |
 
-## 导航岛宽度形变
+## 岛屿宽度形变
 
 导航宽度预设复用 `--motion-island`（600ms）和 `--motion-ease`。`@property` 将 `--navigation-width` 注册为可继承的 `<length>`，根节点 CSS Transition 提供唯一的当前宽度；导航实体、布局占位、稳定设置岛左边界及预览同步继承，不缩放文字、不逐帧 WAAPI 纠偏，Sidebar 不另加第二层 width 补间。
 
+搜索宽度使用同样注册的 `--search-width` 和同一时长／曲线，真实首页与实时预览共用插值后的最大宽度；窄空间继续由现有响应式规则约束。仅搜索布局变化，已展开设置岛的视口边界不参与，不新增预览专用计算或重挂载。两条属性可独立中断和重新定向，切换一个预设不重启另一条在途过渡。
+
 `StartPage` 仅在首次实际偏好变化后启用宽度过渡；初次恢复保存值直接呈现。连续选择交给 CSS Transition 中断／重新定向，不积压动画；reduced-motion 即时应用。视口 Resize 不改变宽度预设，不为 Resize 新增动画。不支持属性注册的旧浏览器保留即时布局回退。
 
-`tests/navigation-width-motion.spec.ts` 用单次 rAF 采样检查导航实体／占位／设置岛／预览的同步几何，并覆盖快速重新选择、持久化、预览和滚动保留、首页往返与 reduced-motion；原始逐帧数据写入 `.output/navigation-width-motion/`。
+`tests/navigation-width-motion.spec.ts` 用 rAF 采样检查导航实体／占位／设置岛／预览的同步几何，以及预览搜索宽度变化时外部设置岛保持固定，并覆盖快速重新选择、持久化、预览和滚动保留、首页往返与 reduced-motion；原始逐帧数据写入 `.output/navigation-width-motion/`。
 
 ## 同级内容接替的统一实现
 

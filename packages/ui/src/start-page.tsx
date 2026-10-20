@@ -30,25 +30,31 @@ export function StartPage({
 }) {
   const [preferences, updatePreferences] = usePreferences();
   const layout = parseLayoutPreferences(preferences.layout);
-  const previousNavigationWidth = useRef(layout.navigationWidth);
+  const previousLayout = useRef(layout);
   useLayoutEffect(() => {
     // Root scope also reaches the settings destination portal and the read-only
     // preview. Widths themselves remain defined only in the existing CSS tokens.
     const root = document.documentElement;
     // Opt in only after an actual preference change. Restoring a saved preset
     // on first mount must not animate from the stylesheet's standard default.
-    if (previousNavigationWidth.current !== layout.navigationWidth)
-      root.setAttribute('data-navigation-motion', '');
+    if (
+      previousLayout.current.navigationWidth !== layout.navigationWidth ||
+      previousLayout.current.searchWidth !== layout.searchWidth
+    )
+      root.setAttribute('data-layout-motion', '');
     root.dataset.navigationWidth = layout.navigationWidth;
     root.dataset.searchWidth = layout.searchWidth;
-    previousNavigationWidth.current = layout.navigationWidth;
+    previousLayout.current = {
+      navigationWidth: layout.navigationWidth,
+      searchWidth: layout.searchWidth,
+    };
   }, [layout.navigationWidth, layout.searchWidth]);
   useLayoutEffect(
     () => () => {
       const root = document.documentElement;
       delete root.dataset.navigationWidth;
       delete root.dataset.searchWidth;
-      delete root.dataset.navigationMotion;
+      delete root.dataset.layoutMotion;
     },
     [],
   );
