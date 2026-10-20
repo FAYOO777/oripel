@@ -4,7 +4,6 @@ import {
   type WidthPreset,
 } from '@fff/core/preferences';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
-import { SelectionCheck } from './selection-check';
 
 const PRESETS: { id: WidthPreset; label: string }[] = [
   { id: 'compact', label: '紧凑' },
@@ -33,7 +32,7 @@ export function LayoutPicker({
 }) {
   const value = parseLayoutPreferences(layout);
   return (
-    <div className="max-w-md space-y-8">
+    <div className="space-y-8">
       {GROUPS.map(({ key, title, description }) => (
         <section key={key} aria-label={title} className="space-y-5">
           <div>
@@ -42,29 +41,18 @@ export function LayoutPicker({
           </div>
           <ToggleGroup
             type="single"
-            variant="outline"
-            spacing={2}
+            spacing={0}
             value={value[key]}
             onValueChange={(next) => {
-              if (next) onChange({ [key]: next as WidthPreset });
+              const preset = PRESETS.find(({ id }) => id === next);
+              if (preset) onChange({ [key]: preset.id });
             }}
             aria-label={title}
-            className="w-full"
+            className="layout-segments"
           >
             {PRESETS.map(({ id, label }) => (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                aria-label={label}
-                className="theme-option min-w-0 flex-1 justify-center px-2"
-              >
-                {label}
-                <SelectionCheck
-                  tone="theme"
-                  className={
-                    value[key] === id ? 'shrink-0' : 'invisible shrink-0'
-                  }
-                />
+              <ToggleGroupItem key={id} value={id} aria-label={label}>
+                <span>{label}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
