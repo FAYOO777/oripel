@@ -1,31 +1,52 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, liveQuery } from '@fff/core/storage';
 import mistyLake from '../assets/misty-lake.webp';
+
+const noop = () => {};
+export type RetainWallpaper = (url: string) => () => void;
 
 // One decoded full-size resource is shared by the real canvas and its preview.
 // Retain the previous decoded image until its replacement is ready.
 export function useWallpaper(id: string | null) {
   const [attempt, setAttempt] = useState(0);
-  const [resource, setResource] = useState({ url: mistyLake, error: '' });
+  const references = useRef(new Map<string, number>());
+  const owners = useRef(new Set<() => void>());
+  const retain = useCallback<RetainWallpaper>((url) => {
+    const count = references.current.get(url);
+    if (count === undefined) return noop;
+    references.current.set(url, count + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const remaining = (references.current.get(url) ?? 1) - 1;
+      if (remaining) references.current.set(url, remaining);
+      else {
+        references.current.delete(url);
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, []);
+  const [resource, setResource] = useState({
+    url: mistyLake,
+    error: '',
+    selection: null as string | null,
+    release: noop,
+  });
   useEffect(() => {
+    const fallback = (error = '') =>
+      setResource({ url: mistyLake, error, selection: id, release: noop });
     if (!id) {
-      setResource((current) =>
-        current.url === mistyLake && !current.error
-          ? current
-          : { url: mistyLake, error: '' },
-      );
+      fallback();
       return;
     }
     let disposed = false;
     let revision = 0;
+    const pending = new Set<() => void>();
     let unsubscribe = () => {};
     const failed = () => {
       revision++;
-      if (!disposed)
-        setResource({
-          url: mistyLake,
-          error: '自定义壁纸存储暂不可用，已显示默认壁纸。',
-        });
+      if (!disposed) fallback('自定义壁纸存储暂不可用，已显示默认壁纸。');
     };
     void db.open().then(() => {
       if (disposed) return;
@@ -33,38 +54,42 @@ export function useWallpaper(id: string | null) {
         db.wallpaperImages.get(id),
       ).subscribe({
         next: (record) => {
+          if (disposed) return;
           const current = ++revision;
           if (!record) {
-            setResource({
-              url: mistyLake,
-              error: '自定义壁纸已不存在，已显示默认壁纸。',
-            });
+            fallback('自定义壁纸已不存在，已显示默认壁纸。');
             return;
           }
           let url: string;
           try {
             url = URL.createObjectURL(record.blob);
           } catch {
-            setResource({
-              url: mistyLake,
-              error: '自定义壁纸数据无法读取，已显示默认壁纸。',
-            });
+            fallback('自定义壁纸数据无法读取，已显示默认壁纸。');
             return;
           }
+          // The loader owns one reference; visible transition layers acquire
+          // their own before this owner is released after the next commit.
+          references.current.set(url, 0);
+          const releaseReference = retain(url);
+          const release = () => {
+            owners.current.delete(release);
+            pending.delete(release);
+            releaseReference();
+          };
+          owners.current.add(release);
+          pending.add(release);
           const image = new Image();
           image.src = url;
           void image.decode().then(
             () => {
-              if (disposed || revision !== current) URL.revokeObjectURL(url);
-              else setResource({ url, error: '' });
+              pending.delete(release);
+              if (disposed || revision !== current) release();
+              else setResource({ url, error: '', selection: id, release });
             },
             () => {
-              URL.revokeObjectURL(url);
+              release();
               if (!disposed && revision === current)
-                setResource({
-                  url: mistyLake,
-                  error: '自定义壁纸无法解码，已显示默认壁纸。',
-                });
+                fallback('自定义壁纸无法解码，已显示默认壁纸。');
             },
           );
         },
@@ -75,16 +100,21 @@ export function useWallpaper(id: string | null) {
     return () => {
       disposed = true;
       unsubscribe();
+      for (const release of pending) release();
     };
-  }, [id, attempt]);
-  useEffect(
-    () => () => {
-      if (resource.url.startsWith('blob:')) URL.revokeObjectURL(resource.url);
-    },
-    [resource.url],
-  );
+  }, [id, attempt, retain]);
+  useEffect(() => resource.release, [resource.release]);
+  useEffect(() => {
+    const resources = owners.current;
+    return () => {
+      for (const release of resources) release();
+    };
+  }, []);
   return {
-    ...(id ? resource : { url: mistyLake, error: '' }),
+    url: id ? resource.url : mistyLake,
+    error: id ? resource.error : '',
+    ready: !id || resource.selection === id,
+    retain,
     retry: () => setAttempt((value) => value + 1),
   };
 }

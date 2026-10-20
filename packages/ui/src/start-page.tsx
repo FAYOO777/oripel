@@ -18,6 +18,7 @@ import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
 import { backgroundSettings, legacyBackground } from '@fff/core/background';
 import { useWallpaper } from './hooks/use-wallpaper';
+import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
 
@@ -86,6 +87,7 @@ export function StartPage({
   );
   const background = backgroundSettings(preferences);
   const wallpaper = useWallpaper(background.wallpaperId);
+  const backgroundScene = useBackgroundTransition(background, wallpaper);
   const [hasQuery, setHasQuery] = useState(false);
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -125,6 +127,7 @@ export function StartPage({
       background={preferences.background}
       settings={background}
       wallpaperUrl={wallpaper.url}
+      scene={backgroundScene}
       wallpaperClassName="fixed"
       wallpaperTestId="canvas-background"
       className={cn('start-page relative isolate min-h-svh', className)}
@@ -230,6 +233,7 @@ export function StartPage({
                       preferences={preferences}
                       previewCategory={viewing}
                       wallpaperUrl={wallpaper.url}
+                      backgroundScene={backgroundScene}
                       onBackgroundChange={(patch) =>
                         updatePreferences((current) => {
                           const previous = backgroundSettings(current);

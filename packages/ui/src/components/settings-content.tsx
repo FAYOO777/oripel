@@ -9,6 +9,7 @@ import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
 import { LayoutPicker } from './layout-picker';
+import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode } from '@fff/core/theme';
 import {
@@ -88,6 +89,7 @@ export function SettingsContent({
   previewCategory,
   onBackgroundChange,
   wallpaperUrl,
+  backgroundScene,
   onThemeChange,
   onLayoutChange,
   onReturn,
@@ -99,6 +101,7 @@ export function SettingsContent({
   previewCategory: string;
   onBackgroundChange: (background: BackgroundUpdate) => void;
   wallpaperUrl: string;
+  backgroundScene?: BackgroundTransition;
   onThemeChange: (mode: ThemeMode) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
   onReturn: () => void;
@@ -199,6 +202,7 @@ export function SettingsContent({
                     preferences={preferences}
                     category={previewCategory}
                     wallpaperUrl={wallpaperUrl}
+                    {...(backgroundScene ? { backgroundScene } : {})}
                   />
                 ) : (
                   <aside className="settings-preview" aria-label="首页预览" />

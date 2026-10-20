@@ -66,6 +66,7 @@
 :root {
   --motion-ease: cubic-bezier(0.45, 0, 0.55, 1);
   --motion-island: 600ms;
+  --motion-background: 600ms;
   --motion-island-half: 300ms;
   --motion-content: 450ms;
   --motion-content-half: 225ms;
@@ -953,6 +954,11 @@
 }
 
 /* Background management uses the existing theme and popup/motion rules. */
+.home-background-layer {
+  pointer-events: none;
+  opacity: var(--background-layer-opacity, 1);
+  background-color: var(--background-layer-color, transparent);
+}
 .search-greeting {
   text-shadow: var(--canvas-text-shadow, none);
 }

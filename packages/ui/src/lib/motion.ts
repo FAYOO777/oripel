@@ -2,7 +2,7 @@
 // Read during preparation, never between the coordinated CSS/WAAPI starts.
 export function motionTiming(
   node: Element,
-  kind: 'island' | 'content' | 'content-half',
+  kind: 'island' | 'content' | 'content-half' | 'background',
 ): KeyframeAnimationOptions {
   const style = getComputedStyle(node);
   return {

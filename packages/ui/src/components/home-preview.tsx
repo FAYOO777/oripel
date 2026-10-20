@@ -40,6 +40,7 @@ import {
   SearchSubmitButton,
 } from './search-input-row';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
+import type { BackgroundTransition } from '../hooks/use-background-transition';
 
 // A desktop presentation viewport, scaled as one surface. Never mount StartPage,
 // SearchBox, SidebarProvider, drag controls or another preference store here.
@@ -51,10 +52,12 @@ export function HomePreview({
   preferences,
   category,
   wallpaperUrl,
+  backgroundScene,
 }: {
   preferences: Preferences;
   category: string;
   wallpaperUrl: string;
+  backgroundScene?: BackgroundTransition;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -131,6 +134,7 @@ export function HomePreview({
                 background={preferences.background}
                 settings={backgroundSettings(preferences)}
                 wallpaperUrl={wallpaperUrl}
+                {...(backgroundScene ? { scene: backgroundScene } : {})}
                 className="home-preview-canvas"
                 data-preview-background={preferences.background}
                 style={
