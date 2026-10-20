@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
   SOLID_BACKGROUNDS,
+  WALLPAPER_BLUR_MAX,
+  WALLPAPER_OVERLAY_MAX,
   normalizeHex,
   type BackgroundSettings,
   type BackgroundUpdate,
@@ -17,6 +19,8 @@ import { Button } from './button';
 import { Input } from './input';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { SelectionCheck } from './selection-check';
+import { Label } from './label';
+import { Slider } from './slider';
 import {
   Dialog,
   DialogContent,
@@ -300,6 +304,74 @@ export function BackgroundPicker({
               </Button>
             </div>
           )}
+          {background.mode === 'wallpaper' &&
+            background.wallpaperId &&
+            wallpapers.some(({ id }) => id === background.wallpaperId) && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <h2 className="text-sm font-medium">壁纸效果</h2>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      onChange({
+                        wallpaperOverlay: 0,
+                        wallpaperBlur: 0,
+                      })
+                    }
+                  >
+                    恢复原图
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <Label>遮罩强度</Label>
+                    <span className="text-sm tabular-nums text-muted-foreground">
+                      {background.wallpaperOverlay}%
+                    </span>
+                  </div>
+                  <Slider
+                    value={[background.wallpaperOverlay]}
+                    min={0}
+                    max={WALLPAPER_OVERLAY_MAX}
+                    step={1}
+                    thumbLabel="遮罩强度"
+                    onValueChange={([value]) => {
+                      if (value === undefined) return;
+                      onChange({ wallpaperOverlay: value });
+                    }}
+                  />
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>原图</span>
+                    <span>较暗</span>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <Label>模糊程度</Label>
+                    <span className="text-sm tabular-nums text-muted-foreground">
+                      {background.wallpaperBlur}px
+                    </span>
+                  </div>
+                  <Slider
+                    value={[background.wallpaperBlur]}
+                    min={0}
+                    max={WALLPAPER_BLUR_MAX}
+                    step={1}
+                    thumbLabel="模糊程度"
+                    onValueChange={([value]) => {
+                      if (value === undefined) return;
+                      onChange({ wallpaperBlur: value });
+                    }}
+                  />
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>清晰</span>
+                    <span>模糊</span>
+                  </div>
+                </div>
+              </div>
+            )}
         </div>
       ) : (
         <div className="space-y-4">

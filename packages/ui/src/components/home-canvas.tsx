@@ -5,6 +5,7 @@ import {
 } from 'react';
 import type { BackgroundId } from '@fff/core/preferences';
 import {
+  WALLPAPER_OVERLAY_MAX,
   parseBackgroundSettings,
   solidForeground,
   type BackgroundSettings,
@@ -16,6 +17,25 @@ import type { BackgroundTransition } from '../hooks/use-background-transition';
 const emptyLayers: ReturnType<BackgroundTransition['getSnapshot']> = [];
 const subscribeEmpty = () => () => {};
 const getEmpty = () => emptyLayers;
+
+function wallpaperLayerStyle(
+  url: string,
+  overlay: number,
+  blur: number,
+): CSSProperties {
+  const tint = `rgb(13 20 22 / ${Math.max(0, Math.min(WALLPAPER_OVERLAY_MAX, overlay)) / 100})`;
+  return {
+    backgroundImage: `linear-gradient(${tint}, ${tint}), url("${url}")`,
+    ...(blur > 0
+      ? {
+          // The blurred image must extend beyond the viewport; this only
+          // expands the background layer and leaves layout dimensions intact.
+          filter: `blur(${blur}px)`,
+          inset: `${-Math.ceil(blur * 3)}px`,
+        }
+      : {}),
+  };
+}
 
 // Presentation only: no preferences subscription, viewport listener or focus effect.
 export function HomeCanvas({
@@ -43,6 +63,8 @@ export function HomeCanvas({
   );
   const effective = settings ?? parseBackgroundSettings(undefined, background);
   const wallpaper = effective.mode === 'wallpaper' && Boolean(wallpaperUrl);
+  const wallpaperOverlay = effective.wallpaperOverlay;
+  const wallpaperBlur = effective.wallpaperBlur;
   // Loading/fallback still shows the old decoded surface. Change its overlay
   // and greeting shadow only when the actual custom image is ready as well.
   return (
@@ -101,9 +123,11 @@ export function HomeCanvas({
               )}
               style={
                 layer.mode === 'wallpaper'
-                  ? {
-                      backgroundImage: `linear-gradient(#0d141680, #0d141680), url("${layer.url}")`,
-                    }
+                  ? wallpaperLayerStyle(
+                      layer.url,
+                      wallpaperOverlay,
+                      wallpaperBlur,
+                    )
                   : undefined
               }
               aria-hidden="true"
@@ -117,9 +141,11 @@ export function HomeCanvas({
                 'inset-0 -z-10 bg-cover bg-center',
                 wallpaperClassName,
               )}
-              style={{
-                backgroundImage: `linear-gradient(#0d141680, #0d141680), url("${wallpaperUrl}")`,
-              }}
+              style={wallpaperLayerStyle(
+                wallpaperUrl,
+                wallpaperOverlay,
+                wallpaperBlur,
+              )}
               aria-hidden="true"
             />
           )}

@@ -4,11 +4,18 @@ export interface BackgroundSettings {
   mode: 'wallpaper' | 'solid';
   wallpaperId: string | null;
   color: string;
+  wallpaperOverlay: number;
+  wallpaperBlur: number;
 }
 
 export type BackgroundUpdate =
   | Partial<BackgroundSettings>
   | ((current: BackgroundSettings) => Partial<BackgroundSettings>);
+
+export const WALLPAPER_OVERLAY_MAX = 80;
+export const WALLPAPER_BLUR_MAX = 20;
+export const DEFAULT_WALLPAPER_OVERLAY = 50;
+export const DEFAULT_WALLPAPER_BLUR = 0;
 
 export const SOLID_BACKGROUNDS = [
   { id: 'ink', name: '墨黑', color: '#151819' },
@@ -24,6 +31,11 @@ export function normalizeHex(value: string): string | null {
   if (/^#[0-9a-f]{3}$/i.test(hex))
     return `#${[...hex.slice(1)].map((c) => c + c).join('')}`.toLowerCase();
   return null;
+}
+
+function effectValue(value: unknown, fallback: number, max: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(0, Math.round(value)));
 }
 
 export function parseBackgroundSettings(
@@ -52,6 +64,16 @@ export function parseBackgroundSettings(
       typeof record.color === 'string'
         ? (normalizeHex(record.color) ?? fallback)
         : fallback,
+    wallpaperOverlay: effectValue(
+      record.wallpaperOverlay,
+      DEFAULT_WALLPAPER_OVERLAY,
+      WALLPAPER_OVERLAY_MAX,
+    ),
+    wallpaperBlur: effectValue(
+      record.wallpaperBlur,
+      DEFAULT_WALLPAPER_BLUR,
+      WALLPAPER_BLUR_MAX,
+    ),
   };
 }
 

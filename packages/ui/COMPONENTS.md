@@ -57,6 +57,10 @@ FFF Start 正式品牌色为 `#C94E4E`、`#863030`、`#461B1B`。普通单选控
 
 默认背景为墨黑纯色，不提供内置壁纸。背景分段可浏览上传空状态而不改变实际纯色，上传后自动应用；删除当前壁纸恢复记住的纯色。具体兼容与资源规则见 [BACKGROUNDS.md](BACKGROUNDS.md)。
 
+### 壁纸效果控件
+
+「外观 → 背景 → 壁纸」中的遮罩强度和模糊程度不是单选控件，使用项目 shadcn/ui 官方 `Slider`、`Label` 和 ghost `Button`：不自定义轨道、Thumb、Hover 或 Focus-visible 样式，不新增卡片或装饰。遮罩范围 0–80%、默认 50%，模糊范围 0–20px、默认 0；「恢复原图」设置为 0%／0px。效果只对实际生效的有效壁纸显示，纯色背景不受影响，效果值不改变壁纸选择或图片存储。
+
 ## 滚动区域与滚动条
 
 后续新增需要显示滚动条的应用内滚动区域，默认复用 [ScrollArea / ScrollBar](src/components/scroll-area.tsx)。组件通过现有 shadcn CLI 引入，基于已有 `radix-ui`；来源为 [shadcn Scroll Area](https://ui.shadcn.com/docs/components/radix/scroll-area)，许可沿用仓库的 SHADCN-LICENSE，不新增依赖或滚轮惯性系统。
