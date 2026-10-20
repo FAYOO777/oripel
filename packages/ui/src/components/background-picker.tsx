@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Trash2, Upload } from 'lucide-react';
+import { Trash2, Upload } from 'lucide-react';
 import {
   SOLID_BACKGROUNDS,
   normalizeHex,
@@ -12,7 +12,6 @@ import {
   saveWallpaper,
   wallpaperError,
 } from '@fff/core/wallpapers';
-import mistyLake from '../assets/misty-lake.webp';
 import { AspectRatio } from './aspect-ratio';
 import { Button } from './button';
 import { Input } from './input';
@@ -47,6 +46,10 @@ export function BackgroundPicker({
   active: boolean;
 }) {
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  // Browsing the upload panel is not an applied wallpaper preference.
+  const [view, setView] = useState<'wallpaper' | null>(null);
+  const panel = view ?? background.mode;
   const [readError, setReadError] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -77,6 +80,7 @@ export function BackgroundPicker({
       ).subscribe({
         next: (items) => {
           setWallpapers(items);
+          setLoaded(true);
           setReadError('');
         },
         error: fail,
@@ -111,8 +115,12 @@ export function BackgroundPicker({
     setError('');
     setMessage('');
     try {
-      await saveWallpaper(file);
-      if (mounted.current) setMessage('图片已保存，选择缩略图即可使用。');
+      const saved = await saveWallpaper(file);
+      if (mounted.current) {
+        setView(null);
+        onChange({ mode: 'wallpaper', wallpaperId: saved.id });
+        setMessage('壁纸已保存并应用。');
+      }
     } catch (error) {
       if (mounted.current) setError(wallpaperError(error));
     } finally {
@@ -127,8 +135,11 @@ export function BackgroundPicker({
     try {
       await deleteWallpaper(deleting.id);
       if (mounted.current) {
+        setView('wallpaper');
         onChange((current) =>
-          current.wallpaperId === deleting.id ? { wallpaperId: null } : {},
+          current.wallpaperId === deleting.id
+            ? { mode: 'solid', wallpaperId: null }
+            : {},
         );
         setDeleting(null);
       }
@@ -149,9 +160,15 @@ export function BackgroundPicker({
       <ToggleGroup
         type="single"
         spacing={0}
-        value={background.mode}
+        value={panel}
         onValueChange={(mode) => {
-          if (mode === 'wallpaper' || mode === 'solid') onChange({ mode });
+          if (mode !== 'wallpaper' && mode !== 'solid') return;
+          if (mode === 'wallpaper' && !background.wallpaperId) {
+            setView('wallpaper');
+          } else {
+            setView(null);
+            onChange({ mode });
+          }
         }}
         aria-label="背景模式"
         className="appearance-segments"
@@ -163,80 +180,84 @@ export function BackgroundPicker({
           <span>纯色</span>
         </ToggleGroupItem>
       </ToggleGroup>
-      {background.mode === 'wallpaper' ? (
+      {panel === 'wallpaper' ? (
         <div className="space-y-4">
-          <ToggleGroup
-            type="single"
-            spacing={3}
-            value={background.wallpaperId ?? 'default'}
-            onValueChange={(id) => {
-              if (id) onChange({ wallpaperId: id === 'default' ? null : id });
-            }}
-            aria-label="壁纸选项"
-            className="grid w-full grid-cols-2 items-start gap-3"
-          >
-            <div className="min-w-0">
-              <ToggleGroupItem
-                value="default"
-                aria-label="使用雾隐山湖背景"
-                className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
-              >
-                <AspectRatio ratio={16 / 9}>
-                  <img
-                    src={mistyLake}
-                    alt=""
-                    className="size-full object-cover"
-                  />
-                </AspectRatio>
-                {!background.wallpaperId && (
-                  <SelectionCheck className="absolute right-2 bottom-2" />
-                )}
-              </ToggleGroupItem>
-              <p className="mt-2 text-xs text-muted-foreground">
-                雾隐山湖 · 默认
-              </p>
-            </div>
-            {wallpapers.map((item) => (
-              <div
-                key={item.id}
-                className="min-w-0"
-                data-wallpaper-id={item.id}
-              >
-                <ToggleGroupItem
-                  value={item.id}
-                  aria-label={`使用壁纸 ${item.name}`}
-                  className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
+          {background.mode !== 'wallpaper' && (
+            <p className="text-xs text-muted-foreground">
+              当前使用纯色背景，上传或选择壁纸后应用。
+            </p>
+          )}
+          {wallpapers.length ? (
+            <ToggleGroup
+              type="single"
+              spacing={3}
+              value={
+                background.mode === 'wallpaper'
+                  ? (background.wallpaperId ?? '')
+                  : ''
+              }
+              onValueChange={(id) => {
+                if (id) {
+                  setView(null);
+                  onChange({ mode: 'wallpaper', wallpaperId: id });
+                }
+              }}
+              aria-label="壁纸选项"
+              className="grid w-full grid-cols-2 items-start gap-3"
+            >
+              {wallpapers.map((item) => (
+                <div
+                  key={item.id}
+                  className="min-w-0"
+                  data-wallpaper-id={item.id}
                 >
-                  <AspectRatio ratio={16 / 9}>
-                    <Thumbnail blob={item.thumbnail} />
-                  </AspectRatio>
-                  {background.wallpaperId === item.id && (
-                    <SelectionCheck className="absolute right-2 bottom-2" />
-                  )}
-                </ToggleGroupItem>
-                <div className="mt-1 flex min-w-0 items-center gap-1">
-                  <span
-                    className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                    title={item.name}
+                  <ToggleGroupItem
+                    value={item.id}
+                    aria-label={`使用壁纸 ${item.name}`}
+                    className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
                   >
-                    {item.name}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`删除壁纸 ${item.name}`}
-                    disabled={busy}
-                    onClick={() => {
-                      setError('');
-                      setDeleting(item);
-                    }}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                    <AspectRatio ratio={16 / 9}>
+                      <Thumbnail blob={item.thumbnail} />
+                    </AspectRatio>
+                    {background.mode === 'wallpaper' &&
+                      background.wallpaperId === item.id && (
+                        <SelectionCheck className="absolute right-2 bottom-2" />
+                      )}
+                  </ToggleGroupItem>
+                  <div className="mt-1 flex min-w-0 items-center gap-1">
+                    <span
+                      className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`删除壁纸 ${item.name}`}
+                      disabled={busy}
+                      onClick={() => {
+                        setError('');
+                        setDeleting(item);
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
                 </div>
+              ))}
+            </ToggleGroup>
+          ) : (
+            loaded &&
+            !readError && (
+              <div className="space-y-2 py-3">
+                <h3 className="text-sm font-medium">还没有添加壁纸</h3>
+                <p className="text-sm text-muted-foreground">
+                  上传一张喜欢的图片，打造自己的起始页。
+                </p>
               </div>
-            ))}
-          </ToggleGroup>
+            )
+          )}
           <input
             ref={input}
             type="file"
@@ -257,7 +278,11 @@ export function BackgroundPicker({
             onClick={() => input.current?.click()}
           >
             <Upload />
-            {busy ? '正在处理…' : '上传并保存壁纸'}
+            {busy
+              ? '正在处理…'
+              : wallpapers.length
+                ? '上传并保存壁纸'
+                : '上传壁纸'}
           </Button>
           <p className="text-xs leading-5 text-muted-foreground">
             JPG、PNG、WebP；每张 ≤10MB、≤2400 万像素。最多 20 张，总计
@@ -275,21 +300,6 @@ export function BackgroundPicker({
               </Button>
             </div>
           )}
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto justify-start p-0 text-xs has-[>svg]:px-0"
-            asChild
-          >
-            <a
-              href="https://unsplash.com/photos/aM8XcigNdDg"
-              target="_blank"
-              rel="noreferrer"
-            >
-              默认壁纸：Raymond / Unsplash
-              <ArrowUpRight />
-            </a>
-          </Button>
         </div>
       ) : (
         <div className="space-y-4">
@@ -386,7 +396,8 @@ export function BackgroundPicker({
           <DialogHeader>
             <DialogTitle>删除壁纸？</DialogTitle>
             <DialogDescription>
-              删除「{deleting?.name}」后无法恢复。如果正在使用，将恢复默认壁纸。
+              删除「{deleting?.name}
+              」后无法恢复。如果正在使用，将恢复上次选择的纯色。
             </DialogDescription>
           </DialogHeader>
           {error && (

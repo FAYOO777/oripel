@@ -95,7 +95,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   layout: parseLayoutPreferences(null),
   themeMode: 'dark',
   sidebarMode: 'pinned',
-  background: 'lake',
+  background: 'ink',
   engine: 'google',
   onlineSuggestions: true,
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),

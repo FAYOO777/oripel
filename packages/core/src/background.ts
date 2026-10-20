@@ -36,20 +36,18 @@ export function parseBackgroundSettings(
       : {};
   const fallback =
     SOLID_BACKGROUNDS.find(({ id }) => id === legacy)?.color ?? '#151819';
+  const wallpaperId =
+    typeof record.wallpaperId === 'string' &&
+    record.wallpaperId.length > 0 &&
+    record.wallpaperId.length <= 200
+      ? record.wallpaperId
+      : null;
   return {
     ...record,
-    mode:
-      record.mode === 'solid' || record.mode === 'wallpaper'
-        ? record.mode
-        : legacy === 'lake'
-          ? 'wallpaper'
-          : 'solid',
-    wallpaperId:
-      typeof record.wallpaperId === 'string' &&
-      record.wallpaperId.length > 0 &&
-      record.wallpaperId.length <= 200
-        ? record.wallpaperId
-        : null,
+    // null used to mean the bundled wallpaper. It now means no image selected;
+    // retain real uploaded IDs and the remembered color without rewriting data.
+    mode: wallpaperId && record.mode !== 'solid' ? 'wallpaper' : 'solid',
+    wallpaperId,
     color:
       typeof record.color === 'string'
         ? (normalizeHex(record.color) ?? fallback)

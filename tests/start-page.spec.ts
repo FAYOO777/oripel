@@ -1,6 +1,10 @@
 import { mockSuggestions } from './suggestion-fixture';
 import { useNavigationFixture } from './navigation-fixture';
-import { openWallpaperSettings, returnHome } from './settings-helpers';
+import {
+  openWallpaperSettings,
+  returnHome,
+  selectBackgroundMode,
+} from './settings-helpers';
 import { expect, test } from '@playwright/test';
 
 import { resolveDestination } from '../packages/core/src/search';
@@ -247,11 +251,13 @@ test('appearance and engine preferences survive reload', async ({ page }) => {
     page.getByRole('button', { name: '切换搜索引擎，当前 Bing' }),
   ).toBeVisible();
   await openWallpaperSettings(page);
-  await page.getByRole('radio', { name: '使用雾隐山湖背景' }).click();
-  await expect(page.getByTestId('canvas-background')).toHaveCSS(
-    'background-image',
-    /misty-lake/,
+  await selectBackgroundMode(page, '纯色');
+  await page.getByRole('radio', { name: '使用墨黑背景' }).click();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(21, 24, 25)',
   );
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
 });
 
 test('mobile drawer traps focus, opens folders, dismisses and handles resize', async ({

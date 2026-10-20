@@ -55,6 +55,8 @@ FFF Start 正式品牌色为 `#C94E4E`、`#863030`、`#461B1B`。普通单选控
 
 外观文字分段共用上述样式，不为每个设置复制 CSS。其他类型的单选控件不必照搬；局部 Hover、Selected 百分比不是全站固定标准，新增控件应按实际主题、底色和内容验证上述层级。
 
+默认背景为墨黑纯色，不提供内置壁纸。背景分段可浏览上传空状态而不改变实际纯色，上传后自动应用；删除当前壁纸恢复记住的纯色。具体兼容与资源规则见 [BACKGROUNDS.md](BACKGROUNDS.md)。
+
 ## 滚动区域与滚动条
 
 后续新增需要显示滚动条的应用内滚动区域，默认复用 [ScrollArea / ScrollBar](src/components/scroll-area.tsx)。组件通过现有 shadcn CLI 引入，基于已有 `radix-ui`；来源为 [shadcn Scroll Area](https://ui.shadcn.com/docs/components/radix/scroll-area)，许可沿用仓库的 SHADCN-LICENSE，不新增依赖或滚轮惯性系统。

@@ -29,10 +29,7 @@ export async function returnHome(page: Page) {
 
 export async function openWallpaperSettings(page: Page) {
   await enterSettings(page);
-  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
-  await expect(
-    page.getByRole('tabpanel', { name: '壁纸', exact: true }),
-  ).toHaveCSS('opacity', '1');
+  await selectBackgroundMode(page, '壁纸');
 }
 
 export async function selectBackgroundMode(page: Page, mode: '壁纸' | '纯色') {
@@ -43,7 +40,7 @@ export async function selectBackgroundMode(page: Page, mode: '壁纸' | '纯色'
 }
 
 export async function selectBackgroundPreset(page: Page, name: string) {
-  await selectBackgroundMode(page, name === '雾隐山湖' ? '壁纸' : '纯色');
+  await selectBackgroundMode(page, '纯色');
   await page
     .getByRole('radio', { name: `使用${name}背景`, exact: true })
     .click();

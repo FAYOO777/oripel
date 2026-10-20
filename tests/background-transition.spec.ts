@@ -28,6 +28,7 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
   await expect(homeLayers).toHaveCount(1);
   await expect(homeLayers).toHaveCSS('opacity', '1');
   await enterSettings(page);
+  await selectBackgroundMode(page, '壁纸');
   const preview = page.locator('.home-preview-canvas');
   await preview.evaluate((node) => node.setAttribute('data-retained', 'yes'));
   const view = page.locator(
@@ -56,7 +57,7 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
       page.getByRole('radio', { name: `使用壁纸 ${name}`, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: '上传并保存壁纸' }),
+      page.getByRole('button', { name: /上传.*壁纸/ }),
     ).toBeEnabled();
   }
   await view.evaluate((node) => (node.scrollTop = 80));
@@ -104,6 +105,8 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
       },
     };
   });
+  await selectBackgroundMode(page, '纯色');
+  await selectBackgroundMode(page, '壁纸');
   const first = page.getByRole('radio', {
     name: '使用壁纸 first.png',
     exact: true,
@@ -128,6 +131,7 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
   await page.evaluate(() => {
     Reflect.set(window, 'backgroundDecodes', []);
     const decode = HTMLImageElement.prototype.decode;
+    Reflect.set(window, 'originalBackgroundDecode', decode);
     HTMLImageElement.prototype.decode = function () {
       return decode.call(this).then(
         () =>
@@ -185,9 +189,13 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
       page.evaluate(() => Reflect.get(window, 'backgroundDecodes').length),
     )
     .toBe(2);
-  await page
-    .getByRole('radio', { name: '使用雾隐山湖背景', exact: true })
-    .click();
+  await second.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, 'backgroundDecodes').length),
+    )
+    .toBe(3);
+  await selectBackgroundMode(page, '纯色');
   const staleUrl = await page.evaluate(() => {
     const stale = Reflect.get(window, 'backgroundDecodes')[1];
     stale.resolve();
@@ -202,11 +210,16 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
     )
     .toBe(true);
   await expect(homeLayers).toHaveCount(1);
-  await expect(page.getByTestId('canvas-background')).not.toHaveCSS(
-    'background-image',
-    /blob:/,
-  );
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
 
+  await page.evaluate(() => {
+    HTMLImageElement.prototype.decode = Reflect.get(
+      window,
+      'originalBackgroundDecode',
+    );
+    for (const pending of Reflect.get(window, 'backgroundDecodes'))
+      pending.resolve();
+  });
   await selectBackgroundMode(page, '纯色');
   await expect(homeLayers).toHaveCount(1);
   await expect(homeLayers).toHaveAttribute('data-background-layer', 'solid');

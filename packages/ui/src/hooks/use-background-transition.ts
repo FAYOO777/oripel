@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cubicBezier } from 'motion';
 import { solidForeground, type BackgroundSettings } from '@fff/core/background';
-import mistyLake from '../assets/misty-lake.webp';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionCurve, motionTiming } from '../lib/motion';
 import type { RetainWallpaper } from './use-wallpaper';
@@ -104,7 +103,7 @@ export class BackgroundTransition {
       wallpaper =
         wallpaper * (1 - layer.opacity) +
         (layer.mode === 'wallpaper' ? layer.opacity : 0);
-      if (layer.mode === 'wallpaper' && layer.url !== mistyLake) custom = true;
+      if (layer.mode === 'wallpaper') custom = true;
       for (const node of layer.nodes) this.paintLayer(layer, node);
     }
     for (const canvas of this.canvases) {
@@ -203,6 +202,10 @@ export function useBackgroundTransition(
     () =>
       new BackgroundTransition({
         ...settings,
+        mode:
+          settings.mode === 'wallpaper' && wallpaper.url
+            ? 'wallpaper'
+            : 'solid',
         url: settings.mode === 'wallpaper' ? wallpaper.url : '',
       }),
   );
@@ -232,7 +235,11 @@ export function useBackgroundTransition(
     const restoring = initial.current.pending;
     initial.current.pending = false;
     scene.update(
-      { mode, color, url: mode === 'wallpaper' ? url : '' },
+      {
+        mode: mode === 'wallpaper' && url ? 'wallpaper' : 'solid',
+        color,
+        url: mode === 'wallpaper' ? url : '',
+      },
       reduced || restoring,
       retain,
     );

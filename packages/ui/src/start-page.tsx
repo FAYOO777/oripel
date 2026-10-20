@@ -1,4 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
@@ -88,6 +94,18 @@ export function StartPage({
   const background = backgroundSettings(preferences);
   const wallpaper = useWallpaper(background.wallpaperId);
   const backgroundScene = useBackgroundTransition(background, wallpaper);
+  useEffect(() => {
+    const missingId = wallpaper.missingId;
+    if (!missingId) return;
+    // Repair only a confirmed absent record, never read/decode failures. The
+    // shared updater retains unknown fields and reports any persistence failure.
+    updatePreferences((current) => {
+      const previous = backgroundSettings(current);
+      if (previous.wallpaperId !== missingId) return {};
+      const next = { ...previous, mode: 'solid' as const, wallpaperId: null };
+      return { background: legacyBackground(next), backgroundSettings: next };
+    });
+  }, [wallpaper.missingId, updatePreferences]);
   const [hasQuery, setHasQuery] = useState(false);
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -10,7 +10,6 @@ import {
   type BackgroundSettings,
 } from '@fff/core/background';
 import { DEFAULT_GREETING } from '@fff/core/defaults';
-import mistyLake from '../assets/misty-lake.webp';
 import { cn } from '../lib/utils';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 
@@ -22,7 +21,7 @@ const getEmpty = () => emptyLayers;
 export function HomeCanvas({
   background,
   settings,
-  wallpaperUrl = mistyLake,
+  wallpaperUrl = '',
   wallpaperClassName = 'absolute',
   wallpaperTestId,
   scene,
@@ -43,10 +42,9 @@ export function HomeCanvas({
     scene?.getSnapshot ?? getEmpty,
   );
   const effective = settings ?? parseBackgroundSettings(undefined, background);
-  const wallpaper = effective.mode === 'wallpaper';
+  const wallpaper = effective.mode === 'wallpaper' && Boolean(wallpaperUrl);
   // Loading/fallback still shows the old decoded surface. Change its overlay
   // and greeting shadow only when the actual custom image is ready as well.
-  const customWallpaper = wallpaper && wallpaperUrl !== mistyLake;
   return (
     <div
       ref={
@@ -69,13 +67,13 @@ export function HomeCanvas({
               : solidForeground(effective.color),
           '--canvas-text-shadow': scene
             ? 'var(--background-scene-shadow, none)'
-            : customWallpaper
+            : wallpaper
               ? '0 1px 3px #000, 0 0 8px #0008'
               : 'none',
           ...style,
         } as CSSProperties
       }
-      data-background-mode={effective.mode}
+      data-background-mode={wallpaper ? 'wallpaper' : 'solid'}
       {...props}
     >
       {scene
@@ -104,7 +102,7 @@ export function HomeCanvas({
               style={
                 layer.mode === 'wallpaper'
                   ? {
-                      backgroundImage: `linear-gradient(${layer.url !== mistyLake ? '#0d141680, #0d141680' : '#0d14164d, #0d14164d'}), url("${layer.url}")`,
+                      backgroundImage: `linear-gradient(#0d141680, #0d141680), url("${layer.url}")`,
                     }
                   : undefined
               }
@@ -120,7 +118,7 @@ export function HomeCanvas({
                 wallpaperClassName,
               )}
               style={{
-                backgroundImage: `linear-gradient(${customWallpaper ? '#0d141680, #0d141680' : '#0d14164d, #0d14164d'}), url("${wallpaperUrl}")`,
+                backgroundImage: `linear-gradient(#0d141680, #0d141680), url("${wallpaperUrl}")`,
               }}
               aria-hidden="true"
             />

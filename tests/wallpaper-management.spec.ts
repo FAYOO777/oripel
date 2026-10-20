@@ -51,9 +51,7 @@ async function upload(page: Page, name: string, type = 'image/png') {
   await expect(
     page.getByRole('radio', { name: `使用壁纸 ${name}`, exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: '上传并保存壁纸' }),
-  ).toBeEnabled();
+  await expect(page.getByRole('button', { name: /上传.*壁纸/ })).toBeEnabled();
 }
 async function databaseCounts(page: Page) {
   return page.evaluate(async () => {
@@ -84,9 +82,9 @@ test.beforeEach(async ({ page }) => {
   await mockSuggestions(page);
 });
 
-test('legacy backgrounds retain their appearance and new preferences retain unknown fields and original collections', () => {
+test('legacy bundled backgrounds fall back to solid colors and personal backgrounds retain their appearance and new preferences retain unknown fields and original collections', () => {
   for (const [legacy, mode, color] of [
-    ['lake', 'wallpaper', '#151819'],
+    ['lake', 'solid', '#151819'],
     ['pine', 'solid', '#1d2924'],
     ['slate', 'solid', '#1b252e'],
     ['ink', 'solid', '#151819'],
@@ -104,7 +102,7 @@ test('legacy backgrounds retain their appearance and new preferences retain unkn
     backgroundSettings: {
       mode: 'solid',
       color: '#abc',
-      wallpaperId: null,
+      wallpaperId: 'personal',
       future: 'retain',
     },
     navigation: {
@@ -178,6 +176,7 @@ test('solid presets, native color and HEX remember their value independently of 
     'background-color',
     'rgb(242, 228, 206)',
   );
+  await upload(page, 'remembered.png');
   await selectBackgroundMode(page, '壁纸');
   await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(1);
   await selectBackgroundMode(page, '纯色');
@@ -275,14 +274,9 @@ test('JPG, PNG, WebP persist in IndexedDB, share decoded resources, survive refr
     page.getByRole('radio', { name: '使用壁纸 test.png', exact: true }),
   ).toHaveCount(0);
   expect(await databaseCounts(page)).toEqual([2, 2]);
-  await expect(
-    page.getByRole('radio', { name: '使用雾隐山湖背景' }),
-  ).toBeChecked();
+  expect((await saved(page)).backgroundSettings.wallpaperId).toBeNull();
   await returnHome(page);
-  await expect(page.getByTestId('canvas-background')).not.toHaveCSS(
-    'background-image',
-    /blob:/,
-  );
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
 });
 
 test('invalid, damaged and oversized uploads do not add records or change the current selection', async ({
@@ -319,9 +313,7 @@ test('invalid, damaged and oversized uploads do not add records or change the cu
     await fileInput(page).setInputFiles({ name, mimeType: type, buffer });
     await expect(page.getByText(text, { exact: true })).toBeVisible();
     expect(await databaseCounts(page)).toEqual([0, 0]);
-    await expect(
-      page.getByRole('radio', { name: '使用雾隐山湖背景' }),
-    ).toBeChecked();
+    await expect(home(page)).toHaveCSS('background-color', 'rgb(21, 24, 25)');
   }
 });
 
@@ -353,6 +345,7 @@ test('IndexedDB quota failure is explicit and transactional; preference failures
   expect(await databaseCounts(page)).toEqual([0, 0]);
   await page.evaluate(() => Reflect.set(window, 'failWallpaper', false));
   await upload(page, 'recovered.png');
+  await selectBackgroundMode(page, '纯色');
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -361,9 +354,7 @@ test('IndexedDB quota failure is explicit and transactional; preference failures
       return original.call(this, key, value);
     };
   });
-  await page
-    .getByRole('radio', { name: '使用壁纸 recovered.png', exact: true })
-    .click();
+  await selectBackgroundMode(page, '壁纸');
   await expect(page.locator('.persistence-notice')).toContainText(
     '部分修改尚未保存',
   );
@@ -371,9 +362,8 @@ test('IndexedDB quota failure is explicit and transactional; preference failures
     'background-image',
     /blob:/,
   );
-  expect(
-    (await saved(page)).backgroundSettings?.wallpaperId ?? null,
-  ).toBeNull();
+  expect((await saved(page)).backgroundSettings.mode).toBe('solid');
+  expect((await saved(page)).backgroundSettings.wallpaperId).toBeTruthy();
   expect(await databaseCounts(page)).toEqual([1, 1]);
 });
 
@@ -416,10 +406,7 @@ test('library and selection sync across tabs; remote deletion falls back without
     await expect(
       page.getByRole('radio', { name: '使用壁纸 shared.png', exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByTestId('canvas-background')).not.toHaveCSS(
-      'background-image',
-      /blob:/,
-    );
+    await expect(page.getByTestId('canvas-background')).toHaveCount(0);
     expect((await saved(page)).navigation.catalog).toEqual(compactNavigation);
   } finally {
     await other.close();
@@ -440,7 +427,7 @@ for (const viewport of [
       await page.getByRole('button', { name: '打开资源导航' }).click();
     await openWallpaperSettings(page);
     await expect(
-      page.getByRole('button', { name: '上传并保存壁纸' }),
+      page.getByRole('button', { name: /上传.*壁纸/ }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -517,14 +504,11 @@ test('database upgrade preserves old settings; missing binary records use a visi
     localStorage.setItem(key, JSON.stringify(preferences));
   }, PREFERENCES_KEY);
   await page.reload();
-  await expect(
-    page.getByText('自定义壁纸已不存在，已显示默认壁纸。'),
-  ).toBeVisible();
-  await expect(page.getByTestId('canvas-background')).not.toHaveCSS(
-    'background-image',
-    /blob:/,
-  );
-  expect((await saved(page)).backgroundSettings.wallpaperId).toBe('missing');
+  await expect
+    .poll(async () => (await saved(page)).backgroundSettings.wallpaperId)
+    .toBeNull();
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
+  expect((await saved(page)).backgroundSettings.wallpaperId).toBeNull();
 });
 
 test('oversized dimensions and animated images are rejected before decoding; library limits do not evict existing records', async ({
@@ -708,9 +692,7 @@ test('out-of-order image decodes cannot replace the latest choice and obsolete o
     'background-image',
     new RegExp(latest),
   );
-  await page
-    .getByRole('radio', { name: '使用雾隐山湖背景', exact: true })
-    .click();
+  await page.getByRole('radio', { name: '纯色', exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(
@@ -736,9 +718,7 @@ test('blocked IndexedDB reads are visible and a real retry recovers without rese
   await page.goto('/');
   await openWallpaperSettings(page);
   await expect(page.getByText(/无法读取壁纸库/)).toBeVisible();
-  await expect(
-    page.getByRole('radio', { name: '使用雾隐山湖背景' }),
-  ).toBeChecked();
+  await expect(home(page)).toHaveCSS('background-color', 'rgb(21, 24, 25)');
   await page.evaluate(() => Reflect.set(window, 'denyWallpaperRead', false));
   await page.getByRole('button', { name: '重新读取' }).click();
   await expect(page.getByText(/无法读取壁纸库/)).toHaveCount(0);
@@ -774,7 +754,7 @@ test('saved custom wallpaper read failure has a visible home retry and recovers 
   });
   await page.reload();
   await expect(
-    page.getByText('自定义壁纸存储暂不可用，已显示默认壁纸。'),
+    page.getByText('自定义壁纸存储暂不可用，已显示纯色背景。'),
   ).toBeVisible();
   expect((await saved(page)).backgroundSettings.wallpaperId).toBe(id);
   await page.evaluate(() =>

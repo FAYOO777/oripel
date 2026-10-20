@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db, liveQuery } from '@fff/core/storage';
-import mistyLake from '../assets/misty-lake.webp';
 
 const noop = () => {};
 export type RetainWallpaper = (url: string) => () => void;
@@ -28,14 +27,15 @@ export function useWallpaper(id: string | null) {
     };
   }, []);
   const [resource, setResource] = useState({
-    url: mistyLake,
+    url: '',
     error: '',
+    missing: false,
     selection: null as string | null,
     release: noop,
   });
   useEffect(() => {
-    const fallback = (error = '') =>
-      setResource({ url: mistyLake, error, selection: id, release: noop });
+    const fallback = (error = '', missing = false) =>
+      setResource({ url: '', error, missing, selection: id, release: noop });
     if (!id) {
       fallback();
       return;
@@ -46,7 +46,7 @@ export function useWallpaper(id: string | null) {
     let unsubscribe = () => {};
     const failed = () => {
       revision++;
-      if (!disposed) fallback('自定义壁纸存储暂不可用，已显示默认壁纸。');
+      if (!disposed) fallback('自定义壁纸存储暂不可用，已显示纯色背景。');
     };
     void db.open().then(() => {
       if (disposed) return;
@@ -57,14 +57,14 @@ export function useWallpaper(id: string | null) {
           if (disposed) return;
           const current = ++revision;
           if (!record) {
-            fallback('自定义壁纸已不存在，已显示默认壁纸。');
+            fallback('自定义壁纸已不存在，已显示纯色背景。', true);
             return;
           }
           let url: string;
           try {
             url = URL.createObjectURL(record.blob);
           } catch {
-            fallback('自定义壁纸数据无法读取，已显示默认壁纸。');
+            fallback('自定义壁纸数据无法读取，已显示纯色背景。');
             return;
           }
           // The loader owns one reference; visible transition layers acquire
@@ -84,12 +84,19 @@ export function useWallpaper(id: string | null) {
             () => {
               pending.delete(release);
               if (disposed || revision !== current) release();
-              else setResource({ url, error: '', selection: id, release });
+              else
+                setResource({
+                  url,
+                  error: '',
+                  missing: false,
+                  selection: id,
+                  release,
+                });
             },
             () => {
               release();
               if (!disposed && revision === current)
-                fallback('自定义壁纸无法解码，已显示默认壁纸。');
+                fallback('自定义壁纸无法解码，已显示纯色背景。');
             },
           );
         },
@@ -111,8 +118,9 @@ export function useWallpaper(id: string | null) {
     };
   }, []);
   return {
-    url: id ? resource.url : mistyLake,
-    error: id ? resource.error : '',
+    url: id ? resource.url : '',
+    error: id && resource.selection === id ? resource.error : '',
+    missingId: id && resource.selection === id && resource.missing ? id : null,
     ready: !id || resource.selection === id,
     retain,
     retry: () => setAttempt((value) => value + 1),

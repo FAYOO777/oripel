@@ -189,14 +189,11 @@ test('wallpaper preferences update the same preview immediately without remounti
     ['深海', 'slate', 'rgb(27, 37, 46)'],
     ['松林', 'pine', 'rgb(29, 41, 36)'],
     ['墨黑', 'ink', 'rgb(21, 24, 25)'],
-    ['雾隐山湖', 'lake', 'rgb(21, 24, 25)'],
   ]) {
     await selectBackgroundPreset(page, name!);
     await expect(canvas(page)).toHaveAttribute('data-preview-background', id!);
     await expect(canvas(page)).toHaveCSS('background-color', color!);
-    await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(
-      id === 'lake' ? 1 : 0,
-    );
+    await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(0);
     expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
       true,
     );
