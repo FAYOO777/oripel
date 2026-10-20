@@ -35,6 +35,16 @@ FFF Start 默认使用墨黑纯色背景，不提供内置壁纸；用户可自�
 
 壁纸遮罩强度与模糊是背景偏好：遮罩范围 0–80%、默认 50%，模糊范围 0–20px、默认 0；遮罩颜色使用集中维护的 `--wallpaper-overlay-rgb`：深色为黑色压暗，浅色为白色提亮；欢迎语按局部合成背景亮度选择黑／白文字，阴影使用 `--greeting-dark-text-shadow`／`--greeting-light-text-shadow`；`--wallpaper-foreground`、`--wallpaper-text-shadow` 仅作首次采样失败或无场景时的主题兜底。主题（含跟随系统）只改变遮罩颜色，文字重新判断对比度；沿用已有 Circle Reveal，不增加颜色补间。强度与模糊只作用于壁纸层，纯色背景和前景 UI 不受影响。调整效果只更新背景图层样式，不触发背景交叉过渡，也不改变实时预览的几何。
 
+## UI 字体与字重
+
+共享 `src/styles.css` 的 `--font-sans` 使用 **Geist → Noto Sans SC → sans-serif**，英文、数字优先 Geist，中文回退 Noto Sans SC。Web、PWA、Firefox 扩展、Portal 和真实首页预览共用该样式，不按平台另配字体。Start 字标仍独立使用 Vampiro One 400，原有尺寸与光学偏移不变。
+
+`--ui-font-weight-body` 为 500（正文、按钮、网站名称和分类）；`--ui-font-weight-title` 为 600（页面及分节标题、对话框标题）；`--ui-font-weight-description` 为 400（低对比度辅助段落、辅助文字及对话框说明）。已有 `font-medium / font-semibold / font-normal` 对应 500 / 600 / 400，新增呈现优先复用这些语义，不逐个组件覆盖字重。画布欢迎语使用正文权重，不套用标题权重。根节点 `font-synthesis: none` 禁止浏览器合成粗体或斜体，两套 UI 字体均为真实 100–900 变量字重，不改变字号、行高、间距或动效。
+
+字体 WOFF2 全部随应用打包，无运行时字体 CDN。Noto Sans SC 保留 Google Fonts v41 的完整 101 个 `unicode-range` 分片，而不是仅截取当前界面的汉字，支持用户自定义文字；浏览器按实际文字下载所需分片。Geist 使用官方 v1.8.1 变量字体。两者均保留 SIL OFL 1.1 许可，详见 [资源来源](src/assets/ATTRIBUTION.md) 及 `src/assets/fonts/SOURCES.json` 中的逐文件来源、体积和 SHA-256。PWA 预缓存包括 WOFF2，保证离线时也可显示未访问过的中文分片；完整分片会占用相应离线缓存空间。超出字体自身字符集的罕见字或其他文字仍交由系统回退，不承诺所有 Unicode 字符都内置。
+
+`tests/typography.spec.ts` 是单 worker Chromium 定向检查：实际渲染字体、中英文混排、500／600／400、Logo 不变、预览继承、长名称截断与本地字体请求，截图和测量写入 `.output/typography/`。字体在不同系统、DPR 和 Zen 下的最终栅格化仍需实机视觉验收；不通过字体修改处理已搁置的 Zen 动画收尾问题。
+
 ## 控件与动效
 
 外观页左侧为主题、布局、背景的连续单列，仅此列滚动；右侧保留顶部对齐的 16:9 实时首页预览及 35%／65% 分栏，不再提供外观二级 Tabs。主题、两组布局宽度与背景模式复用 shadcn ToggleGroup 单选及 `.appearance-segments`：统一 40px 高、占满同一内容宽度，按选项数量等分，只有文字且不保留图标占位。重复点击不允许清空选择。

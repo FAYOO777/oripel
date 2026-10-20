@@ -1,3 +1,11 @@
+# UI 字体
+
+- **Geist 1.8.1**：The Geist Project Authors；来自 [Vercel 官方发布包](https://github.com/vercel/geist-font/releases/tag/v1.8.1) 的 `Geist/webfonts/Geist[wght].woff2`，未修改字体二进制，本地重命名为 `fonts/Geist-Variable.woff2`。100–900 变量字重，69,492 字节。
+- **Noto Sans SC / Google Fonts v41**：Adobe，Reserved Font Name “Source”；来自 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的官方 WOFF2 分片。`fonts/noto-sans-sc.css` 保留完整官方 unicode-range 和 100–900 字重，仅将 URL 改成本地地址；101 个未修改二进制共 4,500,544 字节，未按应用文案二次删字。
+- 逐文件来源 URL、SHA-256 和体积见 `fonts/SOURCES.json`。UI WOFF2 合计 4,570,036 字节（约 4.36 MiB）；通常只按当前文字加载部分中文分片，完整资源随两端应用分发。
+- 两者均使用 **SIL Open Font License 1.1**，允许随软件打包、嵌入及再分发，须保留版权及许可，不得单独出售字体。完整原文为 `fonts/Geist-OFL.txt` 和 `fonts/NotoSansSC-OFL.txt`，并复制至 Web／扩展的 public 目录以随产物分发。
+- 运行时不请求 Google Fonts、Vercel 或其他字体服务；无新增字体运行库。字号、布局和动画规则不由字体资源决定。
+
 # 品牌字标字体
 
 - 字体：Vampiro One Regular，Sorkin Type Co，2012。

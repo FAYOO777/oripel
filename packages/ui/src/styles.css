@@ -1,11 +1,20 @@
 @import 'tailwindcss' source(none);
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+@import './assets/fonts/noto-sans-sc.css';
 
 @source './';
 @source '../../../apps/web/src';
 @source '../../../apps/extension/src';
 @custom-variant dark (&:is(.dark *));
+
+@font-face {
+  font-family: 'Geist';
+  src: url('./assets/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 @font-face {
   font-family: 'Vampiro One';
@@ -30,6 +39,12 @@
 
 /* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
 @theme inline {
+  --font-sans:
+    'Geist', 'Noto Sans SC', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Noto Color Emoji';
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -64,6 +79,10 @@
 }
 
 :root {
+  --ui-font-weight-body: var(--font-weight-medium);
+  --ui-font-weight-title: var(--font-weight-semibold);
+  --ui-font-weight-description: var(--font-weight-normal);
+  font-synthesis: none;
   --motion-ease: cubic-bezier(0.45, 0, 0.55, 1);
   --motion-island: 600ms;
   --motion-background: 600ms;
@@ -203,7 +222,21 @@
   }
   body {
     @apply min-w-80 bg-background font-sans text-foreground;
+    font-weight: var(--ui-font-weight-body);
   }
+  :where(p.text-muted-foreground, span.text-muted-foreground, small),
+  :where(div.text-xs.text-muted-foreground),
+  [data-slot='dialog-description'],
+  [data-slot='sheet-description'] {
+    font-weight: var(--ui-font-weight-description);
+  }
+}
+
+/* Headings share a weight role; the canvas greeting remains body weight. */
+:where(h1, h2, h3, h4, h5, h6):not([data-home-greeting]),
+[data-slot='dialog-title'],
+[data-slot='sheet-title'] {
+  font-weight: var(--ui-font-weight-title);
 }
 
 /* Wallpaper spans the viewport; Sidebar's spacer reserves the desktop canvas. */
