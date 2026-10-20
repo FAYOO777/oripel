@@ -643,10 +643,9 @@
   visibility: visible;
 }
 .settings-appearance-controls {
+  min-width: 0;
+  scrollbar-gutter: stable;
   padding: 24px 32px 32px;
-}
-.settings-appearance-controls > .settings-placeholder {
-  padding-top: 0;
 }
 .management-toolbar {
   display: flex;
@@ -997,69 +996,14 @@ html[data-theme-reveal]::view-transition-new(root) {
   );
 }
 
-/* Theme options share one state hierarchy: a faint neutral hover, then a
-   slightly stronger selected surface, then a selected border and check. The
-   state colors are explicit so dark hover cannot become brighter than the
-   selected surface, as the generic accent hover did. */
-.theme-option {
-  /* Keep the existing light hover; only the dark hover needs to be quieter
-     than the selected surface. */
-  --theme-option-hover-bg: var(--accent);
-  --theme-option-selected-bg: color-mix(
-    in oklab,
-    var(--foreground) 4%,
-    transparent
-  );
-  --theme-option-selected-border: color-mix(
-    in oklab,
-    var(--foreground) 16%,
-    transparent
-  );
-}
-
-.dark .theme-option {
-  --theme-option-hover-bg: color-mix(
-    in oklab,
-    var(--foreground) 3%,
-    transparent
-  );
-  --theme-option-selected-bg: color-mix(
-    in oklab,
-    var(--foreground) 6%,
-    transparent
-  );
-  --theme-option-selected-border: color-mix(
-    in oklab,
-    var(--foreground) 20%,
-    transparent
-  );
-}
-
-.theme-option:hover:not([data-state='on']) {
-  background-color: var(--theme-option-hover-bg);
-}
-
-.theme-option[data-state='on'] {
-  background-color: var(--theme-option-selected-bg);
-  border-color: var(--theme-option-selected-border);
-}
-
-.theme-option[data-state='on']:hover {
-  background-color: var(--theme-option-selected-bg);
-  color: var(--accent-foreground);
-}
-
-.theme-option[data-state='on']:focus-visible {
-  border-color: var(--ring);
-}
-
-/* Layout-only segmented controls; keep labels independent of selection state. */
-.layout-segments {
+/* Text-only appearance presets share sizing and semantic state hierarchy. */
+.appearance-segments {
   --segment-hover: color-mix(in oklab, var(--foreground) 3%, transparent);
   --segment-selected: color-mix(in oklab, var(--foreground) 6%, transparent);
   --segment-border: color-mix(in oklab, var(--foreground) 16%, transparent);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   width: 100%;
   height: 40px;
   gap: 0;
@@ -1068,12 +1012,12 @@ html[data-theme-reveal]::view-transition-new(root) {
   border-radius: var(--radius-lg);
   background: color-mix(in oklab, var(--foreground) 2%, transparent);
 }
-.dark .layout-segments {
+.dark .appearance-segments {
   --segment-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
   --segment-selected: color-mix(in oklab, var(--foreground) 10%, transparent);
   --segment-border: color-mix(in oklab, var(--foreground) 20%, transparent);
 }
-.layout-segments > [data-slot='toggle-group-item'] {
+.appearance-segments > [data-slot='toggle-group-item'] {
   display: grid;
   place-items: center;
   width: 100%;
@@ -1086,15 +1030,15 @@ html[data-theme-reveal]::view-transition-new(root) {
   color: var(--foreground);
   box-shadow: none;
 }
-.layout-segments > [data-state='off']:hover {
+.appearance-segments > [data-state='off']:hover {
   background: var(--segment-hover);
 }
-.layout-segments > [data-state='on'],
-.layout-segments > [data-state='on']:hover {
+.appearance-segments > [data-state='on'],
+.appearance-segments > [data-state='on']:hover {
   background: var(--segment-selected);
   border-color: var(--segment-border);
 }
-.layout-segments > [data-slot='toggle-group-item']:focus-visible {
+.appearance-segments > [data-slot='toggle-group-item']:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }

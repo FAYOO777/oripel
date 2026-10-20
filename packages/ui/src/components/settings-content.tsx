@@ -19,7 +19,6 @@ import {
   SidebarTrigger,
 } from './sidebar';
 import { useContentSwitch } from '../hooks/use-content-switch';
-import { SettingsTabs } from './settings-tabs';
 const WebsiteManagement = lazy(() =>
   import('./website-management').then((module) => ({
     default: module.WebsiteManagement,
@@ -105,7 +104,6 @@ export function SettingsContent({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const content = useContentSwitch(page);
-  const [appearanceTab, setAppearanceTab] = useState('theme');
   const [sitesVisited, setSitesVisited] = useState(false);
   const [previewVisited, setPreviewVisited] = useState(false);
   if (page === 'sites' && !sitesVisited) setSitesVisited(true);
@@ -170,65 +168,32 @@ export function SettingsContent({
               </Button>
             </header>
             {item.id === 'appearance' ? (
-              <SettingsTabs
-                label="外观设置分类"
-                value={appearanceTab}
-                onChange={setAppearanceTab}
-                tabs={[
-                  {
-                    id: 'theme',
-                    label: '主题',
-                    content: (
-                      <div className="settings-controls-scroll settings-appearance-controls">
-                        <ThemePicker
-                          mode={preferences.themeMode}
-                          onChange={onThemeChange}
-                        />
-                      </div>
-                    ),
-                  },
-                  {
-                    id: 'layout',
-                    label: '布局',
-                    content: (
-                      <div className="settings-controls-scroll settings-appearance-controls">
-                        <LayoutPicker
-                          layout={preferences.layout}
-                          onChange={onLayoutChange}
-                        />
-                      </div>
-                    ),
-                  },
-                  {
-                    id: 'wallpaper',
-                    label: '壁纸',
-                    content: (
-                      <div className="settings-controls-scroll settings-appearance-controls">
-                        <BackgroundPicker
-                          background={backgroundSettings(preferences)}
-                          active={
-                            visible &&
-                            page === 'appearance' &&
-                            appearanceTab === 'wallpaper'
-                          }
-                          onChange={onBackgroundChange}
-                        />
-                      </div>
-                    ),
-                  },
-                ]}
-                aside={
-                  previewVisited ? (
-                    <HomePreview
-                      preferences={preferences}
-                      category={previewCategory}
-                      wallpaperUrl={wallpaperUrl}
-                    />
-                  ) : (
-                    <aside className="settings-preview" aria-label="首页预览" />
-                  )
-                }
-              />
+              <div className="settings-appearance">
+                <div className="settings-controls-scroll settings-appearance-controls space-y-10">
+                  <ThemePicker
+                    mode={preferences.themeMode}
+                    onChange={onThemeChange}
+                  />
+                  <LayoutPicker
+                    layout={preferences.layout}
+                    onChange={onLayoutChange}
+                  />
+                  <BackgroundPicker
+                    background={backgroundSettings(preferences)}
+                    active={visible && page === 'appearance'}
+                    onChange={onBackgroundChange}
+                  />
+                </div>
+                {previewVisited ? (
+                  <HomePreview
+                    preferences={preferences}
+                    category={previewCategory}
+                    wallpaperUrl={wallpaperUrl}
+                  />
+                ) : (
+                  <aside className="settings-preview" aria-label="首页预览" />
+                )}
+              </div>
             ) : item.id === 'sites' ? (
               sitesVisited && (
                 <Suspense

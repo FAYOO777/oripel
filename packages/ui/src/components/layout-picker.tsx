@@ -32,32 +32,37 @@ export function LayoutPicker({
 }) {
   const value = parseLayoutPreferences(layout);
   return (
-    <div className="space-y-8">
-      {GROUPS.map(({ key, title, description }) => (
-        <section key={key} aria-label={title} className="space-y-5">
-          <div>
-            <h2 className="text-sm font-medium">{title}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{description}</p>
-          </div>
-          <ToggleGroup
-            type="single"
-            spacing={0}
-            value={value[key]}
-            onValueChange={(next) => {
-              const preset = PRESETS.find(({ id }) => id === next);
-              if (preset) onChange({ [key]: preset.id });
-            }}
-            aria-label={title}
-            className="layout-segments"
-          >
-            {PRESETS.map(({ id, label }) => (
-              <ToggleGroupItem key={id} value={id} aria-label={label}>
-                <span>{label}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </section>
-      ))}
-    </div>
+    <section aria-label="布局" className="space-y-5">
+      <h2 className="text-sm font-medium">布局</h2>
+      <div className="space-y-8">
+        {GROUPS.map(({ key, title, description }) => (
+          <section key={key} aria-label={title} className="space-y-5">
+            <div>
+              <h3 className="text-sm font-medium">{title}</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {description}
+              </p>
+            </div>
+            <ToggleGroup
+              type="single"
+              spacing={0}
+              value={value[key]}
+              onValueChange={(next) => {
+                const preset = PRESETS.find(({ id }) => id === next);
+                if (preset) onChange({ [key]: preset.id });
+              }}
+              aria-label={title}
+              className="appearance-segments"
+            >
+              {PRESETS.map(({ id, label }) => (
+                <ToggleGroupItem key={id} value={id} aria-label={label}>
+                  <span>{label}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </section>
+        ))}
+      </div>
+    </section>
   );
 }

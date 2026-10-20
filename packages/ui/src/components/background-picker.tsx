@@ -139,7 +139,7 @@ export function BackgroundPicker({
     }
   }
   return (
-    <section className="max-w-md space-y-5" aria-label="画布背景">
+    <section className="space-y-5" aria-label="画布背景">
       <div>
         <h2 className="text-sm font-medium">背景</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -148,16 +148,20 @@ export function BackgroundPicker({
       </div>
       <ToggleGroup
         type="single"
-        variant="outline"
-        spacing={1}
+        spacing={0}
         value={background.mode}
         onValueChange={(mode) => {
-          if (mode) onChange({ mode: mode as BackgroundSettings['mode'] });
+          if (mode === 'wallpaper' || mode === 'solid') onChange({ mode });
         }}
         aria-label="背景模式"
+        className="appearance-segments"
       >
-        <ToggleGroupItem value="wallpaper">壁纸</ToggleGroupItem>
-        <ToggleGroupItem value="solid">纯色</ToggleGroupItem>
+        <ToggleGroupItem value="wallpaper">
+          <span>壁纸</span>
+        </ToggleGroupItem>
+        <ToggleGroupItem value="solid">
+          <span>纯色</span>
+        </ToggleGroupItem>
       </ToggleGroup>
       {background.mode === 'wallpaper' ? (
         <div className="space-y-4">
@@ -271,7 +275,12 @@ export function BackgroundPicker({
               </Button>
             </div>
           )}
-          <Button variant="link" size="sm" asChild>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto justify-start p-0 text-xs has-[>svg]:px-0"
+            asChild
+          >
             <a
               href="https://unsplash.com/photos/aM8XcigNdDg"
               target="_blank"

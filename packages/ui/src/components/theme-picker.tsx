@@ -1,12 +1,10 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
 import type { ThemeMode } from '@fff/core/theme';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
-import { SelectionCheck } from './selection-check';
 
 const MODES = [
-  { id: 'dark', label: '深色', icon: Moon },
-  { id: 'light', label: '浅色', icon: Sun },
-  { id: 'system', label: '跟随系统', icon: Monitor },
+  { id: 'dark', label: '深色' },
+  { id: 'light', label: '浅色' },
+  { id: 'system', label: '跟随系统' },
 ] as const;
 
 export function ThemePicker({
@@ -17,7 +15,7 @@ export function ThemePicker({
   onChange: (mode: ThemeMode) => void;
 }) {
   return (
-    <section className="max-w-md space-y-5" aria-label="界面主题">
+    <section className="space-y-5" aria-label="界面主题">
       <div>
         <h2 className="text-sm font-medium">主题</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -26,29 +24,23 @@ export function ThemePicker({
       </div>
       <ToggleGroup
         type="single"
-        variant="outline"
-        spacing={2}
-        orientation="vertical"
+        spacing={0}
         value={mode}
         onValueChange={(value) => {
-          if (value) onChange(value as ThemeMode);
+          const selected = MODES.find(({ id }) => id === value);
+          if (selected) onChange(selected.id);
         }}
-        className="w-full flex-col items-stretch"
+        className="appearance-segments"
         aria-label="主题模式"
       >
-        {MODES.map(({ id, label, icon: Icon }) => (
+        {MODES.map(({ id, label }) => (
           <ToggleGroupItem
             key={id}
             value={id}
             data-theme-option={id}
             aria-label={label}
-            className="theme-option justify-start"
           >
-            <Icon aria-hidden="true" />
-            {label}
-            {mode === id && (
-              <SelectionCheck tone="theme" className="ml-auto shrink-0" />
-            )}
+            <span>{label}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

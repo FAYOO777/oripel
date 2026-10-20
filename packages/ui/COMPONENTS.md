@@ -30,10 +30,9 @@
 
 FFF Start 正式品牌色为 `#C94E4E`、`#863030`、`#461B1B`。普通单选控件默认采用中性色，不要求每个选中项使用品牌红。品牌色是产品层面的强调资源，应按具体场景克制使用；禁止为强化 Selected 而叠加红色背景、红色边框、红色文字与红色图标。
 
-选中标识优先复用 [SelectionCheck](src/components/selection-check.tsx)，不为类似场景反复创建独立 Check 实现。允许按控件类型使用适当变体：
+文字型互斥选项复用 ToggleGroup 单选与 `.appearance-segments`：选中块、边界和可访问单选状态共同表达选择，不放对勾、图标或隐藏占位。当前主题、导航宽度、搜索宽度、背景模式四组共用 40px 高的样式，三选一与二选一均自动等分并占满同一列。
 
-- 主题选项：小型、透明背景、中性色对勾。
-- 壁纸卡片：维持已有的图片叠加式圆形选中标识。
+壁纸卡片保留图片叠加式圆形选中标识，优先复用 [SelectionCheck](src/components/selection-check.tsx)，不为类似图片场景反复创建独立 Check 实现。
 
 统一的是选中语义与基础组件，不是对勾尺寸、位置和背景。视觉标识应配合控件原有的可访问选中语义，不能用装饰图标替代状态表达。
 
@@ -50,11 +49,11 @@ FFF Start 正式品牌色为 `#C94E4E`、`#863030`、`#461B1B`。普通单选控
 
 ### 当前参考实现
 
-- [theme-picker.tsx](src/components/theme-picker.tsx)：ToggleGroup 单选语义、实际选择与选中标识的组合。
-- [selection-check.tsx](src/components/selection-check.tsx)：主题与图片场景的标识变体；[background-picker.tsx](src/components/background-picker.tsx) 展示壁纸卡片用法。
-- [styles.css](src/styles.css)：`.theme-option`、`.dark .theme-option`、`:hover:not([data-state='on'])`、`[data-state='on']`、Selected + Hover 与 Focus-visible 规则。
+- [theme-picker.tsx](src/components/theme-picker.tsx)、[layout-picker.tsx](src/components/layout-picker.tsx)：文字分段的单选语义、有效值校验及严格居中；主题分段各自保留 Circle Reveal 定位标识。
+- [selection-check.tsx](src/components/selection-check.tsx)：共用选中图标；[background-picker.tsx](src/components/background-picker.tsx) 展示壁纸卡片及二选一背景模式用法。
+- [styles.css](src/styles.css)：`.appearance-segments` 的等分尺寸、深浅色 Hover／Selected／Focus-visible 规则，仅作用于明确采用该类的控件。
 
-主题选择器是参考实现，不是要求其他单选控件复制其 CSS。当前局部 Hover、Selected 的百分比只用于该控件，不是全站固定标准；新增控件应按实际主题、底色和内容验证上述层级。
+外观文字分段共用上述样式，不为每个设置复制 CSS。其他类型的单选控件不必照搬；局部 Hover、Selected 百分比不是全站固定标准，新增控件应按实际主题、底色和内容验证上述层级。
 
 ## 历史实现记录
 
