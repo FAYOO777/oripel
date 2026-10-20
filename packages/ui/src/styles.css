@@ -133,6 +133,28 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Shared by the actual homepage, settings destination and scaled preview.
+   Standard remains the existing 17rem / 33.75rem root defaults. */
+:root[data-navigation-width='compact'] {
+  --navigation-width: 15rem;
+}
+:root[data-navigation-width='spacious'] {
+  --navigation-width: 19rem;
+}
+:root[data-search-width='compact'] {
+  --search-width: 30rem;
+}
+:root[data-search-width='spacious'] {
+  --search-width: 37.5rem;
+}
+
+/* Width presets apply immediately; keep Sidebar's positional behavior without
+   a second width animation competing with the settings island resize observer. */
+.resource-layout
+  :is([data-slot='sidebar-gap'], [data-slot='sidebar-container']) {
+  transition-property: left, right;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

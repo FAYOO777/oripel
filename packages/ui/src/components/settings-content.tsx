@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
-import type { Preferences } from '@fff/core/preferences';
+import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
 import {
   backgroundSettings,
   type BackgroundUpdate,
@@ -8,6 +8,7 @@ import {
 import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
+import { LayoutPicker } from './layout-picker';
 import type { ThemeMode } from '@fff/core/theme';
 import {
   SidebarGroup,
@@ -88,6 +89,7 @@ export function SettingsContent({
   onBackgroundChange,
   wallpaperUrl,
   onThemeChange,
+  onLayoutChange,
   onReturn,
 }: {
   page: SettingsPage;
@@ -98,6 +100,7 @@ export function SettingsContent({
   onBackgroundChange: (background: BackgroundUpdate) => void;
   wallpaperUrl: string;
   onThemeChange: (mode: ThemeMode) => void;
+  onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -189,9 +192,9 @@ export function SettingsContent({
                     label: '布局',
                     content: (
                       <div className="settings-controls-scroll settings-appearance-controls">
-                        <Placeholder
-                          title="布局"
-                          text="布局设置将在后续开放。"
+                        <LayoutPicker
+                          layout={preferences.layout}
+                          onChange={onLayoutChange}
                         />
                       </div>
                     ),

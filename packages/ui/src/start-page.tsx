@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
+import { parseLayoutPreferences } from '@fff/core/preferences';
 import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
@@ -28,6 +29,18 @@ export function StartPage({
   suggestionTransport?: SuggestionTransport;
 }) {
   const [preferences, updatePreferences] = usePreferences();
+  const layout = parseLayoutPreferences(preferences.layout);
+  useLayoutEffect(() => {
+    // Root scope also reaches the settings destination portal and the read-only
+    // preview. Widths themselves remain defined only in the existing CSS tokens.
+    const root = document.documentElement;
+    root.dataset.navigationWidth = layout.navigationWidth;
+    root.dataset.searchWidth = layout.searchWidth;
+    return () => {
+      delete root.dataset.navigationWidth;
+      delete root.dataset.searchWidth;
+    };
+  }, [layout.navigationWidth, layout.searchWidth]);
   useTheme(preferences.themeMode);
   const revealTheme = useThemeReveal();
   const changeTheme = useCallback(
@@ -216,6 +229,14 @@ export function StartPage({
                         })
                       }
                       onThemeChange={changeTheme}
+                      onLayoutChange={(patch) =>
+                        updatePreferences((current) => ({
+                          layout: {
+                            ...parseLayoutPreferences(current.layout),
+                            ...patch,
+                          },
+                        }))
+                      }
                       onReturn={toggleSettings}
                     />
                     {settings && <PreferenceSaveNotice />}

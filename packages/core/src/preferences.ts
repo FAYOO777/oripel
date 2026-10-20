@@ -6,8 +6,28 @@ import { parseThemeMode, type ThemeMode } from './theme';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
+export type WidthPreset = 'compact' | 'standard' | 'spacious';
+export interface LayoutPreferences {
+  navigationWidth: WidthPreset;
+  searchWidth: WidthPreset;
+}
+
+export function parseLayoutPreferences(value: unknown): LayoutPreferences {
+  const record =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const preset = (value: unknown): WidthPreset =>
+    value === 'compact' || value === 'spacious' ? value : 'standard';
+  return {
+    ...record,
+    navigationWidth: preset(record.navigationWidth),
+    searchWidth: preset(record.searchWidth),
+  };
+}
 
 export interface Preferences {
+  layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
   themeMode: ThemeMode;
   sidebarMode: SidebarMode;
@@ -72,6 +92,7 @@ export function parseNavigationPreferences(
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
+  layout: parseLayoutPreferences(null),
   themeMode: 'dark',
   sidebarMode: 'pinned',
   background: 'lake',
@@ -102,6 +123,7 @@ export function parsePreferences(raw: string | null): Preferences {
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
       ...record,
+      layout: parseLayoutPreferences(record.layout),
       ...(Object.hasOwn(record, 'backgroundSettings')
         ? {
             backgroundSettings: parseBackgroundSettings(
