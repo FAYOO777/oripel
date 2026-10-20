@@ -22,6 +22,12 @@ export const nativeBookmarks: BookmarkSource = {
       );
     return browser.bookmarks.getTree();
   },
+  writer: {
+    create: (details) => browser.bookmarks.create(details),
+    update: (id, changes) => browser.bookmarks.update(id, changes),
+    remove: (id) => browser.bookmarks.remove(id),
+    removeTree: (id) => browser.bookmarks.removeTree(id),
+  },
   onPermissionChange(listener) {
     const added = ({ permissions }: { permissions?: string[] }) => {
       if (permissions?.includes('bookmarks')) listener(true);

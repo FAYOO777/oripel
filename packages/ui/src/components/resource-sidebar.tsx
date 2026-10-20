@@ -225,6 +225,7 @@ function ResourceNavigation({
   onViewing,
   onManageSites,
   previewMode = false,
+  onBookmarkFolder,
 }: {
   navigationRef: Ref<HTMLDivElement>;
   footer: ReactNode;
@@ -236,6 +237,7 @@ function ResourceNavigation({
   onViewing: (value: string) => void;
   onManageSites: () => void;
   previewMode?: boolean;
+  onBookmarkFolder?: (id: string) => void;
 }) {
   const { setOpenMobile } = useSidebar();
   const [preferences, updatePreferences] = usePreferences();
@@ -391,6 +393,9 @@ function ResourceNavigation({
                           openFolders={openFolders}
                           onNavigate={onNavigate}
                           readOnly={previewMode}
+                          {...(onBookmarkFolder
+                            ? { onFolderSelect: onBookmarkFolder }
+                            : {})}
                           onToggle={(id, open) =>
                             updatePreferences((current) => {
                               const next = new Set(
@@ -446,9 +451,11 @@ function ResourceNavigation({
 export function NavigationIslandPreview({
   category,
   onCategory,
+  onBookmarkFolder,
 }: {
   category: string;
   onCategory: (id: string) => void;
+  onBookmarkFolder?: (id: string) => void;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
   return (
@@ -457,6 +464,7 @@ export function NavigationIslandPreview({
       <div className="management-navigation-island" data-slot="sidebar-inner">
         <ResourceNavigation
           previewMode
+          {...(onBookmarkFolder ? { onBookmarkFolder } : {})}
           navigationRef={navigationRef}
           settings={false}
           busy={false}

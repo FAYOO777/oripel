@@ -5,6 +5,7 @@ import {
   type BookmarkNode,
 } from '@fff/core/bookmarks';
 import { ChevronRight, Folder } from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   Collapsible,
   CollapsibleContent,
@@ -24,6 +25,9 @@ interface BookmarkTreeProps {
   onToggle: (key: string, open: boolean) => void;
   onNavigate: () => void;
   readOnly?: boolean;
+  onFolderSelect?: (id: string) => void;
+  renderActions?: (node: BookmarkNode) => ReactNode;
+  depth?: number;
 }
 
 export function BookmarkTreeItems({
@@ -49,24 +53,50 @@ export function BookmarkTreeItems({
     const Row = nested ? SidebarMenuSubItem : SidebarMenuItem;
     const Link = nested ? SidebarMenuSubButton : SidebarMenuButton;
     const disabled = !canOpenBookmark(node.url);
+    const content = (
+      <Link
+        asChild
+        className={
+          props.renderActions
+            ? 'h-auto min-h-10 min-w-0 flex-1'
+            : 'text-sidebar-foreground/85'
+        }
+      >
+        {props.readOnly || disabled ? (
+          <span
+            aria-disabled={disabled || undefined}
+            title={
+              disabled ? `${node.url}（请通过浏览器书签菜单使用）` : node.url
+            }
+          >
+            {props.renderActions ? (
+              <span className="min-w-0 truncate">
+                <span className="block truncate">{node.name}</span>
+                <span className="block truncate text-xs font-normal text-muted-foreground">
+                  {node.url}
+                </span>
+              </span>
+            ) : (
+              <span>{node.name}</span>
+            )}
+          </span>
+        ) : (
+          <a href={node.url} onClick={props.onNavigate} title={node.url}>
+            <span>{node.name}</span>
+          </a>
+        )}
+      </Link>
+    );
     return (
       <Row key={node.id} data-bookmark-id={node.id}>
-        <Link asChild className="text-sidebar-foreground/85">
-          {props.readOnly || disabled ? (
-            <span
-              aria-disabled={disabled || undefined}
-              title={
-                disabled ? `${node.url}（请通过浏览器书签菜单使用）` : node.url
-              }
-            >
-              <span>{node.name}</span>
-            </span>
-          ) : (
-            <a href={node.url} onClick={props.onNavigate} title={node.url}>
-              <span>{node.name}</span>
-            </a>
-          )}
-        </Link>
+        {props.renderActions ? (
+          <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+            {content}
+            {props.renderActions(node)}
+          </div>
+        ) : (
+          content
+        )}
       </Row>
     );
   });
@@ -79,7 +109,14 @@ export function BookmarkFolderItem({
 }: BookmarkTreeProps & {
   folder: BookmarkDirectory;
 }) {
-  const { openFolders, scope, onToggle, readOnly = false } = props;
+  const {
+    openFolders,
+    scope,
+    onToggle,
+    readOnly = false,
+    renderActions,
+    onFolderSelect,
+  } = props;
   const key = bookmarkFolderKey(scope, folder.id);
   const open = openFolders.has(key);
   const label = (
@@ -92,25 +129,40 @@ export function BookmarkFolderItem({
       />
     </>
   );
+  const trigger =
+    readOnly && !onFolderSelect ? (
+      <SidebarMenuButton asChild className="font-medium">
+        <span>{label}</span>
+      </SidebarMenuButton>
+    ) : (
+      <CollapsibleTrigger asChild>
+        <SidebarMenuButton
+          aria-label={folder.name}
+          className={
+            renderActions ? 'min-w-0 flex-1 font-medium' : 'font-medium'
+          }
+          onClick={() => onFolderSelect?.(folder.id)}
+        >
+          {label}
+        </SidebarMenuButton>
+      </CollapsibleTrigger>
+    );
   return (
     <Collapsible
       asChild
       open={open}
       onOpenChange={(next) => {
-        if (!readOnly) onToggle(key, next);
+        if (!readOnly || onFolderSelect) onToggle(key, next);
       }}
     >
       <SidebarMenuItem className="bookmark-folder" data-folder={folder.id}>
-        {readOnly ? (
-          <SidebarMenuButton asChild className="font-medium">
-            <span>{label}</span>
-          </SidebarMenuButton>
+        {renderActions ? (
+          <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+            {trigger}
+            {renderActions(folder)}
+          </div>
         ) : (
-          <CollapsibleTrigger asChild>
-            <SidebarMenuButton aria-label={folder.name} className="font-medium">
-              {label}
-            </SidebarMenuButton>
-          </CollapsibleTrigger>
+          trigger
         )}
         <CollapsibleContent
           forceMount
@@ -123,8 +175,24 @@ export function BookmarkFolderItem({
             data-open={open}
           >
             <div className="min-h-0 overflow-hidden">
-              <SidebarMenuSub className="empty:py-0">
-                <BookmarkTreeItems nodes={folder.children} nested {...props} />
+              <SidebarMenuSub
+                className="empty:py-0"
+                style={
+                  renderActions
+                    ? {
+                        marginInline: 0,
+                        paddingInlineStart: (props.depth ?? 0) < 6 ? 12 : 0,
+                        paddingInlineEnd: 0,
+                      }
+                    : undefined
+                }
+              >
+                <BookmarkTreeItems
+                  nodes={folder.children}
+                  nested
+                  {...props}
+                  depth={(props.depth ?? 0) + 1}
+                />
               </SidebarMenuSub>
             </div>
           </div>

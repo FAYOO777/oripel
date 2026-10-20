@@ -26,8 +26,12 @@ const WebsiteManagement = lazy(() =>
     default: module.WebsiteManagement,
   })),
 );
+const BookmarkManagement = lazy(() =>
+  import('./bookmark-management').then((module) => ({
+    default: module.BookmarkManagement,
+  })),
+);
 import { Button } from './button';
-import { BookmarkStatus } from './bookmark-status';
 
 export type SettingsPage = 'appearance' | 'sites' | 'bookmarks' | 'general';
 
@@ -110,8 +114,10 @@ export function SettingsContent({
   const ref = useRef<HTMLDivElement>(null);
   const content = useContentSwitch(page);
   const [sitesVisited, setSitesVisited] = useState(false);
+  const [bookmarksVisited, setBookmarksVisited] = useState(false);
   const [previewVisited, setPreviewVisited] = useState(false);
   if (page === 'sites' && !sitesVisited) setSitesVisited(true);
+  if (page === 'bookmarks' && !bookmarksVisited) setBookmarksVisited(true);
   if (visible && page === 'appearance' && !previewVisited)
     setPreviewVisited(true);
   useEffect(() => {
@@ -228,23 +234,31 @@ export function SettingsContent({
                   />
                 </Suspense>
               )
+            ) : item.id === 'bookmarks' ? (
+              bookmarksVisited && (
+                <Suspense
+                  fallback={
+                    <p className="p-8 text-sm text-muted-foreground">
+                      正在加载书签管理…
+                    </p>
+                  }
+                >
+                  <BookmarkManagement
+                    active={
+                      active &&
+                      page === 'bookmarks' &&
+                      content.displayed === 'bookmarks' &&
+                      content.phase === 'idle'
+                    }
+                  />
+                </Suspense>
+              )
             ) : (
               <div className="settings-page-scroll">
-                {item.id === 'bookmarks' ? (
-                  <div className="settings-placeholder">
-                    <h2 className="text-sm font-medium">浏览器书签</h2>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      只读展示当前浏览器书签。在浏览器书签管理器中的修改会自动同步；FFF
-                      Start 暂不提供编辑。
-                    </p>
-                    <BookmarkStatus detailed />
-                  </div>
-                ) : (
-                  <Placeholder
-                    title="常规设置"
-                    text="常规设置内容将在后续提供。"
-                  />
-                )}
+                <Placeholder
+                  title="常规设置"
+                  text="常规设置内容将在后续提供。"
+                />
               </div>
             )}
           </section>

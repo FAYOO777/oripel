@@ -1,4 +1,4 @@
-/** Read-only boundary: no bookmark create/update/move/remove methods. */
+/** Native browser nodes remain the only source of bookmark content. */
 export interface NativeBookmark {
   id: string;
   parentId?: string;
@@ -39,6 +39,155 @@ export interface BookmarkSource {
   getTree(): Promise<NativeBookmark[]>;
   onPermissionChange(listener: (allowed: boolean) => void): () => void;
   onChange(listener: () => void): () => void;
+  writer?: BookmarkWriter;
+}
+export interface BookmarkWriter {
+  create(details: {
+    parentId: string;
+    title: string;
+    url?: string;
+  }): Promise<unknown>;
+  update(
+    id: string,
+    changes: { title: string; url?: string },
+  ): Promise<unknown>;
+  remove(id: string): Promise<void>;
+  removeTree(id: string): Promise<void>;
+}
+export type BookmarkMutation =
+  | { type: 'create'; parentId: string; title: string; url?: string }
+  | { type: 'update'; id: string; title: string; url?: string }
+  | { type: 'delete'; id: string; confirmedDescendants: string[] };
+
+// Capabilities derive from actual ancestry/metadata, never browser-specific IDs.
+export function bookmarkEntries(nodes: readonly BookmarkNode[]) {
+  const entries: {
+    node: BookmarkNode;
+    depth: number;
+    path: string;
+    protected: boolean;
+    editable: boolean;
+    canAdd: boolean;
+  }[] = [];
+  const roots = new Set(
+    nodes.filter((n) => n.parentId === undefined).map((n) => n.id),
+  );
+  const pending = [...nodes]
+    .reverse()
+    .map((node) => ({ node, depth: 0, path: '', locked: false }));
+  while (pending.length) {
+    const { node, depth, path, locked } = pending.pop()!;
+    const readOnly =
+      locked || Boolean(node.unmodifiable) || node.folderType === 'managed';
+    const system =
+      roots.has(node.id) ||
+      roots.has(node.parentId ?? '') ||
+      Boolean(node.folderType);
+    const nextPath = roots.has(node.id)
+      ? ''
+      : path
+        ? `${path} / ${node.name}`
+        : node.name;
+    entries.push({
+      node,
+      depth,
+      path: nextPath,
+      protected: readOnly || system,
+      editable: !readOnly && !system && node.kind !== 'separator',
+      canAdd: !readOnly && !roots.has(node.id) && node.kind === 'folder',
+    });
+    if (node.kind === 'folder')
+      for (const child of [...node.children].reverse())
+        pending.push({
+          node: child,
+          depth: depth + 1,
+          path: nextPath,
+          locked: readOnly,
+        });
+  }
+  return entries;
+}
+
+export function bookmarkDescendants(node: BookmarkNode): string[] {
+  const ids: string[] = [];
+  const pending = node.kind === 'folder' ? [...node.children] : [];
+  while (pending.length) {
+    const child = pending.pop()!;
+    ids.push(child.id);
+    if (child.kind === 'folder') pending.push(...child.children);
+  }
+  return ids.sort();
+}
+
+export function isHttpBookmark(url: string) {
+  try {
+    const parsed = new URL(url);
+    return (
+      /^https?:\/\//i.test(url) &&
+      /^https?:$/.test(parsed.protocol) &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function writeBookmark(
+  source: BookmarkSource,
+  command: BookmarkMutation,
+) {
+  if (source.kind !== 'extension' || !source.writer)
+    throw new Error('当前环境不支持修改浏览器书签。');
+  if (!(await source.hasPermission()))
+    throw new Error('书签权限已撤销，请重新授权。');
+  const entries = bookmarkEntries(convertBookmarks(await source.getTree()));
+  if (command.type === 'create') {
+    if (!command.title.trim()) throw new Error('请输入名称。');
+    if (!entries.some((e) => e.node.id === command.parentId && e.canAdd))
+      throw new Error('目标文件夹已不存在或不可写，请重新选择。');
+    if (command.url !== undefined && !isHttpBookmark(command.url))
+      throw new Error('新书签只支持有效的 HTTP / HTTPS 网址。');
+    await source.writer.create({
+      parentId: command.parentId,
+      title: command.title,
+      ...(command.url !== undefined ? { url: command.url } : {}),
+    });
+    return;
+  }
+  const entry = entries.find((e) => e.node.id === command.id);
+  if (!entry) throw new Error('该项目已被其他页面删除，请关闭后重新选择。');
+  if (!entry.editable)
+    throw new Error('浏览器系统节点或受保护节点不能修改或删除。');
+  if (command.type === 'update') {
+    if (!command.title.trim()) throw new Error('请输入名称。');
+    if (
+      command.url !== undefined &&
+      (entry.node.kind !== 'bookmark' ||
+        (command.url !== entry.node.url &&
+          (!isHttpBookmark(entry.node.url) || !isHttpBookmark(command.url))))
+    )
+      throw new Error(
+        '特殊协议书签仅支持修改名称，网址保持原样；其他网址仅支持 HTTP / HTTPS。',
+      );
+    // Omitting an unchanged URL preserves special/valid native data byte for byte.
+    await source.writer.update(command.id, {
+      title: command.title,
+      ...(entry.node.kind === 'bookmark' &&
+      command.url !== undefined &&
+      command.url !== entry.node.url
+        ? { url: command.url }
+        : {}),
+    });
+    return;
+  }
+  const ids = bookmarkDescendants(entry.node);
+  if (ids.join('\0') !== [...command.confirmedDescendants].sort().join('\0'))
+    throw new Error('文件夹内容已变化，请取消并重新确认删除。');
+  const descendants = new Set(ids);
+  if (entries.some((e) => descendants.has(e.node.id) && e.protected))
+    throw new Error('文件夹包含受保护节点，不能递归删除。');
+  if (entry.node.kind === 'folder') await source.writer.removeTree(command.id);
+  else await source.writer.remove(command.id);
 }
 export interface BookmarkSnapshot {
   status: 'unavailable' | 'permission' | 'loading' | 'ready' | 'error';
@@ -239,6 +388,18 @@ export function createBookmarkStore(source?: BookmarkSource) {
     },
     refresh,
     requestPermission,
+    canWrite: source?.kind === 'extension' && Boolean(source.writer),
+    async mutate(command: BookmarkMutation) {
+      if (!source) throw new Error('浏览器书签仅在扩展中可修改。');
+      try {
+        await writeBookmark(source, command);
+        // Events and the explicit invalidation share the same coalesced read path.
+        changed();
+      } catch (error) {
+        if (!(await source.hasPermission().catch(() => false))) await refresh();
+        throw error;
+      }
+    },
     start() {
       active = true;
       try {

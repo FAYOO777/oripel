@@ -14,5 +14,7 @@ export function useBookmarks() {
     ...snapshot,
     requestPermission: store.requestPermission,
     refresh: store.refresh,
+    canWrite: store.canWrite,
+    mutate: store.mutate,
   };
 }
