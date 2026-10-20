@@ -1,3 +1,5 @@
+import type { BookmarkSource } from '@fff/core/bookmarks';
+import { BookmarkProvider } from './lib/bookmark-provider';
 import {
   useCallback,
   useEffect,
@@ -29,6 +31,21 @@ import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
 
 export function StartPage({
+  bookmarkSource,
+  ...props
+}: {
+  bookmarkSource?: BookmarkSource;
+  className?: string;
+  suggestionTransport?: SuggestionTransport;
+}) {
+  return (
+    <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
+      <StartPageContent {...props} />
+    </BookmarkProvider>
+  );
+}
+
+function StartPageContent({
   className,
   suggestionTransport = 'direct',
 }: {

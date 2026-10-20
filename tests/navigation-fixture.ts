@@ -76,6 +76,7 @@ export async function useNavigationFixture(
     folders?: BookmarkFolder[];
   } = overflowNavigation,
 ) {
+  await useBookmarkFixture(page, data.folders ?? BOOKMARK_FOLDERS);
   await page.route('**/packages/core/src/navigation.ts*', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
@@ -91,5 +92,56 @@ export async function useNavigationFixture(
       )
       .join('\n');
     await route.fulfill({ response, body: source + '\n' + patches });
+  });
+}
+
+// Explicit test-only Mock: the shipping Web application never falls back to samples.
+// Patch the compiled entry prop, not browser globals or the real extension adapter.
+export function mockBookmarkSource(folders: BookmarkFolder[]) {
+  function folder(item: BookmarkFolder, parentId: string): object {
+    return {
+      id: item.id,
+      parentId,
+      title: item.name,
+      children: [
+        ...item.links.map((site, index) => ({
+          id: `${item.id}-link-${index}`,
+          parentId: item.id,
+          title: site.name,
+          url: site.url,
+        })),
+        ...(item.children ?? []).map((child) => folder(child, item.id)),
+      ],
+    };
+  }
+  const tree = [
+    {
+      id: 'mock-root',
+      title: '',
+      children: folders.map((item) => folder(item, 'mock-root')),
+    },
+  ];
+  return `({kind:'mock',getScope:async()=>'',hasPermission:async()=>true,requestPermission:async()=>true,getTree:async()=>${JSON.stringify(tree)},onPermissionChange:()=>()=>{},onChange:()=>()=>{}})`;
+}
+
+export async function useBookmarkFixture(
+  page: Page,
+  folders = BOOKMARK_FOLDERS,
+) {
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const marker = /suggestionTransport:\s*["']same-origin["']/u;
+    if (!marker.test(source))
+      throw new Error(
+        'Web entry no longer exposes the test source injection marker.',
+      );
+    await route.fulfill({
+      response,
+      body: source.replace(
+        marker,
+        (match) => `${match}, bookmarkSource: ${mockBookmarkSource(folders)}`,
+      ),
+    });
   });
 }

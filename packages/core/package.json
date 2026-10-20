@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./bookmarks": "./src/bookmarks.ts",
     "./background": "./src/background.ts",
     "./wallpapers": "./src/wallpapers.ts",
     "./website-icons": "./src/website-icons.ts",

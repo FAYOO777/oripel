@@ -3,11 +3,7 @@ import { Settings2, X } from 'lucide-react';
 import { backgroundSettings } from '@fff/core/background';
 import type { Preferences } from '@fff/core/preferences';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
-import {
-  BOOKMARK_FOLDERS,
-  categorySites,
-  visibleCategories,
-} from '@fff/core/navigation';
+import { categorySites, visibleCategories } from '@fff/core/navigation';
 import { AspectRatio } from './aspect-ratio';
 import { HomeCanvas, HomeGreeting } from './home-canvas';
 import {
@@ -15,7 +11,10 @@ import {
   CategoryTab,
   WebsiteMenu,
 } from './navigation-presentation';
-import { BookmarkFolderItem } from './bookmark-folder';
+import { BookmarkTreeItems } from './bookmark-folder';
+import { BookmarkStatus } from './bookmark-status';
+import { bookmarkRoots } from '@fff/core/bookmarks';
+import { useBookmarks } from '../lib/bookmark-context';
 import { Tabs, TabsList } from './tabs';
 import {
   SidebarHeader,
@@ -59,6 +58,7 @@ export function HomePreview({
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
 }) {
+  const bookmarks = useBookmarks();
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const categoriesRef = useScrollEdges<HTMLDivElement>('x');
@@ -202,17 +202,16 @@ export function HomePreview({
                             书签
                           </SidebarGroupLabel>
                           <SidebarGroupContent>
+                            <BookmarkStatus readOnly />
                             <SidebarMenu>
-                              {BOOKMARK_FOLDERS.map((folder) => (
-                                <BookmarkFolderItem
-                                  key={folder.id}
-                                  folder={folder}
-                                  openFolders={openFolders}
-                                  onToggle={noop}
-                                  onNavigate={noop}
-                                  readOnly
-                                />
-                              ))}
+                              <BookmarkTreeItems
+                                nodes={bookmarkRoots(bookmarks.nodes)}
+                                scope={bookmarks.scope}
+                                openFolders={openFolders}
+                                onToggle={noop}
+                                onNavigate={noop}
+                                readOnly
+                              />
                             </SidebarMenu>
                           </SidebarGroupContent>
                         </SidebarGroup>

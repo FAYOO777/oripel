@@ -10,6 +10,8 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: {
     name: 'FFF Start',
+    permissions: ['storage'],
+    optional_permissions: ['bookmarks'],
     host_permissions: [
       'https://suggestqueries.google.com/*',
       'https://api.bing.com/*',

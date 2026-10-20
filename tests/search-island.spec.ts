@@ -1,3 +1,4 @@
+import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
 import { mockSuggestions } from './suggestion-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { getSearchSuggestions } from '../packages/core/src/search';
@@ -57,7 +58,10 @@ test('focus alone stays closed; typing expands downward without moving the input
   const fewHeight = expanded!.height;
   await input.fill('https');
   await expect(list.getByRole('option')).toHaveCount(
-    getSearchSuggestions('https').flatMap((group) => group.items).length,
+    getSearchSuggestions('https', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }).flatMap((group) => group.items).length,
   );
   await expect
     .poll(async () => (await island(page).boundingBox())!.height)
@@ -195,7 +199,10 @@ test('only the result region scrolls, and keyboard selection stays in view', asy
   await input.fill('https');
   const list = searchResults(page);
   await expect(list.getByRole('option')).toHaveCount(
-    getSearchSuggestions('https').flatMap((group) => group.items).length,
+    getSearchSuggestions('https', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }).flatMap((group) => group.items).length,
   );
   await expect.poll(() => list.evaluate((node) => node.clientHeight)).toBe(384);
   expect(await list.evaluate((node) => node.scrollHeight)).toBeGreaterThan(384);
@@ -281,12 +288,34 @@ test('rapid edits reset selection and reduced motion stays usable on narrow scre
 });
 
 test('local search uses names and URLs, hides empty groups and does not match folder labels', () => {
-  expect(getSearchSuggestions('   ')).toEqual([]);
-  expect(getSearchSuggestions('https').map((group) => group.id)).toEqual([
-    'favorites',
-    'bookmarks',
-  ]);
-  expect(getSearchSuggestions('工作空间')).toEqual([]);
-  expect(getSearchSuggestions('no-matching-local-site')).toEqual([]);
-  expect(getSearchSuggestions('REACT')[0]!.items[0]!.label).toBe('React');
+  expect(
+    getSearchSuggestions('   ', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }),
+  ).toEqual([]);
+  expect(
+    getSearchSuggestions('https', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }).map((group) => group.id),
+  ).toEqual(['favorites', 'bookmarks']);
+  expect(
+    getSearchSuggestions('工作空间', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }),
+  ).toEqual([]);
+  expect(
+    getSearchSuggestions('no-matching-local-site', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    }),
+  ).toEqual([]);
+  expect(
+    getSearchSuggestions('REACT', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    })[0]!.items[0]!.label,
+  ).toBe('React');
 });

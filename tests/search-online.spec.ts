@@ -1,3 +1,5 @@
+import { useBookmarkFixture } from './navigation-fixture';
+import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
 import { expect, test, type Route } from '@playwright/test';
 import {
   canRequestSuggestions,
@@ -29,6 +31,8 @@ async function uncancellableTransport(page: import('@playwright/test').Page) {
     };
   });
 }
+
+test.beforeEach(async ({ page }) => useBookmarkFixture(page));
 
 test('local selection survives delayed suggestions inserted above it', async ({
   page,
@@ -395,7 +399,10 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
     expect(await options.locator('span.block').allTextContents()).toEqual(
       values,
     );
-    const local = getSearchSuggestions('t');
+    const local = getSearchSuggestions('t', {
+      favorites: FAVORITES,
+      bookmarks: BOOKMARK_FOLDERS,
+    });
     for (const group of local) {
       await expect(
         list

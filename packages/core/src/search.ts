@@ -1,4 +1,5 @@
-import { BOOKMARK_FOLDERS, FAVORITES, type Website } from './navigation';
+import { FAVORITES, type Website } from './navigation';
+import { bookmarkLinks, canOpenBookmark, type BookmarkNode } from './bookmarks';
 
 export const SEARCH_ENGINES = [
   {
@@ -75,14 +76,16 @@ export interface SearchSuggestionGroup {
   items: SearchSuggestion[];
 }
 
+interface LegacySearchFolder {
+  id: string;
+  name: string;
+  links: readonly Pick<Website, 'name' | 'url'>[];
+  children?: readonly LegacySearchFolder[];
+}
+
 export interface LocalSearchData {
   favorites: readonly Pick<Website, 'name' | 'url'>[];
-  bookmarks: readonly {
-    id: string;
-    name: string;
-    links: readonly Pick<Website, 'name' | 'url'>[];
-    children?: LocalSearchData['bookmarks'];
-  }[];
+  bookmarks: readonly (BookmarkNode | LegacySearchFolder)[];
 }
 
 // URL preserves paths, query parameters, hashes and scheme; only standard URL
@@ -117,7 +120,7 @@ export function formatResultUrl(value: string): string {
 
 export function getSearchSuggestions(
   input: string,
-  data: LocalSearchData = { favorites: FAVORITES, bookmarks: BOOKMARK_FOLDERS },
+  data: LocalSearchData = { favorites: FAVORITES, bookmarks: [] },
 ): SearchSuggestionGroup[] {
   const query = input.trim().normalize('NFKC').toLowerCase();
   if (!query) return [];
@@ -148,18 +151,37 @@ export function getSearchSuggestions(
       value: site.url,
     }))
     .filter(unique);
+  // Accept the previous pure-data fixture format, but never load sample data
+  // by default. Native nodes use browser IDs, independent of URL or location.
+  const legacy = data.bookmarks.filter(
+    (node): node is LegacySearchFolder => !('kind' in node),
+  );
   const folders = (
-    nodes: LocalSearchData['bookmarks'],
-  ): LocalSearchData['bookmarks'] =>
+    nodes: readonly LegacySearchFolder[],
+  ): LegacySearchFolder[] =>
     nodes.flatMap((folder) => [folder, ...folders(folder.children ?? [])]);
-  const bookmarks = folders(data.bookmarks)
-    .flatMap((folder) =>
-      folder.links.map((site) => ({ site, folder, rank: rank(site) })),
-    )
+  const native = data.bookmarks.filter(
+    (node): node is BookmarkNode => 'kind' in node,
+  );
+  const entries = [
+    ...bookmarkLinks(native).map((site) => ({
+      site,
+      id: `bookmark-${site.id}`,
+    })),
+    ...folders(legacy).flatMap((folder) =>
+      folder.links.map((site, index) => ({
+        site,
+        id: `bookmark-${folder.id}-link-${index}`,
+      })),
+    ),
+  ];
+  const bookmarks = entries
+    .filter(({ site }) => canOpenBookmark(site.url))
+    .map(({ site, id }) => ({ site, id, rank: rank(site) }))
     .filter((match) => match.rank >= 0)
     .sort((a, b) => a.rank - b.rank)
-    .map(({ site, folder }): SearchSuggestion => ({
-      id: `bookmark-${folder.id}-${site.url}`,
+    .map(({ site, id }): SearchSuggestion => ({
+      id,
       label: site.name,
       detail: formatResultUrl(site.url),
       kind: 'bookmark',

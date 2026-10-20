@@ -27,6 +27,7 @@ const WebsiteManagement = lazy(() =>
   })),
 );
 import { Button } from './button';
+import { BookmarkStatus } from './bookmark-status';
 
 export type SettingsPage = 'appearance' | 'sites' | 'bookmarks' | 'general';
 
@@ -230,10 +231,14 @@ export function SettingsContent({
             ) : (
               <div className="settings-page-scroll">
                 {item.id === 'bookmarks' ? (
-                  <Placeholder
-                    title="书签管理"
-                    text="书签编辑与管理将在后续开放。"
-                  />
+                  <div className="settings-placeholder">
+                    <h2 className="text-sm font-medium">浏览器书签</h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      只读展示当前浏览器书签。在浏览器书签管理器中的修改会自动同步；FFF
+                      Start 暂不提供编辑。
+                    </p>
+                    <BookmarkStatus detailed />
+                  </div>
                 ) : (
                   <Placeholder
                     title="常规设置"

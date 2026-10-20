@@ -1,3 +1,5 @@
+import { useBookmarkFixture } from './navigation-fixture';
+import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
 import { expect, test } from '@playwright/test';
 import { canRequestSuggestions } from '../packages/core/src/online-suggestions';
 import {
@@ -11,6 +13,8 @@ import {
   LONG_RESULT_URL,
   useUrlResultFixture,
 } from './url-result-fixture';
+
+test.beforeEach(async ({ page }) => useBookmarkFixture(page));
 
 test('Start shifts left by exactly four pixels without changing navigation geometry', async ({
   page,
@@ -96,7 +100,7 @@ test('local result details contain only formatted URLs and keep original targets
   ]);
   expect(groups[1]!.items).toEqual([
     {
-      id: `bookmark-docs-${PATH_RESULT_URL}`,
+      id: 'bookmark-docs-link-1',
       label: 'React docs',
       value: PATH_RESULT_URL,
       detail: 'react.dev/learn?source=fff#quick-start',
@@ -282,7 +286,10 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
     await expect(
       page.getByRole('listbox', { name: '搜索结果' }).getByRole('option'),
     ).toHaveCount(
-      getSearchSuggestions('htt').flatMap((group) => group.items).length,
+      getSearchSuggestions('htt', {
+        favorites: FAVORITES,
+        bookmarks: BOOKMARK_FOLDERS,
+      }).flatMap((group) => group.items).length,
     );
     await expect(
       page.getByRole('group', { name: '在线搜索建议', exact: true }),

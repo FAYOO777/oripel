@@ -421,7 +421,7 @@ test('nested bookmarks use existing search matching and stable link identities',
     (g) => g.items,
   );
   expect(matches[0]).toMatchObject({
-    id: 'bookmark-patterns-https://example.com/guides/1?view=all#reference',
+    id: 'bookmark-patterns-link-0',
     value: 'https://example.com/guides/1?view=all#reference',
   });
   expect(getSearchSuggestions('前端资料', data)).toEqual([]);

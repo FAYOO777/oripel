@@ -1,4 +1,9 @@
-import type { BookmarkFolder } from '@fff/core/navigation';
+import {
+  bookmarkFolderKey,
+  canOpenBookmark,
+  type BookmarkDirectory,
+  type BookmarkNode,
+} from '@fff/core/bookmarks';
 import { ChevronRight, Folder } from 'lucide-react';
 import {
   Collapsible,
@@ -13,21 +18,70 @@ import {
   SidebarMenuSubItem,
 } from './sidebar';
 
-// Height timing follows SmoothUI File Tree; see SmoothUI-LICENSE and NAVIGATION.md.
-export function BookmarkFolderItem({
-  folder,
-  openFolders,
-  onToggle,
-  onNavigate,
-  readOnly = false,
-}: {
-  folder: BookmarkFolder;
+interface BookmarkTreeProps {
   openFolders: ReadonlySet<string>;
-  onToggle: (id: string, open: boolean) => void;
+  scope: string;
+  onToggle: (key: string, open: boolean) => void;
   onNavigate: () => void;
   readOnly?: boolean;
+}
+
+export function BookmarkTreeItems({
+  nodes,
+  nested = false,
+  ...props
+}: BookmarkTreeProps & {
+  nodes: readonly BookmarkNode[];
+  nested?: boolean;
 }) {
-  const open = openFolders.has(folder.id);
+  return nodes.map((node) => {
+    if (node.kind === 'folder')
+      return <BookmarkFolderItem key={node.id} folder={node} {...props} />;
+    if (node.kind === 'separator')
+      return (
+        <li
+          key={node.id}
+          data-bookmark-id={node.id}
+          role="separator"
+          className="mx-2 my-1 border-t border-border"
+        />
+      );
+    const Row = nested ? SidebarMenuSubItem : SidebarMenuItem;
+    const Link = nested ? SidebarMenuSubButton : SidebarMenuButton;
+    const disabled = !canOpenBookmark(node.url);
+    return (
+      <Row key={node.id} data-bookmark-id={node.id}>
+        <Link asChild className="text-sidebar-foreground/85">
+          {props.readOnly || disabled ? (
+            <span
+              aria-disabled={disabled || undefined}
+              title={
+                disabled ? `${node.url}（请通过浏览器书签菜单使用）` : node.url
+              }
+            >
+              <span>{node.name}</span>
+            </span>
+          ) : (
+            <a href={node.url} onClick={props.onNavigate} title={node.url}>
+              <span>{node.name}</span>
+            </a>
+          )}
+        </Link>
+      </Row>
+    );
+  });
+}
+
+// Existing height animation and disclosure structure, now using native mixed children.
+export function BookmarkFolderItem({
+  folder,
+  ...props
+}: BookmarkTreeProps & {
+  folder: BookmarkDirectory;
+}) {
+  const { openFolders, scope, onToggle, readOnly = false } = props;
+  const key = bookmarkFolderKey(scope, folder.id);
+  const open = openFolders.has(key);
   const label = (
     <>
       <Folder className="text-muted-foreground" />
@@ -43,7 +97,7 @@ export function BookmarkFolderItem({
       asChild
       open={open}
       onOpenChange={(next) => {
-        if (!readOnly) onToggle(folder.id, next);
+        if (!readOnly) onToggle(key, next);
       }}
     >
       <SidebarMenuItem className="bookmark-folder" data-folder={folder.id}>
@@ -70,34 +124,7 @@ export function BookmarkFolderItem({
           >
             <div className="min-h-0 overflow-hidden">
               <SidebarMenuSub className="empty:py-0">
-                {folder.links.map((site) => (
-                  <SidebarMenuSubItem key={site.url}>
-                    <SidebarMenuSubButton
-                      asChild
-                      className="text-sidebar-foreground/85"
-                    >
-                      {readOnly ? (
-                        <span>
-                          <span>{site.name}</span>
-                        </span>
-                      ) : (
-                        <a href={site.url} onClick={onNavigate}>
-                          <span>{site.name}</span>
-                        </a>
-                      )}
-                    </SidebarMenuSubButton>
-                  </SidebarMenuSubItem>
-                ))}
-                {folder.children?.map((child) => (
-                  <BookmarkFolderItem
-                    key={child.id}
-                    folder={child}
-                    openFolders={openFolders}
-                    onToggle={onToggle}
-                    onNavigate={onNavigate}
-                    readOnly={readOnly}
-                  />
-                ))}
+                <BookmarkTreeItems nodes={folder.children} nested {...props} />
               </SidebarMenuSub>
             </div>
           </div>

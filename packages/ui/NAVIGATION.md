@@ -38,7 +38,7 @@ Firefox 使用 scrollbar-width: none，Chromium 同时隐藏 ::-webkit-scrollbar
 
 文件夹仍由整行 SidebarMenuButton + CollapsibleTrigger 展开，图标、标题和留白均属于同一按钮。子书签链接位于兄弟的 CollapsibleContent 内，不会触发文件夹按钮。
 
-书签动画参考 [SmoothUI File Tree](https://smoothui.dev/docs/components/file-tree) 的公开源码：250ms、cubic-bezier(0.645, 0.045, 0.355, 1)。在既有 Radix Collapsible 外壳内使用 0fr／1fr 网格高度过渡，内部 min-height: 0 与 overflow: hidden 逐渐裁剪子树，后续文件夹随真实布局高度移动。过渡放在内部网格上，避免 Radix 为尺寸测量临时禁用外壳 transition 影响连续反向操作。未添加 opacity、缩放、模糊、逐条入场或新的动画依赖；箭头采用同一时长与曲线，不保留参考中轻微的弹簧回弹。
+书签动画参考 [SmoothUI File Tree](https://smoothui.dev/docs/components/file-tree) 的高度展开方式；当前参数按 MOTION.md 为 400ms、cubic-bezier(0.45, 0, 0.55, 1)。在既有 Radix Collapsible 外壳内使用 0fr／1fr 网格高度过渡，内部 min-height: 0 与 overflow: hidden 逐渐裁剪子树，后续文件夹随真实布局高度移动。过渡放在内部网格上，避免 Radix 为尺寸测量临时禁用外壳 transition 影响连续反向操作。未添加 opacity、缩放、模糊、逐条入场或新的动画依赖；箭头采用同一时长与曲线，不保留参考中轻微的弹簧回弹。
 
 CollapsibleContent 使用 forceMount 保留嵌套状态，折叠时 aria-hidden + inert 排除不可见内容的辅助技术访问与 Tab 焦点。关闭后实际高度为零；空文件夹也不产生额外内边距。初始展开值直接来自已有偏好，不额外设置初始动画。prefers-reduced-motion 同时关闭高度和箭头过渡，运行中启用也立即到达最终状态。图标、行高、缩进、链接与引导线继续复用 Sidebar 组件；箭头直接绑定自己的文件夹状态，避免嵌套祖先样式串扰。
 
@@ -93,3 +93,19 @@ Firefox 测试浏览器和所需 GTK 等运行库已安装在开发 VM。bookmar
 - README.md、packages/ui/COMPONENTS.md、packages/ui/SEARCH.md、本文档
 
 分类／网站新增编辑删除、网站手动排序管理界面、空分类管理、内容自适应分区设置仍属于未来设置中心。当前导航岛仅提供分类排序与快速访问，不提供网站编辑菜单。
+
+## 浏览器原生书签：只读接入
+
+首页、外观首页预览、网站管理导航岛预览和搜索共用 `BookmarkProvider` 的一份内存快照。扩展入口通过 WXT `browser` 注入只读适配器；普通 Web/PWA 显示「仅在扩展中可用」，不请求权限、不回退为示例。`BOOKMARK_FOLDERS` 仅保留为旧测试夹具，测试通过明确标注 Mock 的源注入，不是扩展的失败兜底。
+
+扩展声明可选 `bookmarks` 权限，只有用户点击「授权读取书签」才同步调用 `permissions.request`，之前不读取树。浏览器的权限提示可能表述为「读取和更改书签」，这是 API 权限粒度；本阶段适配器和产品代码只使用 getTree 与事件，没有新增、修改、移动或删除原生书签的调用。授权被撤销立即清空快照和搜索结果；读取失败显示错误与重试，已有真实快照可保留为上次读取结果，不伪装成最新数据或示例。
+
+`packages/core/src/bookmarks.ts` 保留浏览器 ID、parentId、index、受保护节点信息，并用单一 children 数组表达链接／文件夹／分隔线混排。只省略 getTree 的不可见技术根，浏览器提供的工具栏、菜单、其他书签等根文件夹原样保留。相同 URL 的节点在树中互相独立；搜索继续遵循现有展示去重规则，但原生结果身份使用 ID。特殊 URL 保持原文；javascript／vbscript／data 书签和 Firefox 内部 place 查询仅展示为不可点击文字，不进入可执行搜索结果，不执行书签脚本。
+
+创建、重命名、删除、移动、同级重排和导入完成事件会触发合并读取；读取中再发生修改时丢弃过期结果、补读最新树，撤权和卸载后的异步响应不能恢复旧数据。没有常驻轮询或书签内容数据库，不调用 storage.sync，不实现跨浏览器同步。
+
+展开状态仍写入 v2 的 openFolderIds，原生键为 `native:<profile-scope>:<native-id>`。后台只在 storage.local 保存一个随机配置标识，并串行处理首次初始化；增加的必需 storage 权限仅用于该标识。它不随 v2 导出到其他配置，不保存书签标题或 URL；重新安装扩展可能重建标识、重新选择展开状态，原生书签不变。旧的展开键保持原文，无匹配的历史键自然忽略。
+
+复用现有 BookmarkFolderItem／Sidebar／Collapsible，400ms 高度与箭头过渡、原生链接、独立滚动和渐隐不变。内容更新不重挂载首页或预览。设置中心「书签」目前仅显示来源、授权／错误／空状态；CRUD、排序、拖拽及跨文件夹移动仍未开放。
+
+`tests/native-bookmarks.spec.ts` 定向覆盖转换、重复 URL、混排、特殊 URL、150 层数据、权限门控／撤销、事件合并、旧请求隔离及 Web 无权限环境。已有树动效测试通过显式 Mock 继续验证渲染；实际扩展验证必须另外使用隔离浏览器配置、可选权限和真实书签管理器，不能用 Mock 结果代替。

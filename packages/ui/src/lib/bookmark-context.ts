@@ -1,0 +1,18 @@
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createBookmarkStore } from '@fff/core/bookmarks';
+
+export const BookmarkContext = createContext(createBookmarkStore());
+
+export function useBookmarks() {
+  const store = useContext(BookmarkContext);
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
+  return {
+    ...snapshot,
+    requestPermission: store.requestPermission,
+    refresh: store.refresh,
+  };
+}

@@ -1,3 +1,4 @@
+import { useBookmarks } from '../lib/bookmark-context';
 import {
   useEffect,
   useCallback,
@@ -21,7 +22,6 @@ import {
   type SearchSuggestionGroup,
 } from '@fff/core/search';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
-import { BOOKMARK_FOLDERS } from '@fff/core/navigation';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
 import { usePreferences } from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
@@ -62,6 +62,7 @@ export function SearchBox({
   suggestionTransport: SuggestionTransport;
   active?: boolean;
 }) {
+  const bookmarks = useBookmarks();
   const [preferences] = usePreferences();
   const { sites } = favoriteCatalog(preferences.navigation);
   const [query, setQuery] = useState('');
@@ -88,7 +89,7 @@ export function SearchBox({
   const groups = useMemo<SearchSuggestionGroup[]>(() => {
     const local = getSearchSuggestions(suggestionQuery, {
       favorites: sites,
-      bookmarks: BOOKMARK_FOLDERS,
+      bookmarks: bookmarks.nodes,
     });
     if (!online.length) return local;
     return [
@@ -105,7 +106,7 @@ export function SearchBox({
       },
       ...local,
     ];
-  }, [suggestionQuery, online, engineId, sites]);
+  }, [suggestionQuery, online, engineId, sites, bookmarks.nodes]);
   const open = wantsOpen && (panel === 'engines' || groups.length > 0);
   const enabledEngines = enabledEngineIds.flatMap((id) =>
     SEARCH_ENGINES.filter((engine) => engine.id === id),

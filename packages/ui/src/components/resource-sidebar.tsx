@@ -8,7 +8,6 @@ import {
   type Ref,
 } from 'react';
 import {
-  BOOKMARK_FOLDERS,
   categorySites,
   mergeCategoryOrder,
   orderedCategories,
@@ -43,7 +42,10 @@ import {
 } from './sidebar';
 import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
-import { BookmarkFolderItem } from './bookmark-folder';
+import { BookmarkTreeItems } from './bookmark-folder';
+import { BookmarkStatus } from './bookmark-status';
+import { bookmarkRoots } from '@fff/core/bookmarks';
+import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
@@ -250,6 +252,7 @@ function ResourceNavigation({
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
+  const bookmarks = useBookmarks();
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
   const openFolders = new Set(navigation.openFolderIds);
   const onNavigate = () => {
@@ -380,31 +383,30 @@ function ResourceNavigation({
                       书签
                     </SidebarGroupLabel>
                     <SidebarGroupContent>
+                      <BookmarkStatus readOnly={previewMode} />
                       <SidebarMenu>
-                        {BOOKMARK_FOLDERS.map((folder) => (
-                          <BookmarkFolderItem
-                            key={folder.id}
-                            folder={folder}
-                            openFolders={openFolders}
-                            onNavigate={onNavigate}
-                            readOnly={previewMode}
-                            onToggle={(id, open) =>
-                              updatePreferences((current) => {
-                                const next = new Set(
-                                  current.navigation.openFolderIds,
-                                );
-                                if (open) next.add(id);
-                                else next.delete(id);
-                                return {
-                                  navigation: {
-                                    ...current.navigation,
-                                    openFolderIds: [...next],
-                                  },
-                                };
-                              })
-                            }
-                          />
-                        ))}
+                        <BookmarkTreeItems
+                          nodes={bookmarkRoots(bookmarks.nodes)}
+                          scope={bookmarks.scope}
+                          openFolders={openFolders}
+                          onNavigate={onNavigate}
+                          readOnly={previewMode}
+                          onToggle={(id, open) =>
+                            updatePreferences((current) => {
+                              const next = new Set(
+                                current.navigation.openFolderIds,
+                              );
+                              if (open) next.add(id);
+                              else next.delete(id);
+                              return {
+                                navigation: {
+                                  ...current.navigation,
+                                  openFolderIds: [...next],
+                                },
+                              };
+                            })
+                          }
+                        />
                       </SidebarMenu>
                     </SidebarGroupContent>
                   </SidebarGroup>
