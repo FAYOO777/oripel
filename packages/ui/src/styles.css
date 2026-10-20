@@ -964,25 +964,56 @@ html[data-theme-reveal]::view-transition-new(root) {
   );
 }
 
-/* Theme modes use a quiet neutral selected state. The light surface gets only
-   a trace of ink; the dark surface gets a trace of light. The border carries
-   most of the selected affordance, with a small muted check as confirmation. */
-.theme-option[data-state='on'] {
-  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
-  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+/* Theme options share one state hierarchy: a faint neutral hover, then a
+   slightly stronger selected surface, then a selected border and check. The
+   state colors are explicit so dark hover cannot become brighter than the
+   selected surface, as the generic accent hover did. */
+.theme-option {
+  /* Keep the existing light hover; only the dark hover needs to be quieter
+     than the selected surface. */
+  --theme-option-hover-bg: var(--accent);
+  --theme-option-selected-bg: color-mix(
+    in oklab,
+    var(--foreground) 4%,
+    transparent
+  );
+  --theme-option-selected-border: color-mix(
+    in oklab,
+    var(--foreground) 16%,
+    transparent
+  );
 }
 
-.dark .theme-option[data-state='on'] {
-  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
-  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+.dark .theme-option {
+  --theme-option-hover-bg: color-mix(
+    in oklab,
+    var(--foreground) 3%,
+    transparent
+  );
+  --theme-option-selected-bg: color-mix(
+    in oklab,
+    var(--foreground) 6%,
+    transparent
+  );
+  --theme-option-selected-border: color-mix(
+    in oklab,
+    var(--foreground) 20%,
+    transparent
+  );
+}
+
+.theme-option:hover:not([data-state='on']) {
+  background-color: var(--theme-option-hover-bg);
+}
+
+.theme-option[data-state='on'] {
+  background-color: var(--theme-option-selected-bg);
+  border-color: var(--theme-option-selected-border);
 }
 
 .theme-option[data-state='on']:hover {
-  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
-}
-
-.dark .theme-option[data-state='on']:hover {
-  background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+  background-color: var(--theme-option-selected-bg);
+  color: var(--accent-foreground);
 }
 
 .theme-option[data-state='on']:focus-visible {
