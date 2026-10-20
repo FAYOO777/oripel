@@ -4,12 +4,12 @@ import {
   parsePreferences,
   PREFERENCES_KEY,
 } from '../packages/core/src/preferences';
-import { enterSettings, returnHome } from './settings-helpers';
+import { enterSettings, returnHome, waitForSettings } from './settings-helpers';
 import { mockSuggestions } from './suggestion-fixture';
 
-test('layout width presets save independently and share real homepage / preview geometry', async ({
+test('search width changes preview / homepage without moving expanded settings', async ({
   page,
-}) => {
+}, testInfo) => {
   expect(parseLayoutPreferences(null)).toEqual({
     navigationWidth: 'standard',
     searchWidth: 'standard',
@@ -52,36 +52,65 @@ test('layout width presets save independently and share real homepage / preview 
     name: '导航岛宽度',
     exact: true,
   });
-  const search = page.getByRole('radiogroup', { name: '搜索岛宽度', exact: true });
+  const search = page.getByRole('radiogroup', {
+    name: '搜索岛宽度',
+    exact: true,
+  });
   const preview = page.locator('.home-preview-viewport');
   await preview.evaluate((node) => node.setAttribute('data-retained', 'yes'));
-  for (const [label, preset, nav, width] of [
-    ['紧凑', 'compact', 240, 480],
-    ['宽敞', 'spacious', 304, 600],
-    ['标准', 'standard', 272, 540],
+  const island = page.getByTestId('primary-island');
+  const geometry = () =>
+    island.evaluate((node) => {
+      const { left, top, width, height, right } = node.getBoundingClientRect();
+      return { left, top, width, height, right };
+    });
+  const baseline = await geometry();
+  const measurements = [];
+  for (const [label, preset, width] of [
+    ['紧凑', 'compact', 480],
+    ['标准', 'standard', 540],
+    ['宽敞', 'spacious', 600],
   ] as const) {
-    await navigation.getByRole('radio', { name: label, exact: true }).click();
-    await expect(root).toHaveAttribute('data-navigation-width', preset);
-    await expect(page.locator('[data-preview-navigation]')).toHaveCSS(
-      'width',
-      `${nav - 16}px`,
-    );
-    await expect(page.locator('.settings-destination')).toHaveCSS(
-      'left',
-      `${nav}px`,
-    );
-    await expect(page.getByTestId('primary-island')).toHaveCSS(
-      'width',
-      `${1920 - nav - 8}px`,
-    );
     await search.getByRole('radio', { name: label, exact: true }).click();
+    await expect(root).toHaveAttribute('data-search-width', preset);
     await expect(page.locator('.home-preview-main .search-stage')).toHaveCSS(
       'width',
       `${width}px`,
     );
+    await waitForSettings(page, true);
+    await expect
+      .poll(() =>
+        island.evaluate((node) =>
+          node
+            .getAnimations()
+            .some((animation) => animation.playState === 'running'),
+        ),
+      )
+      .toBe(false);
+    const measured = await geometry();
+    for (const key of ['left', 'top', 'width', 'height', 'right'] as const)
+      expect(Math.abs(measured[key] - baseline[key])).toBeLessThan(0.5);
+    await expect(preview).toHaveAttribute('data-retained', 'yes');
+    measurements.push({ preset, previewSearchWidth: width, ...measured });
   }
+  await returnHome(page);
+  await expect(page.locator('#search-canvas > .search-stage')).toHaveCSS(
+    'width',
+    '600px',
+  );
+  await enterSettings(page);
+  expect(await geometry()).toEqual(baseline);
+  await expect(
+    page.getByRole('tab', { name: '布局', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   await navigation.getByRole('radio', { name: '宽敞', exact: true }).click();
-  await search.getByRole('radio', { name: '紧凑', exact: true }).click();
+  await expect(island).toHaveCSS('width', `${1920 - 304 - 8}px`);
+  await expect.poll(async () => (await geometry()).left).toBe(304);
+  await expect(page.locator('[data-preview-navigation]')).toHaveCSS(
+    'width',
+    '288px',
+  );
+  const widerNavigation = await geometry();
   await expect(preview).toHaveAttribute('data-retained', 'yes');
   const saved = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!),
@@ -89,7 +118,7 @@ test('layout width presets save independently and share real homepage / preview 
   );
   expect(saved.layout).toEqual({
     navigationWidth: 'spacious',
-    searchWidth: 'compact',
+    searchWidth: 'spacious',
   });
   expect(saved.schemaVersion).toBe(2);
   expect(saved.future).toBe(42);
@@ -99,13 +128,24 @@ test('layout width presets save independently and share real homepage / preview 
   ).toHaveCSS('width', '304px');
   await expect(page.locator('#search-canvas > .search-stage')).toHaveCSS(
     'width',
-    '480px',
+    '600px',
   );
   await page.reload();
   await expect(root).toHaveAttribute('data-navigation-width', 'spacious');
-  await expect(root).toHaveAttribute('data-search-width', 'compact');
+  await expect(root).toHaveAttribute('data-search-width', 'spacious');
   await expect(page.locator('#search-canvas > .search-stage')).toHaveCSS(
     'width',
-    '480px',
+    '600px',
   );
+  const report = {
+    viewport: '1920x1080',
+    baseline,
+    measurements,
+    widerNavigation,
+  };
+  await testInfo.attach('settings-layout-geometry', {
+    body: JSON.stringify(report, null, 2),
+    contentType: 'application/json',
+  });
+  console.log(JSON.stringify(report));
 });

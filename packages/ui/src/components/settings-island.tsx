@@ -146,12 +146,19 @@ export function SettingsIsland({
     // The responsive Sidebar may restore its canvas space after window.resize.
     const canvas = anchor.closest('main') ?? anchor;
     let width = canvas.clientWidth;
+    let anchorWidth = anchor.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (canvas.clientWidth === width) return;
+      if (canvas.clientWidth === width && anchor.clientWidth === anchorWidth)
+        return;
       width = canvas.clientWidth;
+      anchorWidth = anchor.clientWidth;
+      // Search presets move the centered home anchor without resizing main.
+      // Rebase the expanded shell against the same settings destination so its
+      // viewport geometry stays independent of the homepage search width.
       resized();
     });
     observer.observe(canvas);
+    observer.observe(anchor);
     window.addEventListener('resize', resized);
     return () => {
       observer.disconnect();
