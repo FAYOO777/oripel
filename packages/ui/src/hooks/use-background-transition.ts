@@ -110,11 +110,13 @@ export class BackgroundTransition {
       canvas.style.setProperty('--background-scene-color', color);
       canvas.style.setProperty(
         '--background-scene-foreground',
-        solidForeground(color),
+        wallpaper > 0 && custom
+          ? 'var(--wallpaper-foreground)'
+          : solidForeground(color),
       );
       canvas.style.setProperty(
         '--background-scene-shadow',
-        wallpaper > 0 && custom ? '0 1px 3px #000, 0 0 8px #0008' : 'none',
+        wallpaper > 0 && custom ? 'var(--wallpaper-text-shadow)' : 'none',
       );
     }
   }

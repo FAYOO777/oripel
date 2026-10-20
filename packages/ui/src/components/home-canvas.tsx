@@ -23,7 +23,7 @@ function wallpaperLayerStyle(
   overlay: number,
   blur: number,
 ): CSSProperties {
-  const tint = `rgb(13 20 22 / ${Math.max(0, Math.min(WALLPAPER_OVERLAY_MAX, overlay)) / 100})`;
+  const tint = `rgb(var(--wallpaper-overlay-rgb) / ${Math.max(0, Math.min(WALLPAPER_OVERLAY_MAX, overlay)) / 100})`;
   return {
     backgroundImage: `linear-gradient(${tint}, ${tint}), url("${url}")`,
     ...(blur > 0
@@ -85,12 +85,12 @@ export function HomeCanvas({
           '--canvas-foreground': scene
             ? 'var(--background-scene-foreground, #ffffff)'
             : wallpaper
-              ? '#ffffff'
+              ? 'var(--wallpaper-foreground)'
               : solidForeground(effective.color),
           '--canvas-text-shadow': scene
             ? 'var(--background-scene-shadow, none)'
             : wallpaper
-              ? '0 1px 3px #000, 0 0 8px #0008'
+              ? 'var(--wallpaper-text-shadow)'
               : 'none',
           ...style,
         } as CSSProperties

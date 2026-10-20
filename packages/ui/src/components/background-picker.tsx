@@ -344,7 +344,8 @@ export function BackgroundPicker({
                   />
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>原图</span>
-                    <span>较暗</span>
+                    <span className="dark:hidden">较亮</span>
+                    <span className="hidden dark:inline">较暗</span>
                   </div>
                 </div>
                 <div className="space-y-2">

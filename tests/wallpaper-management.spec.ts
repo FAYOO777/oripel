@@ -51,7 +51,9 @@ async function upload(page: Page, name: string, type = 'image/png') {
   await expect(
     page.getByRole('radio', { name: `使用壁纸 ${name}`, exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: /上传.*壁纸/ })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: '上传并保存壁纸', exact: true }),
+  ).toBeEnabled();
 }
 async function databaseCounts(page: Page) {
   return page.evaluate(async () => {
@@ -767,4 +769,162 @@ test('saved custom wallpaper read failure has a visible home retry and recovers 
   );
   await expect(page.locator('.background-load-notice')).toHaveCount(0);
   expect((await saved(page)).backgroundSettings.wallpaperId).toBe(id);
+});
+
+test('wallpaper effects follow the resolved theme without restarting backgrounds or changing solid contrast', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await mkdir('.output/wallpaper-theme', { recursive: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await openWallpaperSettings(page);
+  await upload(page, 'theme-wallpaper.png');
+  await page.waitForFunction(() => {
+    const layers = document.querySelectorAll('[data-background-layer]');
+    return (
+      layers.length === 2 &&
+      [...layers].every((node) => getComputedStyle(node).opacity === '1')
+    );
+  });
+  const original = await preview(page).elementHandle();
+  const layerIds = await page
+    .locator('[data-background-layer]')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute('data-background-layer-id')),
+    );
+  await page.evaluate(() => {
+    const stats = { urls: 0, decodes: 0, layers: 0 };
+    Object.assign(window, { wallpaperThemeAudit: stats });
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      stats.urls++;
+      return create(blob);
+    };
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      stats.decodes++;
+      return decode.call(this);
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (
+            node instanceof Element &&
+            node.matches('[data-background-layer]')
+          )
+            stats.layers++;
+    });
+    for (const canvas of document.querySelectorAll(
+      '.start-page,.home-preview-canvas',
+    ))
+      observer.observe(canvas, { childList: true });
+  });
+  const overlay = page.getByRole('slider', { name: '遮罩强度', exact: true });
+  const theme = page.getByRole('radiogroup', { name: '主题模式', exact: true });
+  const greetings = [
+    page.locator('[data-search-background] > .search-greeting'),
+    preview(page).locator('.search-greeting'),
+  ];
+  for (const [label, mode, rgb, foreground, endpoint] of [
+    ['深色', 'dark', '0, 0, 0', 'rgb(255, 255, 255)', '较暗'],
+    ['浅色', 'light', '255, 255, 255', 'rgb(21, 24, 25)', '较亮'],
+  ] as const) {
+    await theme.getByRole('radio', { name: label, exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode!);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.hasAttribute('data-theme-reveal'),
+        ),
+      )
+      .toBe(false);
+    await expect(page.getByText(endpoint!, { exact: true })).toBeVisible();
+    for (const strength of [0, 50, 80]) {
+      await overlay.focus();
+      await page.keyboard.press(strength === 80 ? 'End' : 'Home');
+      if (strength === 50)
+        for (let step = 0; step < 5; step++)
+          await page.keyboard.press('PageUp');
+      await expect(overlay).toHaveAttribute('aria-valuenow', String(strength));
+      for (const canvas of [home(page), preview(page)]) {
+        await expect(
+          canvas.locator(':scope > [data-home-wallpaper]'),
+        ).toHaveCSS(
+          'background-image',
+          new RegExp(`rgba\\(${rgb}, ${strength / 100}\\)`),
+        );
+      }
+      for (const greeting of greetings)
+        await expect(greeting).toHaveCSS('color', foreground!);
+      if (strength === 50)
+        await page.screenshot({ path: `.output/wallpaper-theme/${mode}.png` });
+    }
+  }
+  await theme.getByRole('radio', { name: '跟随系统', exact: true }).click();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-theme',
+      colorScheme,
+    );
+    await expect(preview(page).locator('.search-greeting')).toHaveCSS(
+      'color',
+      colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(21, 24, 25)',
+    );
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(preview(page).locator('.search-greeting')).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  );
+  expect(
+    await page
+      .locator('[data-background-layer]')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute('data-background-layer-id')),
+      ),
+  ).toEqual(layerIds);
+  expect(
+    await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            wallpaperThemeAudit: {
+              urls: number;
+              decodes: number;
+              layers: number;
+            };
+          }
+        ).wallpaperThemeAudit,
+    ),
+  ).toEqual({ urls: 0, decodes: 0, layers: 0 });
+  expect(
+    await original!.evaluate(
+      (node) => node === document.querySelector('.home-preview-canvas'),
+    ),
+  ).toBe(true);
+  await selectBackgroundMode(page, '纯色');
+  for (const [label, foreground] of [
+    ['使用云白背景', 'rgb(0, 0, 0)'],
+    ['使用墨黑背景', 'rgb(255, 255, 255)'],
+  ] as const) {
+    await page.getByRole('radio', { name: label, exact: true }).click();
+    for (const greeting of greetings) {
+      await expect(greeting).toHaveCSS('color', foreground!);
+      await expect(greeting).toHaveCSS('text-shadow', 'none');
+    }
+  }
+  await selectBackgroundMode(page, '壁纸');
+  await page.getByRole('button', { name: '恢复原图', exact: true }).click();
+  expect((await saved(page)).backgroundSettings).toMatchObject({
+    wallpaperOverlay: 0,
+    wallpaperBlur: 0,
+  });
+  await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCSS(
+    'filter',
+    'none',
+  );
+  expect((await saved(page)).schemaVersion).toBe(2);
 });
