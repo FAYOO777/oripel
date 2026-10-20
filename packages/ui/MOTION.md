@@ -28,6 +28,14 @@
 | 按钮、链接、选中行、Tooltip      | 保留 shadcn / Tailwind 原有短反馈与 Tooltip 入退场                                        | 不机械改为 450／600ms。Tooltip 尚未纳入 350ms 弹层时长；悬停不能决定导航或真实选中结果              |
 | 壁纸切换、实时首页预览           | 当前壁纸直接同步；预览复用 1600×900 呈现并等比缩放                                        | 没有设置模式专用的壁纸压暗、全屏模糊或预览重挂载入场；不能为了新设置控制项重建整份首页              |
 
+## 导航岛宽度形变
+
+导航宽度预设复用 `--motion-island`（600ms）和 `--motion-ease`。`@property` 将 `--navigation-width` 注册为可继承的 `<length>`，根节点 CSS Transition 提供唯一的当前宽度；导航实体、布局占位、稳定设置岛左边界及预览同步继承，不缩放文字、不逐帧 WAAPI 纠偏，Sidebar 不另加第二层 width 补间。
+
+`StartPage` 仅在首次实际偏好变化后启用宽度过渡；初次恢复保存值直接呈现。连续选择交给 CSS Transition 中断／重新定向，不积压动画；reduced-motion 即时应用。视口 Resize 不改变宽度预设，不为 Resize 新增动画。不支持属性注册的旧浏览器保留即时布局回退。
+
+`tests/navigation-width-motion.spec.ts` 用单次 rAF 采样检查导航实体／占位／设置岛／预览的同步几何，并覆盖快速重新选择、持久化、预览和滚动保留、首页往返与 reduced-motion；原始逐帧数据写入 `.output/navigation-width-motion/`。
+
 ## 同级内容接替的统一实现
 
 用户主动换肤使用 400ms Circle Reveal（View Transitions API + 新快照圆形 `clip-path`），从所选主题选项中心扩散，旧/新主题各自保持完整配色，不做背景或文字颜色插值。`data-theme-reveal` 仅在扩散期间暂停既有边框和控件短颜色过渡，双岛形变仍为 600ms；非 View Transition 回退继续使用 240ms 边框过渡。首次加载、reduced-motion、系统变化、跨标签同步及不支持 API 时直接应用最终主题；快速连续操作只保留最后一次选择并跳过未完成的扩散。主题控件仍位于既有稳定 ID 面板内，具体作用域及启动规则见 [THEMING.md](THEMING.md)。

@@ -15,6 +15,14 @@
   font-display: swap;
 }
 
+/* One interpolated length drives the sidebar, its space, settings and preview.
+   Unregistered custom properties would switch discretely instead. */
+@property --navigation-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 272px;
+}
+
 /* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
 @theme inline {
   --color-background: var(--background);
@@ -162,8 +170,12 @@
   --search-width: 37.5rem;
 }
 
-/* Width presets apply immediately; keep Sidebar's positional behavior without
-   a second width animation competing with the settings island resize observer. */
+:root[data-navigation-motion] {
+  transition: --navigation-width var(--motion-island) var(--motion-ease);
+}
+
+/* Consumers use the same interpolated length, with no second width transition
+   or anchor-relative correction trailing behind the shared layout. */
 .resource-layout
   :is([data-slot='sidebar-gap'], [data-slot='sidebar-container']) {
   transition-property: left, right;
@@ -886,6 +898,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  :root[data-navigation-motion] {
+    transition: none;
+  }
   .navigation-mode-layer,
   .primary-island,
   .primary-home,
