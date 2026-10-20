@@ -1,9 +1,23 @@
+export type WebsiteLogo = { type: 'brand' | 'lucide' | 'upload'; id: string };
+
+export function isWebsiteLogo(value: unknown): value is WebsiteLogo {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.type === 'string' &&
+    ['brand', 'lucide', 'upload'].includes(item.type) &&
+    typeof item.id === 'string' &&
+    /^[a-z0-9_-]{1,100}$/i.test(item.id)
+  );
+}
+
 export interface Website {
   name: string;
   url: string;
   mark: string;
   tone: 'neutral' | 'violet' | 'red' | 'blue';
   icon?: string;
+  logo?: WebsiteLogo | null;
 }
 
 export interface BookmarkFolder {

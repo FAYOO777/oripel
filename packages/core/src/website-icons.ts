@@ -1,0 +1,98 @@
+import { db } from './storage';
+import { decodeImage, inspectWallpaper } from './wallpapers';
+
+export const WEBSITE_ICON_LIMITS = {
+  bytes: 2 * 1024 * 1024,
+  pixels: 4_000_000,
+  side: 128,
+};
+
+export async function prepareWebsiteIcon(file: File): Promise<Blob> {
+  if (!file.size || file.size > WEBSITE_ICON_LIMITS.bytes)
+    throw new Error('请选择不超过 2MB 的图标图片。');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const valid =
+    file.type === 'image/png'
+      ? [137, 80, 78, 71, 13, 10, 26, 10].every(
+          (byte, index) => bytes[index] === byte,
+        )
+      : file.type === 'image/jpeg'
+        ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+        : file.type === 'image/webp' &&
+          String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+          String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+  if (!valid) throw new Error('仅支持内容有效的 PNG、WebP、JPG 图片。');
+  // Basic WebP containers do not carry VP8X dimensions; reject large lossless
+  // or lossy frames before handing compressed data to the browser decoder.
+  if (file.type === 'image/webp') {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const chunk = String.fromCharCode(...bytes.slice(12, 16));
+    let width = 0,
+      height = 0;
+    if (chunk === 'VP8L' && bytes.length >= 25 && bytes[20] === 47) {
+      const bits = view.getUint32(21, true);
+      width = 1 + (bits & 0x3fff);
+      height = 1 + ((bits >>> 14) & 0x3fff);
+    } else if (chunk === 'VP8 ' && bytes.length >= 30) {
+      width = view.getUint16(26, true) & 0x3fff;
+      height = view.getUint16(28, true) & 0x3fff;
+    }
+    if (width * height > WEBSITE_ICON_LIMITS.pixels)
+      throw new Error('图片不能超过 400 万像素。');
+  }
+  try {
+    inspectWallpaper(bytes, file.type, WEBSITE_ICON_LIMITS.pixels);
+  } catch (error) {
+    throw new Error(
+      error instanceof Error
+        ? error.message.replaceAll('壁纸', '图标')
+        : '无法读取图片。',
+      { cause: error },
+    );
+  }
+  let image: HTMLImageElement;
+  try {
+    image = await decodeImage(file);
+  } catch {
+    throw new Error('图片损坏或无法解码，未保存。');
+  }
+  if (
+    !image.naturalWidth ||
+    !image.naturalHeight ||
+    image.naturalWidth * image.naturalHeight > WEBSITE_ICON_LIMITS.pixels
+  )
+    throw new Error('图片不能超过 400 万像素。');
+  const scale = Math.min(
+    1,
+    WEBSITE_ICON_LIMITS.side / image.naturalWidth,
+    WEBSITE_ICON_LIMITS.side / image.naturalHeight,
+  );
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('无法处理图标图片。');
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  try {
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('图标处理失败。'))),
+        'image/png',
+      ),
+    );
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+export async function saveWebsiteIcon(blob: Blob) {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+  await db.websiteIcons.add({ id, blob });
+  return id;
+}
+// Only for newly staged resources which never reached the preference update.
+export async function discardWebsiteIcon(id: string) {
+  await db.websiteIcons.delete(id);
+}

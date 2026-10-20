@@ -19,6 +19,10 @@ export interface WallpaperImage {
   id: string;
   blob: Blob;
 }
+export interface WebsiteIconImage {
+  id: string;
+  blob: Blob;
+}
 
 // Binary images live separately so listing thumbnails never loads full images.
 class StartDatabase extends Dexie {
@@ -26,6 +30,7 @@ class StartDatabase extends Dexie {
 
   wallpapers!: Table<Wallpaper, string>;
   wallpaperImages!: Table<WallpaperImage, string>;
+  websiteIcons!: Table<WebsiteIconImage, string>;
 
   constructor() {
     super('fff-start');
@@ -34,6 +39,12 @@ class StartDatabase extends Dexie {
       settings: 'key',
       wallpapers: 'id, createdAt',
       wallpaperImages: 'id',
+    });
+    this.version(3).stores({
+      settings: 'key',
+      wallpapers: 'id, createdAt',
+      wallpaperImages: 'id',
+      websiteIcons: 'id',
     });
   }
 }

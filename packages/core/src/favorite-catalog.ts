@@ -3,6 +3,7 @@ import {
   FAVORITES,
   categorySites,
   orderedCategories,
+  isWebsiteLogo,
   type FavoriteCatalog,
   type FavoriteWebsite,
   type NavigationPreferences,
@@ -193,7 +194,10 @@ export function validateWebsiteUrl(input: string): string {
   );
 }
 
-type WebsiteFields = Pick<FavoriteWebsite, 'name' | 'url' | 'category'>;
+type WebsiteFields = Pick<
+  FavoriteWebsite,
+  'name' | 'url' | 'category' | 'logo'
+>;
 function websiteFields(
   input: WebsiteFields,
   catalog: FavoriteCatalog,
@@ -204,9 +208,16 @@ function websiteFields(
     throw new Error('网站名称需要为 1–120 个字符。');
   if (!catalog.categories.some((c) => c.id === input.category))
     throw new Error('请选择一个现有分类。');
+  if (
+    input.logo !== undefined &&
+    input.logo !== null &&
+    !isWebsiteLogo(input.logo)
+  )
+    throw new Error('请选择有效的网站图标。');
   return {
     name,
     category: input.category,
+    ...(input.logo !== undefined ? { logo: input.logo } : {}),
     url:
       previous?.url === input.url
         ? previous.url

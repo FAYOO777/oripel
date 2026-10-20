@@ -758,6 +758,22 @@
   min-width: 0;
   min-height: 0;
 }
+.website-logo-option:not([aria-pressed='true']):hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+.website-logo-option[aria-pressed='true'],
+.website-logo-option[aria-pressed='true']:hover {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  border-color: var(--border);
+}
+.website-logo-popover {
+  animation-duration: var(--motion-popup);
+}
+@media (prefers-reduced-motion: reduce) {
+  .website-logo-popover {
+    animation: none !important;
+  }
+}
 .website-management .management-controls {
   min-width: 0;
   padding: 24px 32px 32px;

@@ -111,6 +111,8 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 ## 内容管理导航岛预览
 
+网站 Logo 统一通过 `WebsiteIcon` 呈现：默认 Lucide、单色品牌 SVG 与上传 PNG 共用现有尺寸槽位；数据选择在网站编辑表单内，详情见 [CONTENT-MANAGEMENT.md](CONTENT-MANAGEMENT.md#网站图标)。图标候选复用中性选中状态、可见对勾和独立焦点，不给网站行增加底板或额外动画。
+
 「网站与分类」复用 `SettingsTabs` 的固定侧栏，左侧 35% 管理、右侧 65% 预览；窄窗口上下排列。两个管理面板分别使用共享 `ScrollArea`，分类与网站排序的 `layoutScroll` 挂在实际 Viewport 上，不再嵌套列表滚动条。分类管理左侧提供手柄及键盘排序，右侧预览同步保存后的顺序。
 
 `resource-sidebar.tsx` 的 `NavigationIslandPreview` 使用首页同一 `ResourceNavigation`，以普通文档流外框承载，不复制导航岛 JSX，也不嵌套首页应用。实际宽度继承 `--navigation-width` 并扣除既有两侧外边距；预览不横向拉伸，面板 ID 与首页隔离。

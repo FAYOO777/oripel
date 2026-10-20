@@ -131,7 +131,7 @@ pnpm --filter @fff/ui ui add button
 
 组件保存在 `packages/ui/src/components/`，Web 与扩展都通过 `@fff/ui/components/...` 引用。
 
-`@fff/core/storage` 导出 Dexie 实例 `db`，数据库名为 `fff-start`，逻辑版本 2 保留原 `settings` 表，新增壁纸缩略图与图片 Blob 表；具体兼容和限制见 [背景管理](packages/ui/BACKGROUNDS.md)。
+`@fff/core/storage` 导出 Dexie 实例 `db`，数据库名为 `fff-start`。逻辑版本 2 增加壁纸表，版本 3 保留所有既有表并增加 `websiteIcons` 图片 Blob 表；此版本与 localStorage 偏好 `schemaVersion: 2` 分别管理。具体兼容和限制见 [背景管理](packages/ui/BACKGROUNDS.md)及[网站图标](packages/ui/CONTENT-MANAGEMENT.md#网站图标)。
 首次查询才打开数据库；当前页面不创建示例数据库数据，也不在启动时依赖数据库。
 后续变更 schema 应新增版本迁移。IndexedDB 按浏览器和来源隔离，Web 与扩展不会自动同步数据。
 

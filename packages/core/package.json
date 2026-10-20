@@ -6,6 +6,7 @@
   "exports": {
     "./background": "./src/background.ts",
     "./wallpapers": "./src/wallpapers.ts",
+    "./website-icons": "./src/website-icons.ts",
     "./defaults": "./src/defaults.ts",
     "./navigation": "./src/navigation.ts",
     "./favorite-catalog": "./src/favorite-catalog.ts",

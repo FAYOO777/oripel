@@ -29,7 +29,11 @@ export async function decodeImage(blob: Blob): Promise<HTMLImageElement> {
 
 // Read bounded headers before decoding common large containers; reject animated
 // PNG/WebP rather than accidentally introducing dynamic wallpapers.
-export function inspectWallpaper(bytes: Uint8Array, type: string) {
+export function inspectWallpaper(
+  bytes: Uint8Array,
+  type: string,
+  maxPixels = WALLPAPER_LIMITS.pixels,
+) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let width = 0,
     height = 0;
@@ -73,8 +77,10 @@ export function inspectWallpaper(bytes: Uint8Array, type: string) {
       offset += length;
     }
   }
-  if (width * height > WALLPAPER_LIMITS.pixels)
-    throw new Error('图片尺寸过大，请使用不超过 2400 万像素的图片。');
+  if (width * height > maxPixels)
+    throw new Error(
+      `图片尺寸过大，请使用不超过 ${maxPixels / 10000} 万像素的图片。`,
+    );
 }
 
 export async function saveWallpaper(file: File): Promise<Wallpaper> {

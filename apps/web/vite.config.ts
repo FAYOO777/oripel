@@ -5,9 +5,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { suggestionRelay } from './suggestion-relay';
 import { themeBootstrap } from '../../tooling/theme-bootstrap';
+import { brandIcons } from '../../tooling/brand-icons';
 
 export default defineConfig({
   plugins: [
+    brandIcons(),
     suggestionRelay(),
     themeBootstrap(),
     react(),

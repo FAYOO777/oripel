@@ -1,5 +1,10 @@
 {
   "extends": ["./.wxt/tsconfig.json", "../../tsconfig.base.json"],
   "compilerOptions": { "types": ["vite/client", "node"] },
-  "include": ["src", "wxt.config.ts", ".wxt/wxt.d.ts"]
+  "include": [
+    "src",
+    "wxt.config.ts",
+    ".wxt/wxt.d.ts",
+    "../../packages/ui/src/brand-icons.d.ts"
+  ]
 }

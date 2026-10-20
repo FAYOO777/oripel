@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -16,7 +17,11 @@ import {
   type FavoriteCategory,
   type FavoriteWebsite,
   type NavigationPreferences,
+  type WebsiteLogo,
+  isWebsiteLogo,
 } from '@fff/core/navigation';
+import { saveWebsiteIcon, discardWebsiteIcon } from '@fff/core/website-icons';
+import { wallpaperError } from '@fff/core/wallpapers';
 import {
   addCategory,
   renameCategory,
@@ -54,6 +59,7 @@ import { SettingsTabs } from './settings-tabs';
 import { WebsiteIcon } from './website-icon';
 import { ScrollArea } from './scroll-area';
 import { NavigationIslandPreview } from './resource-sidebar';
+import { WebsiteLogoPicker, type LogoDraft } from './website-logo-picker';
 
 type Editor = {
   type: 'category' | 'site' | 'delete-category' | 'delete-site';
@@ -382,6 +388,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                       setViewing(fields.category);
                     setEditor(null);
                   }
+                  return saved;
                 }}
               />
             )}
@@ -652,7 +659,12 @@ function EditorForm({
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
   error: string;
-  onSave: (fields: { name: string; url: string; category: string }) => void;
+  onSave: (fields: {
+    name: string;
+    url: string;
+    category: string;
+    logo?: WebsiteLogo | null;
+  }) => boolean;
   onCancel: () => void;
 }) {
   const existing =
@@ -663,11 +675,48 @@ function EditorForm({
   const [name, setName] = useState(existing?.name ?? '');
   const [url, setUrl] = useState(site?.url ?? '');
   const [category, setCategory] = useState(site?.category ?? editor.category);
+  const [logo, setLogo] = useState<LogoDraft>(
+    isWebsiteLogo(site?.logo) ? site.logo : null,
+  );
+  const [logoEdited, setLogoEdited] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const id = useId();
   const isSite = editor.type === 'site';
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    onSave({ name, url, category });
+    if (saving) return;
+    setSaving(true);
+    setImageError('');
+    let staged: string | null = null;
+    let committed = false;
+    try {
+      let choice: WebsiteLogo | null = logo?.type === 'file' ? null : logo;
+      if (logo?.type === 'file') {
+        staged = await saveWebsiteIcon(logo.blob);
+        choice = { type: 'upload', id: staged };
+      }
+      if (!mounted.current) return;
+      committed = onSave({
+        name,
+        url,
+        category,
+        ...(logoEdited ? { logo: choice } : {}),
+      });
+    } catch (error) {
+      if (mounted.current)
+        setImageError(wallpaperError(error).replaceAll('图片', '图标'));
+    } finally {
+      if (staged && !committed) void discardWebsiteIcon(staged).catch(() => {});
+      if (mounted.current) setSaving(false);
+    }
   }
   return (
     <form onSubmit={submit} className="space-y-5">
@@ -726,18 +775,30 @@ function EditorForm({
               categories={categories}
             />
           </div>
+          <WebsiteLogoPicker
+            site={{ name, ...(site?.icon ? { icon: site.icon } : {}) }}
+            value={logo}
+            disabled={saving}
+            onChange={(value) => {
+              setLogo(value);
+              setLogoEdited(true);
+              setImageError('');
+            }}
+          />
         </>
       )}
-      {error && (
+      {(imageError || error) && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {imageError || error}
         </p>
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           取消
         </Button>
-        <Button type="submit">保存</Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? '正在保存…' : '保存'}
+        </Button>
       </DialogFooter>
     </form>
   );
