@@ -1,6 +1,6 @@
 # 主题系统：第一阶段
 
-支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。品牌 `--brand: #A93F3F`、字体、几何尺寸、壁纸选择与动画参数不变。
+支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。现有字标 `--brand: #A93F3F`、字体、几何尺寸、壁纸选择与动画参数不变。
 
 ## 数据与应用范围
 
@@ -34,6 +34,8 @@ Web 的 Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读�
 ## 控件与动效
 
 主题页复用现有 shadcn ToggleGroup 的单选、纵向 outline 组合，三个真实选项即时保存，不允许点击当前项后变为空选择，不新增保存按钮或假开关。
+
+单选控件的状态层级、深浅色一致性、品牌色及 SelectionCheck 使用规则统一见 [COMPONENTS.md「单选控件交互状态」](COMPONENTS.md#单选控件交互状态)。主题选择器是参考实现，其局部颜色参数不作为其他控件的固定标准。
 
 沿用 `SettingsTabs` 和 `useContentSwitch` 的稳定面板 ID 注册；主题更新不重新启动页面转场。用户主动选择不同主题且有效配色发生变化时，从对应主题选项中心执行 400ms Circle Reveal：使用原生 View Transitions API 保存完整旧主题、完整新主题两张快照，新快照以圆形裁剪逐步显示；禁止对背景、文字做颜色插值或默认 cross-fade。扩散期间用 `data-theme-reveal` 暂停既有的边框与控件短颜色过渡，确保快照为最终配色；双岛形变仍沿用原有 600ms。首次加载、reduced-motion、不支持 View Transitions API、系统主题变化和跨标签页更新都直接应用最终主题，不播放 Circle Reveal。快速连续选择时跳过当前扩散，待其结束后按最后一次选择重新开始，不排队多个旧动画。非 View Transition 回退仍使用现有 `--motion-theme: 240ms` 边框过渡。无需通配符颜色动画、壁纸滤镜、布局补间或额外分层。其他动效规则见 [MOTION.md](MOTION.md)。
 
