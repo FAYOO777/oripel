@@ -21,6 +21,11 @@ import {
   SidebarTrigger,
 } from './sidebar';
 import { useContentSwitch } from '../hooks/use-content-switch';
+const DataManagement = lazy(() =>
+  import('./data-management').then((module) => ({
+    default: module.DataManagement,
+  })),
+);
 const WebsiteManagement = lazy(() =>
   import('./website-management').then((module) => ({
     default: module.WebsiteManagement,
@@ -113,6 +118,8 @@ export function SettingsContent({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const content = useContentSwitch(page);
+  const [generalVisited, setGeneralVisited] = useState(false);
+  if (page === 'general' && !generalVisited) setGeneralVisited(true);
   const [sitesVisited, setSitesVisited] = useState(false);
   const [bookmarksVisited, setBookmarksVisited] = useState(false);
   const [previewVisited, setPreviewVisited] = useState(false);
@@ -254,24 +261,20 @@ export function SettingsContent({
                 </Suspense>
               )
             ) : (
-              <div className="settings-page-scroll">
-                <Placeholder
-                  title="常规设置"
-                  text="常规设置内容将在后续提供。"
-                />
-              </div>
+              generalVisited && (
+                <Suspense
+                  fallback={
+                    <p className="p-8 text-sm text-muted-foreground">
+                      正在打开数据管理…
+                    </p>
+                  }
+                >
+                  <DataManagement />
+                </Suspense>
+              )
             )}
           </section>
         ))}
-    </div>
-  );
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="settings-placeholder">
-      <h2 className="text-sm font-medium">{title}</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">{text}</p>
     </div>
   );
 }

@@ -339,5 +339,12 @@ export function createPreferencesStore(accessStorage: StorageAccess) {
     return saveStatus;
   }
 
-  return { getSnapshot, update, getSaveStatus, retry: () => update({}) };
+  return {
+    getSnapshot,
+    update,
+    getSaveStatus,
+    retry: () => update({}),
+    // Read-only inspection must never trigger migration or storage writes.
+    peek: () => ({ preferences: snapshot, status: saveStatus }),
+  };
 }

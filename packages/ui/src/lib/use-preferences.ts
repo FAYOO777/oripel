@@ -1,3 +1,4 @@
+import { beginDataWrite, registerBackupGuard } from '@fff/core/data-activity';
 import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_PREFERENCES,
@@ -10,6 +11,8 @@ import {
 } from '@fff/core/preferences-storage';
 
 const store = createPreferencesStore(() => localStorage);
+registerBackupGuard(() => store.peek().status.state !== 'saved');
+export const readPreferenceBackupState = store.peek;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -33,9 +36,14 @@ function updatePreferences(
   patch:
     Partial<Preferences> | ((current: Preferences) => Partial<Preferences>),
 ) {
-  const persisted = store.update(patch);
-  emit();
-  return persisted;
+  const finish = beginDataWrite();
+  try {
+    const persisted = store.update(patch);
+    emit();
+    return persisted;
+  } finally {
+    finish();
+  }
 }
 
 export function usePreferences() {
@@ -48,9 +56,14 @@ export function usePreferences() {
 }
 
 function retryPreferences() {
-  const persisted = store.retry();
-  emit();
-  return persisted;
+  const finish = beginDataWrite();
+  try {
+    const persisted = store.retry();
+    emit();
+    return persisted;
+  } finally {
+    finish();
+  }
 }
 
 export function usePreferencePersistence() {

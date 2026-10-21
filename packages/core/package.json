@@ -16,12 +16,16 @@
     "./preferences-storage": "./src/preferences-storage.ts",
     "./search": "./src/search.ts",
     "./storage": "./src/storage.ts",
-    "./online-suggestions": "./src/online-suggestions.ts"
+    "./online-suggestions": "./src/online-suggestions.ts",
+    "./backup": "./src/backup.ts",
+    "./data-activity": "./src/data-activity.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "dexie": "4.4.6"
+    "@noble/hashes": "2.4.0",
+    "dexie": "4.4.6",
+    "fflate": "0.8.3"
   }
 }

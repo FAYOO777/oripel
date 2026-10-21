@@ -1,3 +1,4 @@
+import { beginDataWrite } from '@fff/core/data-activity';
 import {
   useCallback,
   useEffect,
@@ -693,6 +694,7 @@ function EditorForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
+    const finishWrite = beginDataWrite();
     setSaving(true);
     setImageError('');
     let staged: string | null = null;
@@ -714,7 +716,9 @@ function EditorForm({
       if (mounted.current)
         setImageError(wallpaperError(error).replaceAll('图片', '图标'));
     } finally {
-      if (staged && !committed) void discardWebsiteIcon(staged).catch(() => {});
+      if (staged && !committed)
+        await discardWebsiteIcon(staged).catch(() => {});
+      finishWrite();
       if (mounted.current) setSaving(false);
     }
   }

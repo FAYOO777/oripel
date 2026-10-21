@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download, FileCheck2 } from 'lucide-react';
+import {
+  exportBackup,
+  inspectBackup,
+  type BackupSummary,
+} from '@fff/core/backup';
+import { readPreferenceBackupState } from '../lib/use-preferences';
+import { Button } from './button';
+import { ScrollArea } from './scroll-area';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './dialog';
+
+function capacity(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  const unit = bytes < 1024 * 1024 ? 'KiB' : 'MiB';
+  const amount = bytes / (unit === 'KiB' ? 1024 : 1024 * 1024);
+  return `${amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${unit}`;
+}
+export function DataManagement() {
+  const input = useRef<HTMLInputElement>(null);
+  const job = useRef<AbortController | null>(null);
+  const download = useRef<{
+    url: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [summary, setSummary] = useState<BackupSummary | null>(null);
+  useEffect(
+    () => () => {
+      job.current?.abort();
+      if (download.current) {
+        clearTimeout(download.current.timer);
+        URL.revokeObjectURL(download.current.url);
+      }
+    },
+    [],
+  );
+
+  async function run(file?: File) {
+    if (job.current) return;
+    const controller = new AbortController();
+    job.current = controller;
+    setBusy(file ? '正在检查备份文件…' : '正在生成完整备份…');
+    setError('');
+    setMessage('');
+    try {
+      if (file) {
+        const result = await inspectBackup(file, controller.signal);
+        if (!controller.signal.aborted) setSummary(result);
+      } else {
+        const result = await exportBackup(
+          readPreferenceBackupState,
+          controller.signal,
+        );
+        controller.signal.throwIfAborted();
+        if (download.current) {
+          clearTimeout(download.current.timer);
+          URL.revokeObjectURL(download.current.url);
+        }
+        const url = URL.createObjectURL(result.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        // Retain long enough for Firefox's asynchronous download handoff.
+        download.current = {
+          url,
+          timer: setTimeout(() => {
+            URL.revokeObjectURL(url);
+            download.current = null;
+          }, 60_000),
+        };
+        setMessage(
+          `已生成备份（${capacity(result.blob.size)}）。请确认文件已下载并妥善保管，其中包含网站和图片等个人数据。`,
+        );
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(
+          cause instanceof Error ? cause.message : '文件处理失败，请重试。',
+        );
+    } finally {
+      if (!controller.signal.aborted) setBusy('');
+      if (job.current === controller) job.current = null;
+    }
+  }
+  return (
+    <ScrollArea
+      className="min-h-0 flex-1"
+      viewportProps={{
+        className: 'p-6 md:p-8',
+        role: 'region',
+        'aria-label': '数据管理',
+      }}
+    >
+      <section
+        className="max-w-xl space-y-6"
+        aria-labelledby="data-management-title"
+      >
+        <div>
+          <h2 id="data-management-title" className="text-sm font-medium">
+            数据管理
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            将网站、分类、外观偏好和上传图片备份到本地文件。全部在此浏览器内处理，不上传服务器。
+          </p>
+        </div>
+        <div className="space-y-3">
+          <Button disabled={!!busy} onClick={() => void run()}>
+            <Download />
+            导出完整备份
+          </Button>
+          <p className="text-sm leading-6 text-muted-foreground">
+            导出 .fffbackup 文件，包含全部壁纸和历史上传
+            Logo。导出期间请暂停编辑，并关闭其他 FFF Start 页面。
+          </p>
+        </div>
+        <div className="space-y-3">
+          <Button
+            variant="outline"
+            disabled={!!busy}
+            onClick={() => input.current?.click()}
+          >
+            <FileCheck2 />
+            检查备份文件
+          </Button>
+          <input
+            ref={input}
+            type="file"
+            accept=".fffbackup,application/zip"
+            className="hidden"
+            aria-label="选择备份文件"
+            disabled={!!busy}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void run(file);
+            }}
+          />
+          <p className="text-sm leading-6 text-muted-foreground">
+            仅验证文件并预览摘要，不会导入、覆盖或删除现有数据。文件和解包总量均限
+            256MiB。
+          </p>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          浏览器原生书签不包含在备份中。
+        </p>
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-sm leading-6 text-muted-foreground"
+        >
+          {busy || message}
+        </p>
+        {error && (
+          <p role="alert" className="text-sm leading-6 text-destructive">
+            {error}
+          </p>
+        )}
+      </section>
+      <Dialog
+        open={!!summary}
+        onOpenChange={(open) => {
+          if (!open) setSummary(null);
+        }}
+      >
+        <DialogContent className="flex max-h-[85dvh] flex-col">
+          <DialogHeader>
+            <DialogTitle>备份检查通过</DialogTitle>
+            <DialogDescription>
+              仅完成文件验证，尚未恢复任何数据。
+            </DialogDescription>
+          </DialogHeader>
+          {summary && (
+            <ScrollArea
+              className="min-h-0 flex-1"
+              viewportProps={{ className: 'pr-6' }}
+            >
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
+                {[
+                  ['导出时间', new Date(summary.createdAt).toLocaleString()],
+                  ['格式版本', String(summary.formatVersion)],
+                  ['分类', `${summary.categories} 个`],
+                  ['网站', `${summary.websites} 个`],
+                  [
+                    '壁纸（含缩略图）',
+                    `${summary.wallpapers} 张 · ${capacity(summary.wallpaperBytes)}`,
+                  ],
+                  [
+                    '上传 Logo（含历史）',
+                    `${summary.logos} 个 · ${capacity(summary.logoBytes)}`,
+                  ],
+                  ['总资源体积（去重）', capacity(summary.resourceBytes)],
+                ].map(([label, value]) => (
+                  <div key={label} className="contents">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="min-w-0 break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-6 space-y-2 text-sm leading-6 text-muted-foreground">
+                {summary.warnings.map((warning) => (
+                  <p key={warning}>{warning}</p>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setSummary(null)}>关闭</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </ScrollArea>
+  );
+}

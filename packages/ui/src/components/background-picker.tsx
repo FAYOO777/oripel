@@ -1,3 +1,4 @@
+import { beginDataWrite } from '@fff/core/data-activity';
 import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
@@ -115,6 +116,7 @@ export function BackgroundPicker({
     onChange({ color });
   }
   async function upload(file: File) {
+    const finishWrite = beginDataWrite();
     setBusy(true);
     setError('');
     setMessage('');
@@ -128,11 +130,13 @@ export function BackgroundPicker({
     } catch (error) {
       if (mounted.current) setError(wallpaperError(error));
     } finally {
+      finishWrite();
       if (mounted.current) setBusy(false);
     }
   }
   async function remove() {
     if (!deleting) return;
+    const finishWrite = beginDataWrite();
     setBusy(true);
     setError('');
     setMessage('');
@@ -150,6 +154,7 @@ export function BackgroundPicker({
     } catch (error) {
       if (mounted.current) setError(wallpaperError(error));
     } finally {
+      finishWrite();
       if (mounted.current) setBusy(false);
     }
   }
