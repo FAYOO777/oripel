@@ -131,25 +131,26 @@ export function BookmarkFolderItem({
   const open = openFolders.has(key);
   const label = (
     <>
-      <Folder className="text-muted-foreground" />
-      <span>{folder.name}</span>
+      <Folder className="shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{folder.name}</span>
       <ChevronRight
         data-open={open}
-        className="bookmark-chevron ml-auto text-muted-foreground"
+        className="bookmark-chevron ml-auto shrink-0 text-muted-foreground"
       />
     </>
   );
   const trigger =
     readOnly && !onFolderSelect ? (
-      <SidebarMenuButton asChild className="font-medium">
-        <span>{label}</span>
+      <SidebarMenuButton asChild className="min-w-0 font-medium">
+        <span title={folder.name}>{label}</span>
       </SidebarMenuButton>
     ) : (
       <CollapsibleTrigger asChild>
         <SidebarMenuButton
           aria-label={folder.name}
+          title={folder.name}
           className={
-            renderActions ? 'min-w-0 flex-1 font-medium' : 'font-medium'
+            renderActions ? 'min-w-0 flex-1 font-medium' : 'min-w-0 font-medium'
           }
           onClick={() => onFolderSelect?.(folder.id)}
         >
@@ -196,7 +197,16 @@ export function BookmarkFolderItem({
                         paddingInlineStart: (props.depth ?? 0) < 6 ? 12 : 0,
                         paddingInlineEnd: 0,
                       }
-                    : undefined
+                    : (props.depth ?? 0) >= 2
+                      ? {
+                          // Keep the first two indents; deeper nodes share the
+                          // remaining width without changing their hierarchy.
+                          marginInline: 0,
+                          paddingInline: 0,
+                          borderInlineStartWidth: 0,
+                          translate: 'none',
+                        }
+                      : undefined
                 }
               >
                 <BookmarkTreeItems
