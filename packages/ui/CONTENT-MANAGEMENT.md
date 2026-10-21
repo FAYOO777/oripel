@@ -40,17 +40,23 @@
 
 ## 原生书签管理
 
-设置「书签」采用同一 35%／65% 双栏：左侧单个 ScrollArea 中的真实树负责管理，右侧 `NavigationIslandPreview` 保持固定。两处与首页共用 BookmarkProvider；复用 `BookmarkTreeItems`／`BookmarkFolderItem` 的层级、400ms 展开及箭头动画。管理行只增加编辑／删除操作插槽与网址说明，不复制导航树。预览可通过文件夹选择联动当前添加位置，书签和网站仍无外部链接；分类选择保持原有行为。深层管理树在六层后收敛视觉缩进，完整父子结构和文件夹路径保留。
+设置「书签」采用同一 35%／65% 双栏：左侧单个 ScrollArea 中的真实树负责管理，右侧 `NavigationIslandPreview` 保持固定。两处与首页共用 BookmarkProvider；复用 `BookmarkTreeItems`／`BookmarkFolderItem` 的层级、400ms 展开及箭头动画。管理行通过操作插槽提供排序及更多操作，并显示网址说明，不复制导航树。预览可通过文件夹选择联动当前添加位置，书签和网站仍无外部链接；分类选择保持原有行为。深层管理树在六层后收敛视觉缩进，完整父子结构和文件夹路径保留。
 
 - 可新增书签／文件夹、编辑名称及普通 HTTP(S) 网址、删除书签／文件夹。使用现有 Dialog、Input、Button、Select；取消不写入，保存失败保留草稿并显示原生 API 错误，关闭后返回原触发按钮（已删除时返回管理标题）。保存期间阻止重复提交和关闭。
-- 可选 `bookmarks` 权限已涵盖这些操作，不增加权限。写入只在扩展中启用，Web/PWA 继续提示不可用；Mock 不支持写入。`BookmarkSource.writer` 仅暴露 create/update/remove/removeTree，没有 move 或排序接口。没有本地内容数据库、乐观树副本或持久化字段变更，原生事件与保存后的刷新共用合并读取通道。
+- 可选 `bookmarks` 权限已涵盖这些操作，不增加权限。写入只在扩展中启用，Web/PWA 继续提示不可用；Mock 不支持写入。`BookmarkSource.writer` 通过 create/update/remove/removeTree 和 move 直连原生 API；不删除重建来移动。没有本地内容数据库、乐观树副本或持久化字段变更，原生事件与保存后的刷新共用合并读取通道。
 - 每次提交重新读取原生树，依实际根结构、`folderType`、`unmodifiable` 及祖先限制保护系统／管理节点，不依赖固定 ID。系统容器不能改名或删除，但允许在可写容器中新增。新书签只接受完整 HTTP(S) 网址；特殊协议已有书签可改名称，网址保持原文且不会执行。未改变的有效 URL 也不重新序列化。
 - 删除必须确认，默认焦点为取消。非空文件夹另有第二次确认，显示全部后代项目数量；调用 removeTree 前对比已确认的后代 ID 集合，内容变化或包含受保护后代则拒绝并要求重新确认。原生 API 仍负责最终并发检查；本 API 不提供跨调用事务，树检查与写入之间极短窗口的外部变更无法完全锁定。
 
-安全定向用例见 `tests/bookmark-mutations.spec.ts`，原读取及同步用例见 `tests/native-bookmarks.spec.ts`。真实扩展写入验证必须使用全新隔离 profile，不能使用用户现有书签。
+同级排序通过行内上／下按钮或聚焦后按 ↑／↓ 执行；按原生混合子节点数组判断首尾，不依赖可能过时的 index 字段。次要操作复用 DropdownMenu，既有编辑／删除对话框与确认逻辑不变。「移动到」对话框复用 Select，排除当前父级、自身、所有后代及不可写目标，确认后追加到目标末尾。已有展开状态保留，移动后仅补充展开目标路径，不重挂载预览。
+
+Provider 对写入加互斥锁，界面同步禁用操作，不排队或乐观重排。每次排序基于最新原生树，验证实际结果后才报成功；Gecko 接受最终索引，Chromium 向后移动可能按移除前索引解释，仅在最新树确认完全未动且保护条件仍成立时补偿一次，再验证最终顺序。跨文件夹移动验证同一 ID 和目标完整子节点顺序；发生外部冲突、API 拒绝或无效移动时显示错误并刷新真实树，不伪造回滚。读取／写入之间仍无跨标签页原子事务。
+
+Firefox 根视图按工具栏、菜单、其他、移动设备排序；只隐藏空移动设备根，有内容则保留。此为展示层，不改变 API 原始根序、系统节点或普通文件夹混合顺序。Firefox 保证的保留 GUID 仅用于识别根语义，不参与安全权限判断；Chromium 沿用原生 folderType。默认添加到可写的「其他书签」，用户明确选择的位置在当前页面内继续保留；空移动设备根仍可在目标选择器中明确选择。扩展无法读取 Firefox 的内部显隐偏好，因此不声称逐项复制用户自定义侧边栏配置。依据：[Firefox 根查询](https://github.com/mozilla-firefox/firefox/blob/main/toolkit/components/places/nsNavHistory.cpp)、[保留根 GUID](https://github.com/mozilla-firefox/firefox/blob/main/toolkit/components/places/Bookmarks.sys.mjs)。
+
+排序／移动边界及两种索引语义见 `tests/bookmark-moves.spec.ts`；安全定向用例见 `tests/bookmark-mutations.spec.ts`，原读取及同步用例见 `tests/native-bookmarks.spec.ts`。真实扩展写入验证必须使用全新隔离 profile，不能使用用户现有书签。
 
 ## 尚未实现
 
-书签排序、拖拽及跨文件夹移动尚未开放。常规设置业务、独立图标素材图库及批量迁移仍待实现。网站已可逐个迁移；外观设置当前范围由对应外观文档维护。
+书签鼠标拖拽、批量移动及导入导出尚未开放。常规设置业务、独立图标素材图库及批量迁移仍待实现。网站已可逐个迁移；外观设置当前范围由对应外观文档维护。
 
 数据测试位于 `tests/favorite-catalog.spec.ts`；管理交互与二级标签测试位于 `tests/website-management.spec.ts`。浏览器测试使用独立上下文和受控数据，不读取或覆盖用户浏览器中的真实收藏。

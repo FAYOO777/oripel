@@ -53,10 +53,16 @@ export interface BookmarkWriter {
   ): Promise<unknown>;
   remove(id: string): Promise<void>;
   removeTree(id: string): Promise<void>;
+  move?(
+    id: string,
+    destination: { parentId?: string; index?: number },
+  ): Promise<unknown>;
 }
 export type BookmarkMutation =
   | { type: 'create'; parentId: string; title: string; url?: string }
   | { type: 'update'; id: string; title: string; url?: string }
+  | { type: 'reorder'; id: string; parentId: string; direction: -1 | 1 }
+  | { type: 'move'; id: string; parentId: string; fromParentId: string }
   | { type: 'delete'; id: string; confirmedDescendants: string[] };
 
 // Capabilities derive from actual ancestry/metadata, never browser-specific IDs.
@@ -132,6 +138,116 @@ export function isHttpBookmark(url: string) {
   }
 }
 
+export function bookmarkMoveTargets(
+  nodes: readonly BookmarkNode[],
+  id: string,
+) {
+  const node = bookmarkEntries(nodes).find(
+    (entry) => entry.node.id === id,
+  )?.node;
+  if (!node) return [];
+  const excluded = new Set([id, node.parentId, ...bookmarkDescendants(node)]);
+  return bookmarkFolders(nodes).filter((entry) => !excluded.has(entry.node.id));
+}
+
+async function moveBookmark(
+  source: BookmarkSource,
+  command: Extract<BookmarkMutation, { type: 'move' | 'reorder' }>,
+  entries: ReturnType<typeof bookmarkEntries>,
+) {
+  const writer = source.writer!;
+  if (!writer.move) throw new Error('当前浏览器不支持书签移动。');
+  const node = entries.find((entry) => entry.node.id === command.id)!.node;
+  const fromParentId =
+    command.type === 'reorder' ? command.parentId : command.fromParentId;
+  if (node.parentId !== fromParentId)
+    throw new Error('项目所在文件夹已变化，请重新选择。');
+  const parent = entries.find((entry) => entry.node.id === fromParentId);
+  if (!parent?.canAdd || parent.node.kind !== 'folder')
+    throw new Error('来源文件夹已不存在或不可写。');
+  const descendants = new Set(bookmarkDescendants(node));
+  if (
+    entries.some((entry) => descendants.has(entry.node.id) && entry.protected)
+  )
+    throw new Error('文件夹包含受保护节点，不能移动。');
+  const ids = (folder: BookmarkDirectory) =>
+    folder.children.map((child) => child.id);
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((id, i) => id === b[i]);
+  const read = async () =>
+    bookmarkEntries(convertBookmarks(await source.getTree()));
+  if (command.type === 'move') {
+    const target = entries.find(
+      (entry) =>
+        entry.canAdd &&
+        entry.node.id === command.parentId &&
+        entry.node.id !== node.id &&
+        entry.node.id !== fromParentId &&
+        !descendants.has(entry.node.id),
+    );
+    if (!target || target.node.kind !== 'folder')
+      throw new Error(
+        '目标不可用：不能选择当前父文件夹、自身、后代或不可写文件夹。',
+      );
+    const expected = [...ids(target.node), node.id];
+    await writer.move(node.id, { parentId: command.parentId });
+    const latest = await read();
+    const moved = latest.find((entry) => entry.node.id === node.id)?.node;
+    const destination = latest.find(
+      (entry) => entry.node.id === command.parentId,
+    )?.node;
+    if (
+      moved?.parentId !== command.parentId ||
+      destination?.kind !== 'folder' ||
+      !same(ids(destination), expected)
+    )
+      throw new Error('浏览器未确认预期移动结果，已同步实际位置，请重新检查。');
+    return;
+  }
+  const original = ids(parent.node);
+  const index = original.indexOf(node.id);
+  const targetIndex = index + command.direction;
+  if (index < 0 || targetIndex < 0 || targetIndex >= original.length)
+    throw new Error('已经位于同级列表首尾，无法继续移动。');
+  const expected = [...original];
+  [expected[index], expected[targetIndex]] = [
+    expected[targetIndex]!,
+    expected[index]!,
+  ];
+  await writer.move(node.id, { index: targetIndex });
+  let latest = await read();
+  let actual = latest.find((entry) => entry.node.id === fromParentId)?.node;
+  // Chromium interprets a forward index before removal; Gecko uses the final
+  // index. Compensate once only for a confirmed no-op on an unchanged tree.
+  if (
+    command.direction === 1 &&
+    actual?.kind === 'folder' &&
+    same(ids(actual), original)
+  ) {
+    const current = latest.find((entry) => entry.node.id === node.id);
+    const container = latest.find((entry) => entry.node.id === fromParentId);
+    const protectedChildren = new Set(
+      current ? bookmarkDescendants(current.node) : [],
+    );
+    if (
+      !current?.editable ||
+      current.node.parentId !== fromParentId ||
+      !container?.canAdd ||
+      latest.some(
+        (entry) => protectedChildren.has(entry.node.id) && entry.protected,
+      )
+    )
+      throw new Error('项目或文件夹已变化，请重新选择。');
+    if (!(await source.hasPermission()))
+      throw new Error('书签权限已撤销，请重新授权。');
+    await writer.move(node.id, { index: targetIndex + 1 });
+    latest = await read();
+    actual = latest.find((entry) => entry.node.id === fromParentId)?.node;
+  }
+  if (actual?.kind !== 'folder' || !same(ids(actual), expected))
+    throw new Error('浏览器未确认预期排序，已同步实际位置，请重新检查。');
+}
+
 export async function writeBookmark(
   source: BookmarkSource,
   command: BookmarkMutation,
@@ -158,6 +274,10 @@ export async function writeBookmark(
   if (!entry) throw new Error('该项目已被其他页面删除，请关闭后重新选择。');
   if (!entry.editable)
     throw new Error('浏览器系统节点或受保护节点不能修改或删除。');
+  if (command.type === 'move' || command.type === 'reorder') {
+    await moveBookmark(source, command, entries);
+    return;
+  }
   if (command.type === 'update') {
     if (!command.title.trim()) throw new Error('请输入名称。');
     if (
@@ -224,15 +344,88 @@ export function convertBookmarks(
   return result;
 }
 
-// The API's invisible root is not a user folder. Keep all browser-owned folders
-// beneath it, including toolbar/menu/other/managed nodes, in their original order.
+// Firefox guarantees these reserved root GUIDs. They identify presentation roles
+// only: capability checks above still derive protection from ancestry/metadata.
+// See Mozilla Bookmarks.sys.mjs and nsNavHistory.cpp SelectAsRoots().
+const firefoxRootRoles: Readonly<Record<string, string>> = {
+  toolbar_____: 'bookmarks-bar',
+  menu________: 'menu',
+  unfiled_____: 'other',
+  mobile______: 'mobile',
+};
+function bookmarkRootRole(node: BookmarkNode, nodes: readonly BookmarkNode[]) {
+  const root = nodes.find(
+    (parent) => parent.parentId === undefined && parent.id === node.parentId,
+  );
+  if (!root) return undefined;
+  return root.id === 'root________'
+    ? firefoxRootRoles[node.id]
+    : node.folderType;
+}
+
+// Keep the raw tree untouched; only the visible root view follows Firefox's
+// toolbar/menu/other/mobile order. Never hide a mobile root containing data.
 export function bookmarkRoots(
   nodes: readonly BookmarkNode[],
+  includeEmptyMobile = false,
 ): readonly BookmarkNode[] {
-  return nodes.flatMap((node) =>
+  const roots = nodes.flatMap((node) =>
     node.kind === 'folder' && node.parentId === undefined
       ? node.children
       : [node],
+  );
+  if (
+    !nodes.some(
+      (node) => node.parentId === undefined && node.id === 'root________',
+    )
+  )
+    return roots;
+  const rank: Readonly<Record<string, number>> = {
+    'bookmarks-bar': 0,
+    menu: 1,
+    other: 2,
+    mobile: 3,
+  };
+  return roots
+    .filter(
+      (node) =>
+        includeEmptyMobile ||
+        bookmarkRootRole(node, nodes) !== 'mobile' ||
+        node.kind !== 'folder' ||
+        node.children.length > 0,
+    )
+    .sort(
+      (a, b) =>
+        (rank[bookmarkRootRole(a, nodes) ?? ''] ?? 4) -
+        (rank[bookmarkRootRole(b, nodes) ?? ''] ?? 4),
+    );
+}
+
+export function bookmarkFolders(nodes: readonly BookmarkNode[]) {
+  const entries = new Map(
+    bookmarkEntries(nodes).map((entry) => [entry.node.id, entry]),
+  );
+  const result: ReturnType<typeof bookmarkEntries> = [];
+  const pending = [...bookmarkRoots(nodes, true)].reverse();
+  while (pending.length) {
+    const node = pending.pop()!;
+    const entry = entries.get(node.id);
+    if (entry?.canAdd) result.push(entry);
+    if (node.kind === 'folder')
+      for (const child of [...node.children].reverse()) pending.push(child);
+  }
+  return result;
+}
+
+export function bookmarkDefaultFolder(nodes: readonly BookmarkNode[]) {
+  const folders = bookmarkFolders(nodes);
+  return (
+    (
+      folders.find(
+        (entry) => bookmarkRootRole(entry.node, nodes) === 'other',
+      ) ??
+      folders.find((entry) => bookmarkRootRole(entry.node, nodes) !== 'mobile')
+    )?.node.id ?? ''
   );
 }
 
@@ -274,6 +467,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
   };
   const listeners = new Set<() => void>();
   let active = false;
+  let writing = false;
   let epoch = 0;
   let readingEpoch: number | null = null;
   let dirty = false;
@@ -389,15 +583,22 @@ export function createBookmarkStore(source?: BookmarkSource) {
     refresh,
     requestPermission,
     canWrite: source?.kind === 'extension' && Boolean(source.writer),
+    canMove: source?.kind === 'extension' && Boolean(source.writer?.move),
     async mutate(command: BookmarkMutation) {
       if (!source) throw new Error('浏览器书签仅在扩展中可修改。');
+      if (writing) throw new Error('上一项书签操作尚未完成，请稍后重试。');
+      writing = true;
       try {
         await writeBookmark(source, command);
         // Events and the explicit invalidation share the same coalesced read path.
         changed();
       } catch (error) {
         if (!(await source.hasPermission().catch(() => false))) await refresh();
+        else if (command.type === 'move' || command.type === 'reorder')
+          changed();
         throw error;
+      } finally {
+        writing = false;
       }
     },
     start() {

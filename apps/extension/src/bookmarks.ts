@@ -27,6 +27,7 @@ export const nativeBookmarks: BookmarkSource = {
     update: (id, changes) => browser.bookmarks.update(id, changes),
     remove: (id) => browser.bookmarks.remove(id),
     removeTree: (id) => browser.bookmarks.removeTree(id),
+    move: (id, destination) => browser.bookmarks.move(id, destination),
   },
   onPermissionChange(listener) {
     const added = ({ permissions }: { permissions?: string[] }) => {

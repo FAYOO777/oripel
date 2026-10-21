@@ -824,6 +824,11 @@
   width: 100%;
   table-layout: fixed;
 }
+/* Bound Radix's intrinsic measuring table in the bookmark management column. */
+.bookmark-management [data-slot='scroll-area-viewport'] > div {
+  width: 100%;
+  table-layout: fixed;
+}
 .website-management .management-toolbar {
   flex-wrap: wrap;
   gap: 12px;

@@ -5,11 +5,24 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { FolderPlus, LockKeyhole, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  FolderInput,
+  FolderPlus,
+  LockKeyhole,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import {
   bookmarkDescendants,
+  bookmarkDefaultFolder,
   bookmarkEntries,
   bookmarkFolderKey,
+  bookmarkFolders,
+  bookmarkMoveTargets,
   bookmarkRoots,
   isHttpBookmark,
   type BookmarkDirectory,
@@ -25,6 +38,12 @@ import { SidebarMenu } from './sidebar';
 import { ScrollArea } from './scroll-area';
 import { Button } from './button';
 import { Input } from './input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -42,7 +61,7 @@ import {
 } from './select';
 
 type Editor = {
-  type: 'bookmark' | 'folder' | 'delete';
+  type: 'bookmark' | 'folder' | 'delete' | 'move';
   id?: string;
   parentId: string;
   scope: string;
@@ -58,22 +77,63 @@ export function BookmarkManagement({ active }: { active: boolean }) {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const sortFocus = useRef<{ id: string; direction: -1 | 1 } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const entries = bookmarkEntries(bookmarks.nodes);
   const entriesById = new Map(entries.map((entry) => [entry.node.id, entry]));
-  const folders = entries
-    .filter((e) => e.canAdd)
-    .map((e) => ({ node: e.node as BookmarkDirectory, path: e.path }));
+  const siblingLists = new Map<string, BookmarkNode[]>();
+  for (const entry of entries)
+    if (entry.node.kind === 'folder')
+      siblingLists.set(entry.node.id, entry.node.children);
+  const targets =
+    editor?.type === 'move' && editor.id
+      ? bookmarkMoveTargets(bookmarks.nodes, editor.id).map((e) => ({
+          node: e.node as BookmarkDirectory,
+          path: e.path,
+        }))
+      : [];
+  const folders = bookmarkFolders(bookmarks.nodes).map((e) => ({
+    node: e.node as BookmarkDirectory,
+    path: e.path,
+  }));
   const parent = folders.some((e) => e.node.id === location)
     ? location
-    : (folders[0]?.node.id ?? '');
+    : bookmarkDefaultFolder(bookmarks.nodes);
   const writable = bookmarks.status === 'ready' && bookmarks.canWrite;
   const node = editor?.id
     ? entries.find((e) => e.node.id === editor.id)?.node
     : undefined;
   const open = writable && active && editor?.scope === bookmarks.scope;
+  useLayoutEffect(() => {
+    const request = sortFocus.current;
+    if (!active || saving || !request) return;
+    const row = heading.current
+      ?.closest('.bookmark-management')
+      ?.querySelector<HTMLElement>(
+        `[aria-label="书签管理树"] [data-bookmark-id="${CSS.escape(request.id)}"], [aria-label="书签管理树"] [data-folder="${CSS.escape(request.id)}"]`,
+      );
+    if (!row) return;
+    if (
+      document.activeElement !== document.body &&
+      !row.contains(document.activeElement)
+    ) {
+      sortFocus.current = null;
+      return;
+    }
+    const control =
+      row.querySelector<HTMLButtonElement>(
+        `:scope > div:first-child [data-reorder="${request.direction}"]:not(:disabled)`,
+      ) ??
+      row.querySelector<HTMLButtonElement>(
+        ':scope > div:first-child [data-bookmark-actions]',
+      );
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ block: 'nearest' });
+  }, [active, saving, bookmarks.nodes]);
   function begin(next: Omit<Editor, 'scope'>, element: HTMLElement) {
+    if (pending.current) return;
+    sortFocus.current = null;
     opener.current = element;
     setEditor({ ...next, scope: bookmarks.scope });
     setError('');
@@ -92,17 +152,38 @@ export function BookmarkManagement({ active }: { active: boolean }) {
     pending.current = true;
     setSaving(true);
     setError('');
+    setNotice('');
     try {
       await bookmarks.mutate(command);
       if (command.type === 'create') {
         setLocation(command.parentId);
         toggle(bookmarkFolderKey(bookmarks.scope, command.parentId), true);
       }
+      if (command.type === 'move') {
+        setLocation(command.parentId);
+        update((current) => {
+          const ids = new Set(current.navigation.openFolderIds);
+          let target = entriesById.get(command.parentId)?.node;
+          while (target) {
+            ids.add(bookmarkFolderKey(bookmarks.scope, target.id));
+            target = target.parentId
+              ? entriesById.get(target.parentId)?.node
+              : undefined;
+          }
+          return {
+            navigation: { ...current.navigation, openFolderIds: [...ids] },
+          };
+        });
+      }
       setEditor(null);
       setNotice(
-        command.type === 'delete'
-          ? '已从浏览器书签中删除。'
-          : '已保存到浏览器书签。',
+        command.type === 'reorder'
+          ? '已按浏览器确认的顺序调整。'
+          : command.type === 'move'
+            ? '已移动到目标文件夹末尾。'
+            : command.type === 'delete'
+              ? '已从浏览器书签中删除。'
+              : '已保存到浏览器书签。',
       );
     } catch (error) {
       setError(
@@ -142,6 +223,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                   <p className="text-sm">当前添加位置</p>
                   <FolderSelect
                     value={parent}
+                    disabled={saving}
                     folders={folders}
                     onChange={setLocation}
                     label="当前添加位置"
@@ -150,7 +232,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    disabled={!parent}
+                    disabled={saving || !parent}
                     onClick={(e) =>
                       begin(
                         { type: 'bookmark', parentId: parent },
@@ -164,7 +246,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={!parent}
+                    disabled={saving || !parent}
                     onClick={(e) =>
                       begin(
                         { type: 'folder', parentId: parent },
@@ -198,44 +280,34 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                         <LockKeyhole className="size-3.5" aria-label="受保护" />
                       </span>
                     );
+                  const siblings = siblingLists.get(item.parentId ?? '') ?? [];
+                  const index = siblings.findIndex(
+                    (node) => node.id === item.id,
+                  );
                   return (
-                    <div className="flex shrink-0 items-center">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`编辑 ${item.name}`}
-                        onClick={(e) =>
-                          begin(
-                            {
-                              type:
-                                item.kind === 'folder' ? 'folder' : 'bookmark',
-                              id: item.id,
-                              parentId: item.parentId ?? '',
-                            },
-                            e.currentTarget,
-                          )
-                        }
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`删除 ${item.name}`}
-                        onClick={(e) =>
-                          begin(
-                            {
-                              type: 'delete',
-                              id: item.id,
-                              parentId: item.parentId ?? '',
-                            },
-                            e.currentTarget,
-                          )
-                        }
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
+                    <BookmarkActions
+                      item={item}
+                      busy={saving}
+                      canMove={bookmarks.canMove}
+                      canUp={index > 0}
+                      canDown={index >= 0 && index < siblings.length - 1}
+                      onReorder={(direction) => {
+                        if (pending.current) return;
+                        sortFocus.current = { id: item.id, direction };
+                        void save({
+                          type: 'reorder',
+                          id: item.id,
+                          parentId: item.parentId!,
+                          direction,
+                        });
+                      }}
+                      onOpen={(type, element) =>
+                        begin(
+                          { type, id: item.id, parentId: item.parentId ?? '' },
+                          element,
+                        )
+                      }
+                    />
                   );
                 }}
               />
@@ -251,6 +323,11 @@ export function BookmarkManagement({ active }: { active: boolean }) {
       <div role="status" aria-live="polite" className="management-notice">
         {notice}
       </div>
+      {!editor && error && (
+        <p role="alert" className="management-error">
+          {error}
+        </p>
+      )}
       <Dialog
         open={Boolean(open)}
         onOpenChange={(next) => {
@@ -289,6 +366,23 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                   })
                 }
               />
+            ) : editor.type === 'move' ? (
+              <BookmarkMove
+                key={editor.id}
+                node={node}
+                folders={targets}
+                error={error}
+                saving={saving}
+                onCancel={() => setEditor(null)}
+                onSave={(parentId) =>
+                  void save({
+                    type: 'move',
+                    id: editor.id!,
+                    parentId,
+                    fromParentId: editor.parentId,
+                  })
+                }
+              />
             ) : (
               <BookmarkForm
                 key={`${editor.type}:${editor.id ?? 'new'}:${editor.scope}`}
@@ -308,22 +402,229 @@ export function BookmarkManagement({ active }: { active: boolean }) {
   );
 }
 
+function BookmarkActions({
+  item,
+  busy,
+  canMove,
+  canUp,
+  canDown,
+  onReorder,
+  onOpen,
+}: {
+  item: BookmarkNode;
+  busy: boolean;
+  canMove: boolean;
+  canUp: boolean;
+  canDown: boolean;
+  onReorder: (direction: -1 | 1) => void;
+  onOpen: (type: Editor['type'], element: HTMLElement) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opening = useRef(false);
+  const openEditor = (type: Editor['type']) => {
+    opening.current = true;
+    onOpen(type, trigger.current!);
+  };
+  return (
+    <div
+      className="flex shrink-0 items-center"
+      onKeyDown={(event) => {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.hasAttribute('data-reorder') &&
+          (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+        ) {
+          event.preventDefault();
+          if (
+            !busy &&
+            ((event.key === 'ArrowUp' && canUp) ||
+              (event.key === 'ArrowDown' && canDown))
+          )
+            onReorder(event.key === 'ArrowUp' ? -1 : 1);
+        }
+      }}
+    >
+      {canMove && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-reorder="-1"
+            disabled={busy || !canUp}
+            aria-label={`上移 ${item.name}`}
+            title="上移；聚焦排序按钮后可按 ↑ ↓"
+            onClick={() => onReorder(-1)}
+          >
+            <ArrowUp className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-reorder="1"
+            disabled={busy || !canDown}
+            aria-label={`下移 ${item.name}`}
+            title="下移；聚焦排序按钮后可按 ↑ ↓"
+            onClick={() => onReorder(1)}
+          >
+            <ArrowDown className="size-4" />
+          </Button>
+        </>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={trigger}
+            data-bookmark-actions
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy}
+            aria-label={`更多操作 ${item.name}`}
+          >
+            <MoreHorizontal className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            if (opening.current) {
+              event.preventDefault();
+              opening.current = false;
+            }
+          }}
+        >
+          {canMove && (
+            <DropdownMenuItem onSelect={() => openEditor('move')}>
+              <FolderInput />
+              移动到
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            onSelect={() =>
+              openEditor(item.kind === 'folder' ? 'folder' : 'bookmark')
+            }
+          >
+            <Pencil />
+            编辑
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => openEditor('delete')}
+          >
+            <Trash2 />
+            删除
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function BookmarkMove({
+  node,
+  folders,
+  error,
+  saving,
+  onCancel,
+  onSave,
+}: {
+  node: BookmarkNode | undefined;
+  folders: FolderChoice[];
+  error: string;
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (id: string) => void;
+}) {
+  const [target, setTarget] = useState('');
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (
+          !saving &&
+          node &&
+          folders.some((folder) => folder.node.id === target)
+        )
+          onSave(target);
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>移动到其他文件夹</DialogTitle>
+        <DialogDescription>
+          {node
+            ? `将「${node.name}」移动到目标文件夹末尾。${node.kind === 'folder' ? '子文件夹和书签将一并移动。' : ''}`
+            : '该项目已被其他页面删除。'}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-2">
+        <p className="text-sm">目标文件夹</p>
+        <fieldset disabled={saving}>
+          <FolderSelect
+            value={target}
+            folders={folders}
+            label="目标文件夹"
+            onChange={setTarget}
+          />
+        </fieldset>
+      </div>
+      {!folders.length && (
+        <p className="text-sm text-muted-foreground">
+          没有可用目标；当前父文件夹、自身、后代及不可写文件夹不可选择。
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          取消
+        </Button>
+        <Button
+          type="submit"
+          disabled={
+            saving ||
+            !node ||
+            !folders.some((folder) => folder.node.id === target)
+          }
+        >
+          {saving ? '正在移动…' : '确认移动'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 type FolderChoice = { node: BookmarkDirectory; path: string };
 function FolderSelect({
   value,
   onChange,
   folders,
   label,
+  disabled = false,
 }: {
   value: string;
   onChange: (id: string) => void;
   folders: FolderChoice[];
   label: string;
+  disabled?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={onChange} disabled={!folders.length}>
+    <Select
+      value={value}
+      onValueChange={onChange}
+      disabled={disabled || !folders.length}
+    >
       <SelectTrigger aria-label={label} className="w-full min-w-0">
-        <SelectValue placeholder="没有可写文件夹" />
+        <SelectValue
+          placeholder={folders.length ? '请选择文件夹' : '没有可写文件夹'}
+        />
       </SelectTrigger>
       <SelectContent>
         {folders.map(({ node, path }) => (
