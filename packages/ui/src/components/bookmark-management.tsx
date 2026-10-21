@@ -33,6 +33,7 @@ import { useBookmarks } from '../lib/bookmark-context';
 import { usePreferences } from '../lib/use-preferences';
 import { BookmarkStatus } from './bookmark-status';
 import { BookmarkTreeItems } from './bookmark-folder';
+import { BookmarkDragTree } from './bookmark-drag-tree';
 import { NavigationIslandPreview } from './resource-sidebar';
 import { SidebarMenu } from './sidebar';
 import { ScrollArea } from './scroll-area';
@@ -77,6 +78,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const dropFocus = useRef('');
   const sortFocus = useRef<{ id: string; direction: -1 | 1 } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -107,11 +109,12 @@ export function BookmarkManagement({ active }: { active: boolean }) {
   const open = writable && active && editor?.scope === bookmarks.scope;
   useLayoutEffect(() => {
     const request = sortFocus.current;
-    if (!active || saving || !request) return;
+    const id = dropFocus.current || request?.id;
+    if (!active || saving || !id) return;
     const row = heading.current
       ?.closest('.bookmark-management')
       ?.querySelector<HTMLElement>(
-        `[aria-label="书签管理树"] [data-bookmark-id="${CSS.escape(request.id)}"], [aria-label="书签管理树"] [data-folder="${CSS.escape(request.id)}"]`,
+        `[aria-label="书签管理树"] [data-bookmark-id="${CSS.escape(id)}"], [aria-label="书签管理树"] [data-folder="${CSS.escape(id)}"]`,
       );
     if (!row) return;
     if (
@@ -119,21 +122,26 @@ export function BookmarkManagement({ active }: { active: boolean }) {
       !row.contains(document.activeElement)
     ) {
       sortFocus.current = null;
+      dropFocus.current = '';
       return;
     }
-    const control =
-      row.querySelector<HTMLButtonElement>(
-        `:scope > div:first-child [data-reorder="${request.direction}"]:not(:disabled)`,
-      ) ??
-      row.querySelector<HTMLButtonElement>(
-        ':scope > div:first-child [data-bookmark-actions]',
-      );
+    const control = dropFocus.current
+      ? row.querySelector<HTMLButtonElement>(
+          '.bookmark-drag-handle:not(:disabled)',
+        )
+      : (row.querySelector<HTMLButtonElement>(
+          `:scope > div:first-child [data-reorder="${request!.direction}"]:not(:disabled)`,
+        ) ??
+        row.querySelector<HTMLButtonElement>(
+          ':scope > div:first-child [data-bookmark-actions]',
+        ));
     control?.focus({ preventScroll: true });
-    control?.scrollIntoView({ block: 'nearest' });
+    if (!dropFocus.current) control?.scrollIntoView({ block: 'nearest' });
   }, [active, saving, bookmarks.nodes]);
   function begin(next: Omit<Editor, 'scope'>, element: HTMLElement) {
     if (pending.current) return;
     sortFocus.current = null;
+    dropFocus.current = '';
     opener.current = element;
     setEditor({ ...next, scope: bookmarks.scope });
     setError('');
@@ -159,7 +167,10 @@ export function BookmarkManagement({ active }: { active: boolean }) {
         setLocation(command.parentId);
         toggle(bookmarkFolderKey(bookmarks.scope, command.parentId), true);
       }
-      if (command.type === 'move') {
+      if (
+        command.type === 'move' &&
+        command.parentId !== command.fromParentId
+      ) {
         setLocation(command.parentId);
         update((current) => {
           const ids = new Set(current.navigation.openFolderIds);
@@ -180,7 +191,9 @@ export function BookmarkManagement({ active }: { active: boolean }) {
         command.type === 'reorder'
           ? '已按浏览器确认的顺序调整。'
           : command.type === 'move'
-            ? '已移动到目标文件夹末尾。'
+            ? command.placement
+              ? '已按浏览器确认的位置移动。'
+              : '已移动到目标文件夹末尾。'
             : command.type === 'delete'
               ? '已从浏览器书签中删除。'
               : '已保存到浏览器书签。',
@@ -260,58 +273,89 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                 </div>
               </div>
             )}
-            <SidebarMenu aria-label="书签管理树">
-              <BookmarkTreeItems
-                nodes={bookmarkRoots(bookmarks.nodes)}
-                scope={bookmarks.scope}
-                openFolders={new Set(preferences.navigation.openFolderIds)}
-                onToggle={toggle}
-                onNavigate={() => {}}
-                readOnly
-                onFolderSelect={setLocation}
-                renderActions={(item) => {
-                  const entry = entriesById.get(item.id);
-                  if (!writable || !entry?.editable)
-                    return (
-                      <span
-                        className="shrink-0 px-2 text-muted-foreground"
-                        title="浏览器系统文件夹或受保护节点"
-                      >
-                        <LockKeyhole className="size-3.5" aria-label="受保护" />
-                      </span>
-                    );
-                  const siblings = siblingLists.get(item.parentId ?? '') ?? [];
-                  const index = siblings.findIndex(
-                    (node) => node.id === item.id,
-                  );
-                  return (
-                    <BookmarkActions
-                      item={item}
-                      busy={saving}
-                      canMove={bookmarks.canMove}
-                      canUp={index > 0}
-                      canDown={index >= 0 && index < siblings.length - 1}
-                      onReorder={(direction) => {
-                        if (pending.current) return;
-                        sortFocus.current = { id: item.id, direction };
-                        void save({
-                          type: 'reorder',
-                          id: item.id,
-                          parentId: item.parentId!,
-                          direction,
-                        });
-                      }}
-                      onOpen={(type, element) =>
-                        begin(
-                          { type, id: item.id, parentId: item.parentId ?? '' },
-                          element,
-                        )
-                      }
-                    />
-                  );
-                }}
-              />
-            </SidebarMenu>
+            <BookmarkDragTree
+              nodes={bookmarks.nodes}
+              enabled={
+                active && writable && bookmarks.canMove && !saving && !open
+              }
+              onMove={(command) => {
+                sortFocus.current = null;
+                dropFocus.current = command.id;
+                void save(command);
+              }}
+            >
+              {({ renderRow, dragging }) => (
+                <SidebarMenu
+                  aria-label="书签管理树"
+                  data-bookmark-dragging={dragging}
+                >
+                  <BookmarkTreeItems
+                    nodes={bookmarkRoots(bookmarks.nodes)}
+                    scope={bookmarks.scope}
+                    openFolders={new Set(preferences.navigation.openFolderIds)}
+                    onToggle={(key, next) => {
+                      if (!dragging) toggle(key, next);
+                    }}
+                    onNavigate={() => {}}
+                    readOnly
+                    onFolderSelect={(id) => {
+                      if (!dragging) setLocation(id);
+                    }}
+                    renderRow={renderRow}
+                    renderActions={(item) => {
+                      const entry = entriesById.get(item.id);
+                      if (!writable || !entry?.editable)
+                        return (
+                          <span
+                            className="shrink-0 px-2 text-muted-foreground"
+                            title="浏览器系统文件夹或受保护节点"
+                          >
+                            <LockKeyhole
+                              className="size-3.5"
+                              aria-label="受保护"
+                            />
+                          </span>
+                        );
+                      const siblings =
+                        siblingLists.get(item.parentId ?? '') ?? [];
+                      const index = siblings.findIndex(
+                        (node) => node.id === item.id,
+                      );
+                      return (
+                        <BookmarkActions
+                          item={item}
+                          busy={saving || dragging}
+                          canMove={bookmarks.canMove}
+                          canUp={index > 0}
+                          canDown={index >= 0 && index < siblings.length - 1}
+                          onReorder={(direction) => {
+                            if (pending.current) return;
+                            dropFocus.current = '';
+                            sortFocus.current = { id: item.id, direction };
+                            void save({
+                              type: 'reorder',
+                              id: item.id,
+                              parentId: item.parentId!,
+                              direction,
+                            });
+                          }}
+                          onOpen={(type, element) =>
+                            begin(
+                              {
+                                type,
+                                id: item.id,
+                                parentId: item.parentId ?? '',
+                              },
+                              element,
+                            )
+                          }
+                        />
+                      );
+                    }}
+                  />
+                </SidebarMenu>
+              )}
+            </BookmarkDragTree>
           </div>
         </ScrollArea>
         <NavigationIslandPreview

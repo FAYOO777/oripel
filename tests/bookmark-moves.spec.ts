@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   bookmarkMoveTargets,
+  bookmarkDropCommand,
   convertBookmarks,
   createBookmarkStore,
   writeBookmark,
@@ -521,4 +522,118 @@ test('Firefox root presentation and default folder do not modify native order or
   ]);
   expect(bookmarkRoots(chrome).map((n) => n.id)).toEqual(['bar', 'other']);
   expect(bookmarkDefaultFolder(chrome)).toBe('other');
+});
+
+for (const beforeRemoval of [false, true]) {
+  test(`drop arbitrary insertion and append (${beforeRemoval ? 'Chromium' : 'Gecko'})`, async () => {
+    const f = fixture(beforeRemoval);
+    const command = bookmarkDropCommand(
+      convertBookmarks(f.tree),
+      'a',
+      'src',
+      'd',
+      'after',
+    );
+    expect(command).toBeDefined();
+    await writeBookmark(f.source, command!);
+    expect(f.order()).toEqual(['b', 'c', 'd', 'a']);
+    expect(f.calls.map((call) => call.index)).toEqual(
+      beforeRemoval ? [3, 4] : [3],
+    );
+    await writeBookmark(
+      f.source,
+      bookmarkDropCommand(convertBookmarks(f.tree), 'd', 'src', 'b', 'before')!,
+    );
+    expect(f.order()).toEqual(['d', 'b', 'c', 'a']);
+    await writeBookmark(
+      f.source,
+      bookmarkDropCommand(
+        convertBookmarks(f.tree),
+        'b',
+        'src',
+        'existing',
+        'before',
+      )!,
+    );
+    expect(f.find('dest').children!.map((n) => n.id)).toEqual([
+      'b',
+      'existing',
+    ]);
+    expect(f.find('b').children![0]!.id).toBe('child');
+    await writeBookmark(
+      f.source,
+      bookmarkDropCommand(
+        convertBookmarks(f.tree),
+        'a',
+        'src',
+        'dest',
+        'inside',
+      )!,
+    );
+    expect(f.find('dest').children!.map((n) => n.id)).toEqual([
+      'b',
+      'existing',
+      'a',
+    ]);
+    const count = f.calls.length;
+    await writeBookmark(
+      f.source,
+      bookmarkDropCommand(convertBookmarks(f.tree), 'c', 'src', 'd', 'after')!,
+    );
+    expect(f.calls.length).toBe(count); // Already at this exact position.
+  });
+}
+
+test('drop resolver rejects invalid hierarchy and stale anchors cannot become guessed indices', async () => {
+  const f = fixture();
+  const nodes = convertBookmarks(f.tree);
+  for (const [id, parent, target, edge] of [
+    ['system-x', 'root-x', 'dest', 'inside'],
+    ['b', 'src', 'b', 'inside'],
+    ['b', 'src', 'child', 'inside'],
+    ['b', 'src', 'child', 'before'],
+    ['a', 'src', 'managed', 'inside'],
+    ['a', 'src', 'system-x', 'before'],
+    ['a', 'dest', 'dest', 'inside'],
+    ['a', 'src', 'missing', 'after'],
+    ['a', 'src', 'src', 'inside'],
+  ] as const)
+    expect(
+      bookmarkDropCommand(nodes, id, parent, target, edge),
+    ).toBeUndefined();
+  const command = bookmarkDropCommand(nodes, 'a', 'src', 'existing', 'before')!;
+  f.find('dest').children = [];
+  await expect(writeBookmark(f.source, command)).rejects.toThrow(
+    '目标位置已变化',
+  );
+  expect(f.calls).toEqual([]);
+});
+
+test('provider publishes confirmed order without Chromium intermediate drag index', async () => {
+  const f = fixture(true),
+    store = createBookmarkStore(f.source),
+    stop = store.start();
+  try {
+    await expect.poll(() => store.getSnapshot().status).toBe('ready');
+    const sequences: string[][] = [];
+    const unwatch = store.subscribe(() => {
+      const pending = [...store.getSnapshot().nodes];
+      while (pending.length) {
+        const n = pending.pop()!;
+        if (n.kind === 'folder') {
+          if (n.id === 'src')
+            sequences.push(n.children.map((child) => child.id));
+          pending.push(...n.children);
+        }
+      }
+    });
+    await store.mutate(
+      bookmarkDropCommand(convertBookmarks(f.tree), 'a', 'src', 'd', 'after')!,
+    );
+    await expect.poll(() => sequences.at(-1)).toEqual(['b', 'c', 'd', 'a']);
+    expect(sequences).not.toContainEqual(['b', 'c', 'a', 'd']);
+    unwatch();
+  } finally {
+    stop();
+  }
 });

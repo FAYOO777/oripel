@@ -62,7 +62,13 @@ export type BookmarkMutation =
   | { type: 'create'; parentId: string; title: string; url?: string }
   | { type: 'update'; id: string; title: string; url?: string }
   | { type: 'reorder'; id: string; parentId: string; direction: -1 | 1 }
-  | { type: 'move'; id: string; parentId: string; fromParentId: string }
+  | {
+      type: 'move';
+      id: string;
+      parentId: string;
+      fromParentId: string;
+      placement?: { anchorId: string; side: 'before' | 'after' };
+    }
   | { type: 'delete'; id: string; confirmedDescendants: string[] };
 
 // Capabilities derive from actual ancestry/metadata, never browser-specific IDs.
@@ -150,6 +156,51 @@ export function bookmarkMoveTargets(
   return bookmarkFolders(nodes).filter((entry) => !excluded.has(entry.node.id));
 }
 
+/** Resolve a visual drop to native IDs, never a stale numeric index. */
+export function bookmarkDropCommand(
+  nodes: readonly BookmarkNode[],
+  id: string,
+  fromParentId: string,
+  targetId: string,
+  edge: 'before' | 'inside' | 'after',
+): Extract<BookmarkMutation, { type: 'move' }> | undefined {
+  const entries = bookmarkEntries(nodes);
+  const source = entries.find((entry) => entry.node.id === id);
+  const target = entries.find((entry) => entry.node.id === targetId);
+  if (
+    !source?.editable ||
+    source.node.parentId !== fromParentId ||
+    !target ||
+    id === targetId
+  )
+    return;
+  const descendants = new Set(bookmarkDescendants(source.node));
+  if (
+    descendants.has(targetId) ||
+    entries.some((entry) => descendants.has(entry.node.id) && entry.protected)
+  )
+    return;
+  const parentId = edge === 'inside' ? targetId : target.node.parentId;
+  const parent = entries.find((entry) => entry.node.id === parentId);
+  if (
+    !parent?.canAdd ||
+    !parentId ||
+    parentId === id ||
+    descendants.has(parentId) ||
+    (edge === 'inside' && parentId === fromParentId)
+  )
+    return;
+  return {
+    type: 'move',
+    id,
+    fromParentId,
+    parentId,
+    ...(edge === 'inside'
+      ? {}
+      : { placement: { anchorId: targetId, side: edge } }),
+  };
+}
+
 async function moveBookmark(
   source: BookmarkSource,
   command: Extract<BookmarkMutation, { type: 'move' | 'reorder' }>,
@@ -176,53 +227,60 @@ async function moveBookmark(
     a.length === b.length && a.every((id, i) => id === b[i]);
   const read = async () =>
     bookmarkEntries(convertBookmarks(await source.getTree()));
-  if (command.type === 'move') {
-    const target = entries.find(
-      (entry) =>
-        entry.canAdd &&
-        entry.node.id === command.parentId &&
-        entry.node.id !== node.id &&
-        entry.node.id !== fromParentId &&
-        !descendants.has(entry.node.id),
-    );
-    if (!target || target.node.kind !== 'folder')
-      throw new Error(
-        '目标不可用：不能选择当前父文件夹、自身、后代或不可写文件夹。',
-      );
-    const expected = [...ids(target.node), node.id];
-    await writer.move(node.id, { parentId: command.parentId });
-    const latest = await read();
-    const moved = latest.find((entry) => entry.node.id === node.id)?.node;
-    const destination = latest.find(
-      (entry) => entry.node.id === command.parentId,
-    )?.node;
-    if (
-      moved?.parentId !== command.parentId ||
-      destination?.kind !== 'folder' ||
-      !same(ids(destination), expected)
-    )
-      throw new Error('浏览器未确认预期移动结果，已同步实际位置，请重新检查。');
-    return;
-  }
   const original = ids(parent.node);
   const index = original.indexOf(node.id);
-  const targetIndex = index + command.direction;
-  if (index < 0 || targetIndex < 0 || targetIndex >= original.length)
-    throw new Error('已经位于同级列表首尾，无法继续移动。');
-  const expected = [...original];
-  [expected[index], expected[targetIndex]] = [
-    expected[targetIndex]!,
-    expected[index]!,
-  ];
-  await writer.move(node.id, { index: targetIndex });
-  let latest = await read();
-  let actual = latest.find((entry) => entry.node.id === fromParentId)?.node;
-  // Chromium interprets a forward index before removal; Gecko uses the final
-  // index. Compensate once only for a confirmed no-op on an unchanged tree.
+  let targetId = command.parentId;
+  let placement = command.type === 'move' ? command.placement : undefined;
+  if (command.type === 'reorder') {
+    const adjacent = index + command.direction;
+    if (index < 0 || adjacent < 0 || adjacent >= original.length)
+      throw new Error('已经位于同级列表首尾，无法继续移动。');
+    placement = {
+      anchorId: original[adjacent]!,
+      side: command.direction === 1 ? 'after' : 'before',
+    };
+    targetId = fromParentId;
+  }
+  const target = entries.find((entry) => entry.node.id === targetId);
   if (
-    command.direction === 1 &&
+    !target?.canAdd ||
+    target.node.kind !== 'folder' ||
+    targetId === node.id ||
+    descendants.has(targetId) ||
+    (targetId === fromParentId && !placement)
+  )
+    throw new Error(
+      '目标不可用：不能选择当前父文件夹、自身、后代或不可写文件夹。',
+    );
+  const sameParent = targetId === fromParentId;
+  const remaining = ids(target.node).filter((id) => id !== node.id);
+  let targetIndex = remaining.length;
+  if (placement) {
+    const at = remaining.indexOf(placement.anchorId);
+    if (at < 0) throw new Error('目标位置已变化，请重新拖放。');
+    targetIndex = at + (placement.side === 'after' ? 1 : 0);
+  }
+  const insert = (at: number) => {
+    const next = [...remaining];
+    next.splice(at, 0, node.id);
+    return next;
+  };
+  const expected = insert(targetIndex);
+  if (sameParent && same(expected, original)) return;
+  await writer.move(node.id, {
+    ...(sameParent ? {} : { parentId: targetId }),
+    ...(placement ? { index: targetIndex } : {}),
+  });
+  let latest = await read();
+  let actual = latest.find((entry) => entry.node.id === targetId)?.node;
+  // Chromium counts forward same-parent indices before removal. Compensate
+  // once only when the entire fresh sequence matches that exact intermediate.
+  if (
+    sameParent &&
+    index < targetIndex &&
     actual?.kind === 'folder' &&
-    same(ids(actual), original)
+    !same(ids(actual), expected) &&
+    same(ids(actual), insert(targetIndex - 1))
   ) {
     const current = latest.find((entry) => entry.node.id === node.id);
     const container = latest.find((entry) => entry.node.id === fromParentId);
@@ -242,10 +300,26 @@ async function moveBookmark(
       throw new Error('书签权限已撤销，请重新授权。');
     await writer.move(node.id, { index: targetIndex + 1 });
     latest = await read();
-    actual = latest.find((entry) => entry.node.id === fromParentId)?.node;
+    actual = latest.find((entry) => entry.node.id === targetId)?.node;
   }
-  if (actual?.kind !== 'folder' || !same(ids(actual), expected))
-    throw new Error('浏览器未确认预期排序，已同步实际位置，请重新检查。');
+  const moved = latest.find((entry) => entry.node.id === node.id)?.node;
+  const origin = latest.find((entry) => entry.node.id === fromParentId)?.node;
+  if (
+    moved?.parentId !== targetId ||
+    actual?.kind !== 'folder' ||
+    !same(ids(actual), expected) ||
+    (!sameParent &&
+      (origin?.kind !== 'folder' ||
+        !same(
+          ids(origin),
+          original.filter((id) => id !== node.id),
+        )))
+  )
+    throw new Error(
+      command.type === 'reorder'
+        ? '浏览器未确认预期排序，已同步实际位置，请重新检查。'
+        : '浏览器未确认预期移动结果，已同步实际位置，请重新检查。',
+    );
 }
 
 export async function writeBookmark(
@@ -492,14 +566,14 @@ export function createBookmarkStore(source?: BookmarkSource) {
     }
   }
   async function drain() {
-    if (!active || !source || readingEpoch === epoch) return;
+    if (!active || !source || writing || readingEpoch === epoch) return;
     const ticket = epoch;
     readingEpoch = ticket;
     try {
-      while (active && ticket === epoch && dirty) {
+      while (active && ticket === epoch && dirty && !writing) {
         dirty = false;
         const tree = await source.getTree();
-        if (active && ticket === epoch && !dirty)
+        if (active && ticket === epoch && !dirty && !writing)
           publish({
             status: 'ready',
             nodes: convertBookmarks(tree),
@@ -510,7 +584,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
       if (active && ticket === epoch) fail(error);
     } finally {
       if (readingEpoch === ticket) readingEpoch = null;
-      if (active && dirty) void drain();
+      if (active && dirty && !writing) void drain();
     }
   }
   function changed() {
@@ -588,6 +662,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
       if (!source) throw new Error('浏览器书签仅在扩展中可修改。');
       if (writing) throw new Error('上一项书签操作尚未完成，请稍后重试。');
       writing = true;
+      dirty = true; // Do not publish a native compatibility step as a final tree.
       try {
         await writeBookmark(source, command);
         // Events and the explicit invalidation share the same coalesced read path.
@@ -599,6 +674,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
         throw error;
       } finally {
         writing = false;
+        if (dirty) changed();
       }
     },
     start() {

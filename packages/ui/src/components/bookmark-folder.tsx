@@ -27,6 +27,7 @@ interface BookmarkTreeProps {
   readOnly?: boolean;
   onFolderSelect?: (id: string) => void;
   renderActions?: (node: BookmarkNode) => ReactNode;
+  renderRow?: (node: BookmarkNode, row: ReactNode) => ReactNode;
   depth?: number;
 }
 
@@ -42,7 +43,14 @@ export function BookmarkTreeItems({
     if (node.kind === 'folder')
       return <BookmarkFolderItem key={node.id} folder={node} {...props} />;
     if (node.kind === 'separator')
-      return (
+      return props.renderRow ? (
+        <li key={node.id} data-bookmark-id={node.id} role="separator">
+          {props.renderRow(
+            node,
+            <div className="mx-2 my-1 border-t border-border" />,
+          )}
+        </li>
+      ) : (
         <li
           key={node.id}
           data-bookmark-id={node.id}
@@ -89,14 +97,16 @@ export function BookmarkTreeItems({
     );
     return (
       <Row key={node.id} data-bookmark-id={node.id}>
-        {props.renderActions ? (
-          <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
-            {content}
-            {props.renderActions(node)}
-          </div>
-        ) : (
-          content
-        )}
+        {props.renderActions
+          ? wrapRow(
+              node,
+              <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+                {content}
+                {props.renderActions(node)}
+              </div>,
+              props.renderRow,
+            )
+          : content}
       </Row>
     );
   });
@@ -156,14 +166,16 @@ export function BookmarkFolderItem({
       }}
     >
       <SidebarMenuItem className="bookmark-folder" data-folder={folder.id}>
-        {renderActions ? (
-          <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
-            {trigger}
-            {renderActions(folder)}
-          </div>
-        ) : (
-          trigger
-        )}
+        {renderActions
+          ? wrapRow(
+              folder,
+              <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+                {trigger}
+                {renderActions(folder)}
+              </div>,
+              props.renderRow,
+            )
+          : trigger}
         <CollapsibleContent
           forceMount
           aria-hidden={!open || undefined}
@@ -200,4 +212,12 @@ export function BookmarkFolderItem({
       </SidebarMenuItem>
     </Collapsible>
   );
+}
+
+function wrapRow(
+  node: BookmarkNode,
+  row: ReactNode,
+  render?: BookmarkTreeProps['renderRow'],
+) {
+  return render ? render(node, row) : row;
 }

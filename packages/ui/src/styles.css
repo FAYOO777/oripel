@@ -824,6 +824,66 @@
   width: 100%;
   table-layout: fixed;
 }
+.bookmark-drag-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+}
+.bookmark-drag-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.bookmark-drag-handle {
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  color: var(--muted-foreground);
+}
+.bookmark-drag-handle:active {
+  cursor: grabbing;
+}
+.bookmark-drag-row[data-drag-source] > * {
+  opacity: 0.45;
+}
+.bookmark-drag-row[data-drop-edge='inside'] {
+  background: var(--accent);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+  border-radius: var(--radius-md);
+}
+.bookmark-drag-row[data-drop-edge='before']::before,
+.bookmark-drag-row[data-drop-edge='after']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--foreground);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 1;
+}
+.bookmark-drag-row[data-drop-edge='before']::before {
+  top: -1px;
+}
+.bookmark-drag-row[data-drop-edge='after']::after {
+  bottom: -1px;
+}
+.bookmark-drag-overlay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  background: var(--popover);
+  font-size: 14px;
+  pointer-events: none;
+  cursor: grabbing;
+}
 /* Bound Radix's intrinsic measuring table in the bookmark management column. */
 .bookmark-management [data-slot='scroll-area-viewport'] > div {
   width: 100%;
