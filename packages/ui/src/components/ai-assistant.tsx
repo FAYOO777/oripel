@@ -7,6 +7,7 @@ import {
   type AiService,
 } from '@fff/core/ai';
 import { useBookmarks } from '../lib/bookmark-context';
+import { bookmarkPlanVersion } from '@fff/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
   executeAiPlan,
@@ -56,6 +57,9 @@ export function AiAssistant({
   }, [preferences, bookmarks]);
   const job = useRef<AbortController | null>(null);
   const keyMutation = useRef(false);
+  const nativeJob = useRef(false);
+  const nativeWriting =
+    execution === 'running' && Boolean(result?.plan?.bookmark);
   function cancel() {
     if (keyMutation.current) return;
     job.current?.abort();
@@ -69,6 +73,19 @@ export function AiAssistant({
     let version = 0;
     const refresh = () => {
       const token = ++version;
+      // An issued native API write cannot be cancelled by deleting a Key in
+      // another tab. Keep its result visible until actual verification finishes.
+      if (nativeJob.current) {
+        void service
+          .configured()
+          .then((value) => {
+            if (mounted && token === version) setConfigured(value);
+          })
+          .catch(() => {
+            if (mounted) setConfigured(false);
+          });
+        return;
+      }
       if (!keyMutation.current) {
         job.current?.abort();
         job.current = null;
@@ -131,6 +148,10 @@ export function AiAssistant({
         const intent = await service.interpret(text, controller.signal);
         if (!controller.signal.aborted) {
           const latest = current.current;
+          if (intent.action.endsWith('bookmark') && !latest.bookmarks.canWrite)
+            throw new Error(
+              '原生书签写入仅在已授权的浏览器扩展中可用，请先在书签页面授权。',
+            );
           setResult(
             previewAiIntent(
               intent,
@@ -153,10 +174,23 @@ export function AiAssistant({
       }
     }
   }
-  const stale = Boolean(
-    result?.plan &&
-    result.plan.baseNavigation !== aiNavigationVersion(preferences.navigation),
-  );
+  const stale = (() => {
+    if (!result?.plan) return false;
+    const native = result.plan.bookmark;
+    if (!native)
+      return (
+        result.plan.baseNavigation !==
+        aiNavigationVersion(preferences.navigation)
+      );
+    if (bookmarks.status !== 'ready' || !bookmarks.canWrite) return true;
+    try {
+      return (
+        native.baseline !== bookmarkPlanVersion(bookmarks.nodes, native.command)
+      );
+    } catch {
+      return true;
+    }
+  })();
   async function confirmPlan() {
     const plan = result?.plan;
     if (
@@ -167,6 +201,7 @@ export function AiAssistant({
     )
       return;
     handledPlan.current = plan;
+    nativeJob.current = Boolean(plan.bookmark);
     const controller = new AbortController();
     job.current = controller;
     setBusy(true);
@@ -174,7 +209,11 @@ export function AiAssistant({
     setError('');
     setMessage('');
     try {
-      const saved = await executeAiPlan(plan, controller.signal);
+      const saved = plan.bookmark
+        ? await bookmarks
+            .executePlan(plan.bookmark, controller.signal)
+            .then(() => true)
+        : await executeAiPlan(plan, controller.signal);
       if (job.current === controller) setExecution(saved ? 'saved' : 'unsaved');
     } catch (cause) {
       if (job.current === controller) {
@@ -187,6 +226,7 @@ export function AiAssistant({
           );
       }
     } finally {
+      nativeJob.current = false;
       if (job.current === controller) {
         job.current = null;
         setBusy(false);
@@ -202,6 +242,7 @@ export function AiAssistant({
     <Dialog
       open={open}
       onOpenChange={(value) => {
+        if (nativeWriting) return;
         cancel();
         onOpenChange(value);
         setKey('');
@@ -214,6 +255,10 @@ export function AiAssistant({
       }}
     >
       <DialogContent
+        showCloseButton={!nativeWriting}
+        onEscapeKeyDown={(event) => {
+          if (nativeWriting) event.preventDefault();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const target =
@@ -230,13 +275,13 @@ export function AiAssistant({
         <DialogHeader className="shrink-0 border-b p-6 pr-12">
           <DialogTitle>DeepSeek AI 助手</DialogTitle>
           <DialogDescription>
-            查询导航数据，预览并确认网站与分类操作。每次修改都需你确认；原生书签仅支持查询。
+            查询导航数据，预览并确认网站、分类和单条原生书签操作。每次修改都需你确认。
           </DialogDescription>
         </DialogHeader>
         <ScrollArea
           className="min-h-0 flex-1"
           viewportProps={{
-            className: 'p-6',
+            className: 'p-6 [&>div]:w-full [&>div]:table-fixed',
             role: 'region',
             'aria-label': 'AI 助手内容',
           }}
@@ -407,7 +452,7 @@ export function AiAssistant({
               <Button
                 type="button"
                 variant="outline"
-                disabled={keyBusy}
+                disabled={keyBusy || nativeWriting}
                 onClick={(event) => {
                   // The following render replaces this control with a submit
                   // button. Suppress the click's native form default as well.
@@ -415,7 +460,11 @@ export function AiAssistant({
                   cancel();
                 }}
               >
-                {execution === 'running' ? '取消执行' : '取消请求'}
+                {nativeWriting
+                  ? '正在核对书签结果'
+                  : execution === 'running'
+                    ? '取消执行'
+                    : '取消请求'}
               </Button>
             ) : (
               <Button type="submit" disabled={!configured || !text.trim()}>

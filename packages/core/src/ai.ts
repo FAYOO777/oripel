@@ -1,5 +1,11 @@
 import type { BookmarkNode } from './bookmarks';
-import { bookmarkEntries } from './bookmarks';
+import {
+  bookmarkEntries,
+  bookmarkPlanVersion,
+  isHttpBookmark,
+  type BookmarkWritePlan,
+  type BookmarkPlanCommand,
+} from './bookmarks';
 import {
   addCategory,
   renameCategory,
@@ -23,6 +29,10 @@ const actions = [
   'edit_site',
   'delete_site',
   'move_site',
+  'create_bookmark',
+  'edit_bookmark',
+  'move_bookmark',
+  'delete_bookmark',
   'unsupported',
 ] as const;
 const scopes = ['sites', 'categories', 'bookmarks'] as const;
@@ -34,6 +44,7 @@ export interface AiIntent {
   name: string;
   url: string;
   emptyOnly: boolean;
+  sourceFolder?: string;
 }
 export const AI_SCHEMA = {
   type: 'object',
@@ -49,7 +60,12 @@ export const AI_SCHEMA = {
     category: {
       type: 'string',
       description:
-        'query/edit_site/delete_site为来源分类筛选，create_site/move_site为目标分类原名；未指定留空',
+        'query/edit_site/delete_site为来源分类筛选；create_site/move_site为目标分类；create_bookmark/move_bookmark为已有目标书签文件夹名称或完整路径（用 / 分隔）；其余留空',
+    },
+    sourceFolder: {
+      type: 'string',
+      description:
+        '书签操作的来源文件夹名称或完整路径（用 / 分隔），用于区分同名书签；未指定或非书签操作留空',
     },
     name: { type: 'string', description: '新名称；未指定留空' },
     url: {
@@ -74,17 +90,26 @@ export function parseAiIntent(value: unknown): AiIntent {
     throw invalid();
   const v = value as Record<string, unknown>;
   if (
-    Object.keys(v).length !== AI_SCHEMA.required.length ||
+    Object.keys(v).some((k) => !Object.hasOwn(AI_SCHEMA.properties, k)) ||
     AI_SCHEMA.required.some((k) => !Object.hasOwn(v, k)) ||
     !actions.includes(v.action as AiIntent['action']) ||
     !scopes.includes(v.scope as AiIntent['scope']) ||
     typeof v.emptyOnly !== 'boolean'
   )
     throw invalid();
-  for (const field of ['target', 'category', 'name', 'url']) {
+  for (const field of [
+    'target',
+    'category',
+    'name',
+    'url',
+    ...(Object.hasOwn(v, 'sourceFolder') ? ['sourceFolder'] : []),
+  ]) {
     if (
       typeof v[field] !== 'string' ||
-      v[field].length > (field === 'url' ? 2048 : 200) ||
+      v[field].length >
+        (field === 'url' || (v.scope === 'bookmarks' && field !== 'name')
+          ? 2048
+          : 200) ||
       Array.from(v[field]).some((char) => char.charCodeAt(0) < 32)
     )
       throw invalid();
@@ -95,13 +120,20 @@ export function parseAiIntent(value: unknown): AiIntent {
     category: (v.category as string).trim(),
     name: (v.name as string).trim(),
     url: (v.url as string).trim(),
+    ...(Object.hasOwn(v, 'sourceFolder')
+      ? { sourceFolder: (v.sourceFolder as string).trim() }
+      : {}),
   } as unknown as AiIntent;
   if (intent.action !== 'query' && intent.emptyOnly) throw invalid();
   if (
     intent.action !== 'query' &&
     intent.action !== 'unsupported' &&
     intent.scope !==
-      (intent.action.endsWith('category') ? 'categories' : 'sites')
+      (intent.action.endsWith('bookmark')
+        ? 'bookmarks'
+        : intent.action.endsWith('category')
+          ? 'categories'
+          : 'sites')
   )
     throw invalid();
   const unused: Partial<Record<AiIntent['action'], (keyof AiIntent)[]>> = {
@@ -112,8 +144,18 @@ export function parseAiIntent(value: unknown): AiIntent {
     create_site: ['target'],
     move_site: ['name', 'url'],
     delete_site: ['name', 'url'],
+    create_bookmark: ['target', 'sourceFolder'],
+    edit_bookmark: ['category'],
+    move_bookmark: ['name', 'url'],
+    delete_bookmark: ['category', 'name', 'url'],
   };
-  if (unused[intent.action]?.some((field) => intent[field] !== ''))
+  if (
+    unused[intent.action]?.some(
+      (field) => intent[field] !== undefined && intent[field] !== '',
+    )
+  )
+    throw invalid();
+  if (!intent.action.endsWith('bookmark') && intent.sourceFolder)
     throw invalid();
   if (intent.action === 'query' && intent.scope !== 'sites' && intent.category)
     throw invalid();
@@ -174,7 +216,7 @@ export function createAiService(store: AiKeyStore): AiService {
             {
               role: 'system',
               content:
-                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。仅支持网站/分类单步操作预览、网站/分类/书签查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。书签写操作、多步或无关聊天返回unsupported。',
+                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/单条原生书签的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签操作scope=bookmarks；target为书签原名或用户提供的完整网址，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark的目标已有文件夹；edit_bookmark仅改名称或网址。禁止书签文件夹写入、排序、批量、多步或自动操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。无关聊天返回unsupported。',
             },
             { role: 'user', content: text },
           ],
@@ -296,6 +338,7 @@ export interface AiPlan {
   targetId?: string;
   categoryId?: string;
   createdId?: string;
+  bookmark?: BookmarkWritePlan;
 }
 
 // Includes effective legacy data as well as ordering and unknown navigation fields.
@@ -320,6 +363,154 @@ function unique<T>(items: T[], label: string): T {
   if (items.length > 1)
     throw new Error(`${label}不唯一，请提供完整网址或先在管理界面区分重名。`);
   return items[0]!;
+}
+
+function previewBookmarkIntent(
+  i: AiIntent,
+  nodes: readonly BookmarkNode[],
+  ready: boolean,
+): AiPreview {
+  if (!ready)
+    throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
+  const entries = bookmarkEntries(nodes);
+  const folder = (selector: string) => {
+    if (!selector)
+      throw new Error('请提供一个现有书签文件夹的名称或完整路径。');
+    const matches = entries.filter(
+      (e) =>
+        e.node.kind === 'folder' &&
+        (fold(e.node.name) === fold(selector) ||
+          fold(e.path) === fold(selector)),
+    );
+    if (matches.length !== 1)
+      throw new Error(
+        matches.length
+          ? '书签文件夹不唯一，请提供完整路径；仍重名时请先在书签管理界面区分。'
+          : '书签文件夹不存在，请提供准确名称或完整路径。',
+      );
+    return matches[0]!;
+  };
+  const source = i.sourceFolder ? folder(i.sourceFolder) : undefined;
+  // URLs use browser canonical form, with case-sensitive paths. Do not let a
+  // URL-shaped title (including the fallback for empty titles) override that.
+  const targetUrl = isHttpBookmark(i.target)
+    ? new URL(i.target).href
+    : undefined;
+  const target =
+    i.action === 'create_bookmark'
+      ? undefined
+      : unique(
+          entries.filter(
+            (e) =>
+              e.node.kind === 'bookmark' &&
+              (targetUrl
+                ? e.node.url === targetUrl
+                : fold(e.node.name) === fold(i.target) ||
+                  e.node.url === i.target) &&
+              (!source || e.node.parentId === source.node.id),
+          ),
+          '原生书签',
+        );
+  if (target && (target.node.kind !== 'bookmark' || !target.editable))
+    throw new Error('该书签为受保护节点，不能修改。');
+  const original = target?.node.kind === 'bookmark' ? target.node : undefined;
+  const parent = original
+    ? entries.find((e) => e.node.id === original.parentId)
+    : undefined;
+  const destination =
+    i.action === 'create_bookmark' || i.action === 'move_bookmark'
+      ? folder(i.category)
+      : undefined;
+  if (destination && !destination.canAdd)
+    throw new Error('目标书签文件夹不可写。');
+  if (i.action === 'create_bookmark' && !i.name)
+    throw new Error('请提供新书签名称及完整网址，不自动推测网站地址。');
+  let url: string | undefined;
+  if (i.action === 'create_bookmark' || i.url) {
+    if (!isHttpBookmark(i.url))
+      throw new Error(
+        '请提供有效的 HTTP / HTTPS 完整网址，不自动推测网站地址。',
+      );
+    url = new URL(i.url).href;
+    if (original && url !== original.url && !isHttpBookmark(original.url))
+      throw new Error('特殊协议书签仅支持修改名称，不能修改网址。');
+  }
+  const title = i.name || original?.nativeTitle || original?.name || '';
+  let command: BookmarkPlanCommand;
+  let label: string;
+  switch (i.action) {
+    case 'create_bookmark':
+      command = {
+        type: 'create',
+        parentId: destination!.node.id,
+        title,
+        url: url!,
+      };
+      label = '新增';
+      break;
+    case 'edit_bookmark': {
+      if (!i.name && !i.url) throw new Error('请说明要修改的书签名称或网址。');
+      const nextTitle = i.name || (original!.nativeTitle ?? original!.name);
+      if (
+        nextTitle === (original!.nativeTitle ?? original!.name) &&
+        (!url || url === original!.url)
+      )
+        throw new Error('修改内容与当前书签相同。');
+      command = {
+        type: 'update',
+        id: original!.id,
+        title: nextTitle,
+        ...(url ? { url } : {}),
+      };
+      label = '编辑';
+      break;
+    }
+    case 'move_bookmark':
+      if (!parent || original!.parentId === destination!.node.id)
+        throw new Error('书签已在该文件夹中，或来源文件夹不可用。');
+      command = {
+        type: 'move',
+        id: original!.id,
+        parentId: destination!.node.id,
+        fromParentId: parent.node.id,
+      };
+      label = '移动';
+      break;
+    case 'delete_bookmark':
+      command = { type: 'delete', id: original!.id, confirmedDescendants: [] };
+      label = '删除';
+      break;
+    default:
+      throw invalid();
+  }
+  const lines = original
+    ? [
+        `目标书签：${original.name}`,
+        `原网址：${original.url}`,
+        `所在文件夹：${parent?.path ?? '未知文件夹'}`,
+      ]
+    : [];
+  if (command.type === 'create' || command.type === 'update') {
+    lines.push(
+      `书签名称：${original ? `${(original.nativeTitle ?? original.name) || '（无标题）'} → ` : ''}${command.title || '（无标题）'}`,
+      `网址：${original ? `${original.url} → ` : ''}${command.url ?? original?.url}`,
+    );
+  }
+  if (destination) lines.push(`目标文件夹：${destination.path}`);
+  lines.push(`预计影响：${label} 1 条浏览器原生书签`);
+  if (command.type === 'delete')
+    lines.push('浏览器书签可能参与账号同步，删除可能同步到其他设备。');
+  return {
+    kind: 'plan',
+    title: `${label}原生书签`,
+    lines,
+    total: 1,
+    plan: {
+      intent: i,
+      baseNavigation: '',
+      bookmark: { command, baseline: bookmarkPlanVersion(nodes, command) },
+    },
+  };
 }
 export function previewAiIntent(
   raw: AiIntent,
@@ -347,8 +538,10 @@ export function previewAiIntent(
     );
   if (i.action === 'unsupported')
     throw new Error(
-      '本轮仅支持导航查询及网站、分类的单步计划预览；书签写入和多步操作尚未开放。',
+      '仅支持导航查询及网站、分类、单条书签操作；不支持书签文件夹、批量或多步操作。',
     );
+  if (i.action.endsWith('bookmark'))
+    return previewBookmarkIntent(i, bookmarks, bookmarksReady);
   if (i.action === 'query') {
     if (i.emptyOnly && i.scope !== 'categories') throw invalid();
     const terms = fold(i.target).split(/\s+/u).filter(Boolean);
@@ -488,8 +681,8 @@ export function previewAiIntent(
         edit_site: '编辑网站',
         delete_site: '删除网站',
         move_site: '移动网站',
-      } as const
-    )[i.action],
+      } as Partial<Record<AiIntent['action'], string>>
+    )[i.action]!,
     lines,
     total: 1,
     plan,

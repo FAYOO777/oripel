@@ -1,0 +1,531 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  parseAiIntent,
+  previewAiIntent,
+  type AiIntent,
+} from '../packages/core/src/ai';
+import {
+  bookmarkEntries,
+  convertBookmarks,
+  writeBookmark,
+  type BookmarkWritePlan,
+} from '../packages/core/src/bookmarks';
+import {
+  DEFAULT_PREFERENCES,
+  PREFERENCES_KEY,
+} from '../packages/core/src/preferences';
+import { aiBookmarkFixture } from './ai-bookmark-fixture';
+
+const intent = (patch: Partial<AiIntent> = {}): AiIntent => ({
+  action: 'edit_bookmark',
+  scope: 'bookmarks',
+  target: 'GitHub',
+  category: '',
+  name: '',
+  url: '',
+  emptyOnly: false,
+  ...patch,
+});
+const cases: { label: string; patch: Partial<AiIntent> }[] = [
+  {
+    label: 'create',
+    patch: {
+      action: 'create_bookmark',
+      target: '',
+      name: 'DeepSeek',
+      url: 'https://www.deepseek.com',
+      category: 'AI 工具',
+    },
+  },
+  {
+    label: 'edit',
+    patch: { name: 'GitHub 工作台', url: 'https://github.com/settings' },
+  },
+  {
+    label: 'move',
+    patch: {
+      action: 'move_bookmark',
+      sourceFolder: '工作',
+      category: 'AI 工具',
+    },
+  },
+  {
+    label: 'delete',
+    patch: { action: 'delete_bookmark', sourceFolder: '工作' },
+  },
+];
+function preview(
+  f: ReturnType<typeof aiBookmarkFixture>,
+  patch: Partial<AiIntent>,
+) {
+  return previewAiIntent(
+    intent(patch),
+    DEFAULT_PREFERENCES.navigation,
+    convertBookmarks(f.tree),
+    true,
+  );
+}
+function plan(
+  f: ReturnType<typeof aiBookmarkFixture>,
+  patch: Partial<AiIntent>,
+): BookmarkWritePlan {
+  return preview(f, patch).plan!.bookmark!;
+}
+
+test('bookmark schema accepts single-link intents and rejects extra authority or mixed fields', () => {
+  for (const c of cases)
+    expect(parseAiIntent(intent(c.patch))).toEqual(intent(c.patch));
+  for (const patch of [
+    { action: 'create_bookmark_folder' },
+    { action: 'edit_bookmark', scope: 'sites' },
+    { execute: true },
+    { id: 'github' },
+    { sourceFolder: 1 },
+    { emptyOnly: true },
+    { action: 'delete_bookmark', name: 'other' },
+    { action: 'edit_bookmark', category: 'AI 工具' },
+    { action: 'create_site', scope: 'sites', sourceFolder: '工作' },
+  ])
+    expect(() => parseAiIntent({ ...intent(), ...patch })).toThrow();
+});
+
+for (const c of cases)
+  test(`bookmark ${c.label} preview is read-only; verified write touches only one native ID`, async () => {
+    const f = aiBookmarkFixture();
+    const before = structuredClone(f.tree);
+    const audit = structuredClone(f.find('audit'));
+    const p = plan(f, c.patch);
+    expect(f.tree).toEqual(before);
+    expect(f.calls).toHaveLength(0);
+    if (c.label === 'delete')
+      expect(preview(f, c.patch).lines.join()).toContain('其他设备');
+    await writeBookmark(f.source, p.command, p);
+    expect(f.calls).toHaveLength(1);
+    expect(f.find('audit')).toEqual(audit);
+    if (c.label === 'create')
+      expect(f.find('created-1')).toMatchObject({
+        parentId: 'ai',
+        title: 'DeepSeek',
+        url: 'https://www.deepseek.com/',
+      });
+    if (c.label === 'edit')
+      expect(f.find('github')).toMatchObject({
+        parentId: 'work',
+        title: 'GitHub 工作台',
+        url: 'https://github.com/settings',
+      });
+    if (c.label === 'move')
+      expect(f.find('github')).toMatchObject({
+        parentId: 'ai',
+        title: 'GitHub',
+        url: 'https://github.com/',
+      });
+    if (c.label === 'delete') expect(f.find('github')).toBeUndefined();
+  });
+
+test('exact name/URL and full folder paths resolve duplicates locally; missing and unsafe input never writes', () => {
+  const f = aiBookmarkFixture();
+  f.find('ai').children!.push({
+    id: 'duplicate',
+    parentId: 'ai',
+    title: 'GitHub',
+    url: 'https://example.invalid/other',
+  });
+  expect(() => plan(f, { name: 'new' })).toThrow('不唯一');
+  expect(plan(f, { name: 'new', sourceFolder: '工作' }).command).toMatchObject({
+    id: 'github',
+  });
+  expect(
+    plan(f, { name: 'new', target: 'https://github.com/' }).command,
+  ).toMatchObject({ id: 'github' });
+  expect(
+    plan(f, { name: 'new', target: 'https://GITHUB.com' }).command,
+  ).toMatchObject({ id: 'github' });
+  f.find('empty-title').url = 'https://example.invalid/CaseSensitive';
+  expect(() =>
+    plan(f, { name: 'new', target: 'https://example.invalid/casesensitive' }),
+  ).toThrow('不存在');
+  f.find('ai').children!.push({
+    id: 'work2',
+    parentId: 'ai',
+    title: '工作',
+    children: [],
+  });
+  expect(() => plan(f, { name: 'new', sourceFolder: '工作' })).toThrow(
+    '文件夹不唯一',
+  );
+  expect(
+    plan(f, { name: 'new', sourceFolder: '书签工具栏 / 工作' }).command,
+  ).toMatchObject({ id: 'github' });
+  for (const patch of [
+    { target: '不存在', name: 'new' },
+    { target: '工作', action: 'delete_bookmark' as const },
+    { target: '锁定', name: 'new' },
+    {
+      action: 'create_bookmark' as const,
+      target: '',
+      name: 'new',
+      url: 'https://example.invalid/',
+      category: '不存在',
+    },
+    {
+      action: 'create_bookmark' as const,
+      target: '',
+      name: 'new',
+      url: 'javascript:alert(1)',
+      category: 'AI 工具',
+    },
+    {
+      action: 'create_bookmark' as const,
+      target: '',
+      name: 'new',
+      category: 'AI 工具',
+    },
+    {
+      action: 'create_bookmark' as const,
+      target: '',
+      url: 'https://example.invalid/',
+      category: 'AI 工具',
+    },
+    { name: 'new', sourceFolder: '不存在' },
+    {},
+  ])
+    expect(() => plan(f, patch)).toThrow();
+  expect(f.calls).toHaveLength(0);
+});
+
+test('execution re-reads native IDs, types, original fields and folder ancestry before writing', async () => {
+  const changes = [
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('github').title = 'Changed';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('github').url = 'https://example.invalid/new';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('github').parentId = 'ai';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      delete f.find('github').url;
+      f.find('github').children = [];
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('github').id = 'removed';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('work').title = 'Changed';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('ai').title = 'Changed';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('ai').parentId = 'work';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('ai').id = 'removed';
+    },
+    (f: ReturnType<typeof aiBookmarkFixture>) => {
+      f.find('ai').unmodifiable = 'managed';
+    },
+  ];
+  for (const change of changes) {
+    const f = aiBookmarkFixture();
+    const p = plan(f, cases[2]!.patch);
+    change(f);
+    await expect(writeBookmark(f.source, p.command, p)).rejects.toThrow();
+    expect(f.calls).toHaveLength(0);
+  }
+  const f = aiBookmarkFixture();
+  const p = plan(f, cases[0]!.patch);
+  f.find('ai').children!.push({
+    id: 'external',
+    parentId: 'ai',
+    title: 'External',
+    url: 'https://example.invalid/',
+  });
+  await expect(writeBookmark(f.source, p.command, p)).rejects.toThrow('过期');
+  expect(f.calls).toHaveLength(0);
+});
+
+test('unrelated updates do not expire plans; unnamed native title and untouched URL are preserved', async () => {
+  const f = aiBookmarkFixture();
+  const p = plan(f, {
+    target: 'https://example.invalid/untitled',
+    url: 'https://example.invalid/new',
+  });
+  f.find('audit').title = 'Other tab';
+  await writeBookmark(f.source, p.command, p);
+  expect(f.find('empty-title').title).toBe('');
+  const rename = plan(f, { name: 'Renamed' });
+  await writeBookmark(f.source, rename.command, rename);
+  expect(f.find('github').url).toBe('https://github.com/');
+});
+
+test('permission, Web preview, native API errors and unverified effects cannot report success or retry writes', async () => {
+  for (const c of cases) {
+    const f = aiBookmarkFixture();
+    const p = plan(f, c.patch);
+    f.noop();
+    await expect(writeBookmark(f.source, p.command, p)).rejects.toThrow(
+      /确认|移动结果/,
+    );
+    expect(f.calls).toHaveLength(1);
+    const broken = aiBookmarkFixture();
+    const b = plan(broken, c.patch);
+    broken.fail();
+    await expect(writeBookmark(broken.source, b.command, b)).rejects.toThrow(
+      'API 写入失败',
+    );
+    expect(broken.calls).toHaveLength(1);
+  }
+  const f = aiBookmarkFixture();
+  const p = plan(f, { name: 'new' });
+  f.revoke();
+  await expect(writeBookmark(f.source, p.command, p)).rejects.toThrow('权限');
+  await expect(
+    writeBookmark({ ...f.source, kind: 'mock' }, p.command, p),
+  ).rejects.toThrow('不支持');
+  expect(f.calls).toHaveLength(0);
+});
+
+const completion = (value: AiIntent) => ({
+  choices: [
+    {
+      finish_reason: 'tool_calls',
+      message: {
+        tool_calls: [
+          {
+            type: 'function',
+            function: {
+              name: 'interpret_navigation',
+              arguments: JSON.stringify(value),
+            },
+          },
+        ],
+      },
+    },
+  ],
+});
+async function fixture(page: Page, patch: Partial<AiIntent>) {
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    await route.fulfill({
+      response,
+      body:
+        `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
+import {aiBookmarkFixture} from '/@fs/root/fff-start/tests/ai-bookmark-fixture.ts';
+window.bookmarkTest=aiBookmarkFixture();
+const aiListeners=new Set();window.aiKeyChange=()=>aiListeners.forEach(fn=>fn());
+const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{},remove:async()=>{},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}});
+` +
+        source.replace(
+          /suggestionTransport:\s*["']same-origin["']/u,
+          (m) =>
+            `${m},aiService:testAi,bookmarkSource:window.bookmarkTest.source`,
+        ),
+    });
+  });
+  const requests: object[] = [];
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: completion(intent(patch)) });
+  });
+  await page.goto('/');
+  if (
+    !(await page
+      .getByRole('button', { name: 'AI 助手', exact: true })
+      .isVisible())
+  )
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page
+    .getByLabel('管理请求', { exact: true })
+    .fill('仅处理我指定的一条书签');
+  await page.getByRole('button', { name: '发送请求' }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('尚未执行');
+  return requests;
+}
+async function state(page: Page) {
+  return page.evaluate(() => {
+    const f = (
+      window as unknown as {
+        bookmarkTest: ReturnType<typeof aiBookmarkFixture>;
+      }
+    ).bookmarkTest;
+    return {
+      tree: f.tree,
+      calls: f.calls,
+      prefs: localStorage.getItem('fff-start:preferences:v2'),
+    };
+  });
+}
+for (const c of cases)
+  test(`UI explicit ${c.label} confirmation executes once, verifies and syncs local tree`, async ({
+    page,
+  }) => {
+    const requests = await fixture(page, c.patch);
+    const before = await state(page);
+    expect(before.calls).toHaveLength(0);
+    const content = JSON.stringify(requests);
+    expect(content).not.toContain('example.invalid/audit');
+    expect(content).not.toContain('github.com');
+    await page
+      .getByRole('button', { name: '确认执行' })
+      .evaluate((b: HTMLButtonElement) => {
+        b.click();
+        b.click();
+      });
+    await expect(page.getByLabel('AI 结果')).toContainText('执行成功');
+    const after = await state(page);
+    expect(after.calls).toHaveLength(1);
+    expect(after.tree).not.toEqual(before.tree);
+    expect(after.prefs).toEqual(before.prefs);
+    const nodes = bookmarkEntries(convertBookmarks(after.tree));
+    if (c.label === 'edit')
+      expect(nodes.find((e) => e.node.id === 'github')?.node.name).toBe(
+        'GitHub 工作台',
+      );
+  });
+
+test('UI cancellation leaves native fixture untouched; events expire stale plan before confirmation', async ({
+  page,
+}) => {
+  await fixture(page, cases[2]!.patch);
+  const before = await state(page);
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('已取消');
+  expect(await state(page)).toEqual(before);
+  await page.getByRole('button', { name: '发送请求' }).click();
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await page.evaluate(() => {
+    const f = (
+      window as unknown as {
+        bookmarkTest: ReturnType<typeof aiBookmarkFixture>;
+      }
+    ).bookmarkTest;
+    f.find('github').title = '外部修改';
+    f.emit();
+  });
+  await expect(page.getByLabel('AI 结果')).toContainText('过期');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
+  expect((await state(page)).calls).toHaveLength(0);
+});
+
+test('UI surfaces failed native writes and revoked permission without success feedback', async ({
+  page,
+}) => {
+  await fixture(page, cases[0]!.patch);
+  const before = await state(page);
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        bookmarkTest: ReturnType<typeof aiBookmarkFixture>;
+      }
+    ).bookmarkTest.fail();
+  });
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('执行失败');
+  await expect(page.getByRole('alert')).toContainText('API 写入失败');
+  expect((await state(page)).tree).toEqual(before.tree);
+  await page.getByRole('button', { name: '发送请求' }).click();
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        bookmarkTest: ReturnType<typeof aiBookmarkFixture>;
+      }
+    ).bookmarkTest.revoke();
+  });
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
+  expect((await state(page)).calls).toHaveLength(1);
+});
+
+test('issued native write waits for verification; Escape and key changes cannot misreport cancellation', async ({
+  page,
+}) => {
+  await fixture(page, cases[1]!.patch);
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      bookmarkTest: ReturnType<typeof aiBookmarkFixture>;
+      releaseNative: () => void;
+    };
+    const update = w.bookmarkTest.source.writer!.update;
+    w.bookmarkTest.source.writer!.update = async (...args) => {
+      await new Promise<void>((resolve) => {
+        w.releaseNative = resolve;
+      });
+      return update(...args);
+    };
+  });
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await expect(
+    page.getByRole('button', { name: '正在核对书签结果' }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Close', exact: true }),
+  ).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
+  });
+  await expect(page.getByLabel('AI 结果')).toContainText('正在执行');
+  expect((await state(page)).calls).toHaveLength(0);
+  await page.evaluate(() => {
+    (window as unknown as { releaseNative: () => void }).releaseNative();
+  });
+  await expect(page.getByLabel('AI 结果')).toContainText('执行成功');
+  expect((await state(page)).calls).toHaveLength(1);
+});
+
+for (const theme of ['dark', 'light'])
+  test(`bookmark preview fits narrow ${theme} reduced-motion UI with long URLs`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(
+      ({ key, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            themeMode: theme,
+            onlineSuggestions: false,
+          }),
+        ),
+      { key: PREFERENCES_KEY, theme },
+    );
+    await fixture(page, {
+      ...cases[0]!.patch,
+      url: `https://example.invalid/${'longpath'.repeat(80)}`,
+    });
+    const confirm = page.getByRole('button', { name: '确认执行' });
+    await confirm.scrollIntoViewIfNeeded();
+    await confirm.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    expect(
+      await confirm.evaluate((n) => getComputedStyle(n).boxShadow),
+    ).not.toBe('none');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    expect(
+      await page
+        .getByRole('region', { name: 'AI 助手内容' })
+        .evaluate((n) => n.scrollWidth <= n.clientWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: `.output/ai-bookmarks/confirm-${theme}-${test.info().project.name}.png`,
+    });
+    const before = await state(page);
+    await page.getByRole('button', { name: '取消', exact: true }).click();
+    expect(await state(page)).toEqual(before);
+  });

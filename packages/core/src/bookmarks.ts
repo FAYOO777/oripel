@@ -21,6 +21,8 @@ interface BookmarkBase {
 export interface BookmarkLink extends BookmarkBase {
   kind: 'bookmark';
   url: string;
+  /** Preserve an empty native title when a plan changes only the URL. */
+  nativeTitle?: string;
 }
 export interface BookmarkDirectory extends BookmarkBase {
   kind: 'folder';
@@ -70,6 +72,81 @@ export type BookmarkMutation =
       placement?: { anchorId: string; side: 'before' | 'after' };
     }
   | { type: 'delete'; id: string; confirmedDescendants: string[] };
+
+// Only single links, never folders, ordering, or recursive operations.
+export type BookmarkPlanCommand =
+  | { type: 'create'; parentId: string; title: string; url: string }
+  | { type: 'update'; id: string; title: string; url?: string }
+  | { type: 'move'; id: string; parentId: string; fromParentId: string }
+  | { type: 'delete'; id: string; confirmedDescendants: [] };
+export interface BookmarkWritePlan {
+  command: BookmarkPlanCommand;
+  baseline: string;
+}
+
+/** Compare the target and folder ancestry, without invalidating unrelated links. */
+export function bookmarkPlanVersion(
+  nodes: readonly BookmarkNode[],
+  command: BookmarkPlanCommand,
+): string {
+  if (
+    !['create', 'update', 'move', 'delete'].includes(command.type) ||
+    (command.type === 'create' && typeof command.url !== 'string') ||
+    (command.type === 'move' && 'placement' in command) ||
+    (command.type === 'delete' && command.confirmedDescendants.length !== 0)
+  )
+    throw new Error('仅支持单条书签操作，不支持文件夹、排序或递归删除。');
+  const entries = bookmarkEntries(nodes);
+  const selected = new Set<string>();
+  const include = (id: string) => {
+    let entry = entries.find((e) => e.node.id === id);
+    if (!entry) throw new Error('书签或文件夹已不存在，请重新生成计划。');
+    while (entry && !selected.has(entry.node.id)) {
+      selected.add(entry.node.id);
+      entry = entries.find((e) => e.node.id === entry!.node.parentId);
+    }
+  };
+  if (command.type !== 'create') {
+    const target = entries.find((e) => e.node.id === command.id);
+    if (!target?.editable || target.node.kind !== 'bookmark')
+      throw new Error('仅支持修改单条可写书签，不能修改文件夹或受保护节点。');
+    include(command.id);
+  }
+  if (command.type === 'create' || command.type === 'move') {
+    const destination = entries.find((e) => e.node.id === command.parentId);
+    if (!destination?.canAdd)
+      throw new Error('目标文件夹已不存在或不可写，请重新生成计划。');
+    include(command.parentId);
+  }
+  return JSON.stringify(
+    entries
+      .filter((e) => selected.has(e.node.id))
+      .map((e) => {
+        return {
+          id: e.node.id,
+          name: e.node.name,
+          kind: e.node.kind,
+          parentId: e.node.parentId,
+          unmodifiable: e.node.unmodifiable,
+          folderType: e.node.folderType,
+          ...(e.node.kind === 'bookmark'
+            ? { nativeTitle: e.node.nativeTitle, url: e.node.url }
+            : {}),
+          editable: e.editable,
+          canAdd: e.canAdd,
+          // Concurrent creates must re-confirm after another item was added.
+          ...(command.type === 'create' && e.node.id === command.parentId
+            ? {
+                children:
+                  e.node.kind === 'folder'
+                    ? e.node.children.map((child) => child.id)
+                    : [],
+              }
+            : {}),
+        };
+      }),
+  );
+}
 
 // Capabilities derive from actual ancestry/metadata, never browser-specific IDs.
 export function bookmarkEntries(nodes: readonly BookmarkNode[]) {
@@ -325,23 +402,77 @@ async function moveBookmark(
 export async function writeBookmark(
   source: BookmarkSource,
   command: BookmarkMutation,
+  plan?: BookmarkWritePlan,
+  signal?: AbortSignal,
 ) {
   if (source.kind !== 'extension' || !source.writer)
     throw new Error('当前环境不支持修改浏览器书签。');
   if (!(await source.hasPermission()))
     throw new Error('书签权限已撤销，请重新授权。');
-  const entries = bookmarkEntries(convertBookmarks(await source.getTree()));
+  const nodes = convertBookmarks(await source.getTree());
+  const entries = bookmarkEntries(nodes);
+  if (plan) {
+    if (
+      JSON.stringify(command) !== JSON.stringify(plan.command) ||
+      bookmarkPlanVersion(nodes, plan.command) !== plan.baseline
+    )
+      throw new Error('浏览器书签数据已变化，计划已过期，请重新生成并确认。');
+  }
+  signal?.throwIfAborted();
+  const verify = async (id: string, deleted = false) => {
+    if (!plan) return;
+    const actual = bookmarkEntries(
+      convertBookmarks(await source.getTree()),
+    ).find((e) => e.node.id === id)?.node;
+    const original = entries.find((e) => e.node.id === id)?.node;
+    if (
+      deleted
+        ? actual !== undefined
+        : !actual ||
+          actual.kind !== 'bookmark' ||
+          actual.parentId !==
+            (command.type === 'create' || command.type === 'move'
+              ? command.parentId
+              : original?.parentId) ||
+          (actual.nativeTitle ?? actual.name) !==
+            (command.type === 'create' || command.type === 'update'
+              ? command.title
+              : original?.kind === 'bookmark'
+                ? (original.nativeTitle ?? original.name)
+                : undefined) ||
+          actual.url !==
+            (command.type === 'create' || command.type === 'update'
+              ? (command.url ??
+                (original?.kind === 'bookmark' ? original.url : undefined))
+              : original?.kind === 'bookmark'
+                ? original.url
+                : undefined)
+    )
+      throw new Error(
+        '未能确认原生书签的实际结果，请检查书签后重新生成计划，勿重复执行。',
+      );
+  };
   if (command.type === 'create') {
     if (!command.title.trim()) throw new Error('请输入名称。');
     if (!entries.some((e) => e.node.id === command.parentId && e.canAdd))
       throw new Error('目标文件夹已不存在或不可写，请重新选择。');
     if (command.url !== undefined && !isHttpBookmark(command.url))
       throw new Error('新书签只支持有效的 HTTP / HTTPS 网址。');
-    await source.writer.create({
+    const created = await source.writer.create({
       parentId: command.parentId,
       title: command.title,
       ...(command.url !== undefined ? { url: command.url } : {}),
     });
+    if (plan) {
+      if (
+        !created ||
+        typeof created !== 'object' ||
+        !('id' in created) ||
+        typeof created.id !== 'string'
+      )
+        throw new Error('未能确认新书签 ID，请检查书签，勿重复创建。');
+      await verify(created.id);
+    }
     return;
   }
   const entry = entries.find((e) => e.node.id === command.id);
@@ -350,10 +481,20 @@ export async function writeBookmark(
     throw new Error('浏览器系统节点或受保护节点不能修改或删除。');
   if (command.type === 'move' || command.type === 'reorder') {
     await moveBookmark(source, command, entries);
+    await verify(command.id);
     return;
   }
   if (command.type === 'update') {
-    if (!command.title.trim()) throw new Error('请输入名称。');
+    if (
+      !command.title.trim() &&
+      !(
+        plan &&
+        entry.node.kind === 'bookmark' &&
+        entry.node.nativeTitle === '' &&
+        command.url !== undefined
+      )
+    )
+      throw new Error('请输入名称。');
     if (
       command.url !== undefined &&
       (entry.node.kind !== 'bookmark' ||
@@ -372,6 +513,7 @@ export async function writeBookmark(
         ? { url: command.url }
         : {}),
     });
+    await verify(command.id);
     return;
   }
   const ids = bookmarkDescendants(entry.node);
@@ -382,6 +524,7 @@ export async function writeBookmark(
     throw new Error('文件夹包含受保护节点，不能递归删除。');
   if (entry.node.kind === 'folder') await source.writer.removeTree(command.id);
   else await source.writer.remove(command.id);
+  await verify(command.id, true);
 }
 export interface BookmarkSnapshot {
   status: 'unavailable' | 'permission' | 'loading' | 'ready' | 'error';
@@ -402,7 +545,13 @@ export function convertBookmarks(
     if (type === 'separator')
       into.push({ ...base, name: title, kind: 'separator' });
     else if (typeof url === 'string')
-      into.push({ ...base, name: title || url, kind: 'bookmark', url });
+      into.push({
+        ...base,
+        name: title || url,
+        nativeTitle: title,
+        kind: 'bookmark',
+        url,
+      });
     else {
       const children: BookmarkNode[] = [];
       into.push({
@@ -542,6 +691,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
   const listeners = new Set<() => void>();
   let active = false;
   let writing = false;
+  const attemptedPlans = new WeakSet<BookmarkWritePlan>();
   let epoch = 0;
   let readingEpoch: number | null = null;
   let dirty = false;
@@ -646,6 +796,27 @@ export function createBookmarkStore(source?: BookmarkSource) {
       if (active) fail(error);
     }
   }
+  async function mutate(
+    command: BookmarkMutation,
+    plan?: BookmarkWritePlan,
+    signal?: AbortSignal,
+  ) {
+    if (!source) throw new Error('浏览器书签仅在扩展中可修改。');
+    if (writing) throw new Error('上一项书签操作尚未完成，请稍后重试。');
+    writing = true;
+    dirty = true;
+    try {
+      await writeBookmark(source, command, plan, signal);
+      changed();
+    } catch (error) {
+      if (!(await source.hasPermission().catch(() => false))) await refresh();
+      throw error;
+    } finally {
+      writing = false;
+      // Also refresh after uncertain API failures: a native write may have landed.
+      if (dirty) changed();
+    }
+  }
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => {
@@ -658,24 +829,24 @@ export function createBookmarkStore(source?: BookmarkSource) {
     requestPermission,
     canWrite: source?.kind === 'extension' && Boolean(source.writer),
     canMove: source?.kind === 'extension' && Boolean(source.writer?.move),
-    async mutate(command: BookmarkMutation) {
-      if (!source) throw new Error('浏览器书签仅在扩展中可修改。');
-      if (writing) throw new Error('上一项书签操作尚未完成，请稍后重试。');
-      writing = true;
-      dirty = true; // Do not publish a native compatibility step as a final tree.
-      try {
-        await writeBookmark(source, command);
-        // Events and the explicit invalidation share the same coalesced read path.
-        changed();
-      } catch (error) {
-        if (!(await source.hasPermission().catch(() => false))) await refresh();
-        else if (command.type === 'move' || command.type === 'reorder')
-          changed();
-        throw error;
-      } finally {
-        writing = false;
-        if (dirty) changed();
-      }
+    mutate: (command: BookmarkMutation) => mutate(command),
+    async executePlan(plan: BookmarkWritePlan, signal: AbortSignal) {
+      signal.throwIfAborted();
+      if (attemptedPlans.has(plan))
+        throw new Error('此计划已处理，请重新生成。');
+      attemptedPlans.add(plan);
+      if (source?.kind !== 'extension' || !source.writer)
+        throw new Error('原生书签写入仅在已授权的浏览器扩展中可用。');
+      if (!globalThis.navigator?.locks)
+        throw new Error('当前环境不支持安全执行锁，请使用书签管理界面。');
+      await navigator.locks.request(
+        'fff-start:ai-bookmarks',
+        { signal },
+        async () => {
+          signal.throwIfAborted();
+          await mutate(plan.command, plan, signal);
+        },
+      );
     },
     start() {
       active = true;

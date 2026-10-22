@@ -1,0 +1,404 @@
+// Run after both extension builds. Only fresh profiles and copied test manifests
+// receive fixture bookmarks; no existing browser profile is opened.
+import { chromium, firefox } from '@playwright/test';
+import { createServer } from 'node:http';
+import { resolve, dirname } from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import * as fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const root = resolve('.output/ai-bookmarks');
+await fs.mkdir(root, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn) {
+  const end = Date.now() + 12000;
+  while (!(await fn())) {
+    if (Date.now() > end) throw Error('Extension check timed out');
+    await sleep(70);
+  }
+}
+const emptyIntent = {
+  scope: 'bookmarks',
+  target: '',
+  category: '',
+  sourceFolder: '',
+  name: '',
+  url: '',
+  emptyOnly: false,
+};
+const completion = (intent) => ({
+  choices: [
+    {
+      finish_reason: 'tool_calls',
+      message: {
+        tool_calls: [
+          {
+            type: 'function',
+            function: {
+              name: 'interpret_navigation',
+              arguments: JSON.stringify(intent),
+            },
+          },
+        ],
+      },
+    },
+  ],
+});
+
+async function workflow(evaluate, visit, browser, setIntent) {
+  // RDP does not await page promises: use a polled result for both engines.
+  const native = async (body) => {
+    await evaluate(
+      `(()=>{window.nativeCheck={done:false};(async()=>{const api=globalThis.browser||globalThis.chrome;${body}})().then(value=>window.nativeCheck={done:true,value},error=>window.nativeCheck={done:true,error:String(error)});})()`,
+    );
+    await until(() => evaluate('window.nativeCheck.done'));
+    const result = await evaluate('window.nativeCheck');
+    if (result.error) throw Error(result.error);
+    return result.value;
+  };
+  const click = (text) =>
+    evaluate(
+      `(()=>{const b=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length&&!b.closest('[inert]'));if(!b||b.disabled)throw Error('Missing/enabled button: '+${JSON.stringify(text)});b.click();})()`,
+    );
+  const fill = (selector, value) =>
+    evaluate(
+      `(()=>{const i=document.querySelector(${JSON.stringify(selector)});i.focus();Object.getOwnPropertyDescriptor(i instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));})()`,
+    );
+  const load = async () => {
+    await visit();
+    await until(() =>
+      evaluate("Boolean(document.querySelector('input[name=q]'))"),
+    );
+  };
+  const mock = async () => {
+    if (browser === 'firefox')
+      await evaluate(
+        `(()=>{browser.permissions.request=async permissions=>{if(!permissions.data_collection?.includes('authenticationInfo'))throw Error('Unexpected permission mock');return true;};window.fetch=async()=>new Response(JSON.stringify(window.aiCompletion),{headers:{'Content-Type':'application/json'}});})()`,
+      );
+  };
+  const open = async () => {
+    await click('AI 助手');
+    await until(() =>
+      evaluate("Boolean(document.querySelector('#ai-request'))"),
+    );
+  };
+  const text = () =>
+    evaluate(
+      "document.querySelector('[aria-label=\"AI 结果\"]')?.textContent||''",
+    );
+  const ask = async (patch) => {
+    const intent = { ...emptyIntent, ...patch };
+    setIntent(intent);
+    await evaluate(`window.aiCompletion=${JSON.stringify(completion(intent))}`);
+    await fill('#ai-request', '处理指定的一条原生书签');
+    await click('发送请求');
+    await until(async () => (await text()).includes('尚未执行'));
+  };
+  const confirm = async () => {
+    await click('确认执行');
+    await until(async () => (await text()).includes('执行成功'));
+  };
+  await load();
+  await mock();
+  const fixture = await native(`
+    if(!(await api.permissions.contains({permissions:['bookmarks']})))throw Error('Missing native permission');
+    const tree=await api.bookmarks.getTree();
+    const parent=tree[0].children.find(n=>!n.url&&!n.unmodifiable&&n.folderType!=='managed');
+    if(!parent)throw Error('No writable native root');
+    const folder=await api.bookmarks.create({parentId:parent.id,title:'FFF isolated AI test'});
+    const work=await api.bookmarks.create({parentId:folder.id,title:'FFF work'});
+    const ai=await api.bookmarks.create({parentId:folder.id,title:'FFF AI'});
+    const audit=await api.bookmarks.create({parentId:work.id,title:'Audit unchanged',url:'https://example.invalid/audit'});
+    return {folder,work,ai,audit,parent};`);
+  const flatten = async () =>
+    native(
+      `const tree=await api.bookmarks.getTree();const all=[];const pending=[...tree];while(pending.length){const node=pending.pop();const {children,...identity}=node;all.push(identity);pending.push(...(children||[]));}return all;`,
+    );
+  await until(() =>
+    evaluate(
+      "document.querySelector('[aria-label=\"书签文件夹\"]').textContent.includes('FFF work')",
+    ),
+  );
+  await open();
+  await fill('input[type=password]', 'test-only-fake-key');
+  await click('保存 Key');
+  await until(() =>
+    evaluate(
+      "document.querySelector('summary').textContent.includes('已保存 Key')",
+    ),
+  );
+  const prefs = await evaluate(
+    "localStorage.getItem('fff-start:preferences:v2')",
+  );
+  const create = {
+    action: 'create_bookmark',
+    name: 'DeepSeek isolated',
+    url: 'https://www.deepseek.com/',
+    category: 'FFF AI',
+  };
+  const before = await flatten();
+  await ask(create);
+  assert.deepEqual(await flatten(), before);
+  await click('取消');
+  assert.deepEqual(await flatten(), before);
+  await ask(create);
+  // Both clicks occur before React can disable/re-render the confirmation.
+  await evaluate(
+    `(()=>{const b=Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='确认执行');b.click();b.click();})()`,
+  );
+  await until(async () => (await text()).includes('执行成功'));
+  let all = await flatten();
+  let created = all.filter((n) => n.title === 'DeepSeek isolated');
+  assert.equal(created.length, 1);
+  const id = created[0].id;
+  assert.equal(created[0].parentId, fixture.ai.id);
+  const expected = {
+    id,
+    parentId: fixture.ai.id,
+    title: 'DeepSeek isolated',
+    url: 'https://www.deepseek.com/',
+  };
+  for (const [k, v] of Object.entries(expected)) assert.equal(created[0][k], v);
+  await ask({
+    action: 'edit_bookmark',
+    target: 'DeepSeek isolated',
+    sourceFolder: 'FFF AI',
+    name: 'DeepSeek work',
+    url: 'https://www.deepseek.com/en',
+  });
+  await confirm();
+  all = await flatten();
+  assert.equal(all.find((n) => n.id === id).title, 'DeepSeek work');
+  assert.equal(all.find((n) => n.id === id).url, 'https://www.deepseek.com/en');
+  await ask({
+    action: 'move_bookmark',
+    target: 'DeepSeek work',
+    sourceFolder: 'FFF AI',
+    category: 'FFF work',
+  });
+  await confirm();
+  all = await flatten();
+  assert.equal(all.find((n) => n.id === id).parentId, fixture.work.id);
+  assert.equal(
+    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    prefs,
+  );
+  // Read the actual rendered navigation tree after native onChanged/onMoved.
+  await evaluate("document.querySelector('[data-slot=dialog-close]').click()");
+  await until(() => evaluate("!document.querySelector('[role=dialog]')"));
+  for (const folder of [fixture.parent, fixture.folder, fixture.work]) {
+    await evaluate(
+      `(()=>{const row=document.querySelector('[data-folder="'+${JSON.stringify(folder.id)}+'"]');const b=row?.querySelector('button[aria-expanded]');if(!b)throw Error('Missing native tree folder');if(b.getAttribute('aria-expanded')==='false')b.click();})()`,
+    );
+  }
+  await until(() =>
+    evaluate(
+      "Array.from(document.querySelectorAll('[aria-label=\"书签文件夹\"] a')).some(a=>a.textContent.includes('DeepSeek work')&&a.href==='https://www.deepseek.com/en')",
+    ),
+  );
+  const browsingPrefs = await evaluate(
+    "localStorage.getItem('fff-start:preferences:v2')",
+  );
+  await load();
+  await mock();
+  all = await flatten();
+  assert.equal(all.find((n) => n.id === id).parentId, fixture.work.id);
+  assert.equal(all.find((n) => n.id === id).title, 'DeepSeek work');
+  assert.equal(all.find((n) => n.id === id).url, 'https://www.deepseek.com/en');
+  await open();
+  await ask({
+    action: 'delete_bookmark',
+    target: 'DeepSeek work',
+    sourceFolder: 'FFF work',
+  });
+  assert.equal((await text()).includes('其他设备'), true);
+  await native(
+    `await api.bookmarks.update(${JSON.stringify(id)},{title:'Changed externally'});return true;`,
+  );
+  await until(async () => (await text()).includes('过期'));
+  assert.equal(
+    await evaluate(
+      "Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='确认执行').disabled",
+    ),
+    true,
+  );
+  await ask({
+    action: 'delete_bookmark',
+    target: 'Changed externally',
+    sourceFolder: 'FFF work',
+  });
+  await confirm();
+  assert.equal(
+    (await flatten()).some((n) => n.id === id),
+    false,
+  );
+  const audit = (await flatten()).find((n) => n.id === fixture.audit.id);
+  assert.equal(audit.title, fixture.audit.title);
+  assert.equal(audit.url, fixture.audit.url);
+  assert.equal(audit.parentId, fixture.work.id);
+  assert.equal(
+    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    browsingPrefs,
+  );
+  await load();
+  await mock();
+  all = await flatten();
+  assert.equal(
+    all.some((n) => n.id === id),
+    false,
+  );
+  assert.equal(
+    all.some((n) => n.id === fixture.audit.id),
+    true,
+  );
+  // Remove only the unique fixture folder in this disposable browser profile.
+  await native(
+    `await api.bookmarks.removeTree(${JSON.stringify(fixture.folder.id)});return true;`,
+  );
+  return {
+    nativeCreate: true,
+    nativeEditNameAndUrl: true,
+    nativeMove: true,
+    nativeDelete: true,
+    cancelNoWrite: true,
+    doubleConfirmOnce: true,
+    staleRejected: true,
+    navigationEventSync: true,
+    reloadPersists: true,
+    unrelatedBookmarkUnchanged: true,
+    preferencesUnchanged: true,
+    model: 'mocked Tool Call; no live DeepSeek request',
+    permission:
+      'bookmarks granted in copied test manifest; shipping optional permission prompt remains manual',
+    network:
+      browser === 'firefox'
+        ? 'fetch and authenticationInfo consent stubbed'
+        : 'real browser fetch intercepted with simulated HTTPS response',
+  };
+}
+
+const results = [];
+for (const browser of ['chromium', 'firefox']) {
+  let context, remote;
+  try {
+    const build = browser === 'chromium' ? 'chrome-mv3' : 'firefox-mv3';
+    const extension = resolve(root, `${browser}-test-extension`);
+    await fs.cp(resolve('apps/extension/.output', build), extension, {
+      recursive: true,
+    });
+    const manifestPath = resolve(extension, 'manifest.json');
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+    manifest.permissions = [...new Set([...manifest.permissions, 'bookmarks'])];
+    manifest.optional_permissions = manifest.optional_permissions.filter(
+      (p) => p !== 'bookmarks',
+    );
+    await fs.writeFile(manifestPath, JSON.stringify(manifest));
+    const profile = await fs.mkdtemp(root + '/' + browser + '-profile-');
+    let evaluate, visit;
+    let currentIntent;
+    if (browser === 'chromium') {
+      context = await chromium.launchPersistentContext(profile, {
+        channel: 'chromium',
+        headless: true,
+        args: [
+          '--disable-extensions-except=' + extension,
+          '--load-extension=' + extension,
+        ],
+      });
+      await context.route('https://api.deepseek.com/**', async (route) => {
+        assert.equal(
+          route.request().headers().authorization,
+          'Bearer test-only-fake-key',
+        );
+        const body = route.request().postDataJSON();
+        assert.equal(body.messages.length, 2);
+        assert.equal(body.messages[1].content, '处理指定的一条原生书签');
+        assert.equal(
+          JSON.stringify(body).includes('example.invalid/audit'),
+          false,
+        );
+        await route.fulfill({ json: completion(currentIntent) });
+      });
+      const worker =
+        context.serviceWorkers()[0] ||
+        (await context.waitForEvent('serviceworker'));
+      const url =
+        'chrome-extension://' + new URL(worker.url()).host + '/newtab.html';
+      const page = await context.newPage();
+      evaluate = (e) => page.evaluate(e);
+      visit = () => page.goto(url);
+    } else {
+      const reserve = createServer();
+      await new Promise((r) => reserve.listen(0, '127.0.0.1', r));
+      const port = reserve.address().port;
+      await new Promise((r) => reserve.close(r));
+      context = await firefox.launchPersistentContext(profile, {
+        headless: true,
+        args: ['-start-debugger-server', String(port)],
+        firefoxUserPrefs: {
+          'devtools.debugger.remote-enabled': true,
+          'devtools.debugger.prompt-connection': false,
+          'devtools.debugger.force-local': true,
+        },
+      });
+      const req = createRequire(resolve('apps/extension/package.json'));
+      const module = await import(
+        pathToFileURL(
+          resolve(dirname(req.resolve('web-ext')), 'lib/firefox/remote.js'),
+        ).href
+      );
+      remote = await module.connectWithMaxRetries({ port, maxRetries: 10 });
+      await remote.installTemporaryAddon(extension, false);
+      const addon = await remote.getInstalledAddon('fff-start@local.invalid');
+      const url = new URL('newtab.html', addon.manifestURL).href;
+      const { tabs } = await remote.client.request('listTabs');
+      const descriptor = tabs[0].actor;
+      visit = () =>
+        remote.client.request({
+          to: descriptor,
+          type: 'navigateTo',
+          url,
+          waitForLoad: true,
+        });
+      evaluate = async (expression) => {
+        const { frame } = await remote.client.request({
+          to: descriptor,
+          type: 'getTarget',
+        });
+        const { evalResult } = await remote.client.request({
+          to: frame.webExtensionInspectedWindowActor,
+          type: 'eval',
+          webExtensionCallerInfo: {
+            addonId: 'fff-start@local.invalid',
+            url: addon.manifestURL,
+          },
+          expression,
+          options: {},
+        });
+        if (evalResult.exceptionInfo)
+          throw Error(JSON.stringify(evalResult.exceptionInfo));
+        return evalResult.value;
+      };
+    }
+    results.push({
+      browser,
+      ...(await workflow(evaluate, visit, browser, (intent) => {
+        currentIntent = intent;
+      })),
+      passed: true,
+    });
+  } catch (error) {
+    results.push({
+      browser,
+      passed: false,
+      error: String(error.stack || error),
+    });
+  } finally {
+    remote?.disconnect();
+    await context?.close();
+  }
+}
+await fs.writeFile(root + '/extensions.json', JSON.stringify(results, null, 2));
+console.log(JSON.stringify(results, null, 2));
+if (results.some((r) => !r.passed)) process.exitCode = 1;

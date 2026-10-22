@@ -17,5 +17,6 @@ export function useBookmarks() {
     canWrite: store.canWrite,
     canMove: store.canMove,
     mutate: store.mutate,
+    executePlan: store.executePlan,
   };
 }
