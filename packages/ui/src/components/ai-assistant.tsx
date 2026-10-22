@@ -1,7 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { previewAiIntent, type AiPreview, type AiService } from '@fff/core/ai';
+import {
+  aiNavigationVersion,
+  previewAiIntent,
+  type AiPreview,
+  type AiPlan,
+  type AiService,
+} from '@fff/core/ai';
 import { useBookmarks } from '../lib/bookmark-context';
-import { usePreferences } from '../lib/use-preferences';
+import { PreferenceSaveNotice } from './preference-save-notice';
+import {
+  executeAiPlan,
+  usePreferencePersistence,
+  usePreferences,
+} from '../lib/use-preferences';
 import { Button } from './button';
 import { Input } from './input';
 import { Label } from './label';
@@ -31,8 +42,13 @@ export function AiAssistant({
   const [keyBusy, setKeyBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [execution, setExecution] = useState<
+    'pending' | 'running' | 'saved' | 'unsaved' | 'failed' | 'cancelled'
+  >('pending');
+  const handledPlan = useRef<AiPlan | null>(null);
   const [result, setResult] = useState<AiPreview | null>(null);
   const [preferences] = usePreferences();
+  const [saveStatus] = usePreferencePersistence();
   const bookmarks = useBookmarks();
   const current = useRef({ preferences, bookmarks });
   useLayoutEffect(() => {
@@ -45,6 +61,7 @@ export function AiAssistant({
     job.current?.abort();
     job.current = null;
     setBusy(false);
+    if (execution === 'running') setExecution('cancelled');
   }
   useEffect(() => {
     if (!service) return;
@@ -87,7 +104,10 @@ export function AiAssistant({
     setBusy(true);
     setError('');
     setMessage('');
-    if (action === 'ask') setResult(null);
+    if (action === 'ask') {
+      setResult(null);
+      setExecution('pending');
+    }
     try {
       if (action === 'save' || action === 'delete') {
         keyMutation.current = true;
@@ -133,6 +153,51 @@ export function AiAssistant({
       }
     }
   }
+  const stale = Boolean(
+    result?.plan &&
+    result.plan.baseNavigation !== aiNavigationVersion(preferences.navigation),
+  );
+  async function confirmPlan() {
+    const plan = result?.plan;
+    if (
+      !plan ||
+      job.current ||
+      handledPlan.current === plan ||
+      execution !== 'pending'
+    )
+      return;
+    handledPlan.current = plan;
+    const controller = new AbortController();
+    job.current = controller;
+    setBusy(true);
+    setExecution('running');
+    setError('');
+    setMessage('');
+    try {
+      const saved = await executeAiPlan(plan, controller.signal);
+      if (job.current === controller) setExecution(saved ? 'saved' : 'unsaved');
+    } catch (cause) {
+      if (job.current === controller) {
+        setExecution(controller.signal.aborted ? 'cancelled' : 'failed');
+        if (!controller.signal.aborted)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : '操作失败，请重新生成计划。',
+          );
+      }
+    } finally {
+      if (job.current === controller) {
+        job.current = null;
+        setBusy(false);
+      }
+    }
+  }
+  function cancelPlan() {
+    if (!result?.plan || job.current) return;
+    handledPlan.current = result.plan;
+    setExecution('cancelled');
+  }
   return (
     <Dialog
       open={open}
@@ -165,7 +230,7 @@ export function AiAssistant({
         <DialogHeader className="shrink-0 border-b p-6 pr-12">
           <DialogTitle>DeepSeek AI 助手</DialogTitle>
           <DialogDescription>
-            查询导航数据或预览变更计划。所有计划尚未执行，本轮不会修改网站、分类或书签。
+            查询导航数据，预览并确认网站与分类操作。每次修改都需你确认；原生书签仅支持查询。
           </DialogDescription>
         </DialogHeader>
         <ScrollArea
@@ -254,8 +319,21 @@ export function AiAssistant({
                 <h2 className="font-medium">{result.title}</h2>
                 {result.kind === 'plan' && (
                   <p className="text-muted-foreground">
-                    执行状态：尚未执行 ·
-                    仅供预览，实际操作功能尚未开放。数据变更后需重新生成计划。
+                    {execution === 'saved'
+                      ? '执行成功，修改已保存。'
+                      : execution === 'unsaved'
+                        ? saveStatus.state === 'saved'
+                          ? '修改已通过重试保存；此计划已处理，请勿重复执行。'
+                          : '保存失败：修改已应用到本页但尚未保存，请处理未保存提示，勿重复执行。'
+                        : execution === 'failed'
+                          ? '执行失败，请检查当前数据后重新生成计划。'
+                          : execution === 'cancelled'
+                            ? '已取消，未修改数据。'
+                            : execution === 'running'
+                              ? '正在执行，请勿重复提交。'
+                              : stale
+                                ? '数据已变化，计划已过期，请重新生成。'
+                                : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。'}
                   </p>
                 )}
                 <ul className="space-y-2 break-words">
@@ -263,6 +341,26 @@ export function AiAssistant({
                     <li key={index}>{line}</li>
                   ))}
                 </ul>
+                {result.plan && execution === 'pending' && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      disabled={busy || stale || !configured}
+                      onClick={() => void confirmPlan()}
+                    >
+                      确认执行
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={cancelPlan}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                )}
+                {execution === 'unsaved' && <PreferenceSaveNotice />}
                 {result.total > 100 && (
                   <p>仅展示前 100 项，共 {result.total} 项。请缩小查询范围。</p>
                 )}
@@ -285,7 +383,13 @@ export function AiAssistant({
             disabled={!service || busy}
             className="max-h-28 resize-none"
             placeholder="例如：GitHub 在哪个分类？或：新建开发工具分类。"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (result?.plan && execution === 'pending') {
+                cancelPlan();
+                setMessage('请求已修改，请重新发送生成计划。');
+              }
+            }}
           />
           <div className="flex items-center justify-between gap-3">
             <span
@@ -293,16 +397,25 @@ export function AiAssistant({
               aria-live="polite"
               className="text-sm text-muted-foreground"
             >
-              {busy ? '正在处理…' : '仅当前请求，不保留聊天记录'}
+              {execution === 'running'
+                ? '正在执行…'
+                : busy
+                  ? '正在处理…'
+                  : '仅当前请求，不保留聊天记录'}
             </span>
             {busy ? (
               <Button
                 type="button"
                 variant="outline"
                 disabled={keyBusy}
-                onClick={cancel}
+                onClick={(event) => {
+                  // The following render replaces this control with a submit
+                  // button. Suppress the click's native form default as well.
+                  event.preventDefault();
+                  cancel();
+                }}
               >
-                取消请求
+                {execution === 'running' ? '取消执行' : '取消请求'}
               </Button>
             ) : (
               <Button type="submit" disabled={!configured || !text.trim()}>

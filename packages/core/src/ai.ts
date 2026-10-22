@@ -1,6 +1,15 @@
 import type { BookmarkNode } from './bookmarks';
 import { bookmarkEntries } from './bookmarks';
-import { favoriteCatalog, validateWebsiteUrl } from './favorite-catalog';
+import {
+  addCategory,
+  renameCategory,
+  deleteCategory,
+  addWebsite,
+  editWebsite,
+  deleteWebsite,
+  favoriteCatalog,
+  validateWebsiteUrl,
+} from './favorite-catalog';
 import type { NavigationPreferences } from './navigation';
 
 export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
@@ -39,7 +48,8 @@ export const AI_SCHEMA = {
     },
     category: {
       type: 'string',
-      description: '分类筛选或目标分类原名；未指定留空',
+      description:
+        'query/edit_site/delete_site为来源分类筛选，create_site/move_site为目标分类原名；未指定留空',
     },
     name: { type: 'string', description: '新名称；未指定留空' },
     url: {
@@ -164,7 +174,7 @@ export function createAiService(store: AiKeyStore): AiService {
             {
               role: 'system',
               content:
-                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。仅支持网站/分类单步操作预览、网站/分类/书签查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。书签写操作、多步或无关聊天返回unsupported。',
+                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。仅支持网站/分类单步操作预览、网站/分类/书签查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。书签写操作、多步或无关聊天返回unsupported。',
             },
             { role: 'user', content: text },
           ],
@@ -280,13 +290,29 @@ export function createAiService(store: AiKeyStore): AiService {
   };
 }
 
+export interface AiPlan {
+  intent: AiIntent;
+  baseNavigation: string;
+  targetId?: string;
+  categoryId?: string;
+  createdId?: string;
+}
+
+// Includes effective legacy data as well as ordering and unknown navigation fields.
+export function aiNavigationVersion(navigation: NavigationPreferences): string {
+  return JSON.stringify({
+    ...navigation,
+    catalog: favoriteCatalog(navigation),
+  });
+}
+
 export interface AiPreview {
   kind: 'query' | 'plan';
   title: string;
   lines: string[];
   total: number;
-  // Declarative, validated identifiers only. No executor is exposed this round.
-  plan?: { intent: AiIntent; targetId?: string; categoryId?: string };
+  // IDs and baseline are resolved locally, never accepted from the model.
+  plan?: AiPlan;
 }
 const fold = (s: string) => s.toLocaleLowerCase();
 function unique<T>(items: T[], label: string): T {
@@ -315,7 +341,6 @@ export function previewAiIntent(
           (fold(s.name) === fold(i.target) || s.url === i.target) &&
           (!i.category ||
             i.action === 'move_site' ||
-            i.action === 'edit_site' ||
             s.category === category(i.category).id),
       ),
       '网站',
@@ -376,7 +401,13 @@ export function previewAiIntent(
     };
   }
   const lines: string[] = [];
-  const plan: NonNullable<AiPreview['plan']> = { intent: i };
+  const plan: AiPlan = {
+    intent: i,
+    baseNavigation: aiNavigationVersion(navigation),
+    ...(i.action.startsWith('create_')
+      ? { createdId: crypto.randomUUID() }
+      : {}),
+  };
   const name = (limit: number) => {
     if (!i.name || i.name.length > limit)
       throw new Error(`新名称需要为 1–${limit} 个字符。`);
@@ -414,24 +445,26 @@ export function previewAiIntent(
       plan.targetId = target.id;
       lines.push(
         `目标网站：${target.name}`,
+        `原网址：${target.url}`,
         `来源分类：${categories.find((c) => c.id === target.category)?.name ?? '未知分类'}`,
       );
     }
     if (i.action === 'create_site' || i.action === 'edit_site') {
       if (i.action === 'create_site' || i.name) name(120);
-      if (i.action === 'edit_site' && !i.name && !i.url && !i.category)
-        throw new Error('请说明要修改的网站名称、网址或分类。');
+      if (i.action === 'edit_site' && !i.name && !i.url)
+        throw new Error('请说明要修改的网站名称或网址；移动请单独描述。');
       lines.push(
-        `网站名称：${i.name || target!.name}`,
+        `网站名称：${target && i.name && target.name !== i.name ? `${target.name} → ${i.name}` : i.name || target!.name}`,
         `网址：${i.url ? validateWebsiteUrl(i.url) : target ? target.url : validateWebsiteUrl('')}`,
       );
     }
     if (i.action !== 'delete_site') {
-      const destination = i.category
-        ? category(i.category)
-        : i.action === 'edit_site'
+      const destination =
+        i.action === 'edit_site'
           ? categories.find((c) => c.id === target!.category)
-          : undefined;
+          : i.category
+            ? category(i.category)
+            : undefined;
       if (!destination) throw new Error('请提供一个现有目标分类。');
       if (i.action === 'move_site' && target?.category === destination.id)
         throw new Error('网站已在该分类中。');
@@ -442,6 +475,8 @@ export function previewAiIntent(
       `预计影响：${i.action === 'create_site' ? '新增' : i.action === 'delete_site' ? '删除' : i.action === 'move_site' ? '移动' : '编辑'} 1 个网站`,
     );
   }
+  // Project through the existing business validators before offering confirmation.
+  applyAiPlan(plan, navigation);
   return {
     kind: 'plan',
     title: (
@@ -459,4 +494,95 @@ export function previewAiIntent(
     total: 1,
     plan,
   };
+}
+
+/** Pure projection only: persistence and explicit user confirmation belong to UI. */
+export function applyAiPlan(
+  plan: AiPlan,
+  navigation: NavigationPreferences,
+): NavigationPreferences {
+  const i = parseAiIntent(plan.intent);
+  if (plan.baseNavigation !== aiNavigationVersion(navigation))
+    throw new Error('数据已变化，此操作计划已过期，请重新生成并确认。');
+  const catalog = favoriteCatalog(navigation);
+  const target = catalog.sites.find((site) => site.id === plan.targetId);
+  const targetCategory = catalog.categories.find(
+    (category) => category.id === plan.targetId,
+  );
+  const destination = catalog.categories.find(
+    (category) => category.id === plan.categoryId,
+  );
+  const requireSite = () => {
+    if (
+      !target ||
+      !(fold(target.name) === fold(i.target) || target.url === i.target) ||
+      ((i.action === 'edit_site' || i.action === 'delete_site') &&
+        i.category &&
+        fold(
+          catalog.categories.find((category) => category.id === target.category)
+            ?.name ?? '',
+        ) !== fold(i.category))
+    )
+      throw new Error('目标网站已失效，请重新生成计划。');
+    return target;
+  };
+  const requireCategory = () => {
+    if (!targetCategory || fold(targetCategory.name) !== fold(i.target))
+      throw new Error('目标分类已失效，请重新生成计划。');
+    return targetCategory;
+  };
+  const requireDestination = () => {
+    if (
+      !destination ||
+      (i.category
+        ? fold(destination.name) !== fold(i.category)
+        : i.action !== 'edit_site' || destination.id !== target?.category)
+    )
+      throw new Error('目标分类已失效，请重新生成计划。');
+    return destination.id;
+  };
+  switch (i.action) {
+    case 'create_category':
+      if (!plan.createdId) throw invalid();
+      return addCategory(navigation, plan.createdId, i.name);
+    case 'rename_category':
+      return renameCategory(navigation, requireCategory().id, i.name);
+    case 'delete_category':
+      return deleteCategory(navigation, requireCategory().id);
+    case 'create_site':
+      if (!plan.createdId) throw invalid();
+      return addWebsite(navigation, plan.createdId, {
+        name: i.name,
+        url: i.url,
+        category: requireDestination(),
+      });
+    case 'edit_site': {
+      const site = requireSite();
+      if (requireDestination() !== site.category) throw invalid();
+      const fields = {
+        name: i.name || site.name,
+        url: i.url || site.url,
+        category: site.category,
+      };
+      if (
+        fields.name === site.name &&
+        fields.url === site.url &&
+        fields.category === site.category
+      )
+        throw new Error('修改内容与当前值相同。');
+      return editWebsite(navigation, site.id, fields);
+    }
+    case 'move_site': {
+      const site = requireSite();
+      return editWebsite(navigation, site.id, {
+        name: site.name,
+        url: site.url,
+        category: requireDestination(),
+      });
+    }
+    case 'delete_site':
+      return deleteWebsite(navigation, requireSite().id);
+    default:
+      throw invalid();
+  }
 }

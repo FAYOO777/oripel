@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
+  applyAiPlan,
   createAiService,
   parseAiIntent,
   previewAiIntent,
@@ -296,7 +297,7 @@ const testAi=createAiService({read:async()=>sessionStorage.getItem('test-only-ai
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
           (match) =>
-            `${match}, aiService:testAi, bookmarkSource:${mockBookmarkSource(BOOKMARK_FOLDERS)}`,
+            `${match}, aiService:testAi, bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
         ),
     });
   });
@@ -440,5 +441,484 @@ for (const theme of ['dark', 'light'] as const) {
       'color',
       theme === 'dark' ? 'oklch(0.985 0 0)' : 'oklch(0.145 0 0)',
     );
+  });
+}
+
+const actionCases: {
+  label: string;
+  request: string;
+  patch: Partial<AiIntent>;
+}[] = [
+  {
+    label: 'create_site',
+    request: '在开发工具分类新增 DeepSeek，网址 https://www.deepseek.com',
+    patch: {
+      action: 'create_site',
+      target: '',
+      name: 'DeepSeek',
+      url: 'https://www.deepseek.com',
+      category: '开发工具',
+    },
+  },
+  {
+    label: 'edit_site',
+    request: '将 GitHub 改名为 GitHub 工作台，网址改成 https://github.com/new',
+    patch: {
+      action: 'edit_site',
+      name: 'GitHub 工作台',
+      url: 'https://github.com/new',
+    },
+  },
+  {
+    label: 'delete_site',
+    request: '删除开发工具分类中的 GitHub',
+    patch: { action: 'delete_site', category: '开发工具' },
+  },
+  {
+    label: 'move_site',
+    request: '把 GitHub 移到空分类',
+    patch: { action: 'move_site', category: '空分类' },
+  },
+  {
+    label: 'create_category',
+    request: '新建一个测试分类',
+    patch: {
+      action: 'create_category',
+      scope: 'categories',
+      target: '',
+      name: '测试分类',
+    },
+  },
+  {
+    label: 'rename_category',
+    request: '把开发工具分类改名为开发',
+    patch: {
+      action: 'rename_category',
+      scope: 'categories',
+      target: '开发工具',
+      name: '开发',
+    },
+  },
+  {
+    label: 'delete_category',
+    request: '删除空分类',
+    patch: { action: 'delete_category', scope: 'categories', target: '空分类' },
+  },
+];
+
+test('AI edit uses the category as a source filter and never relocates a site', () => {
+  const duplicate = structuredClone(navigation);
+  duplicate.catalog!.sites.push({
+    ...duplicate.catalog!.sites[0]!,
+    id: 'other',
+    category: 'empty',
+  });
+  const plan = previewAiIntent(
+    intent({ action: 'edit_site', category: '开发工具', name: 'New GitHub' }),
+    duplicate,
+    [],
+    true,
+  ).plan!;
+  const after = applyAiPlan(plan, duplicate);
+  expect(after.catalog!.sites.find((site) => site.id === 'gh')).toMatchObject({
+    name: 'New GitHub',
+    category: 'dev',
+  });
+  expect(after.catalog!.sites.find((site) => site.id === 'other')).toEqual(
+    duplicate.catalog!.sites[1],
+  );
+  expect(() =>
+    previewAiIntent(
+      intent({ action: 'edit_site', category: '空分类', name: 'New GitHub' }),
+      navigation,
+      [],
+      true,
+    ),
+  ).toThrow('不存在');
+  expect(() =>
+    previewAiIntent(
+      intent({ action: 'edit_site', category: '空分类' }),
+      navigation,
+      [],
+      true,
+    ),
+  ).toThrow();
+});
+
+test('AI projections reuse catalog operations, reject expired or invalid targets and preserve unrelated data', () => {
+  for (const item of actionCases) {
+    const before = structuredClone(navigation);
+    const plan = previewAiIntent(intent(item.patch), before, [], true).plan!;
+    expect(plan.baseNavigation).toBeTruthy();
+    const after = applyAiPlan(plan, before);
+    expect(after).not.toEqual(before);
+    expect(before).toEqual(navigation);
+    expect(() => applyAiPlan(plan, after)).toThrow('过期');
+    if (plan.targetId)
+      expect(() =>
+        applyAiPlan({ ...plan, targetId: 'missing' }, before),
+      ).toThrow('失效');
+  }
+  expect(() =>
+    previewAiIntent(
+      intent({
+        action: 'create_site',
+        target: '',
+        name: 'Missing category',
+        url: 'https://example.com',
+      }),
+      navigation,
+      [],
+      true,
+    ),
+  ).toThrow('分类');
+  expect(() =>
+    previewAiIntent(
+      intent({
+        action: 'delete_category',
+        scope: 'categories',
+        target: '开发工具',
+      }),
+      navigation,
+      [],
+      true,
+    ),
+  ).toThrow('仍有网站');
+});
+
+async function actionFixture(page: Page, patch: Partial<AiIntent>) {
+  await fixture(page);
+  await page.addInitScript(
+    ({ key, navigation }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation,
+            onlineSuggestions: false,
+            futureAiTest: { keep: true },
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, navigation },
+  );
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({ json: completion(intent(patch)) }),
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+}
+async function persistedNavigation(page: Page) {
+  return page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).navigation,
+    PREFERENCES_KEY,
+  );
+}
+
+for (const item of actionCases) {
+  test(`confirmed AI ${item.label} persists exactly once and leaves bookmarks untouched`, async ({
+    page,
+  }) => {
+    await actionFixture(page, item.patch);
+    const before = await persistedNavigation(page);
+    await ask(page, item.request);
+    const confirm = page.getByRole('button', { name: '确认执行', exact: true });
+    await expect(confirm).toBeEnabled();
+    expect(await persistedNavigation(page)).toEqual(before);
+    if (item.label === 'edit_site') {
+      await expect(page.getByLabel('AI 结果')).toContainText(
+        '原网址：https://github.com',
+      );
+      await expect(page.getByLabel('AI 结果')).toContainText(
+        'GitHub → GitHub 工作台',
+      );
+    }
+    // Two synchronous native clicks exercise the ref guard before React can render.
+    await confirm.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(page.getByLabel('AI 结果')).toContainText(
+      '执行成功，修改已保存。',
+    );
+    const after = await persistedNavigation(page);
+    const expected = applyAiPlan(
+      previewAiIntent(intent(item.patch), before, [], true).plan!,
+      before,
+    );
+    // Create IDs are random; compare fields and cardinality, not the generated UUID.
+    if (item.label === 'create_site') {
+      expect(
+        after.catalog.sites.filter(
+          (site: { name: string }) => site.name === 'DeepSeek',
+        ),
+      ).toHaveLength(1);
+      expect(after.catalog.sites).toHaveLength(before.catalog.sites.length + 1);
+      expect(after.catalog.sites.slice(0, -1)).toMatchObject(
+        before.catalog.sites,
+      );
+    } else if (item.label === 'create_category') {
+      expect(
+        after.catalog.categories.filter(
+          (category: { name: string }) => category.name === '测试分类',
+        ),
+      ).toHaveLength(1);
+      expect(after.catalog.sites).toEqual(before.catalog.sites);
+    } else expect(after).toEqual(expected);
+    expect(
+      await page.evaluate(() => Reflect.get(window, 'aiBookmarkWrites') || 0),
+    ).toBe(0);
+    expect(
+      await page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).futureAiTest,
+        PREFERENCES_KEY,
+      ),
+    ).toEqual({ keep: true });
+    if (item.label === 'edit_site') {
+      await page.keyboard.press('Escape');
+      await expect(
+        page.getByRole('link', { name: /GitHub 工作台/ }).first(),
+      ).toBeVisible();
+    }
+    await page.reload();
+    await page.locator('input[name=q]').waitFor();
+    expect(await persistedNavigation(page)).toEqual(after);
+    // The navigation uses the same shared snapshot immediately after reload.
+    if (item.label === 'edit_site')
+      await expect(
+        page.getByRole('link', { name: /GitHub 工作台/ }).first(),
+      ).toBeVisible();
+    if (item.label === 'delete_site')
+      await expect(page.getByRole('link', { name: /GitHub/ })).toHaveCount(0);
+  });
+}
+
+test('cancel and modified instructions discard confirmation without writes', async ({
+  page,
+}) => {
+  await actionFixture(page, actionCases[4]!.patch);
+  const before = await persistedNavigation(page);
+  await ask(page, '新建测试分类');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('已取消');
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toHaveCount(0);
+  await ask(page, '新建测试分类');
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toBeEnabled();
+  await page.getByLabel('管理请求').fill('改成其他请求');
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toHaveCount(0);
+  expect(await persistedNavigation(page)).toEqual(before);
+});
+
+test('cross-tab updates invalidate a visible AI plan and execution rechecks fresh storage', async ({
+  page,
+  context,
+}) => {
+  await actionFixture(page, actionCases[1]!.patch);
+  await ask(page, '修改 GitHub');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.evaluate((key) => {
+    const value = JSON.parse(localStorage.getItem(key)!);
+    value.navigation.catalog.sites[0].name = 'Changed elsewhere';
+    localStorage.setItem(key, JSON.stringify(value));
+  }, PREFERENCES_KEY);
+  await expect(page.getByLabel('AI 结果')).toContainText('已过期');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
+  const after = await persistedNavigation(page);
+  expect(after.catalog.sites[0].name).toBe('Changed elsewhere');
+  await other.close();
+});
+
+test('save failure is never success, cannot repeat confirmation, and uses explicit shared save retry', async ({
+  page,
+}) => {
+  await actionFixture(page, actionCases[4]!.patch);
+  const before = await persistedNavigation(page);
+  await ask(page, '新建测试分类');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await page.evaluate((key) => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key)
+        throw new DOMException('Test quota', 'QuotaExceededError');
+      return original.call(this, name, value);
+    };
+    Reflect.set(window, 'restoreAiStorage', () => {
+      Storage.prototype.setItem = original;
+    });
+  }, PREFERENCES_KEY);
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('保存失败');
+  await expect(page.getByLabel('AI 结果')).not.toContainText('执行成功');
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  expect(await persistedNavigation(page)).toEqual(before);
+  await page.evaluate(() => Reflect.get(window, 'restoreAiStorage')());
+  await page
+    .getByRole('dialog', { name: 'DeepSeek AI 助手' })
+    .getByRole('button', { name: '重试保存' })
+    .click();
+  await expect(page.getByLabel('AI 结果')).toContainText('修改已通过重试保存');
+  expect(
+    (await persistedNavigation(page)).catalog.categories.filter(
+      (category: { name: string }) => category.name === '测试分类',
+    ),
+  ).toHaveLength(1);
+});
+
+test('queued execution can be cancelled and freshly re-read targets are checked even without a storage event', async ({
+  page,
+}) => {
+  await actionFixture(page, actionCases[4]!.patch);
+  await ask(page, '新建测试分类');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  const before = await persistedNavigation(page);
+  await page.evaluate(() => {
+    Reflect.set(window, 'aiLockEntered', false);
+    void navigator.locks.request(
+      'fff-start:ai-navigation',
+      () =>
+        new Promise<void>((resolve) => {
+          Reflect.set(window, 'releaseAiLock', resolve);
+          Reflect.set(window, 'aiLockEntered', true);
+        }),
+    );
+  });
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'aiLockEntered')))
+    .toBe(true);
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await page.getByRole('button', { name: '取消执行' }).click();
+  await page.evaluate(() => Reflect.get(window, 'releaseAiLock')());
+  await expect(page.getByLabel('AI 结果')).toContainText('已取消');
+  expect(await persistedNavigation(page)).toEqual(before);
+  await ask(page, '新建测试分类');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  // Same-page storage writes do not dispatch storage events to this page.
+  await page.evaluate((key) => {
+    const value = JSON.parse(localStorage.getItem(key)!);
+    value.navigation.catalog.categories[0].name = 'New name';
+    localStorage.setItem(key, JSON.stringify(value));
+  }, PREFERENCES_KEY);
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await expect(page.getByLabel('AI 结果')).toContainText('执行失败');
+  expect(
+    (await persistedNavigation(page)).catalog.categories.some(
+      (category: { name: string }) => category.name === '测试分类',
+    ),
+  ).toBe(false);
+});
+
+test('two confirmed AI plans across tabs serialize and never create duplicate categories', async ({
+  page,
+  context,
+}) => {
+  await actionFixture(page, actionCases[4]!.patch);
+  const other = await context.newPage();
+  await actionFixture(other, actionCases[4]!.patch);
+  for (const target of [page, other]) {
+    await ask(target, '新建测试分类');
+    await expect(
+      target.getByRole('button', { name: '确认执行' }),
+    ).toBeEnabled();
+  }
+  await page.evaluate(() => {
+    Reflect.set(window, 'aiLockEntered', false);
+    void navigator.locks.request(
+      'fff-start:ai-navigation',
+      () =>
+        new Promise<void>((resolve) => {
+          Reflect.set(window, 'releaseAiLock', resolve);
+          Reflect.set(window, 'aiLockEntered', true);
+        }),
+    );
+  });
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'aiLockEntered')))
+    .toBe(true);
+  await Promise.all(
+    [page, other].map((target) =>
+      target.getByRole('button', { name: '确认执行' }).click(),
+    ),
+  );
+  for (const target of [page, other])
+    await expect(target.getByLabel('AI 结果')).toContainText('正在执行');
+  await page.evaluate(() => Reflect.get(window, 'releaseAiLock')());
+  await expect
+    .poll(async () => {
+      const results = await Promise.all(
+        [page, other].map((target) => target.getByLabel('AI 结果').innerText()),
+      );
+      return (
+        results.filter((result) => result.includes('执行成功')).length === 1 &&
+        results.filter((result) => result.includes('执行失败')).length === 1
+      );
+    })
+    .toBe(true);
+  expect(
+    (await persistedNavigation(page)).catalog.categories.filter(
+      (category: { name: string }) => category.name === '测试分类',
+    ),
+  ).toHaveLength(1);
+  await other.close();
+});
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`pending AI confirmation remains usable in narrow ${theme} reduced-motion UI`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(
+      ({ key, navigation, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation,
+            themeMode: theme,
+            onlineSuggestions: false,
+          }),
+        ),
+      { key: PREFERENCES_KEY, navigation, theme },
+    );
+    // The same isolated source and service as the desktop execution tests.
+    await fixture(page);
+    await page.route('https://api.deepseek.com/**', (route) =>
+      route.fulfill({ json: completion(intent(actionCases[1]!.patch)) }),
+    );
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page);
+    await save(page);
+    await ask(page, '修改 GitHub');
+    const confirm = page.getByRole('button', { name: '确认执行' });
+    await confirm.scrollIntoViewIfNeeded();
+    await confirm.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    expect(
+      await confirm.evaluate((node) => getComputedStyle(node).boxShadow),
+    ).not.toBe('none');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    await page.screenshot({
+      path: `.output/ai-actions/confirm-${theme}-${test.info().project.name}.png`,
+    });
+    const before = await persistedNavigation(page);
+    await page.getByRole('button', { name: '取消', exact: true }).click();
+    expect(await persistedNavigation(page)).toEqual(before);
   });
 }

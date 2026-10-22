@@ -1,4 +1,9 @@
-import { beginDataWrite, registerBackupGuard } from '@fff/core/data-activity';
+import { applyAiPlan, type AiPlan } from '@fff/core/ai';
+import {
+  assertDataIdle,
+  beginDataWrite,
+  registerBackupGuard,
+} from '@fff/core/data-activity';
 import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_PREFERENCES,
@@ -73,4 +78,35 @@ export function usePreferencePersistence() {
     () => DEFAULT_SAVE_STATUS,
   );
   return [status, retryPreferences] as const;
+}
+
+// One attempt per locally generated plan, including queued/cancelled/failed writes.
+const attemptedAiPlans = new WeakSet<AiPlan>();
+export async function executeAiPlan(
+  plan: AiPlan,
+  signal: AbortSignal,
+): Promise<boolean> {
+  signal.throwIfAborted();
+  if (attemptedAiPlans.has(plan))
+    throw new Error('该计划已处理，请重新生成计划。');
+  attemptedAiPlans.add(plan);
+  if (!navigator.locks)
+    throw new Error('当前环境不支持安全执行，请使用现有管理页面。');
+  // Serialize AI confirmations across tabs. Ordinary management keeps its existing
+  // synchronous update path; always re-read within that path before projecting.
+  return navigator.locks.request(
+    'fff-start:ai-navigation',
+    { signal },
+    async () => {
+      await assertDataIdle();
+      signal.throwIfAborted();
+      return updatePreferences((current) => {
+        if (store.peek().status.state !== 'saved')
+          throw new Error(
+            '当前数据尚未保存或无法读取，请先处理未保存提示，再重新生成计划。',
+          );
+        return { navigation: applyAiPlan(plan, current.navigation) };
+      });
+    },
+  );
 }
