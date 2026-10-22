@@ -1,3 +1,5 @@
+import { AiAssistant } from './components/ai-assistant';
+import type { AiService } from '@fff/core/ai';
 import type { BookmarkSource } from '@fff/core/bookmarks';
 import { BookmarkProvider } from './lib/bookmark-provider';
 import {
@@ -7,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Settings2 } from 'lucide-react';
+import { ArrowLeft, Settings2, Sparkles } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
 import { parseLayoutPreferences } from '@fff/core/preferences';
@@ -35,6 +37,7 @@ export function StartPage({
   ...props
 }: {
   bookmarkSource?: BookmarkSource;
+  aiService?: AiService;
   className?: string;
   suggestionTransport?: SuggestionTransport;
 }) {
@@ -48,9 +51,11 @@ export function StartPage({
 function StartPageContent({
   className,
   suggestionTransport = 'direct',
+  aiService,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
+  aiService?: AiService;
 }) {
   const [preferences, updatePreferences] = usePreferences();
   const layout = parseLayoutPreferences(preferences.layout);
@@ -123,6 +128,7 @@ function StartPageContent({
       return { background: legacyBackground(next), backgroundSettings: next };
     });
   }, [wallpaper.missingId, updatePreferences]);
+  const [aiOpen, setAiOpen] = useState(false);
   const [hasQuery, setHasQuery] = useState(false);
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -176,6 +182,7 @@ function StartPageContent({
           </Button>
         </div>
       )}
+      <AiAssistant service={aiService} open={aiOpen} onOpenChange={setAiOpen} />
       <ResourceLayout
         navigationRef={bindNavigation}
         settings={settings}
@@ -187,23 +194,33 @@ function StartPageContent({
           toggleSettings();
         }}
         footer={
-          <SidebarMenuButton
-            aria-label={settings ? '返回首页' : '设置'}
-            onClick={toggleSettings}
-          >
-            {settings ? (
-              <ArrowLeft className="text-muted-foreground" />
-            ) : (
-              <Settings2 className="text-muted-foreground" />
-            )}
-            <span>{settings ? '返回首页' : '设置'}</span>
-          </SidebarMenuButton>
+          <>
+            <SidebarMenuButton
+              data-ai-trigger
+              aria-label="AI 助手"
+              onClick={() => setAiOpen(true)}
+            >
+              <Sparkles className="text-muted-foreground" />
+              <span>AI 助手</span>
+            </SidebarMenuButton>
+            <SidebarMenuButton
+              aria-label={settings ? '返回首页' : '设置'}
+              onClick={toggleSettings}
+            >
+              {settings ? (
+                <ArrowLeft className="text-muted-foreground" />
+              ) : (
+                <Settings2 className="text-muted-foreground" />
+              )}
+              <span>{settings ? '返回首页' : '设置'}</span>
+            </SidebarMenuButton>
+          </>
         }
       >
         {(viewing) => (
           <main
             id="search-canvas"
-            data-type-to-search={settings || busy ? undefined : ''}
+            data-type-to-search={settings || busy || aiOpen ? undefined : ''}
             className="relative min-h-svh min-w-0 flex-1"
             tabIndex={-1}
           >
@@ -247,7 +264,7 @@ function StartPageContent({
                     }}
                   >
                     <SearchBox
-                      active={!settings && !busy}
+                      active={!settings && !busy && !aiOpen}
                       engineId={preferences.engine}
                       onlineSuggestions={preferences.onlineSuggestions}
                       suggestionTransport={suggestionTransport}
@@ -263,7 +280,7 @@ function StartPageContent({
                   <div className="settings-with-notice">
                     <SettingsContent
                       page={page}
-                      active={settings && !busy}
+                      active={settings && !busy && !aiOpen}
                       visible={settings}
                       preferences={preferences}
                       previewCategory={viewing}

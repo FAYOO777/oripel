@@ -16,12 +16,16 @@ export default defineConfig({
       'https://suggestqueries.google.com/*',
       'https://api.bing.com/*',
       'https://duckduckgo.com/*',
+      'https://api.deepseek.com/*',
     ],
     description: '轻量的个人浏览器起始页',
     browser_specific_settings: {
       gecko: {
         id: 'fff-start@local.invalid',
-        data_collection_permissions: { required: ['searchTerms'] },
+        data_collection_permissions: {
+          required: ['searchTerms'],
+          optional: ['authenticationInfo'],
+        },
       },
     },
   },

@@ -1,0 +1,317 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { previewAiIntent, type AiPreview, type AiService } from '@fff/core/ai';
+import { useBookmarks } from '../lib/bookmark-context';
+import { usePreferences } from '../lib/use-preferences';
+import { Button } from './button';
+import { Input } from './input';
+import { Label } from './label';
+import { Textarea } from './textarea';
+import { ScrollArea } from './scroll-area';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './dialog';
+
+export function AiAssistant({
+  service,
+  open,
+  onOpenChange,
+}: {
+  service?: AiService | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [configured, setConfigured] = useState(false);
+  const [key, setKey] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<AiPreview | null>(null);
+  const [preferences] = usePreferences();
+  const bookmarks = useBookmarks();
+  const current = useRef({ preferences, bookmarks });
+  useLayoutEffect(() => {
+    current.current = { preferences, bookmarks };
+  }, [preferences, bookmarks]);
+  const job = useRef<AbortController | null>(null);
+  const keyMutation = useRef(false);
+  function cancel() {
+    if (keyMutation.current) return;
+    job.current?.abort();
+    job.current = null;
+    setBusy(false);
+  }
+  useEffect(() => {
+    if (!service) return;
+    let mounted = true;
+    let version = 0;
+    const refresh = () => {
+      const token = ++version;
+      if (!keyMutation.current) {
+        job.current?.abort();
+        job.current = null;
+        setBusy(false);
+      }
+      setResult(null);
+      setMessage('');
+      void service
+        .configured()
+        .then((value) => {
+          if (mounted && token === version) setConfigured(value);
+        })
+        .catch(() => {
+          if (mounted && token === version) {
+            setConfigured(false);
+            setError('无法读取本地 API Key，请重试。');
+          }
+        });
+    };
+    refresh();
+    const stop = service.subscribe(refresh);
+    return () => {
+      mounted = false;
+      stop();
+      job.current?.abort();
+    };
+  }, [service]);
+
+  async function run(action: 'save' | 'delete' | 'test' | 'ask') {
+    if (!service || job.current) return;
+    const controller = new AbortController();
+    job.current = controller;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    if (action === 'ask') setResult(null);
+    try {
+      if (action === 'save' || action === 'delete') {
+        keyMutation.current = true;
+        setKeyBusy(true);
+        // Storage notifications invalidate pending inference in every open tab.
+        if (action === 'save') await service.saveKey(key);
+        else await service.deleteKey();
+        setKey('');
+        setConfigured(await service.configured());
+        setResult(null);
+        setMessage(
+          action === 'save'
+            ? 'API Key 已保存在本地扩展中。'
+            : 'API Key 已删除。',
+        );
+      } else if (action === 'test') {
+        await service.test(controller.signal);
+        if (!controller.signal.aborted)
+          setMessage('连接成功，结构化响应可用。');
+      } else {
+        const intent = await service.interpret(text, controller.signal);
+        if (!controller.signal.aborted) {
+          const latest = current.current;
+          setResult(
+            previewAiIntent(
+              intent,
+              latest.preferences.navigation,
+              latest.bookmarks.nodes,
+              latest.bookmarks.status === 'ready',
+            ),
+          );
+        }
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(cause instanceof Error ? cause.message : '操作失败，请重试。');
+    } finally {
+      keyMutation.current = false;
+      setKeyBusy(false);
+      if (job.current === controller) {
+        job.current = null;
+        setBusy(false);
+      }
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        cancel();
+        onOpenChange(value);
+        setKey('');
+        if (!value) {
+          setText('');
+          setResult(null);
+        }
+        setError('');
+        setMessage('');
+      }}
+    >
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const target =
+            Array.from(
+              document.querySelectorAll<HTMLElement>('[data-ai-trigger]'),
+            ).find(
+              (node) =>
+                node.getClientRects().length > 0 && !node.closest('[inert]'),
+            ) ?? document.querySelector<HTMLElement>('input[name=q]');
+          target?.focus({ preventScroll: true });
+        }}
+        className="flex max-h-[85dvh] flex-col overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
+      >
+        <DialogHeader className="shrink-0 border-b p-6 pr-12">
+          <DialogTitle>DeepSeek AI 助手</DialogTitle>
+          <DialogDescription>
+            查询导航数据或预览变更计划。所有计划尚未执行，本轮不会修改网站、分类或书签。
+          </DialogDescription>
+        </DialogHeader>
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportProps={{
+            className: 'p-6',
+            role: 'region',
+            'aria-label': 'AI 助手内容',
+          }}
+        >
+          <div className="space-y-6">
+            <p className="text-sm leading-6 text-muted-foreground">
+              发送后，当前指令会发送至
+              DeepSeek。网站、分类和书签内容在本地匹配，不上传数据集合或对话历史。
+            </p>
+            {!service && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。
+              </p>
+            )}
+            <details className="space-y-4" open={!configured}>
+              <summary className="cursor-pointer text-sm font-medium">
+                API 配置 · {configured ? '已保存 Key' : '未配置'}
+              </summary>
+              <div className="space-y-3">
+                <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
+                <Input
+                  id="deepseek-key"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={key}
+                  maxLength={256}
+                  disabled={!service || busy}
+                  placeholder={
+                    configured ? '输入新 Key 以替换' : '输入你的 API Key'
+                  }
+                  onChange={(e) => setKey(e.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  仅保存在当前扩展的本地存储中，不进入备份。保存后不回显密钥。连接测试会向
+                  DeepSeek 发起一次少量用量的请求。
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    disabled={!service || busy || !key.trim()}
+                    onClick={() => void run('save')}
+                  >
+                    保存 Key
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!configured || busy}
+                    onClick={() => void run('test')}
+                  >
+                    测试连接
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!configured || busy}
+                    onClick={() => void run('delete')}
+                  >
+                    删除 Key
+                  </Button>
+                </div>
+              </div>
+            </details>
+            {message && (
+              <p role="status" className="text-sm">
+                {message}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            {result && (
+              <section
+                aria-label="AI 结果"
+                className="space-y-3 rounded-xl border p-4 text-sm"
+              >
+                <h2 className="font-medium">{result.title}</h2>
+                {result.kind === 'plan' && (
+                  <p className="text-muted-foreground">
+                    执行状态：尚未执行 ·
+                    仅供预览，实际操作功能尚未开放。数据变更后需重新生成计划。
+                  </p>
+                )}
+                <ul className="space-y-2 break-words">
+                  {result.lines.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+                {result.total > 100 && (
+                  <p>仅展示前 100 项，共 {result.total} 项。请缩小查询范围。</p>
+                )}
+              </section>
+            )}
+          </div>
+        </ScrollArea>
+        <form
+          className="shrink-0 space-y-3 border-t p-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run('ask');
+          }}
+        >
+          <Label htmlFor="ai-request">管理请求</Label>
+          <Textarea
+            id="ai-request"
+            value={text}
+            maxLength={1000}
+            disabled={!service || busy}
+            className="max-h-28 resize-none"
+            placeholder="例如：GitHub 在哪个分类？或：新建开发工具分类。"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-3">
+            <span
+              role="status"
+              aria-live="polite"
+              className="text-sm text-muted-foreground"
+            >
+              {busy ? '正在处理…' : '仅当前请求，不保留聊天记录'}
+            </span>
+            {busy ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={keyBusy}
+                onClick={cancel}
+              >
+                取消请求
+              </Button>
+            ) : (
+              <Button type="submit" disabled={!configured || !text.trim()}>
+                发送请求
+              </Button>
+            )}
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

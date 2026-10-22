@@ -18,7 +18,8 @@
     "./storage": "./src/storage.ts",
     "./online-suggestions": "./src/online-suggestions.ts",
     "./backup": "./src/backup.ts",
-    "./data-activity": "./src/data-activity.ts"
+    "./data-activity": "./src/data-activity.ts",
+    "./ai": "./src/ai.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
