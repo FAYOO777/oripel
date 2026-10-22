@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['ai.spec.ts', 'ai-bookmarks.spec.ts'],
+  testMatch: ['ai.spec.ts', 'ai-bookmarks.spec.ts', 'ai-island.spec.ts'],
   workers: 1,
   fullyParallel: false,
   timeout: 35_000,

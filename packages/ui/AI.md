@@ -1,6 +1,15 @@
 # DeepSeek AI 助手：查询、计划与确认执行
 
-正式入口在导航岛的「AI 助手」。复用 Radix Dialog、ScrollArea 和现有表单组件，独立圆角面板不改变搜索岛或设置岛尺寸。窄屏从资源导航进入，关闭回到可见入口或搜索框。主题与 reduced-motion 沿用共享样式，不增加聊天框架或动画参数。助手内部约束 ScrollArea 内容表格的宽度，长网址在窄屏换行，不撑宽或裁剪确认内容。
+正式入口在导航岛的「AI 助手」。AI 管理与搜索、设置共用一个持续挂载的 `PrimaryIsland` 外壳；不使用独立模态弹窗、AI 抽屉、全页遮罩或新路由。保留现有配置、预览、确认和结果 UI，不引入聊天历史或聊天式布局。主题与 reduced-motion 沿用共享样式。
+
+## AI 管理岛容器第一轮
+
+- 单一 `home / settings / ai` 模式控制显示，设置与 AI 直接形变切换，关闭 AI 总是返回搜索；设置栏目保留。导航岛位置不变，AI 状态仍显示资源导航，窄屏只复用原有资源抽屉作为入口。
+- 在剩余主区域居中，宽度 `min(42rem, 可用宽度 − 32px)`，高度 `min(48rem, 85dvh, 视口高度 − 32px)`。页头和输入区固定在岛内，正文沿用 ScrollArea；约束其内容表格宽度，长网址换行，不撑宽确认区。
+- 复用 600ms 几何形变与 300ms 退出／进入节奏，采用现有 `motionTiming`，兼容生产 CSS 的秒单位。中断从当前几何继续，窗口变化重新对齐；reduced-motion 立即完成切换。
+- 三层保持挂载，非当前层立即 inert，目标层在转场完成后才可交互。搜索 DOM、文字、引擎与选区保留，返回后恢复输入焦点及快捷键。组合输入结束后只处理最后切换目标。
+- AI 进入后有 Key 聚焦管理请求，无 Key 聚焦配置输入；Web 无服务时聚焦标题。它是普通具名区域，不圈定 Tab 焦点；返回按钮及未被输入法／菜单处理的 Esc 经过统一离开检查。
+- `AiAssistantHandle.prepareLeave()` 复用关闭清理，清除本次输入、计划、临时结果和未保存的 Key 草稿，取消可取消任务；原生书签执行期间拒绝离开，设置入口也不能绕过。持续挂载使已发出的操作不会因容器切换重新提交。Prompt、Schema、请求、业务执行与存储逻辑均未修改。
 
 ## 本轮能力
 
@@ -57,7 +66,7 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 - `packages/core/src/bookmarks.ts`：单条书签基线、确认执行、原生结果核对；沿用现有 writer 与监听。
 - `apps/extension/src/ai.ts`：扩展独立 Key 存储与 Firefox 同意适配。
 - `src/lib/use-preferences.ts`：确认事件的受控执行入口，复用偏好存储和保存反馈。
-- `src/components/ai-assistant.tsx`：配置、确认和执行反馈；`src/start-page.tsx`：唯一实例及导航入口。
+- `src/components/ai-assistant.tsx`：配置、确认、执行反馈与离开／聚焦句柄；`src/start-page.tsx`：唯一模式和统一切换入口；`src/components/primary-island.tsx`：持续挂载外壳和三态形变。
 - `tests/ai.spec.ts`：存储与网络异常、Schema、目标唯一性、预览零写入、七种操作、持久化、过期计划、跨标签竞争、重复确认、保存失败及显式重试、书签写入计数为零、最小请求、配置生命周期及窄屏双主题。
 
 ```sh
@@ -65,6 +74,6 @@ pnpm exec playwright test --config playwright.ai.config.ts --project chromium
 pnpm exec playwright test --config playwright.ai.config.ts --project firefox
 ```
 
-`tests/ai-bookmarks.spec.ts` 补充书签 Schema、四种写入、精确消歧、过期计划、取消、重复确认、权限及未确认结果失败；Web 注入的书签适配器明确属于模拟测试。独立 loopback 5192、单 worker、两浏览器分批；证据放 `.output/ai/`。
+`tests/ai-island.spec.ts` 覆盖实例／输入／选区保留、直接切换、快速反向、IME 延后、非模态焦点、双主题窄屏／窗口变化／reduced-motion 和秒单位形变。`tests/ai-bookmarks.spec.ts` 补充书签 Schema、四种写入、精确消歧、过期计划、取消、重复确认、权限及未确认结果失败；Web 注入的书签适配器明确属于模拟测试。独立 loopback 5192、单 worker、两浏览器分批；证据放 `.output/ai/`。
 
 双端扩展构建后可执行 `node tooling/check-ai-bookmarks.mjs`：使用全新临时浏览器配置、测试副本 manifest 授予 bookmarks 权限，在真实原生 API 中建立专用测试文件夹，验证新增、名称与网址编辑、移动、删除、取消、重复确认、事件同步、外部修改过期及刷新持久化。仅删除此临时配置中的专用测试文件夹，不接触现有浏览器配置。模型响应模拟；Firefox 的网络及 authenticationInfo 同意模拟，正式可选 bookmarks 授权提示仍需手工验收。证据在 `.output/ai-bookmarks/`。模拟响应不等于真实 DeepSeek API 已验证。真实 Key、Firefox 原生数据同意提示、Zen／Nightly／Chromium 桌面视觉和系统 IME 需实机验收，不能由 Web 预览替代。

@@ -1,0 +1,388 @@
+import { expect, test, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import { PREFERENCES_KEY } from '../packages/core/src/preferences';
+
+const shell = (page: Page) => page.getByTestId('primary-island');
+const ai = (page: Page) =>
+  page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true });
+async function settled(page: Page, mode: string) {
+  await expect(shell(page)).toHaveAttribute('data-mode', mode);
+  await expect(shell(page)).toHaveAttribute('data-morphing', 'false');
+}
+async function openAi(page: Page) {
+  // A reduced-motion mode change can settle before the old Sheet unmounts.
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  if (
+    !(await page
+      .getByRole('button', { name: 'AI 助手', exact: true })
+      .isVisible())
+  )
+    await page
+      .getByRole('button', { name: /打开资源导航|打开设置导航/, exact: true })
+      .click();
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await settled(page, 'ai');
+}
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(
+    (key) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({ schemaVersion: 2, onlineSuggestions: false }),
+      ),
+    PREFERENCES_KEY,
+  );
+});
+
+test('one shell preserves input, selection and AI instance; home restores shortcuts without an AI modal', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.locator('input[name=q]');
+  await input.fill('keep island selection');
+  await input.evaluate((n: HTMLInputElement) =>
+    n.setSelectionRange(2, 9, 'backward'),
+  );
+  const originalInput = await input.elementHandle();
+  const originalShell = await shell(page).elementHandle();
+  const originalAi = await page.locator('[data-ai-assistant]').elementHandle();
+  const nav = await page
+    .getByRole('complementary', { name: '资源侧边栏' })
+    .boundingBox();
+  await openAi(page);
+  await expect(ai(page)).toBeVisible();
+  await expect(
+    ai(page).getByRole('heading', { name: 'DeepSeek AI 助手' }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
+  ).toHaveCount(0);
+  await expect(page.locator('[data-slot=dialog-overlay]')).toHaveCount(0);
+  await expect(input).toHaveValue('keep island selection');
+  expect(await input.evaluate((n) => n.closest('[inert]') !== null)).toBe(true);
+  expect(
+    await page.getByRole('complementary', { name: '资源侧边栏' }).boundingBox(),
+  ).toEqual(nav);
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await settled(page, 'ai');
+  expect(await page.locator('[data-ai-assistant]').count()).toBe(1);
+  // Navigation remains reachable: there is no modal focus trap.
+  await page.getByRole('button', { name: '设置', exact: true }).focus();
+  await expect(
+    page.getByRole('button', { name: '设置', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await settled(page, 'home');
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((n: HTMLInputElement) => [
+      n.selectionStart,
+      n.selectionEnd,
+      n.selectionDirection,
+    ]),
+  ).toEqual([2, 9, 'backward']);
+  expect(
+    await originalInput!.evaluate(
+      (n) => n === document.querySelector('input[name=q]'),
+    ),
+  ).toBe(true);
+  expect(
+    await originalShell!.evaluate(
+      (n) => n === document.querySelector('.primary-island'),
+    ),
+  ).toBe(true);
+  expect(
+    await originalAi!.evaluate(
+      (n) => n === document.querySelector('[data-ai-assistant]'),
+    ),
+  ).toBe(true);
+  await page.keyboard.press('Control+k');
+  expect(
+    await input.evaluate((n: HTMLInputElement) => [
+      n.selectionStart,
+      n.selectionEnd,
+    ]),
+  ).toEqual([0, 21]);
+  await page.keyboard.type('works');
+  await expect(input).toHaveValue('works');
+});
+
+test('settings and AI switch directly and retain the settings section', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await settled(page, 'settings');
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name: '常规', exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: '常规', exact: true }),
+  ).toBeVisible();
+  const transitions = await page.evaluate(async () => {
+    const island = document.querySelector('.primary-island')!;
+    const modes: string[] = [];
+    const observer = new MutationObserver(() =>
+      modes.push(island.getAttribute('data-mode')!),
+    );
+    observer.observe(island, {
+      attributes: true,
+      attributeFilter: ['data-mode'],
+    });
+    (document.querySelector('[data-ai-trigger]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 800));
+    observer.disconnect();
+    return modes;
+  });
+  await settled(page, 'ai');
+  expect(transitions).not.toContain('home');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await settled(page, 'settings');
+  await expect(
+    page.getByRole('heading', { name: '常规', exact: true }),
+  ).toBeFocused();
+  await openAi(page);
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await settled(page, 'home');
+});
+
+test('rapid reversals continue from the current pose; all three views and hidden descendants settle correctly', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  const frames = await page.evaluate(async () => {
+    const island = document.querySelector<HTMLElement>('.primary-island')!;
+    const samples: {
+      t: number;
+      mode: string;
+      w: number;
+      h: number;
+      x: number;
+      y: number;
+      busy: boolean;
+      opacity: number;
+    }[] = [];
+    const click = (label: string) =>
+      (
+        document.querySelector(
+          `[data-slot=sidebar-footer] button[aria-label="${label}"]`,
+        ) as HTMLButtonElement
+      ).click();
+    const start = performance.now();
+    let one = false,
+      two = false,
+      three = false;
+    click('AI 助手');
+    while (performance.now() - start < 1250) {
+      await new Promise(requestAnimationFrame);
+      const t = performance.now() - start;
+      if (t > 130 && !one) {
+        click('设置');
+        one = true;
+      }
+      if (t > 245 && !two) {
+        click('AI 助手');
+        two = true;
+      }
+      if (t > 350 && !three) {
+        click('AI 助手');
+        three = true;
+      }
+      const r = island.getBoundingClientRect();
+      samples.push({
+        t,
+        mode: island.dataset.mode!,
+        w: r.width,
+        h: r.height,
+        x: r.x,
+        y: r.y,
+        busy: island.dataset.morphing === 'true',
+        opacity: Number(
+          getComputedStyle(island.querySelector('.primary-ai')!).opacity,
+        ),
+      });
+    }
+    return samples;
+  });
+  await settled(page, 'ai');
+  await writeFile(
+    info.outputPath('frames.json'),
+    JSON.stringify(frames, null, 2),
+  );
+  expect(frames.filter((f) => f.busy).length).toBeGreaterThan(5);
+  expect(frames.some((f) => f.opacity > 0 && f.opacity < 1)).toBe(true);
+  for (const f of frames) {
+    expect(f.w).toBeGreaterThan(100);
+    expect(f.h).toBeGreaterThan(20);
+    expect(f.x).toBeGreaterThanOrEqual(0);
+    expect(f.y).toBeGreaterThanOrEqual(0);
+  }
+  // Catch a one-frame snap back to the search/settings destination on reversal.
+  for (let n = 1; n < frames.length; n++)
+    if (frames[n]!.t - frames[n - 1]!.t < 45) {
+      expect(Math.abs(frames[n]!.w - frames[n - 1]!.w)).toBeLessThan(180);
+      expect(Math.abs(frames[n]!.h - frames[n - 1]!.h)).toBeLessThan(180);
+    }
+  expect(
+    await page
+      .locator('.primary-home')
+      .evaluate((n) => n.hasAttribute('inert')),
+  ).toBe(true);
+  expect(
+    await page
+      .locator('.primary-settings')
+      .evaluate((n) => n.hasAttribute('inert')),
+  ).toBe(true);
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await settled(page, 'home');
+  expect(
+    await page.locator('.primary-ai').evaluate((n) => n.hasAttribute('inert')),
+  ).toBe(true);
+});
+
+test('IME delays the latest destination; IME and consumed Escape never close AI', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('input[name=q]').dispatchEvent('compositionstart');
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(shell(page)).toHaveAttribute('data-mode', 'home');
+  await page.locator('input[name=q]').dispatchEvent('compositionend');
+  await settled(page, 'settings');
+  await openAi(page);
+  await ai(page).dispatchEvent('compositionstart');
+  await page.keyboard.press('Escape');
+  await settled(page, 'ai');
+  await ai(page).dispatchEvent('compositionend');
+  await ai(page).evaluate((n) => {
+    const e = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    e.preventDefault();
+    n.dispatchEvent(e);
+  });
+  await settled(page, 'ai');
+  await page.keyboard.press('Escape');
+  await settled(page, 'home');
+});
+
+for (const theme of ['dark', 'light'])
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 640 },
+  ])
+    test(`bounded ${theme} island at ${viewport.width}x${viewport.height} supports resize and reduced motion`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({
+        reducedMotion: 'reduce',
+        colorScheme: theme as 'dark' | 'light',
+      });
+      await page.addInitScript(
+        ({ key, theme }) =>
+          localStorage.setItem(
+            key,
+            JSON.stringify({ themeMode: theme, onlineSuggestions: false }),
+          ),
+        { key: PREFERENCES_KEY, theme },
+      );
+      await page.goto('/');
+      await openAi(page);
+      await expect(page.locator('.primary-ai')).toHaveCSS(
+        'transition-duration',
+        '0s',
+      );
+      const bounds = await shell(page).boundingBox();
+      const canvas = await page.locator('#search-canvas').boundingBox();
+      expect(
+        Math.abs(
+          bounds!.x + bounds!.width / 2 - (canvas!.x + canvas!.width / 2),
+        ),
+      ).toBeLessThan(1);
+      expect(
+        Math.abs(bounds!.y + bounds!.height / 2 - viewport.height / 2),
+      ).toBeLessThan(1);
+      expect(bounds!.width).toBeLessThanOrEqual(672);
+      expect(bounds!.height).toBeLessThanOrEqual(viewport.height * 0.85 + 1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(viewport.width);
+      expect(
+        await page
+          .getByRole('region', { name: 'AI 助手内容' })
+          .evaluate(
+            (n) => n.clientHeight > 0 && n.scrollWidth <= n.clientWidth,
+          ),
+      ).toBe(true);
+      if (viewport.width < 768) {
+        await page
+          .getByRole('button', { name: '打开资源导航', exact: true })
+          .click();
+        await expect(
+          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(
+          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        ).toBeHidden();
+        await settled(page, 'ai');
+        await page
+          .getByRole('button', { name: '打开资源导航', exact: true })
+          .click();
+        await page.getByRole('button', { name: '设置', exact: true }).click();
+        await settled(page, 'settings');
+        await openAi(page);
+      }
+      await page.screenshot({
+        path: `.output/ai-island/${theme}-${viewport.width}-${test.info().project.name}.png`,
+      });
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await expect(shell(page)).toHaveAttribute('data-ai-settled', '');
+      await expect
+        .poll(async () => {
+          const b = await shell(page).boundingBox();
+          return Math.round(b!.y + b!.height / 2);
+        })
+        .toBe(300);
+      await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+      await settled(page, 'home');
+      await expect(page.locator('input[name=q]')).toBeFocused();
+      expect(
+        await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          document.documentElement.scrollHeight,
+        ]),
+      ).toEqual([1000, 600]);
+    });
+
+test('AI morph reads minified seconds as 600ms and reaches a real intermediate size', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty('--motion-island', '.6s'),
+  );
+  const initial = (await shell(page).boundingBox())!.width;
+  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await expect
+    .poll(() =>
+      shell(page).evaluate((n) =>
+        n.getAnimations().some((a) => a.effect?.getTiming().duration === 600),
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(async () => {
+      const width = (await shell(page).boundingBox())!.width;
+      return width > initial + 1 && width < 671;
+    })
+    .toBe(true);
+  await settled(page, 'ai');
+});

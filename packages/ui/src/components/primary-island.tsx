@@ -4,38 +4,45 @@ import { motionCurve, motionTiming } from '../lib/motion';
 import { createPortal } from 'react-dom';
 import { useReducedMotion } from '../lib/category-motion';
 
+export type IslandMode = 'home' | 'settings' | 'ai';
+
 // A single persistent shell avoids remounting the IME input or scaling its text.
-export function SettingsIsland({
-  expanded,
+export function PrimaryIsland({
+  mode,
   busy,
   onSettled,
   onPlay,
   home,
   settings,
+  ai,
 }: {
-  expanded: boolean;
+  mode: IslandMode;
   busy: boolean;
-  onSettled: (expanded: boolean) => void;
-  onPlay: (expanded: boolean) => void;
+  onSettled: (mode: IslandMode) => void;
+  onPlay: (mode: IslandMode) => void;
   home: ReactNode;
   settings: ReactNode;
+  ai: ReactNode;
 }) {
+  const expanded = mode !== 'home';
   const slot = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const destination = useRef<HTMLDivElement>(null);
+  const aiDestination = useRef<HTMLDivElement>(null);
   const animation = useRef<ReturnType<typeof animate> | null>(null);
   const playbackFrame = useRef<number | null>(null);
   const sequence = useRef(0);
-  const previous = useRef(expanded);
+  const previous = useRef(mode);
   const reduce = useReducedMotion();
 
   useLayoutEffect(() => {
     const node = shell.current;
     const anchor = slot.current;
     const target = destination.current;
-    if (!node || !anchor || !target) return;
+    const aiTarget = aiDestination.current;
+    if (!node || !anchor || !target || !aiTarget) return;
     function move(instant = false) {
-      if (!node || !anchor || !target) return;
+      if (!node || !anchor || !target || !aiTarget) return;
       const version = ++sequence.current;
       if (playbackFrame.current !== null)
         cancelAnimationFrame(playbackFrame.current);
@@ -45,8 +52,12 @@ export function SettingsIsland({
       animation.current = null;
       // Capture the settled viewport pose before releasing its CSS constraints.
       node.removeAttribute('data-settings-settled');
+      node.removeAttribute('data-ai-settled');
       const homeBounds = anchor.getBoundingClientRect();
       const settingsBounds = target.getBoundingClientRect();
+      const aiBounds = aiTarget.getBoundingClientRect();
+      node.style.setProperty('--ai-viewport-height', `${aiBounds.height}px`);
+      node.style.setProperty('--ai-viewport-width', `${aiBounds.width}px`);
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
       // Lay out settings at their destination height throughout either direction.
       // The moving shell clips the unrevealed content instead of compressing it.
@@ -54,7 +65,12 @@ export function SettingsIsland({
         '--settings-viewport-height',
         `${settingsBounds.height}px`,
       );
-      const bounds = expanded ? settingsBounds : homeBounds;
+      const bounds =
+        mode === 'settings'
+          ? settingsBounds
+          : mode === 'ai'
+            ? aiBounds
+            : homeBounds;
       const height = expanded
         ? bounds.height
         : Number.parseFloat(
@@ -77,7 +93,7 @@ export function SettingsIsland({
         playbackFrame.current = null;
         // No layout reads or React commit between the CSS and WAAPI starts.
         node.setAttribute('data-playing', 'true');
-        onPlay(expanded);
+        onPlay(mode);
         const next = animate(
           node,
           {
@@ -98,7 +114,9 @@ export function SettingsIsland({
           // while that content is still invisible. Reversals cancel these
           // promises, and the sequence guard leaves the newer playback intact.
           const content = [
-            ...node.querySelectorAll('.primary-home, .primary-settings'),
+            ...node.querySelectorAll(
+              '.primary-home, .primary-settings, .primary-ai',
+            ),
           ].flatMap((layer) => layer.getAnimations());
           await Promise.allSettled(content.map((effect) => effect.finished));
           if (sequence.current !== version || animation.current !== next)
@@ -106,11 +124,15 @@ export function SettingsIsland({
           animation.current = null;
           // Stable settings share the destination's responsive viewport insets.
           // No pixel offset remains tied to the movable home/search anchor.
-          if (expanded) node.setAttribute('data-settings-settled', '');
+          if (expanded)
+            node.setAttribute(
+              mode === 'settings' ? 'data-settings-settled' : 'data-ai-settled',
+              '',
+            );
           for (const property of ['position', 'left', 'top', 'width', 'height'])
             node.style.removeProperty(property);
           if (!expanded) node.style.removeProperty('--home-width');
-          onSettled(expanded);
+          onSettled(mode);
         });
       };
       // Start against a fresh rendering tick, rather than a timeline sampled
@@ -130,19 +152,31 @@ export function SettingsIsland({
       }
     }
     if (
-      previous.current !== expanded ||
+      previous.current !== mode ||
       animation.current ||
       playbackFrame.current !== null
     )
       move();
-    previous.current = expanded;
+    previous.current = mode;
     const resized = () => {
-      if (expanded && node.hasAttribute('data-settings-settled')) {
+      if (
+        expanded &&
+        (node.hasAttribute('data-settings-settled') ||
+          node.hasAttribute('data-ai-settled'))
+      ) {
         // Outer geometry follows CSS immediately; only the clipped content's
         // target height needs refreshing when the viewport itself resizes.
         node.style.setProperty(
           '--settings-viewport-height',
           `${target.getBoundingClientRect().height}px`,
+        );
+        node.style.setProperty(
+          '--ai-viewport-height',
+          `${aiTarget.getBoundingClientRect().height}px`,
+        );
+        node.style.setProperty(
+          '--ai-viewport-width',
+          `${aiTarget.getBoundingClientRect().width}px`,
         );
       } else if (
         expanded ||
@@ -163,7 +197,13 @@ export function SettingsIsland({
       anchorWidth = anchor.clientWidth;
       // Anchor changes can retarget an in-flight morph, but settled settings
       // never need a position correction when a search preset changes.
-      if (!canvasChanged && node.hasAttribute('data-settings-settled')) return;
+      if (
+        !canvasChanged &&
+        expanded &&
+        !animation.current &&
+        playbackFrame.current === null
+      )
+        return;
       resized();
     });
     observer.observe(canvas);
@@ -173,7 +213,7 @@ export function SettingsIsland({
       observer.disconnect();
       window.removeEventListener('resize', resized);
     };
-  }, [expanded, reduce, onSettled, onPlay]);
+  }, [mode, expanded, reduce, onSettled, onPlay]);
   useLayoutEffect(() => {
     // Keep the height until React commits the latest settled home state too;
     // removing it in the animation promise briefly leaves a morphing layer at 0px.
@@ -182,8 +222,12 @@ export function SettingsIsland({
       !busy &&
       !animation.current &&
       playbackFrame.current === null
-    )
+    ) {
       shell.current?.style.removeProperty('--settings-viewport-height');
+      // A hidden absolute AI layer must not extend the home canvas's overflow.
+      shell.current?.style.removeProperty('--ai-viewport-height');
+      shell.current?.style.removeProperty('--ai-viewport-width');
+    }
     if (!busy && !animation.current && playbackFrame.current === null)
       shell.current?.removeAttribute('data-playing');
   }, [expanded, busy]);
@@ -202,17 +246,25 @@ export function SettingsIsland({
   return (
     <>
       {createPortal(
-        <div
-          ref={destination}
-          className="settings-destination"
-          aria-hidden="true"
-        />,
+        <>
+          <div
+            ref={destination}
+            className="settings-destination"
+            aria-hidden="true"
+          />
+          <div
+            ref={aiDestination}
+            className="ai-destination"
+            aria-hidden="true"
+          />
+        </>,
         document.body,
       )}
       <div ref={slot} className="primary-island-slot">
         <div
           ref={shell}
           className="primary-island"
+          data-mode={mode}
           data-expanded={expanded}
           data-morphing={busy}
           data-testid="primary-island"
@@ -228,13 +280,21 @@ export function SettingsIsland({
           </div>
           <div
             className="primary-settings"
-            data-active={expanded}
-            aria-hidden={!expanded || undefined}
-            inert={!expanded || busy}
+            data-active={mode === 'settings'}
+            aria-hidden={mode !== 'settings' || undefined}
+            inert={mode !== 'settings' || busy}
             role="region"
             aria-label="设置中心"
           >
             {settings}
+          </div>
+          <div
+            className="primary-ai"
+            data-active={mode === 'ai'}
+            aria-hidden={mode !== 'ai' || undefined}
+            inert={mode !== 'ai' || busy}
+          >
+            {ai}
           </div>
         </div>
       </div>

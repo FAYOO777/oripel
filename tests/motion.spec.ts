@@ -295,7 +295,9 @@ test('reduced motion skips handoff delays, including when enabled midway', async
     'data-content-phase',
     'idle',
   );
-  await expect(page.getByText('常规设置内容将在后续提供。')).toBeVisible();
+  await expect(
+    page.getByRole('switch', { name: '在线搜索建议', exact: true }),
+  ).toBeVisible();
   await returnHome(page);
   await page.getByRole('tab', { name: '设计', exact: true }).click();
   await expect(page.locator('[data-category-viewport]')).toHaveAttribute(

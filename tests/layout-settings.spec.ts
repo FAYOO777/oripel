@@ -47,7 +47,9 @@ test('search width changes preview / homepage without moving expanded settings',
     '540px',
   );
   await enterSettings(page);
-  await page.getByRole('tab', { name: '布局', exact: true }).click();
+  await page
+    .getByRole('region', { name: '布局', exact: true })
+    .scrollIntoViewIfNeeded();
   const navigation = page.getByRole('radiogroup', {
     name: '导航岛宽度',
     exact: true,
@@ -134,8 +136,13 @@ test('search width changes preview / homepage without moving expanded settings',
   await enterSettings(page);
   expect(await geometry()).toEqual(baseline);
   await expect(
-    page.getByRole('tab', { name: '布局', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true');
+    page
+      .getByRole('navigation', { name: '设置导航' })
+      .getByRole('button', { name: '外观', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('region', { name: '布局', exact: true }),
+  ).toBeVisible();
   await navigation.getByRole('radio', { name: '宽敞', exact: true }).click();
   await expect(island).toHaveCSS('width', `${1920 - 304 - 8}px`);
   await expect.poll(async () => (await geometry()).left).toBe(304);

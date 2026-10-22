@@ -1122,6 +1122,7 @@
   .primary-island,
   .primary-home,
   .primary-settings,
+  .primary-ai,
   .primary-island-surface,
   .settings-page,
   .settings-subpanel,
@@ -1332,5 +1333,65 @@ html[data-theme-reveal]::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-theme: 0ms;
+  }
+}
+
+/* AI is a third view of the persistent primary island, within the main canvas. */
+.ai-destination,
+.primary-island[data-ai-settled] {
+  position: fixed;
+  inset: 0 0 0 var(--navigation-width);
+  width: min(42rem, calc(100vw - var(--navigation-width) - 2rem));
+  height: min(48rem, 85dvh, calc(100dvh - 2rem));
+  margin: auto;
+}
+.ai-destination {
+  visibility: hidden;
+  pointer-events: none;
+}
+.primary-ai {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--ai-viewport-width, 100%);
+  height: var(--ai-viewport-height, 100%);
+  overflow: clip;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-island-half) var(--motion-ease),
+    visibility 0s linear var(--motion-island-half);
+}
+.search-stage[data-island-view='ai'] .primary-ai {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--motion-island-half) var(--motion-ease)
+      var(--motion-island-half),
+    visibility 0s linear var(--motion-island-half);
+}
+.search-stage[data-island-view='ai'] .primary-home {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-island-half) var(--motion-ease),
+    visibility 0s linear var(--motion-island-half);
+}
+.search-stage[data-island-view='ai'] .primary-island-surface {
+  visibility: visible;
+}
+.search-stage[data-island-view='ai'] .primary-home .search-island {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.search-stage[data-island-view='ai'] > .search-greeting {
+  opacity: 0;
+  transition-delay: 0s;
+}
+@media (max-width: 767px) {
+  .ai-destination,
+  .primary-island[data-ai-settled] {
+    left: 0;
+    width: calc(100vw - 2rem);
   }
 }

@@ -41,7 +41,15 @@ async function selectPage(page: Page, name: string) {
     .getByRole('navigation', { name: '设置导航' })
     .getByRole('button', { name: section, exact: true })
     .click();
-  if (name !== section)
+  if (section === '外观')
+    await page
+      .getByRole('region', {
+        name:
+          name === '主题' ? '界面主题' : name === '布局' ? '布局' : '画布背景',
+        exact: true,
+      })
+      .scrollIntoViewIfNeeded();
+  else if (name !== section)
     await page.getByRole('tab', { name, exact: true }).click();
   await expect(
     page.getByRole('heading', { name: section, exact: true }),
@@ -76,7 +84,7 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
           shell.dataset.expanded === 'true'
             ? returnButton
             : (document.querySelector<HTMLButtonElement>(
-                '[data-slot=sidebar-footer] button',
+                '[data-slot=sidebar-footer] button[aria-label="设置"]',
               ) ?? returnButton);
         if (!button) throw new Error('Missing settings toggle');
         button.click();
@@ -113,25 +121,20 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
           const bounds = shell.getBoundingClientRect();
           const inner = settings.getBoundingClientRect();
           const wallpaper = getComputedStyle(
-            document.querySelector('.start-page > [data-home-wallpaper]')!,
+            document.querySelector('.start-page > [data-home-wallpaper]') ??
+              document.querySelector('.start-page')!,
           );
           const active = settings.querySelector(
             '.settings-page[data-active=true]',
           )!;
           const scroll = [
             ...active.querySelectorAll<HTMLElement>(
-              '.settings-controls-scroll, .settings-page-scroll, .website-order',
+              '.settings-controls-scroll [data-slot=scroll-area-viewport], .settings-page-scroll',
             ),
           ]
             .filter((n) => !n.closest('.settings-subpanel[data-active=false]'))
             .map((n) => ({
-              name: [...n.classList].find((c) =>
-                [
-                  'settings-controls-scroll',
-                  'settings-page-scroll',
-                  'website-order',
-                ].includes(c),
-              )!,
+              name: n.getAttribute('aria-label') ?? n.className,
               client: n.clientHeight,
               content: n.scrollHeight,
               overflow: n.scrollHeight > n.clientHeight + 1,
@@ -208,12 +211,12 @@ for (const viewport of viewports) {
         .evaluate((n) =>
           [
             ...n.querySelectorAll<HTMLElement>(
-              '.settings-controls-scroll, .settings-page-scroll, .website-order',
+              '.settings-controls-scroll [data-slot=scroll-area-viewport], .settings-page-scroll',
             ),
           ]
             .filter((n) => !n.closest('.settings-subpanel[data-active=false]'))
             .map((n) => ({
-              name: n.classList[0]!,
+              name: n.getAttribute('aria-label') ?? n.className,
               overflow: n.scrollHeight > n.clientHeight + 1,
             })),
         );
@@ -305,9 +308,9 @@ test('target height follows viewport resizes, and genuinely long controls still 
       .toBe(viewport.height - 16);
   }
   for (const [name, selector] of [
-    ['壁纸', '.settings-subpanel[data-active=true] .settings-controls-scroll'],
-    ['网站管理', '.settings-subpanel[data-active=true] .website-order'],
-    ['书签', '.settings-page-scroll'],
+    ['壁纸', '[data-slot=scroll-area-viewport][aria-label="外观设置内容"]'],
+    ['网站管理', '[data-slot=scroll-area-viewport][aria-label="网站管理内容"]'],
+    ['书签', '[data-slot=scroll-area-viewport][aria-label="书签管理内容"]'],
   ]) {
     await selectPage(page, name!);
     const scroll = page
@@ -316,7 +319,7 @@ test('target height follows viewport resizes, and genuinely long controls still 
     await scroll.evaluate((n) => {
       const content = document.createElement('div');
       content.style.height = '2000px';
-      n.append(content);
+      (n.firstElementChild ?? n).append(content);
     });
     await scroll.hover();
     await page.mouse.wheel(0, 650);
@@ -326,7 +329,7 @@ test('target height follows viewport resizes, and genuinely long controls still 
       .poll(() => scroll.evaluate((n) => n.scrollTop))
       .toBeGreaterThan(0);
     expect(await scroll.evaluate((n) => getComputedStyle(n).overflowY)).toBe(
-      'auto',
+      'scroll',
     );
   }
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(

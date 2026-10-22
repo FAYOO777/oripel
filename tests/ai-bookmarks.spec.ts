@@ -341,6 +341,14 @@ const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{
       .getByRole('button', { name: '打开资源导航', exact: true })
       .click();
   await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
   await page
     .getByLabel('管理请求', { exact: true })
     .fill('仅处理我指定的一条书签');
@@ -369,6 +377,9 @@ for (const c of cases)
     const requests = await fixture(page, c.patch);
     const before = await state(page);
     expect(before.calls).toHaveLength(0);
+    await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+    await expect(page.getByLabel('AI 结果')).toContainText('尚未执行');
+    expect(requests).toHaveLength(1);
     const content = JSON.stringify(requests);
     expect(content).not.toContain('example.invalid/audit');
     expect(content).not.toContain('github.com');
@@ -465,12 +476,17 @@ test('issued native write waits for verification; Escape and key changes cannot 
     page.getByRole('button', { name: '正在核对书签结果' }),
   ).toBeDisabled();
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
   await expect(
-    page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
+    page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Close', exact: true }),
-  ).toHaveCount(0);
+    page.getByRole('button', { name: '返回搜索', exact: true }),
+  ).toBeDisabled();
   await page.evaluate(() => {
     (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
   });

@@ -111,7 +111,7 @@ async function recordStartup(
       try {
         const toggle = expanded
           ? document.querySelector<HTMLButtonElement>(
-              '[data-slot=sidebar-footer] button',
+              '[data-slot=sidebar-footer] button[aria-label="设置"]',
             )
           : shell.querySelector<HTMLButtonElement>(
               '.settings-page[data-active=true] .settings-page-header button:last-child',
@@ -174,7 +174,7 @@ test('reversing during preparation cancels stale playback without losing home in
   const waiting = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>('.primary-island')!;
     const toggle = document.querySelector<HTMLButtonElement>(
-      '[data-slot=sidebar-footer] button',
+      '[data-slot=sidebar-footer] button[aria-label="设置"]',
     )!;
     const height = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,

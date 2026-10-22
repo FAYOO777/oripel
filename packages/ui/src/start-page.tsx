@@ -1,4 +1,4 @@
-import { AiAssistant } from './components/ai-assistant';
+import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
 import type { BookmarkSource } from '@fff/core/bookmarks';
 import { BookmarkProvider } from './lib/bookmark-provider';
@@ -19,7 +19,7 @@ import {
   SettingsContent,
   type SettingsPage,
 } from './components/settings-content';
-import { SettingsIsland } from './components/settings-island';
+import { PrimaryIsland, type IslandMode } from './components/primary-island';
 import { SearchBox } from './components/search-box';
 import { PreferenceSaveNotice } from './components/preference-save-notice';
 import { ResourceLayout } from './components/resource-sidebar';
@@ -128,41 +128,82 @@ function StartPageContent({
       return { background: legacyBackground(next), backgroundSettings: next };
     });
   }, [wallpaper.missingId, updatePreferences]);
-  const [aiOpen, setAiOpen] = useState(false);
+  const [mode, setMode] = useState<IslandMode>('home');
+  const modeRef = useRef<IslandMode>('home');
+  const ai = useRef<AiAssistantHandle>(null);
+  const searchSelection = useRef<{
+    start: number | null;
+    end: number | null;
+    direction: 'forward' | 'backward' | 'none' | null;
+  } | null>(null);
+  const settings = mode === 'settings';
   const [hasQuery, setHasQuery] = useState(false);
-  const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<SettingsPage>('appearance');
   const stage = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
-  const presentedSettings = useRef(false);
+  const presentedMode = useRef<IslandMode>('home');
   // Logical state prepares content/accessibility first. Only this playback
-  // boundary changes the CSS targets, after SettingsIsland finishes layout.
-  const play = useCallback((expanded: boolean) => {
-    presentedSettings.current = expanded;
-    const view = expanded ? 'settings' : 'home';
+  // boundary changes the CSS targets, after PrimaryIsland finishes layout.
+  const play = useCallback((view: IslandMode) => {
+    presentedMode.current = view;
     navigation.current?.setAttribute('data-island-view', view);
     stage.current?.setAttribute('data-island-view', view);
   }, []);
   const bindNavigation = useCallback((node: HTMLDivElement | null) => {
     navigation.current = node;
     // The mobile Sheet can remount independently of an island transition.
-    node?.setAttribute(
-      'data-island-view',
-      presentedSettings.current ? 'settings' : 'home',
-    );
+    node?.setAttribute('data-island-view', presentedMode.current);
   }, []);
   const composing = useRef(false);
-  const pendingSettings = useRef(false);
-  const toggleSettings = useCallback(() => {
+  const pendingMode = useRef<IslandMode | null>(null);
+  const requestMode = useCallback((next: IslandMode) => {
     if (composing.current) {
-      pendingSettings.current = true;
+      pendingMode.current = next;
       return;
     }
+    pendingMode.current = null;
+    if (next === modeRef.current) return;
+    if (modeRef.current === 'ai' && !ai.current?.prepareLeave()) return;
+    if (modeRef.current === 'home' && !searchSelection.current) {
+      const input = document.querySelector<HTMLInputElement>('input[name=q]');
+      if (input)
+        searchSelection.current = {
+          start: input.selectionStart,
+          end: input.selectionEnd,
+          direction: input.selectionDirection,
+        };
+    }
+    modeRef.current = next;
     setBusy(true);
-    setSettings((value) => !value);
+    setMode(next);
   }, []);
-  const settled = useCallback(() => setBusy(false), []);
+  const toggleSettings = useCallback(() => {
+    requestMode(
+      (pendingMode.current ?? modeRef.current) === 'settings'
+        ? 'home'
+        : 'settings',
+    );
+  }, [requestMode]);
+  const closeAi = useCallback(() => requestMode('home'), [requestMode]);
+  const settled = useCallback((view: IslandMode) => {
+    if (modeRef.current === view) setBusy(false);
+  }, []);
+  useEffect(() => {
+    if (busy) return;
+    if (mode === 'ai') ai.current?.focusInitial();
+    if (mode === 'home' && searchSelection.current) {
+      const saved = searchSelection.current;
+      searchSelection.current = null;
+      const input = document.querySelector<HTMLInputElement>('input[name=q]');
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(
+        saved.start,
+        saved.end,
+        saved.direction ?? undefined,
+      );
+    }
+  }, [mode, busy]);
   return (
     <HomeCanvas
       background={preferences.background}
@@ -182,23 +223,25 @@ function StartPageContent({
           </Button>
         </div>
       )}
-      <AiAssistant service={aiService} open={aiOpen} onOpenChange={setAiOpen} />
       <ResourceLayout
         navigationRef={bindNavigation}
         settings={settings}
+        aiActive={mode === 'ai'}
         busy={busy}
         settingsPage={page}
         onSettingsPage={setPage}
         onManageSites={() => {
           setPage('sites');
-          toggleSettings();
+          requestMode('settings');
         }}
         footer={
           <>
             <SidebarMenuButton
               data-ai-trigger
               aria-label="AI 助手"
-              onClick={() => setAiOpen(true)}
+              isActive={mode === 'ai'}
+              aria-current={mode === 'ai' ? 'page' : undefined}
+              onClick={() => requestMode('ai')}
             >
               <Sparkles className="text-muted-foreground" />
               <span>AI 助手</span>
@@ -220,15 +263,15 @@ function StartPageContent({
         {(viewing) => (
           <main
             id="search-canvas"
-            data-type-to-search={settings || busy || aiOpen ? undefined : ''}
+            data-type-to-search={mode !== 'home' || busy ? undefined : ''}
             className="relative min-h-svh min-w-0 flex-1"
             tabIndex={-1}
           >
             {!settings && <PreferenceSaveNotice className="home-save-notice" />}
             <div
-              aria-hidden={settings || undefined}
-              inert={settings}
-              className={`absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden ${settings ? 'invisible' : ''}`}
+              aria-hidden={mode !== 'home' || undefined}
+              inert={mode !== 'home'}
+              className={`absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden ${mode !== 'home' ? 'invisible' : ''}`}
             >
               <SidebarTrigger
                 aria-label="打开资源导航"
@@ -239,32 +282,40 @@ function StartPageContent({
               ref={stage}
               data-search-background
               className="search-stage space-y-6"
+              onCompositionStartCapture={() => {
+                composing.current = true;
+              }}
+              onCompositionEndCapture={() => {
+                composing.current = false;
+                const next = pendingMode.current;
+                if (next !== null)
+                  queueMicrotask(() => {
+                    if (pendingMode.current === next) requestMode(next);
+                  });
+              }}
             >
               <HomeGreeting
                 data-search-background
                 data-hidden={hasQuery}
-                aria-hidden={hasQuery || settings}
+                aria-hidden={hasQuery || mode !== 'home'}
               />
-              <SettingsIsland
-                expanded={settings}
+              <PrimaryIsland
+                mode={mode}
                 busy={busy}
                 onSettled={settled}
                 onPlay={play}
+                ai={
+                  <AiAssistant
+                    ref={ai}
+                    service={aiService}
+                    active={mode === 'ai' && !busy}
+                    onRequestClose={closeAi}
+                  />
+                }
                 home={
-                  <div
-                    onCompositionStartCapture={() => {
-                      composing.current = true;
-                    }}
-                    onCompositionEndCapture={() => {
-                      composing.current = false;
-                      if (pendingSettings.current) {
-                        pendingSettings.current = false;
-                        queueMicrotask(toggleSettings);
-                      }
-                    }}
-                  >
+                  <div>
                     <SearchBox
-                      active={!settings && !busy && !aiOpen}
+                      active={mode === 'home' && !busy}
                       engineId={preferences.engine}
                       onlineSuggestions={preferences.onlineSuggestions}
                       suggestionTransport={suggestionTransport}
@@ -280,7 +331,7 @@ function StartPageContent({
                   <div className="settings-with-notice">
                     <SettingsContent
                       page={page}
-                      active={settings && !busy && !aiOpen}
+                      active={settings && !busy}
                       visible={settings}
                       preferences={preferences}
                       previewCategory={viewing}

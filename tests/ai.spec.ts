@@ -304,7 +304,15 @@ const testAi=createAiService({read:async()=>sessionStorage.getItem('test-only-ai
 }
 async function open(page: Page) {
   await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
-  return page.getByRole('dialog', { name: 'DeepSeek AI 助手' });
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  return page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true });
 }
 async function save(page: Page) {
   await page.getByLabel('DeepSeek API Key', { exact: true }).fill(secret);
@@ -418,7 +426,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.keyboard.press('Escape');
     await pending!.fulfill({ json: completion(intent()) });
     await expect(
-      page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
+      page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true }),
     ).toBeHidden();
     await expect(page.locator('input[name=q]')).toBeVisible();
     expect(
@@ -436,7 +444,7 @@ for (const theme of ['dark', 'light'] as const) {
       path: `.output/ai/narrow-${theme}-${test.info().project.name}.png`,
     });
     await expect(
-      page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
+      page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true }),
     ).toHaveCSS(
       'color',
       theme === 'dark' ? 'oklch(0.985 0 0)' : 'oklch(0.145 0 0)',
@@ -763,7 +771,7 @@ test('save failure is never success, cannot repeat confirmation, and uses explic
   expect(await persistedNavigation(page)).toEqual(before);
   await page.evaluate(() => Reflect.get(window, 'restoreAiStorage')());
   await page
-    .getByRole('dialog', { name: 'DeepSeek AI 助手' })
+    .getByRole('region', { name: 'DeepSeek AI 助手', exact: true })
     .getByRole('button', { name: '重试保存' })
     .click();
   await expect(page.getByLabel('AI 结果')).toContainText('修改已通过重试保存');

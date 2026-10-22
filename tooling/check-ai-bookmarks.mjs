@@ -8,7 +8,9 @@ import { pathToFileURL } from 'node:url';
 import * as fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const root = resolve('.output/ai-bookmarks');
+const root = resolve(
+  process.env.FFF_AI_EXTENSION_TEST_OUTPUT ?? '.output/ai-bookmarks',
+);
 await fs.mkdir(root, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn) {
@@ -80,7 +82,9 @@ async function workflow(evaluate, visit, browser, setIntent) {
   const open = async () => {
     await click('AI 助手');
     await until(() =>
-      evaluate("Boolean(document.querySelector('#ai-request'))"),
+      evaluate(
+        "document.querySelector('.primary-island').dataset.mode==='ai'&&document.querySelector('.primary-island').dataset.morphing==='false'",
+      ),
     );
   };
   const text = () =>
@@ -185,8 +189,14 @@ async function workflow(evaluate, visit, browser, setIntent) {
     prefs,
   );
   // Read the actual rendered navigation tree after native onChanged/onMoved.
-  await evaluate("document.querySelector('[data-slot=dialog-close]').click()");
-  await until(() => evaluate("!document.querySelector('[role=dialog]')"));
+  await evaluate(
+    "Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='返回搜索').click()",
+  );
+  await until(() =>
+    evaluate(
+      "document.querySelector('.primary-island').dataset.mode==='home'&&document.querySelector('.primary-island').dataset.morphing==='false'",
+    ),
+  );
   for (const folder of [fixture.parent, fixture.folder, fixture.work]) {
     await evaluate(
       `(()=>{const row=document.querySelector('[data-folder="'+${JSON.stringify(folder.id)}+'"]');const b=row?.querySelector('button[aria-expanded]');if(!b)throw Error('Missing native tree folder');if(b.getAttribute('aria-expanded')==='false')b.click();})()`,

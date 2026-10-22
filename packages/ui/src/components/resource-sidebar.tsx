@@ -506,6 +506,7 @@ export function ResourceLayout({
   children,
   footer,
   settings,
+  aiActive = false,
   busy,
   settingsPage,
   onSettingsPage,
@@ -515,6 +516,7 @@ export function ResourceLayout({
   children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
+  aiActive?: boolean;
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
@@ -542,7 +544,13 @@ export function ResourceLayout({
         asChild
         className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
       >
-        <a href="#search-canvas">{settings ? '跳到设置内容' : '跳到搜索'}</a>
+        <a href="#search-canvas">
+          {settings
+            ? '跳到设置内容'
+            : aiActive
+              ? '跳到 AI 管理内容'
+              : '跳到搜索'}
+        </a>
       </Button>
       <Sidebar
         variant="floating"

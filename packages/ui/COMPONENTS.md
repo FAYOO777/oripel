@@ -205,7 +205,7 @@ Tabs／TabsTrigger 继续提供分类外观及键盘交互；CategoryTabs 补充
 
 底部设置入口改为首页／设置切换，不再打开原来的背景 Popover。设置导航复用 SidebarGroup、SidebarMenu、SidebarMenuButton；外观子页使用 Tabs；移动端沿用 Sidebar 的 Sheet、SidebarTrigger；原背景选择的 ToggleGroup、AspectRatio 与偏好保存保持可用，入口移到「外观 → 壁纸」。
 
-参考 Motion 的 [Modal: Shared Layout](https://motion.dev/examples/react-modal-shared-layout) 公开演示的连续形态变化。新增固定版本 `motion@14.3.0`，仅使用 `motion/mini`。这里没有复制付费示例源码，也没有将首页和设置做成两个分别淡入的外框：`SettingsIsland` 始终保留同一个外壳，测量首页锚点和设置目标区域，用 400ms、`[0.22, 0.9, 0.3, 1]` 曲线过渡实际位置及宽高，避免缩放搜索文字或卸载原生输入框。中断时从当前几何继续；窗口大小变化时重新对齐，减少动态效果偏好下立即到达目标。外壳几何测量与局部布局 CSS 属于本应用独有的组合需求。
+参考 Motion 的 [Modal: Shared Layout](https://motion.dev/examples/react-modal-shared-layout) 公开演示的连续形态变化。新增固定版本 `motion@14.3.0`，仅使用 `motion/mini`。这里没有复制付费示例源码，也没有将首页和设置做成两个分别淡入的外框：`PrimaryIsland` 始终保留同一个外壳，测量首页锚点和设置目标区域，用现有 600ms 与结构曲线过渡实际位置及宽高，避免缩放搜索文字或卸载原生输入框。中断时从当前几何继续；窗口大小变化时重新对齐，减少动态效果偏好下立即到达目标。外壳几何测量与局部布局 CSS 属于本应用独有的组合需求。
 
 首页导航和 SearchBox 保持挂载；隐藏内容立即设为 inert。设置期间只暂停首页搜索激活与快捷键，返回并完成转场后恢复原输入焦点及文本。组合输入期间请求切换会延后到 compositionend，测试只验证事件与 DOM 保留，不能代替 Zen 中真实输入法验证。分类、网站、书签动画及原有算法未改动；移动抽屉临时选中分类提升到 ResourceLayout 保存，避免抽屉关闭时丢失。
 
@@ -214,3 +214,9 @@ Tabs／TabsTrigger 继续提供分类外观及键盘交互；CategoryTabs 补充
 ## 设置中心第二阶段
 
 二级导航统一移动到右岛标题下，外观包含主题／布局／壁纸，网站与分类包含分类管理／网站管理。复用 Tabs 并组合移动胶囊与轻微内容过渡；没有增加右侧纵向导航。网站与分类管理已实现，数据兼容、组件来源与功能范围见 CONTENT-MANAGEMENT.md。新增官方 Select，其他表单及确认界面复用已有 Dialog、Input、Button；管理和 Motion Reorder 按需加载。第一阶段双岛几何与动画不变。
+
+## AI 管理岛容器
+
+搜索、设置和 AI 共用 `PrimaryIsland`，单一模式为 home／settings／ai，三个内容层持续挂载，不分别创建窗口或独立外框。AI 在导航右侧主区域居中，宽度上限 42rem，高度上限 48rem／85dvh，并保留视口边距；设置原有铺满右侧的几何不变。页头与输入区保留，正文复用 ScrollArea 及长网址换行约束。AI 使用普通 region，不使用 Dialog、遮罩或焦点圈定；窄屏资源导航抽屉仍只负责导航。
+
+所有切换走统一入口，组合输入延后、快速切换最后目标生效、隐藏层 inert；完成转场后才激活目标及恢复焦点。关闭 AI 复用原有清理，返回搜索；原生书签执行期间，返回与设置切换均不能绕过退出保护。内部 API 配置、计划预览、确认及结果 UI 未重新设计。详见 [AI.md](AI.md)，动效以 [MOTION.md](MOTION.md) 为准。
