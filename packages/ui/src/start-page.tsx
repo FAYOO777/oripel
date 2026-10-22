@@ -285,6 +285,9 @@ function StartPageContent({
                         })
                       }
                       onThemeChange={changeTheme}
+                      onOnlineSuggestionsChange={(onlineSuggestions) =>
+                        updatePreferences({ onlineSuggestions })
+                      }
                       onLayoutChange={(patch) =>
                         updatePreferences((current) => ({
                           layout: {

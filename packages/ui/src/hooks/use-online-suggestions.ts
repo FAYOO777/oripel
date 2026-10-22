@@ -16,20 +16,29 @@ export function useOnlineSuggestions(
   transport: SuggestionTransport,
 ) {
   const key = `${engine}:${query.trim()}`;
-  const [result, setResult] = useState<{ key: string; items: string[] }>({
+  const [result, setResult] = useState<{
+    enabled: boolean;
+    key: string;
+    items: string[];
+  }>({
+    enabled,
     key: '',
     items: [],
   });
+  // A privacy toggle starts a new session, even for the same engine/query.
+  // Clear completed results as well as cancelling pending work in effect cleanup.
+  if (result.enabled !== enabled) setResult({ enabled, key: '', items: [] });
   useEffect(() => {
     if (!enabled || !active || !canRequestSuggestions(query)) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void fetchOnlineSuggestions(engine, query, controller.signal, transport)
         .then((items) => {
-          if (!controller.signal.aborted) setResult({ key, items });
+          if (!controller.signal.aborted) setResult({ enabled, key, items });
         })
         .catch(() => {
-          if (!controller.signal.aborted) setResult({ key, items: [] });
+          if (!controller.signal.aborted)
+            setResult({ enabled, key, items: [] });
         });
     }, 250);
     return () => {
@@ -37,7 +46,10 @@ export function useOnlineSuggestions(
       controller.abort();
     };
   }, [query, engine, enabled, active, transport, key]);
-  return enabled && canRequestSuggestions(query) && result.key === key
+  return enabled &&
+    result.enabled === enabled &&
+    canRequestSuggestions(query) &&
+    result.key === key
     ? result.items
     : EMPTY;
 }

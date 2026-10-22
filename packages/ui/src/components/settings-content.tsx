@@ -37,6 +37,8 @@ const BookmarkManagement = lazy(() =>
   })),
 );
 import { Button } from './button';
+import { Label } from './label';
+import { Switch } from './switch';
 
 export type SettingsPage = 'appearance' | 'sites' | 'bookmarks' | 'general';
 
@@ -102,6 +104,7 @@ export function SettingsContent({
   backgroundScene,
   onThemeChange,
   onLayoutChange,
+  onOnlineSuggestionsChange,
   onReturn,
 }: {
   page: SettingsPage;
@@ -114,6 +117,7 @@ export function SettingsContent({
   backgroundScene?: BackgroundTransition;
   onThemeChange: (mode: ThemeMode) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
+  onOnlineSuggestionsChange: (enabled: boolean) => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -269,6 +273,26 @@ export function SettingsContent({
                     </p>
                   }
                 >
+                  <section
+                    className="flex items-start justify-between gap-6 px-6 pt-6 md:px-8 md:pt-8"
+                    aria-label="搜索设置"
+                  >
+                    <div className="space-y-2">
+                      <Label htmlFor="online-suggestions">在线搜索建议</Label>
+                      <p
+                        id="online-suggestions-description"
+                        className="text-sm leading-6 text-muted-foreground"
+                      >
+                        开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。
+                      </p>
+                    </div>
+                    <Switch
+                      id="online-suggestions"
+                      aria-describedby="online-suggestions-description"
+                      checked={preferences.onlineSuggestions}
+                      onCheckedChange={onOnlineSuggestionsChange}
+                    />
+                  </section>
                   <DataManagement />
                 </Suspense>
               )
