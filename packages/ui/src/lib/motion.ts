@@ -1,15 +1,18 @@
 // CSS custom properties are the single source for CSS, WAAPI and Motion timings.
 // Read during preparation, never between the coordinated CSS/WAAPI starts.
+export function parseMotionDuration(value: string): number {
+  const duration = value.trim();
+  // Production CSS can minify 225ms to .225s; JS timers and WAAPI use milliseconds.
+  return Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
+}
+
 export function motionTiming(
   node: Element,
   kind: 'island' | 'content' | 'content-half' | 'background',
 ): KeyframeAnimationOptions {
   const style = getComputedStyle(node);
-  const duration = style.getPropertyValue(`--motion-${kind}`).trim();
   return {
-    // Production CSS can minify 225ms to .225s; WAAPI always expects milliseconds.
-    duration:
-      Number.parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000),
+    duration: parseMotionDuration(style.getPropertyValue(`--motion-${kind}`)),
     easing: style.getPropertyValue('--motion-ease').trim(),
   };
 }

@@ -57,6 +57,8 @@ FFF Start 默认使用墨黑纯色背景，不提供内置壁纸；用户可自�
 
 ## 验证与边界
 
+普通主题边框过渡的清理计时复用 `src/lib/motion.ts` 的 `parseMotionDuration`，同时支持 `ms` 和生产压缩后的 `s`，不改变 `--motion-theme` 的原有时长；240ms／`.24s` 均在 290ms 后清理临时样式（含原有 50ms 收尾缓冲）。连续变化会重置清理期限，reduced-motion 的零时长不启动此过渡。`tests/theme.spec.ts` 的 `theme border timing` 用例定向覆盖单位等价、连续系统变化、跨标签同步及 reduced-motion。
+
 `tests/theme.spec.ts` 覆盖默认深色原有配色、三模式及实时系统变化、刷新／新标签页／跨标签同步、原始收藏和未知字段保留、保存失败恢复、预览身份与几何保持、无额外请求、浅色输入／搜索／Portal 浮层、快速切换和 reduced-motion。
 
 阻断 React 主模块的用例验证保存的浅色、跟随系统、v1、旧数据、损坏 JSON 和 SecurityError 的启动结果，确认初始化脚本不改写存储。生产 PWA 离线以及实际安装 Firefox 扩展的主题读取同时复用 `tests/referrer-policy.spec.ts` 的隔离运行环境验证，不触碰真实用户数据。

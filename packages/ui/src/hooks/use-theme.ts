@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
+import { parseMotionDuration } from '../lib/motion';
 import { applyDocumentTheme } from '../lib/theme';
 
 export function useTheme(mode: ThemeMode) {
@@ -31,7 +32,7 @@ export function useTheme(mode: ThemeMode) {
       ) {
         // Read before changing the theme; repeated changes continue the current
         // CSS transition instead of removing and restarting its styling.
-        const duration = parseFloat(
+        const duration = parseMotionDuration(
           getComputedStyle(root).getPropertyValue('--motion-theme'),
         );
         if (duration > 0) {

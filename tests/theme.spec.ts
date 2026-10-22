@@ -26,6 +26,122 @@ async function expectTheme(page: Page, mode: string, resolved: string) {
   expect(await page.locator('meta[name=theme-color]').count()).toBe(1);
 }
 
+test.describe('theme border timing', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({
+      colorScheme: 'dark',
+      reducedMotion: 'no-preference',
+    });
+    await page.addInitScript((key) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          themeMode: 'system',
+          onlineSuggestions: false,
+        }),
+      );
+    }, PREFERENCES_KEY);
+  });
+
+  async function openWithPausedClock(page: Page) {
+    await page.goto('/');
+    await expect(page.locator('input[name=q]')).toBeVisible();
+    // Initial theme restoration must not start a transition or cleanup timer.
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-theme-transition',
+    );
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  }
+
+  for (const unit of ['240ms', '.24s']) {
+    test(`system changes keep the border transition for its full duration (${unit})`, async ({
+      page,
+    }) => {
+      await openWithPausedClock(page);
+      const root = page.locator('html');
+      await root.evaluate((node, unit) => {
+        node.style.setProperty('--motion-theme', unit);
+      }, unit);
+
+      await page.emulateMedia({ colorScheme: 'light' });
+      await expectTheme(page, 'system', 'light');
+      await expect(root).toHaveAttribute('data-theme-transition', '');
+      await expect(root).not.toHaveAttribute('data-theme-reveal');
+      await expect(page.locator('.primary-home .search-island')).toHaveCSS(
+        'transition-duration',
+        '0.24s',
+      );
+      await page.clock.runFor(200);
+      await expect(root).toHaveAttribute('data-theme-transition', '');
+
+      // A second system change must replace the old cleanup deadline.
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expectTheme(page, 'system', 'dark');
+      await page.clock.runFor(90);
+      await expect(root).toHaveAttribute('data-theme-transition', '');
+      await page.clock.runFor(199);
+      await expect(root).toHaveAttribute('data-theme-transition', '');
+      await page.clock.runFor(1);
+      await expect(root).not.toHaveAttribute('data-theme-transition');
+      expect(
+        await page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key)!).themeMode,
+          PREFERENCES_KEY,
+        ),
+      ).toBe('system');
+    });
+  }
+
+  test('cross-tab changes use the same cleanup duration without a circle reveal', async ({
+    page,
+    context,
+  }) => {
+    await openWithPausedClock(page);
+    const root = page.locator('html');
+    await root.evaluate((node) =>
+      node.style.setProperty('--motion-theme', '.24s'),
+    );
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.evaluate((key) => {
+      const preferences = JSON.parse(localStorage.getItem(key)!);
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...preferences, themeMode: 'light' }),
+      );
+    }, PREFERENCES_KEY);
+    await expectTheme(page, 'light', 'light');
+    await expect(root).toHaveAttribute('data-theme-transition', '');
+    await expect(root).not.toHaveAttribute('data-theme-reveal');
+    await page.clock.runFor(289);
+    await expect(root).toHaveAttribute('data-theme-transition', '');
+    await page.clock.runFor(1);
+    await expect(root).not.toHaveAttribute('data-theme-transition');
+    await other.close();
+  });
+
+  test('reduced motion applies system changes without a transition or cleanup delay', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openWithPausedClock(page);
+    const root = page.locator('html');
+    expect(
+      await root.evaluate((node) =>
+        getComputedStyle(node).getPropertyValue('--motion-theme').trim(),
+      ),
+    ).toMatch(/^0(?:ms|s)$/);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expectTheme(page, 'system', 'light');
+    await expect(root).not.toHaveAttribute('data-theme-transition');
+    await expect(root).not.toHaveAttribute('data-theme-reveal');
+    await page.clock.runFor(300);
+    await expect(root).not.toHaveAttribute('data-theme-transition');
+  });
+});
+
 test('theme parsing defaults old and invalid data to dark without dropping unknown fields', () => {
   for (const value of [undefined, null, '', 'auto', 1, {}, true])
     expect(parseThemeMode(value)).toBe('dark');
