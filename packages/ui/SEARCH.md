@@ -2,6 +2,8 @@
 
 当前统一动效参数以 [MOTION.md](MOTION.md) 为准；下文保留各阶段实现记录。
 
+正式产品为 Firefox／Zen 与 Chrome／Chromium 新标签页扩展，`apps/web` 仅用于 Vite 开发预览和自动化测试。下文 Web/PWA 构建与验证记录属于历史或开发用途，不再规划独立发布；当前优先级见 [开发路线](../../docs/ROADMAP.md)。
+
 工作分支：main。保留 `8f15607` 的单层搜索岛、540px 宽度、180ms 高度过渡、固定输入位置和细滚动条。第一阶段提交 `c458027`；第二阶段在其上继续开发。
 
 ## 两阶段与实现位置
@@ -35,16 +37,16 @@
 
 这些是浏览器建议端点，不是具有稳定性承诺的公开开发者 API。网络、地区、限流或服务策略都可能影响响应，不能保证持续可用。失败、超时和格式异常时静默丢弃在线分组，本地搜索、Enter 搜索和网址跳转继续可用。
 
-Web 采用当前 LAN 开发服务器与生产预览服务器提供的同源 `/__fff/suggestions/:engine?q=...`，服务仅绑定原 LAN 地址；只允许三个固定服务和 GET，不转发任意 URL，不携带 Cookie/Referer、不记录请求、不持久化、不缓存建议。客户端和服务端都过滤地址。没有新增后台框架或公网服务。
+Web 开发与构建预览采用当前 LAN 服务器提供的同源 `/__fff/suggestions/:engine?q=...`，服务仅绑定原 LAN 地址；只允许三个固定服务和 GET，不转发任意 URL，不携带 Cookie/Referer、不记录请求、不持久化、不缓存建议。客户端和服务端都过滤地址。此转接仅用于开发和测试，不是正式产品后端。
 
-纯静态托管 dist 不会附带 Node 转接能力，必须由后续部署提供同一受限路由，否则只显示本地结果。PWA 不缓存建议；离线继续使用本地数据。当前 LAN HTTP 不是安全上下文，因此本轮不声称验证了 PWA 安装与 Service Worker 的实际注册。
+纯静态 dist 不附带 Node 转接能力，缺少该路由时只显示本地结果；不再规划独立 Web 部署或线上转接服务。保留的历史 PWA 配置不缓存建议，离线继续使用本地数据，不构成 PWA 发布或安装验收目标。
 
-Firefox 新标签页使用扩展页直接 fetch。仅申请 `suggestqueries.google.com`、`api.bing.com`、`duckduckgo.com` 三个 HTTPS 来源，不申请全站、历史、标签页或浏览器书签权限。普通搜索词会发给所选引擎，因此传输声明由 none 改为 searchTerms。依据：
+扩展新标签页直接 fetch，当前 host_permissions 仅包含 `suggestqueries.google.com`、`api.bing.com`、`duckduckgo.com` 三个 HTTPS 来源。在线建议不需要书签权限；当前扩展另有 `storage` 权限及原生书签管理所用的可选 `bookmarks` 权限，由用户主动授予，不申请全站、历史或标签页权限。普通搜索词会发给所选引擎，Firefox 传输声明为 searchTerms。原有权限依据：
 
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/host_permissions
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings
 
-Firefox MV3 已进行类型和构建验证，扩展中的实际跨域 fetch／授权行为仍需在目标 Firefox 临时加载验收，未将 Web 转接成功当作扩展运行成功。当前 VM 已安装 Playwright Firefox 及 GTK 等运行库，可进行导航 Web 页的 Firefox 自动化回归；这不替代扩展运行和 Zen 系统输入法验收。
+Firefox MV3 已有类型和构建验证；实际跨域 fetch／授权行为仍需在 Firefox Nightly／Zen／Chrome／Chromium 扩展中分别验收，不将 Web 转接成功当作扩展运行成功。当前显式构建脚本只覆盖 Firefox，Chromium 构建与打包流程仍待补齐。Playwright Firefox 的共享页面回归不替代目标扩展运行和真实系统输入法验收。
 
 ## 数据与交互边界
 

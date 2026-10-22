@@ -1,5 +1,7 @@
 # 主题系统：第一阶段
 
+正式产品为 Firefox／Zen 与 Chrome／Chromium 新标签页扩展，Web 仅作 Vite 开发预览及自动化测试。下文保留的 PWA 启动、缓存说明与用例属于历史实现，不再安排 PWA 发布或安装验收；当前范围见 [开发路线](../../docs/ROADMAP.md)。
+
 支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。现有字标 `--brand: #A93F3F`、字体、几何尺寸、壁纸选择与动画参数不变。
 
 ## 数据与应用范围
@@ -21,7 +23,7 @@ Web/PWA 和 WXT 使用同一个 `tooling/theme-bootstrap.ts` 插件，生成内�
 
 脚本单独生成是为了兼容 Firefox MV3 的自身资源 CSP；没有内联脚本、eval 或新增扩展权限。根目录 Vite 开发依赖复用工作区已有的同版本 catalog，仅用于共享插件的类型与构建工具声明，不增加运行时主题库。
 
-Web 的 Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读取已保存模式。安装态 PWA 的操作系统启动画面仍由静态 manifest 的深色 `background_color / theme_color` 决定，不能由浏览器内的每个用户偏好重写；这与文档内部的错误主题闪屏是不同层次。iPhone 安装态启动画面及浏览器是否采用动态 theme-color 需实机验收。
+保留的 Web Workbox 预缓存包含这个带指纹的 JS；离线刷新依然能读取已保存模式。历史安装态 PWA 的操作系统启动画面仍由静态 manifest 的深色 `background_color / theme_color` 决定，不能由浏览器内的每个用户偏好重写；这与文档内部的错误主题闪屏是不同层次。iPhone PWA 启动画面不再作为正式验收事项，共享主题启动插件继续保留。
 
 ## 配色与预览
 
@@ -67,4 +69,4 @@ pnpm check
 pnpm build
 ```
 
-自动化覆盖浏览器提供的系统配色信号，不等同于 Mint／Zen、Firefox Nightly、iPhone 系统实际设置与图形输出验收。此前搁置的 Zen 分类文字收尾清晰度问题不属于本轮修复范围。
+自动化覆盖浏览器提供的系统配色信号，不等同于 Firefox Nightly／Zen／Chrome／Chromium 扩展中的系统配色与图形输出验收。此前搁置的 Zen 分类文字收尾清晰度问题继续搁置。

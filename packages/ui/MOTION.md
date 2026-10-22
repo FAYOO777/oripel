@@ -128,4 +128,4 @@ pnpm exec playwright show-report playwright-report/motion
 | `tests/search-island.spec.ts`、`tests/search-details.spec.ts` | 搜索展开／收起、输入行固定、快速变化及键盘选择                     |
 | `tests/appearance-preview.spec.ts`                            | 预览实例、数据同步、只读与焦点隔离、两栏及窄屏布局                 |
 
-不要将动效合同替代功能回归。涉及搜索、设置数据或弹层操作时，还应运行原有对应测试。发布前执行类型、ESLint、格式、两浏览器全量回归及 Web/PWA、Firefox 扩展构建；真实 IME 和 Zen 字体观感依旧需要实机反馈。
+不要将动效合同替代功能回归。涉及搜索、设置数据或弹层操作时，还应运行原有对应测试。正式扩展发布前执行类型、ESLint、格式、单 worker 分批的 Chromium／Firefox 回归，以及 Web 开发测试产物、Firefox 和 Chromium 扩展构建。当前显式构建脚本只覆盖 Web 与 Firefox，Chromium 构建与打包流程仍待补齐，不能将 `pnpm build` 通过记作两种扩展均已验证。Web/PWA 不再是发布目标；真实 IME、Zen 字体观感及目标浏览器扩展体验依旧需要实机反馈。产品范围与优先级见 [开发路线](../../docs/ROADMAP.md)。
