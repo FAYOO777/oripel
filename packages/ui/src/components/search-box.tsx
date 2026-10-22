@@ -71,6 +71,7 @@ export function SearchBox({
   const [composing, setComposing] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
+  const [focusedResultId, setFocusedResultId] = useState('');
   const [panel, setPanel] = useState<'suggestions' | 'engines'>('suggestions');
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -218,6 +219,22 @@ export function SearchBox({
     }
   }, [open, selectedId, online, listId]);
 
+  useLayoutEffect(() => {
+    // A removed link leaves focus on the document. Never redirect focus from
+    // another control, or from an inactive/explicitly dismissed search.
+    if (
+      active &&
+      !dismissed &&
+      panel === 'suggestions' &&
+      focusedResultId &&
+      !groups.some((group) =>
+        group.items.some((item) => item.id === focusedResultId),
+      ) &&
+      document.activeElement === document.body
+    )
+      inputRef.current?.focus({ preventScroll: true });
+  }, [active, dismissed, panel, groups, focusedResultId]);
+
   function reopenSuggestions() {
     if (query.trim() && !(panel === 'engines' && open)) {
       setPanel('suggestions');
@@ -293,14 +310,46 @@ export function SearchBox({
     if (event.key === 'Enter') {
       event.preventDefault();
       submitSelection();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      setDismissed(true);
-      setSelectedId('');
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (query.trim() || panel === 'engines') setDismissed(false);
       else event.preventDefault();
     }
+  }
+
+  function handleResultKeyDown(event: KeyboardEvent<HTMLAnchorElement>) {
+    if (!['Enter', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key))
+      return;
+    // Enter keeps the anchor's default action. Modified keys also keep their
+    // native behavior, without letting cmdk select a different execution target.
+    event.stopPropagation();
+    if (
+      event.key === 'Enter' ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      composing ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229 ||
+      !open
+    )
+      return;
+    const items = groups.flatMap((group) => group.items);
+    const index = items.findIndex(
+      (item) => item.id === event.currentTarget.dataset.searchResultId,
+    );
+    if (index < 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) %
+            items.length;
+    document
+      .getElementById(optionId(items[next]!.id))
+      ?.focus({ preventScroll: true });
   }
 
   return (
@@ -308,8 +357,39 @@ export function SearchBox({
       ref={formRef}
       role="search"
       onSubmit={submitInput}
+      onKeyDownCapture={(event) => {
+        if (
+          event.key !== 'Escape' ||
+          !open ||
+          composing ||
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey
+        )
+          return;
+        // The engine Tooltip may already consume Escape; close its containing
+        // search panel as well, without touching overlays outside this form.
+        event.preventDefault();
+        event.stopPropagation();
+        // Focusing can reopen suggestions; dismiss after that focus event.
+        inputRef.current?.focus({ preventScroll: true });
+        setDismissed(true);
+        setSelectedId('');
+      }}
+      onFocusCapture={(event) => {
+        const id = (event.target as HTMLElement).dataset.searchResultId ?? '';
+        setFocusedResultId(id);
+        if (id || focusedResultId) setSelectedId(id);
+      }}
       onBlur={(event) => {
+        // Removing a focused node can emit blur in Gecko. The layout effect
+        // restores the input after the new result set has committed.
+        if (!event.target.isConnected) return;
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocusedResultId('');
           setDismissed(true);
           setSelectedId('');
         }
@@ -320,6 +400,7 @@ export function SearchBox({
         shouldFilter={false}
         loop
         vimBindings={false}
+        disablePointerSelection={Boolean(focusedResultId)}
         value={selectedId}
         onValueChange={setSelectedId}
         onKeyDown={handleKeyDown}
@@ -369,7 +450,7 @@ export function SearchBox({
                   event.stopPropagation();
                   return;
                 }
-                if (!open && (event.key === 'Home' || event.key === 'End'))
+                if (event.key === 'Home' || event.key === 'End')
                   event.stopPropagation();
               }}
             />
@@ -494,16 +575,13 @@ export function SearchBox({
                           key={item.id}
                           value={item.id}
                           asChild
-                          className="gap-3 rounded-md px-3 py-2"
+                          className="gap-3 rounded-md px-3 py-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         >
                           <a
                             id={optionId(item.id)}
+                            data-search-result-id={item.id}
                             href={resultHref(item)}
-                            onKeyDown={(event) => {
-                              // A focused link's Enter belongs to the browser, not cmdk.
-                              if (event.key === 'Enter')
-                                event.stopPropagation();
-                            }}
+                            onKeyDown={handleResultKeyDown}
                           >
                             <Icon />
                             <span className="min-w-0 flex-1">

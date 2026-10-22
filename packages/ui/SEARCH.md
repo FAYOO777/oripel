@@ -104,3 +104,22 @@ formatResultUrl 为独立纯函数，只用于本地结果 detail：去掉协议
 isAddressLikeInput 仍是纯函数，仅补充 htt 前缀与裸 IPv4 首段规则。既有 canRequestSuggestions 在客户端计时前、实际 fetch 前及 Web 转接请求前检查同一规则；既有 AbortController 和结果 key 隔离负责取消失效请求并立即隐藏不适用结果，未重写请求 hook，也未更换引擎来源。
 
 新增 search-details.spec.ts 覆盖光学位移、URL 格式及原目标、桌面与窄屏长地址省略、三引擎前缀门禁与正常建议、本地检索、请求取消及故意忽略 abort 的晚到响应。原有测试仅适配新的结果 accessible name。路径截图使用 url-result-fixture.ts 在独立浏览器上下文替换两个测试用网址；现有默认收藏均为根地址，源码收藏、偏好和真实页面数据均未修改。
+
+## 搜索结果键盘焦点（第一轮修复）
+
+输入框中的 Home／End（含 Shift 选择文字）始终交给原生文字编辑，不因建议或引擎面板展开而改为选择首末项。输入框的 ↑／↓、Enter 继续沿用既有 Command 导航与提交规则。
+
+结果保留真实链接和 Tab／Shift+Tab 顺序。链接获得焦点时同步高亮；无修饰键的 ↑／↓ 按当前显示顺序跨分组移动真实焦点，首末循环，Home／End 聚焦首末项。Enter 只走当前链接的浏览器默认行为，不叠加 Command 导航。修饰键操作、中键及右键菜单继续保留。滚入视野复用现有结果区，不额外滚动首页。
+
+结果持有焦点期间禁用 Command 的悬停选择，鼠标点击仍正常激活对应链接；焦点回到输入框后恢复既有悬停行为。结果插入保持原焦点 ID；当前聚焦项消失且浏览器焦点落回文档时，恢复输入框并清空临时选择，不能抢走外部控件焦点。搜索结果局部增加使用现有 ring 语义色的 2px 内嵌 Focus-visible，不改变公共 Command、布局尺寸或动效。
+
+当前面板打开时，输入框、工具按钮及结果链接内的 Esc 统一收起并回焦输入框，保留文字与引擎、清空临时选择。先回焦再关闭，避免 onFocus 重新展开；引擎 Tooltip 已处理 Escape 时仍关闭搜索面板。IME 组合输入和修饰键的原生行为优先，设置期间不接管隐藏首页。
+
+搜索专项使用 `playwright.search.config.ts`，独立绑定 `127.0.0.1:5189`，不复用已有服务；单 worker、两内核分批运行：
+
+```sh
+pnpm exec playwright test --config playwright.search.config.ts --project chromium
+pnpm exec playwright test --config playwright.search.config.ts --project firefox
+```
+
+覆盖原生文字编辑、真实 Tab 导航、焦点／高亮／目标 URL 一致、首末循环、溢出滚动、悬停保护、异步插入／移除、跨控件 Esc、深浅主题焦点提示及既有搜索与相关动效回归。证据写入 `.output/search/`。Web 回归不替代实际扩展和系统 IME 验收；主题秒单位清理、在线建议设置和输入框悬停策略不在本轮修复范围。

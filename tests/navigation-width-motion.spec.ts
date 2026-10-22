@@ -5,6 +5,7 @@ import { enterSettings, returnHome } from './settings-helpers';
 
 test('layout widths animate continuously while keeping settings and preview stable', async ({
   page,
+  browserName,
 }, info) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.addInitScript((key) => {
@@ -166,7 +167,9 @@ test('layout widths animate continuously while keeping settings and preview stab
     true,
   );
   const end = steady.events.find(({ type }) => type === 'transitionend')!;
-  expect(end.elapsed).toBe(0.6);
+  // Gecko exposes elapsedTime with float32 precision (e.g. 0.60000002384s).
+  // Keep a sub-microsecond tolerance rather than requiring decimal identity.
+  expect(end.elapsed).toBeCloseTo(0.6, 6);
   await expect(root).toHaveCSS(
     'transition-timing-function',
     'cubic-bezier(0.45, 0, 0.55, 1)',
@@ -184,7 +187,8 @@ test('layout widths animate continuously while keeping settings and preview stab
     expect(left).toBe(8);
     expect(height).toBe(884);
     expect(Math.abs(spacing - 8)).toBeLessThan(0.05);
-    expect(right).toBe(1592);
+    // The sum of interpolated Gecko bounds can differ by ~0.00005 CSS pixels.
+    expect(right).toBeCloseTo(1592, 3);
     expect(Math.abs(reserved - width - 16)).toBeLessThan(0.05);
     expect(Math.abs(previewWidth - width)).toBeLessThan(0.05);
   }
@@ -236,7 +240,7 @@ test('layout widths animate continuously while keeping settings and preview stab
   await expect(root).not.toHaveAttribute('data-layout-motion');
   await mkdir('.output/navigation-width-motion', { recursive: true });
   await writeFile(
-    '.output/navigation-width-motion/chromium.json',
+    `.output/navigation-width-motion/${browserName}.json`,
     JSON.stringify({ ...steady, searchFrames }, null, 2),
   );
   await info.attach('navigation-width-frames', {
