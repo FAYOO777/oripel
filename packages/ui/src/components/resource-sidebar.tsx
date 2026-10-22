@@ -458,9 +458,18 @@ export function NavigationIslandPreview({
   onBookmarkFolder?: (id: string) => void;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const titleId = `${id}-title`;
+  const descriptionId = `${id}-description`;
   return (
-    <aside className="management-preview" aria-label="导航岛预览">
-      <p className="text-sm text-muted-foreground">导航岛预览</p>
+    <aside
+      className="management-preview"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+    >
+      <h2 id={titleId} className="preview-title">
+        导航岛预览
+      </h2>
       <div className="management-navigation-island" data-slot="sidebar-inner">
         <ResourceNavigation
           previewMode
@@ -483,6 +492,11 @@ export function NavigationIslandPreview({
           }
         />
       </div>
+      <p id={descriptionId} className="preview-description">
+        {onBookmarkFolder
+          ? '可切换分类、展开文件夹 · 其他入口仅展示'
+          : '可切换分类 · 其他入口仅展示'}
+      </p>
     </aside>
   );
 }

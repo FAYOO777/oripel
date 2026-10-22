@@ -13,7 +13,7 @@ export function BookmarkStatus({
   const count = bookmarkLinks(bookmarks.nodes).length;
   const message =
     bookmarks.status === 'unavailable'
-      ? '浏览器书签仅在扩展中可用，Web 预览无法读取。'
+      ? '浏览器书签仅在扩展中可用，Web 版无法读取。'
       : bookmarks.status === 'permission'
         ? '授权后显示当前浏览器的书签。'
         : bookmarks.status === 'loading'

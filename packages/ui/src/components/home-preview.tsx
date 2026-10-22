@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Settings2, X } from 'lucide-react';
 import { backgroundSettings } from '@fff/core/background';
 import type { Preferences } from '@fff/core/preferences';
@@ -59,6 +59,9 @@ export function HomePreview({
   backgroundScene?: BackgroundTransition;
 }) {
   const bookmarks = useBookmarks();
+  const id = useId();
+  const titleId = `${id}-title`;
+  const descriptionId = `${id}-description`;
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const categoriesRef = useScrollEdges<HTMLDivElement>('x');
@@ -115,10 +118,20 @@ export function HomePreview({
   }, []);
 
   return (
-    <aside className="settings-preview" aria-label="首页预览">
+    <aside
+      className="settings-preview"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
+    >
       <div className="home-preview" data-testid="home-preview">
-        <h2 className="mb-3 text-sm font-medium">首页预览</h2>
-        <div role="img" aria-label="当前桌面首页预览，只读">
+        <h2 id={titleId} className="preview-title mb-3">
+          首页预览
+        </h2>
+        <div
+          role="img"
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
+        >
           <AspectRatio
             ref={frame}
             ratio={16 / 9}
@@ -267,7 +280,9 @@ export function HomePreview({
             </div>
           </AspectRatio>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">桌面首页 · 只读</p>
+        <p id={descriptionId} className="preview-description mt-3">
+          外观实时同步 · 不可操作
+        </p>
       </div>
     </aside>
   );

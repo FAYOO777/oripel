@@ -912,6 +912,25 @@
   overflow: visible;
   padding-bottom: 0;
 }
+/* Shared preview labels; canvas geometry and interactions remain independent. */
+.preview-title {
+  flex: none;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  font-weight: var(--ui-font-weight-title);
+  text-align: center;
+}
+.preview-description {
+  flex: none;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: var(--ui-font-weight-description);
+  text-align: center;
+  overflow-wrap: break-word;
+}
 .management-preview {
   display: flex;
   flex-direction: column;
