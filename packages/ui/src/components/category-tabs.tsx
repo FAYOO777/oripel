@@ -53,6 +53,12 @@ export function CategoryTabs({
   const key = ids.join('\0');
   const indicator = useRef<HTMLSpanElement>(null);
   const indicatorAnimation = useRef<Animation | null>(null);
+  const indicatorTarget = useRef<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const indicatorValue = useRef(value);
   const reduce = useReducedMotion();
 
@@ -63,22 +69,36 @@ export function CategoryTabs({
       '[data-state="active"][data-category]',
     );
     if (!list || !pill || !tab) return;
-    const current = getComputedStyle(pill);
-    const from = { transform: current.transform, width: current.width };
     const bounds = tab.getBoundingClientRect();
     const parent = list.getBoundingClientRect();
-    const next = {
-      transform: `translate(${bounds.left - parent.left + list.scrollLeft}px, ${bounds.top - parent.top + list.scrollTop}px)`,
-      width: `${bounds.width}px`,
+    const target = {
+      x: bounds.left - parent.left + list.scrollLeft,
+      y: bounds.top - parent.top + list.scrollTop,
+      width: bounds.width,
+      height: bounds.height,
     };
+    const previous = indicatorTarget.current;
+    // CSSOM rounds fractional lengths when serializing inline styles. Compare
+    // measured geometry instead, so observer notifications cannot cancel a slide.
     if (
-      pill.style.transform === next.transform &&
-      pill.style.width === next.width &&
+      previous &&
+      Math.abs(previous.x - target.x) < 0.01 &&
+      Math.abs(previous.y - target.y) < 0.01 &&
+      Math.abs(previous.width - target.width) < 0.01 &&
+      Math.abs(previous.height - target.height) < 0.01 &&
       !reduce
     )
       return;
+    const current = getComputedStyle(pill);
+    const from = { transform: current.transform, width: current.width };
+    const next = {
+      transform: `translate(${target.x}px, ${target.y}px)`,
+      width: `${target.width}px`,
+    };
     indicatorAnimation.current?.cancel();
-    Object.assign(pill.style, next, { height: `${bounds.height}px` });
+    indicatorAnimation.current = null;
+    indicatorTarget.current = target;
+    Object.assign(pill.style, next, { height: `${target.height}px` });
     if (animate && !reduce)
       indicatorAnimation.current = pill.animate(
         [from, next],
