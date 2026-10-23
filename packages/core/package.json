@@ -20,7 +20,8 @@
     "./backup": "./src/backup.ts",
     "./data-activity": "./src/data-activity.ts",
     "./ai": "./src/ai.ts",
-    "./ai-history": "./src/ai-history.ts"
+    "./ai-history": "./src/ai-history.ts",
+    "./ai-context": "./src/ai-context.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

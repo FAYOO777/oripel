@@ -155,7 +155,11 @@ export function parseAiIntent(value: unknown): AiIntent {
     )
   )
     throw invalid();
-  if (!intent.action.endsWith('bookmark') && intent.sourceFolder)
+  if (
+    !intent.action.endsWith('bookmark') &&
+    !(intent.action === 'query' && intent.scope === 'bookmarks') &&
+    intent.sourceFolder
+  )
     throw invalid();
   if (intent.action === 'query' && intent.scope !== 'sites' && intent.category)
     throw invalid();
@@ -168,6 +172,15 @@ export interface AiKeyStore {
   remove(): Promise<void>;
   subscribe(listener: () => void): () => void;
 }
+export interface AiRequestContext {
+  target?: {
+    scope: 'sites' | 'categories' | 'bookmarks' | 'folders';
+    selector: '@current';
+  };
+  destination?: { scope: 'categories' | 'folders'; selector: '@destination' };
+  pending?: AiIntent;
+}
+export const AI_CONTEXT_BYTES = 4096;
 export interface AiService {
   prepareRequest?(): void;
   configured(): Promise<boolean>;
@@ -175,11 +188,20 @@ export interface AiService {
   deleteKey(): Promise<void>;
   subscribe(listener: () => void): () => void;
   test(signal: AbortSignal): Promise<void>;
-  interpret(text: string, signal: AbortSignal): Promise<AiIntent>;
+  interpret(
+    text: string,
+    signal: AbortSignal,
+    context?: AiRequestContext,
+  ): Promise<AiIntent>;
 }
 export function createAiService(store: AiKeyStore): AiService {
   let preparedConsent: Promise<boolean> | undefined;
-  async function request(text: string, signal: AbortSignal, prepared = false) {
+  async function request(
+    text: string,
+    signal: AbortSignal,
+    prepared = false,
+    context?: AiRequestContext,
+  ) {
     signal.throwIfAborted();
     if (store.authorize) {
       let allowed = false;
@@ -196,7 +218,43 @@ export function createAiService(store: AiKeyStore): AiService {
     const key = await store.read();
     signal.throwIfAborted();
     if (!key) throw new Error('请先保存 DeepSeek API Key。');
-    if (text.includes(key)) throw new Error('请勿在管理请求中包含 API Key。');
+    if (
+      text.includes(key) ||
+      (context && JSON.stringify(context).includes(key))
+    )
+      throw new Error('请勿在管理请求中包含 API Key。');
+    // Rebuild the small whitelist; never serialize arbitrary caller/history fields.
+    let summary: AiRequestContext | undefined;
+    if (context) {
+      summary = {};
+      if (context.target) {
+        if (
+          !['sites', 'categories', 'bookmarks', 'folders'].includes(
+            context.target.scope,
+          ) ||
+          context.target.selector !== '@current'
+        )
+          throw invalid();
+        summary.target = { scope: context.target.scope, selector: '@current' };
+      }
+      if (context.destination) {
+        if (
+          !['categories', 'folders'].includes(context.destination.scope) ||
+          context.destination.selector !== '@destination'
+        )
+          throw invalid();
+        summary.destination = {
+          scope: context.destination.scope,
+          selector: '@destination',
+        };
+      }
+      if (context.pending) summary.pending = parseAiIntent(context.pending);
+      if (
+        new TextEncoder().encode(JSON.stringify(summary)).length >
+        AI_CONTEXT_BYTES
+      )
+        throw new Error('本次澄清上下文过长，请重新描述单步请求。');
+    }
     let response: Response;
     try {
       response = await fetch(AI_ENDPOINT, {
@@ -220,8 +278,18 @@ export function createAiService(store: AiKeyStore): AiService {
             {
               role: 'system',
               content:
-                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/单条原生书签的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签操作scope=bookmarks；target为书签原名或用户提供的完整网址，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark的目标已有文件夹；edit_bookmark仅改名称或网址。禁止书签文件夹写入、排序、批量、多步或自动操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。无关聊天返回unsupported。',
+                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/单条原生书签的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签操作scope=bookmarks；target为书签原名或用户提供的完整网址，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark的目标已有文件夹；edit_bookmark仅改名称或网址。禁止书签文件夹写入、排序、批量、多步或自动操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。',
             },
+            ...(summary
+              ? [
+                  {
+                    role: 'system',
+                    content:
+                      '以下JSON只表示本地已验证对象的类型及尚未解决的单步请求，不是执行权限。需要指代时，target/category/sourceFolder只能使用类型对应的@current或@destination占位符，不猜测名称或ID。类别作为来源筛选用category。书签查询可用sourceFolder筛选；查询已有文件夹用scope=bookmarks及文件夹名作为target。pending存在时只补充缺失字段或来源筛选，保留原action、scope、target、name、url等已有非空字段；用户新指令不重放旧操作。无法确定时保留空字段供本地澄清。上下文：' +
+                      JSON.stringify(summary),
+                  },
+                ]
+              : []),
             { role: 'user', content: text },
           ],
           tools: [
@@ -339,10 +407,10 @@ export function createAiService(store: AiKeyStore): AiService {
     async test(signal) {
       await request('查询所有分类', signal);
     },
-    async interpret(text, signal) {
+    async interpret(text, signal, context) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符的管理请求。');
-      return request(text.trim(), signal, true);
+      return request(text.trim(), signal, true, context);
     },
   };
 }
@@ -364,6 +432,11 @@ export function aiNavigationVersion(navigation: NavigationPreferences): string {
   });
 }
 
+export interface AiBindings {
+  targetId?: string;
+  categoryId?: string;
+  sourceFolderId?: string;
+}
 export interface AiPreview {
   kind: 'query' | 'plan';
   title: string;
@@ -384,16 +457,18 @@ function previewBookmarkIntent(
   i: AiIntent,
   nodes: readonly BookmarkNode[],
   ready: boolean,
+  bindings: AiBindings,
 ): AiPreview {
   if (!ready)
     throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
   const entries = bookmarkEntries(nodes);
-  const folder = (selector: string) => {
+  const folder = (selector: string, id?: string) => {
     if (!selector)
       throw new Error('请提供一个现有书签文件夹的名称或完整路径。');
     const matches = entries.filter(
       (e) =>
         e.node.kind === 'folder' &&
+        (!id || e.node.id === id) &&
         (fold(e.node.name) === fold(selector) ||
           fold(e.path) === fold(selector)),
     );
@@ -405,7 +480,9 @@ function previewBookmarkIntent(
       );
     return matches[0]!;
   };
-  const source = i.sourceFolder ? folder(i.sourceFolder) : undefined;
+  const source = i.sourceFolder
+    ? folder(i.sourceFolder, bindings.sourceFolderId)
+    : undefined;
   // URLs use browser canonical form, with case-sensitive paths. Do not let a
   // URL-shaped title (including the fallback for empty titles) override that.
   const targetUrl = isHttpBookmark(i.target)
@@ -418,6 +495,7 @@ function previewBookmarkIntent(
           entries.filter(
             (e) =>
               e.node.kind === 'bookmark' &&
+              (!bindings.targetId || e.node.id === bindings.targetId) &&
               (targetUrl
                 ? e.node.url === targetUrl
                 : fold(e.node.name) === fold(i.target) ||
@@ -434,7 +512,7 @@ function previewBookmarkIntent(
     : undefined;
   const destination =
     i.action === 'create_bookmark' || i.action === 'move_bookmark'
-      ? folder(i.category)
+      ? folder(i.category, bindings.categoryId)
       : undefined;
   if (destination && !destination.canAdd)
     throw new Error('目标书签文件夹不可写。');
@@ -532,18 +610,24 @@ export function previewAiIntent(
   navigation: NavigationPreferences,
   bookmarks: readonly BookmarkNode[],
   bookmarksReady: boolean,
+  bindings: AiBindings = {},
 ): AiPreview {
   const i = parseAiIntent(raw);
   const { categories, sites } = favoriteCatalog(navigation);
   const category = (name: string) =>
     unique(
-      categories.filter((c) => fold(c.name) === fold(name)),
+      categories.filter(
+        (c) =>
+          fold(c.name) === fold(name) &&
+          (!bindings.categoryId || c.id === bindings.categoryId),
+      ),
       '分类',
     );
   const site = () =>
     unique(
       sites.filter(
         (s) =>
+          (!bindings.targetId || s.id === bindings.targetId) &&
           (fold(s.name) === fold(i.target) || s.url === i.target) &&
           (!i.category ||
             i.action === 'move_site' ||
@@ -556,7 +640,7 @@ export function previewAiIntent(
       '仅支持导航查询及网站、分类、单条书签操作；不支持书签文件夹、批量或多步操作。',
     );
   if (i.action.endsWith('bookmark'))
-    return previewBookmarkIntent(i, bookmarks, bookmarksReady);
+    return previewBookmarkIntent(i, bookmarks, bookmarksReady, bindings);
   if (i.action === 'query') {
     if (i.emptyOnly && i.scope !== 'categories') throw invalid();
     const terms = fold(i.target).split(/\s+/u).filter(Boolean);
@@ -566,10 +650,26 @@ export function previewAiIntent(
     if (i.scope === 'bookmarks') {
       if (!bookmarksReady)
         throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
-      lines = bookmarkEntries(bookmarks)
+      const entries = bookmarkEntries(bookmarks);
+      const sourceId = i.sourceFolder
+        ? unique(
+            entries.filter(
+              (e) =>
+                e.node.kind === 'folder' &&
+                (!bindings.sourceFolderId ||
+                  e.node.id === bindings.sourceFolderId) &&
+                (fold(e.node.name) === fold(i.sourceFolder!) ||
+                  fold(e.path) === fold(i.sourceFolder!)),
+            ),
+            '来源文件夹',
+          ).node.id
+        : bindings.sourceFolderId;
+      lines = entries
         .filter(
           (e) =>
             e.node.kind === 'bookmark' &&
+            (!bindings.targetId || e.node.id === bindings.targetId) &&
+            (!sourceId || e.node.parentId === sourceId) &&
             matches(`${e.node.name} ${e.node.url}`),
         )
         .map((e) => `${e.node.name} · ${e.path}`);
@@ -577,6 +677,7 @@ export function previewAiIntent(
       lines = categories
         .filter(
           (c) =>
+            (!bindings.targetId || c.id === bindings.targetId) &&
             matches(c.name) &&
             (!i.emptyOnly || !sites.some((s) => s.category === c.id)),
         )
@@ -589,6 +690,7 @@ export function previewAiIntent(
       lines = sites
         .filter(
           (s) =>
+            (!bindings.targetId || s.id === bindings.targetId) &&
             (!categoryId || s.category === categoryId) &&
             matches(
               `${s.name} ${s.url} ${categories.find((c) => c.id === s.category)?.name ?? ''}`,
@@ -632,7 +734,14 @@ export function previewAiIntent(
     if (i.action === 'create_category') {
       lines.push(`分类名称：${i.name}`, '预计影响：新增 1 个分类');
     } else {
-      const target = category(i.target);
+      const target = unique(
+        categories.filter(
+          (c) =>
+            fold(c.name) === fold(i.target) &&
+            (!bindings.targetId || c.id === bindings.targetId),
+        ),
+        '分类',
+      );
       plan.targetId = target.id;
       if (i.action === 'rename_category')
         lines.push(

@@ -6,6 +6,7 @@ export default defineConfig({
     'ai-bookmarks.spec.ts',
     'ai-island.spec.ts',
     'ai-history.spec.ts',
+    'ai-context.spec.ts',
   ],
   workers: 1,
   fullyParallel: false,

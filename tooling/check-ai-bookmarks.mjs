@@ -99,7 +99,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     evaluate(
       "Array.from(document.querySelectorAll('[aria-label=\"AI 结果\"]')).at(-1)?.textContent||''",
     );
-  const ask = async (patch) => {
+  const ask = async (patch, instruction = '处理指定的一条原生书签') => {
     const intent = { ...emptyIntent, ...patch };
     console.log(`${browser}: preview ${intent.action}`);
     setIntent(intent);
@@ -119,18 +119,22 @@ async function workflow(evaluate, visit, browser, setIntent) {
     const count = await evaluate(
       "document.querySelectorAll('[data-ai-turn]').length",
     );
-    await fill('#ai-request', '处理指定的一条原生书签');
+    await fill('#ai-request', instruction);
     const pending = await evaluate(
       "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='取消待确认并发送'&&!b.closest('[inert]'))",
     );
     await click(pending ? '取消待确认并发送' : '发送请求');
-    await until(
-      async () =>
+    await until(async () => {
+      const output = await text();
+      if (output.includes('请求失败') || output.includes('需要补充信息'))
+        throw Error('Preview rejected: ' + output);
+      return (
         (await evaluate(
           "document.querySelectorAll('[data-ai-turn]').length",
         )) ===
-          count + 1 && (await text()).includes('尚未执行'),
-    );
+          count + 1 && output.includes('尚未执行')
+      );
+    });
   };
   const confirm = async () => {
     await click('确认执行');
@@ -208,12 +212,15 @@ async function workflow(evaluate, visit, browser, setIntent) {
   all = await flatten();
   assert.equal(all.find((n) => n.id === id).title, 'DeepSeek work');
   assert.equal(all.find((n) => n.id === id).url, 'https://www.deepseek.com/en');
-  await ask({
-    action: 'move_bookmark',
-    target: 'DeepSeek work',
-    sourceFolder: 'FFF AI',
-    category: 'FFF work',
-  });
+  await ask(
+    {
+      action: 'move_bookmark',
+      target: '@current',
+      sourceFolder: 'FFF AI',
+      category: 'FFF work',
+    },
+    '把它移动到 FFF work 文件夹',
+  );
   await confirm();
   all = await flatten();
   assert.equal(all.find((n) => n.id === id).parentId, fixture.work.id);
@@ -336,6 +343,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     nativeCreate: true,
     nativeEditNameAndUrl: true,
     nativeMove: true,
+    referenceAfterVerifiedEdit: true,
     nativeDelete: true,
     cancelNoWrite: true,
     doubleConfirmOnce: true,
@@ -388,8 +396,22 @@ for (const browser of ['chromium', 'firefox']) {
           'Bearer test-only-fake-key',
         );
         const body = route.request().postDataJSON();
-        assert.equal(body.messages.length, 2);
-        assert.equal(body.messages[1].content, '处理指定的一条原生书签');
+        if (currentIntent.target === '@current') {
+          assert.equal(body.messages.length, 3);
+          assert.equal(
+            body.messages.at(-1).content,
+            '把它移动到 FFF work 文件夹',
+          );
+          assert.ok(body.messages[1].content.includes('"scope":"bookmarks"'));
+          assert.ok(body.messages[1].content.includes('@current'));
+          assert.equal(
+            body.messages[1].content.includes('DeepSeek work'),
+            false,
+          );
+        } else {
+          assert.equal(body.messages.length, 2);
+          assert.equal(body.messages[1].content, '处理指定的一条原生书签');
+        }
         assert.equal(
           JSON.stringify(body).includes('example.invalid/audit'),
           false,

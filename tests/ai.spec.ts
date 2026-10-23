@@ -270,6 +270,7 @@ test('local AI queries and previews never mutate navigation; targets and URLs ar
   const duplicate = structuredClone(navigation);
   duplicate.catalog!.sites.push({
     ...duplicate.catalog!.sites[0]!,
+    ...duplicate.catalog!.sites[0]!,
     id: 'other',
   });
   expect(() =>
@@ -555,6 +556,7 @@ const actionCases: {
 test('AI edit uses the category as a source filter and never relocates a site', () => {
   const duplicate = structuredClone(navigation);
   duplicate.catalog!.sites.push({
+    ...duplicate.catalog!.sites[0]!,
     ...duplicate.catalog!.sites[0]!,
     id: 'other',
     category: 'empty',
@@ -1591,4 +1593,161 @@ test('history keeps business success separate from history failure and restores 
   await page.screenshot({
     path: `.output/ai-history/list-${test.info().project.name}.png`,
   });
+});
+
+test('context UI references only the live session, confirms edits and never revives archived authority', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.addInitScript(
+    ({ key, navigation }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, navigation },
+  );
+  const payloads: { messages: { role: string; content: string }[] }[] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const body = route.request().postDataJSON();
+    payloads.push(body);
+    const text = body.messages.at(-1).content;
+    const patch: Partial<AiIntent> =
+      text === '把它改名为工作台'
+        ? { action: 'edit_site', target: '@current', name: '工作台' }
+        : text === '找到刚才那个网站'
+          ? { target: '@current' }
+          : text === '把它删除'
+            ? { action: 'delete_site', target: 'GitHub' }
+            : {};
+    return route.fulfill({ json: completion(intent(patch)) });
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '找到GitHub网站');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('查询完成');
+  await ask(page, '把它改名为工作台');
+  await expect(page.getByLabel('AI 结果').last()).toContainText(
+    'GitHub → 工作台',
+  );
+  expect(payloads[0]!.messages).toHaveLength(2);
+  expect(payloads[1]!.messages).toHaveLength(3);
+  expect(payloads[1]!.messages[1]!.content).not.toContain('GitHub');
+  await page.getByRole('button', { name: '确认执行', exact: true }).click();
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await ask(page, '找到刚才那个网站');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('工作台');
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '工作台',
+  );
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '把它删除');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('需要补充信息');
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  expect(payloads.at(-1)!.messages[1]!.content).not.toContain('工作台');
+  expect((await persistedNavigation(page)).catalog.sites[0].name).toBe(
+    '工作台',
+  );
+  await page.reload();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toBeVisible();
+  expect(payloads).toHaveLength(4);
+});
+
+test('context UI supplements a duplicate target without replacing the original operation; cancel clears clarification', async ({
+  page,
+}) => {
+  await fixture(page);
+  const duplicate = structuredClone(navigation);
+  duplicate.catalog!.categories.push({ id: 'life', name: '日常', order: 2 });
+  duplicate.catalog!.sites.push({
+    ...duplicate.catalog!.sites[0]!,
+    id: 'gh2',
+    name: 'GitHub',
+    url: 'https://github.com/other',
+    category: 'life',
+    order: 1,
+  });
+  await page.addInitScript(
+    ({ key, nav }) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          navigation: nav,
+          onlineSuggestions: false,
+        }),
+      ),
+    { key: PREFERENCES_KEY, nav: duplicate },
+  );
+  const payloads: { messages: { role: string; content: string }[] }[] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const body = route.request().postDataJSON();
+    payloads.push(body);
+    return route.fulfill({
+      json: completion(
+        intent({
+          action: 'edit_site',
+          target:
+            body.messages.at(-1).content === '将Missing改名为工作台'
+              ? 'Missing'
+              : 'GitHub',
+          name: '工作台',
+          ...(body.messages.at(-1).content === '日常分类里的'
+            ? { category: '日常' }
+            : {}),
+        }),
+      ),
+    });
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await ask(page, '将GitHub改名为工作台');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('重名');
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  await ask(page, '日常分类里的');
+  await expect(page.getByLabel('AI 结果').last()).toContainText(
+    '来源分类：日常',
+  );
+  expect(payloads[1]!.messages[1]!.content).toContain('"action":"edit_site"');
+  expect(payloads[1]!.messages[1]!.content).not.toContain(
+    'https://github.com/other',
+  );
+  await page.getByRole('button', { name: '确认执行', exact: true }).click();
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  const after = await persistedNavigation(page);
+  expect(
+    after.catalog.sites.find((s: { id: string }) => s.id === 'gh').name,
+  ).toBe('GitHub');
+  expect(
+    after.catalog.sites.find((s: { id: string }) => s.id === 'gh2').name,
+  ).toBe('工作台');
+  await ask(page, '将GitHub改名为工作台');
+  // The remaining explicit GitHub is unambiguous and still needs confirmation.
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await ask(page, '将Missing改名为工作台');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('不存在');
+  await page.getByRole('button', { name: '取消补充', exact: true }).click();
+  await expect(page.getByLabel('AI 结果').last()).toContainText(
+    '已取消补充信息',
+  );
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toHaveCount(0);
+  expect(await persistedNavigation(page)).toEqual(after);
 });

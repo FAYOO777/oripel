@@ -1,5 +1,6 @@
 import type { AiHistoryService } from '@fff/core/ai-history';
 import { useAiHistory } from '../lib/use-ai-history';
+import { AiConversation, type AiContextData } from '@fff/core/ai-context';
 import {
   useCallback,
   useEffect,
@@ -21,7 +22,6 @@ import {
 import { SidebarTrigger } from './sidebar';
 import {
   aiNavigationVersion,
-  previewAiIntent,
   type AiPreview,
   type AiPlan,
   type AiService,
@@ -88,6 +88,7 @@ export function AiAssistant({
   onRequestClose: () => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
+  const conversation = useRef(new AiConversation());
   const h = useAiHistory(history);
   const historyRef = useRef(h);
   useLayoutEffect(() => {
@@ -144,6 +145,7 @@ export function AiAssistant({
     (note = '') => {
       const running = job.current;
       if (!running || running.native || ownKeyMutation(running)) return;
+      conversation.current.clear();
       running.controller.abort();
       changeJob(null);
       if (running.turnId !== null)
@@ -164,6 +166,7 @@ export function AiAssistant({
     let initial = true;
     const refresh = () => {
       const token = ++version;
+      conversation.current.clear();
       const first = initial;
       initial = false;
       // Native writes must finish verification even if a Key changes elsewhere.
@@ -253,6 +256,14 @@ export function AiAssistant({
   function isJob(value: Job) {
     return job.current === value;
   }
+  function contextData(): AiContextData {
+    const latest = current.current;
+    return {
+      navigation: latest.preferences.navigation,
+      bookmarks: latest.bookmarks.nodes,
+      ready: latest.bookmarks.status === 'ready',
+    };
+  }
   async function ask() {
     if (
       !service ||
@@ -298,9 +309,11 @@ export function AiAssistant({
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
+      const context = conversation.current.prepare(instruction, contextData());
       const intent = await service.interpret(
         instruction,
         running.controller.signal,
+        context,
       );
       if (!isJob(running)) return;
       const latest = current.current;
@@ -308,11 +321,10 @@ export function AiAssistant({
         throw new Error(
           '原生书签写入仅在已授权的浏览器扩展中可用，请先在书签页面授权。',
         );
-      const result = previewAiIntent(
+      const result = conversation.current.resolve(
         intent,
-        latest.preferences.navigation,
-        latest.bookmarks.nodes,
-        latest.bookmarks.status === 'ready',
+        instruction,
+        contextData(),
       );
       updateTurns((items) =>
         items.map((item) =>
@@ -401,7 +413,14 @@ export function AiAssistant({
             .executePlan(plan.bookmark, running.controller.signal)
             .then(() => true)
         : await executeAiPlan(plan, running.controller.signal);
-      if (job.current === running)
+      if (job.current === running) {
+        if (saved) {
+          try {
+            conversation.current.committed(plan, contextData());
+          } catch {
+            conversation.current.clear();
+          }
+        } else conversation.current.clear();
         updateTurns((items) =>
           items.map((entry) =>
             entry.id === id
@@ -409,7 +428,9 @@ export function AiAssistant({
               : entry,
           ),
         );
+      }
     } catch (cause) {
+      conversation.current.clear();
       if (job.current === running)
         updateTurns((items) =>
           items.map((entry) =>
@@ -431,6 +452,7 @@ export function AiAssistant({
   }
   function cancelPlan(id: number) {
     if (job.current) return;
+    conversation.current.clear();
     updateTurns((items) =>
       items.map((item) =>
         item.id === id && item.state === 'pending'
@@ -479,6 +501,7 @@ export function AiAssistant({
     prepareLeave() {
       if (job.current?.native) return false;
       cancel();
+      conversation.current.clear();
       session.current++;
       setKey('');
       setText('');
@@ -633,6 +656,11 @@ export function AiAssistant({
       return stale(item.result.plan)
         ? '数据已变化，计划已过期，请重新生成。'
         : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。';
+    if (item.result?.title === '需要补充信息')
+      return item.id === turns.at(-1)?.id &&
+        conversation.current.awaitingClarification
+        ? '等待补充信息，或取消本次补充。'
+        : '本条未执行修改。';
     return '查询完成。';
   }
   function historyAction(
@@ -646,6 +674,7 @@ export function AiAssistant({
       return;
     }
     setConfirmation(null);
+    conversation.current.clear();
     if (action === 'delete' || action === 'clear') {
       void h.remove(action === 'clear' ? null : id!);
       return;
@@ -1019,7 +1048,8 @@ export function AiAssistant({
               />
               <p className="text-muted-foreground">
                 仅保存在当前扩展的本地存储中，不进入备份。保存后不回显密钥。连接测试会向
-                DeepSeek 发起一次少量用量的请求。
+                DeepSeek 发起一次少量用量的请求。指代或补充时仅发送最多 4KiB
+                的必要类型／待补充指令摘要；本地历史不自动作为模型上下文。
               </p>
               {pending && (
                 <p className="text-muted-foreground">
@@ -1111,6 +1141,10 @@ export function AiAssistant({
               <div className="space-y-3 text-sm text-muted-foreground">
                 <p>查询网站、分类和书签，或提出一项管理需求。</p>
                 <p>每次修改都会先展示计划，由你确认后执行。</p>
+                <p>
+                  仅本次会话支持指代；需要时向 DeepSeek 发送一份最多 4KiB
+                  的类型及待补充指令摘要，不发送历史消息或数据列表。
+                </p>
                 {!service && (
                   <p role="status">
                     Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。
@@ -1191,6 +1225,33 @@ export function AiAssistant({
                         </Button>
                       </div>
                     )}
+                    {item.result?.title === '需要补充信息' &&
+                      item.id === turns.at(-1)?.id &&
+                      conversation.current.awaitingClarification &&
+                      item.state === 'ready' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            conversation.current.clear();
+                            updateTurns((items) =>
+                              items.map((entry) =>
+                                entry.id === item.id
+                                  ? {
+                                      ...entry,
+                                      state: 'cancelled',
+                                      note: '已取消补充信息，请重新描述需求。',
+                                    }
+                                  : entry,
+                              ),
+                            );
+                            composer.current?.focus({ preventScroll: true });
+                          }}
+                        >
+                          取消补充
+                        </Button>
+                      )}
                     {item.state === 'unsaved' && <PreferenceSaveNotice />}
                     {item.result && item.result.total > 100 && (
                       <p>
@@ -1318,7 +1379,7 @@ export function AiAssistant({
               ? '发送新请求将取消上一项待确认计划。'
               : !configured && service
                 ? '请通过顶部 API 配置保存 Key。'
-                : '仅当前指令发送至 DeepSeek，数据在本地匹配。记录仅留在本次会话。'}
+                : '指代或补充时发送最多 4KiB 的必要摘要；历史不自动作为上下文，目标在本地校验。'}
           </p>
         </form>
       </div>
