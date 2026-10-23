@@ -104,6 +104,18 @@ async function workflow(evaluate, visit, browser, setIntent) {
     console.log(`${browser}: preview ${intent.action}`);
     setIntent(intent);
     await evaluate(`window.aiCompletion=${JSON.stringify(completion(intent))}`);
+    if (
+      await evaluate(
+        "document.querySelector('[data-ai-assistant]').dataset.historyReadonly==='true'",
+      )
+    ) {
+      await click('新建会话');
+      await until(() =>
+        evaluate(
+          "document.querySelector('[data-ai-assistant]').dataset.historyReadonly==='false'",
+        ),
+      );
+    }
     const count = await evaluate(
       "document.querySelectorAll('[data-ai-turn]').length",
     );
@@ -150,7 +162,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
   await click('保存 Key');
   await until(() =>
     evaluate(
-      "document.querySelector('[data-ai-assistant]').dataset.configured==='true'&&!document.querySelector('#ai-request').closest('[inert]')",
+      "document.querySelector('[data-ai-assistant]').dataset.configured==='true'",
     ),
   );
   const prefs = await evaluate(
@@ -238,6 +250,12 @@ async function workflow(evaluate, visit, browser, setIntent) {
       "Array.from(document.querySelectorAll('[aria-label=\"书签文件夹\"] a')).some(a=>a.textContent.includes('DeepSeek work')&&a.href==='https://www.deepseek.com/en')",
     ),
   );
+  const historyState = await native(
+    `const d=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];return {count:d.sessions.length,saved:d.sessions.flatMap(s=>s.entries).filter(e=>e.state==='saved').length,serialized:JSON.stringify(d).includes('baseNavigation')};`,
+  );
+  assert.equal(historyState.count, 1);
+  assert.equal(historyState.saved, 3);
+  assert.equal(historyState.serialized, false);
   const browsingPrefs = await evaluate(
     "localStorage.getItem('fff-start:preferences:v2')",
   );
@@ -252,6 +270,19 @@ async function workflow(evaluate, visit, browser, setIntent) {
     await evaluate("document.querySelectorAll('[data-ai-turn]').length"),
     0,
   );
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[data-ai-assistant]').dataset.historyReadonly==='true'",
+    ),
+    true,
+  );
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[aria-label=\"聊天历史\"]').textContent.includes('移动原生书签')",
+    ),
+    true,
+  );
+
   await ask({
     action: 'delete_bookmark',
     target: 'DeepSeek work',

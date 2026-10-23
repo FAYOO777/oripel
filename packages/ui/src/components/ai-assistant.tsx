@@ -1,3 +1,5 @@
+import type { AiHistoryService } from '@fff/core/ai-history';
+import { useAiHistory } from '../lib/use-ai-history';
 import {
   useCallback,
   useEffect,
@@ -8,7 +10,14 @@ import {
   useId,
   type Ref,
 } from 'react';
-import { ArrowLeft, ArrowUp, Settings2, Square } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUp,
+  Settings2,
+  Square,
+  History,
+  Plus,
+} from 'lucide-react';
 import { SidebarTrigger } from './sidebar';
 import {
   aiNavigationVersion,
@@ -68,15 +77,39 @@ const ownKeyMutation = (task: Job | null) =>
 
 export function AiAssistant({
   service,
+  history,
   active,
   onRequestClose,
   ref,
 }: {
   service?: AiService | undefined;
+  history?: AiHistoryService | undefined;
   active: boolean;
   onRequestClose: () => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
+  const h = useAiHistory(history);
+  const historyRef = useRef(h);
+  useLayoutEffect(() => {
+    historyRef.current = h;
+  });
+  const [sessionFocus, setSessionFocus] = useState(0);
+  const [historyView, setHistoryView] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    action: 'new' | 'select' | 'delete' | 'clear';
+    id?: string;
+  } | null>(null);
+  const historyViewport = useRef<HTMLDivElement>(null);
+  const historyAnchor = useRef<{ top: number; height: number } | null>(null);
+  const [visibleCount, setVisibleCount] = useState(20);
+  useLayoutEffect(() => {
+    const n = historyViewport.current,
+      a = historyAnchor.current;
+    if (n && a) {
+      n.scrollTop = a.top + n.scrollHeight - a.height;
+      historyAnchor.current = null;
+    }
+  }, [visibleCount]);
   const [configured, setConfigured] = useState(false);
   const [view, setView] = useState<'chat' | 'config'>('chat');
   const [key, setKey] = useState('');
@@ -101,6 +134,7 @@ export function AiAssistant({
   const updateTurns = useCallback((update: (value: Turn[]) => Turn[]) => {
     turnsRef.current = update(turnsRef.current);
     setTurns(turnsRef.current);
+    historyRef.current.stage(turnsRef.current);
   }, []);
   const changeJob = useCallback((value: Job | null) => {
     job.current = value;
@@ -216,11 +250,23 @@ export function AiAssistant({
       if (job.current === running) changeJob(null);
     }
   }
+  function isJob(value: Job) {
+    return job.current === value;
+  }
   async function ask() {
-    if (!service || !configured || job.current || !active || view !== 'chat')
+    if (
+      !service ||
+      !configured ||
+      job.current ||
+      !active ||
+      view !== 'chat' ||
+      (historyRef.current.enabled &&
+        (historyRef.current.readonly || historyRef.current.error))
+    )
       return;
     const instruction = text.trim();
     if (!instruction || instruction.length > 1000) return;
+    if (historyRef.current.enabled) service.prepareRequest?.();
     const id = ++nextId.current;
     const running: Job = {
       controller: new AbortController(),
@@ -250,11 +296,13 @@ export function AiAssistant({
     ]);
     setText('');
     try {
+      await historyRef.current.flush();
+      if (!isJob(running)) return;
       const intent = await service.interpret(
         instruction,
         running.controller.signal,
       );
-      if (job.current !== running) return;
+      if (!isJob(running)) return;
       const latest = current.current;
       if (intent.action.endsWith('bookmark') && !latest.bookmarks.canWrite)
         throw new Error(
@@ -326,10 +374,12 @@ export function AiAssistant({
       !configured ||
       !active ||
       view !== 'chat' ||
-      stale(plan, current.current)
+      stale(plan, current.current) ||
+      (historyRef.current.enabled &&
+        (historyRef.current.readonly || historyRef.current.error))
     )
       return;
-    handledPlans.current.add(plan);
+
     const running: Job = {
       controller: new AbortController(),
       action: 'execute',
@@ -343,6 +393,9 @@ export function AiAssistant({
       ),
     );
     try {
+      await historyRef.current.flush();
+      if (!isJob(running)) return;
+      handledPlans.current.add(plan);
       const saved = plan.bookmark
         ? await bookmarks
             .executePlan(plan.bookmark, running.controller.signal)
@@ -393,6 +446,9 @@ export function AiAssistant({
   const configFocus = useRef<HTMLButtonElement | null>(null);
   const content = useRef<HTMLOListElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (sessionFocus) composer.current?.focus({ preventScroll: true });
+  }, [sessionFocus]);
   const following = useRef(true);
   const scrollPosition = useRef(0);
   const [away, setAway] = useState(false);
@@ -404,7 +460,13 @@ export function AiAssistant({
   const nativeWriting = Boolean(task?.native);
   const focusInitial = useCallback(() => {
     const field = root.current?.querySelector<HTMLElement>(
-      !service ? 'h1' : view === 'config' ? '#deepseek-key' : '#ai-request',
+      !service
+        ? 'h1'
+        : view === 'config'
+          ? '#deepseek-key'
+          : h.readonly || historyView
+            ? '[aria-label="聊天历史"]'
+            : '#ai-request',
     );
     if (field && !field.matches(':disabled'))
       field.focus({ preventScroll: true });
@@ -412,7 +474,7 @@ export function AiAssistant({
       root.current
         ?.querySelector<HTMLElement>('h1')
         ?.focus({ preventScroll: true });
-  }, [service, view]);
+  }, [service, view, h.readonly, historyView]);
   useImperativeHandle(ref, () => ({
     prepareLeave() {
       if (job.current?.native) return false;
@@ -420,7 +482,16 @@ export function AiAssistant({
       session.current++;
       setKey('');
       setText('');
-      updateTurns(() => []);
+      if (historyRef.current.enabled && !historyRef.current.readonly) {
+        updateTurns((items) =>
+          items.map((item) =>
+            item.state === 'pending'
+              ? { ...item, state: 'cancelled', note: '已归档，未执行。' }
+              : item,
+          ),
+        );
+        historyRef.current.archive(turnsRef.current);
+      } else if (!historyRef.current.enabled) updateTurns(() => []);
       setConfigError('');
       setConfigMessage('');
       setView(service && !configured ? 'config' : 'chat');
@@ -564,6 +635,59 @@ export function AiAssistant({
         : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。';
     return '查询完成。';
   }
+  function historyAction(
+    action: 'new' | 'select' | 'delete' | 'clear',
+    id?: string,
+    confirmed = false,
+  ) {
+    if (job.current) return;
+    if (!confirmed && (action === 'delete' || action === 'clear' || pending)) {
+      setConfirmation(id ? { action, id } : { action });
+      return;
+    }
+    setConfirmation(null);
+    if (action === 'delete' || action === 'clear') {
+      void h.remove(action === 'clear' ? null : id!);
+      return;
+    }
+    if (h.enabled && !h.readonly) {
+      updateTurns((items) =>
+        items.map((item) =>
+          item.state === 'pending'
+            ? { ...item, state: 'cancelled', note: '已归档，未执行。' }
+            : item,
+        ),
+      );
+      h.archive(turnsRef.current);
+    }
+    if (action === 'new') {
+      void h
+        .flush()
+        .then(() => {
+          if (h.start()) {
+            turnsRef.current = [];
+            setTurns([]);
+            setText('');
+            setView('chat');
+            setHistoryView(false);
+            setVisibleCount(20);
+            setSessionFocus((n) => n + 1);
+            following.current = true;
+          }
+        })
+        .catch(() => {});
+    } else {
+      const target = h.data?.sessions.find((item) => item.id === id);
+      if (target) {
+        h.select(target);
+        setHistoryView(false);
+        setView('chat');
+        setVisibleCount(20);
+      }
+    }
+  }
+  const historyContent =
+    h.enabled && (h.readonly || historyView || Boolean(confirmation));
   return (
     <section
       ref={root}
@@ -571,6 +695,7 @@ export function AiAssistant({
       aria-labelledby={titleId}
       data-ai-assistant=""
       data-configured={configured}
+      data-history-readonly={h.readonly}
       className="ai-assistant flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       onCompositionStartCapture={() => {
         composing.current = true;
@@ -601,6 +726,33 @@ export function AiAssistant({
         >
           AI 管理
         </h1>
+        {h.enabled && (
+          <>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="历史会话"
+              disabled={busy}
+              onClick={() => {
+                setView('chat');
+                setKey('');
+                setHistoryView((v) => !v);
+                setConfirmation(null);
+              }}
+            >
+              <History />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="新建会话"
+              disabled={busy || Boolean(h.error) || h.saving || !h.data}
+              onClick={() => historyAction('new')}
+            >
+              <Plus />
+            </Button>
+          </>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -616,11 +768,14 @@ export function AiAssistant({
           }}
         >
           {view === 'config' ? (
-            '返回对话'
+            <>
+              <ArrowLeft />
+              <span className="hidden sm:inline">返回对话</span>
+            </>
           ) : (
             <>
               <Settings2 />
-              API 配置
+              <span className="hidden sm:inline">API 配置</span>
             </>
           )}
         </Button>
@@ -641,6 +796,185 @@ export function AiAssistant({
               ? status(turns[turns.length - 1]!)
               : configMessage}
       </p>
+      {h.enabled && h.error && (
+        <div
+          role="alert"
+          className="shrink-0 space-y-2 px-4 py-2 text-sm [overflow-wrap:anywhere]"
+        >
+          <p>历史未保存：{h.error} 实际业务结果以卡片为准。</p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void h.retry().catch(() => {})}
+          >
+            重试保存历史
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              setHistoryView(true);
+              setView('chat');
+            }}
+          >
+            清理历史
+          </Button>
+        </div>
+      )}
+      {historyContent && view === 'chat' && (
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportProps={{
+            role: 'region',
+            'aria-label': '聊天历史',
+            ref: historyViewport,
+            className: 'p-4 [&>div]:w-full [&>div]:table-fixed',
+          }}
+        >
+          <div className="space-y-4 text-sm [overflow-wrap:anywhere]">
+            <p>
+              仅保存在本机，不发送给模型；历史仅供追溯，不是不可篡改的审计日志。最多
+              50 会话、每会话 100 轮、总量 2MiB；满后需手动清理。
+            </p>
+            {confirmation ? (
+              <section
+                aria-label="确认历史操作"
+                className="space-y-3 rounded-xl border p-4"
+              >
+                <p>
+                  {confirmation.action === 'clear'
+                    ? '清空全部聊天历史？不会修改网站、书签或 Key。'
+                    : confirmation.action === 'delete'
+                      ? '删除此会话？未保存的记录也将丢弃；不会取消其他标签中可能正在执行的业务操作。'
+                      : '取消待确认计划并归档当前会话？'}
+                </p>
+                <Button
+                  onClick={() =>
+                    historyAction(confirmation.action, confirmation.id, true)
+                  }
+                >
+                  确认
+                </Button>
+                <Button variant="outline" onClick={() => setConfirmation(null)}>
+                  返回
+                </Button>
+              </section>
+            ) : historyView ? (
+              <>
+                {!h.readonly && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setHistoryView(false)}
+                  >
+                    返回当前会话
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => historyAction('clear')}
+                >
+                  清空全部历史
+                </Button>
+                {(h.data?.sessions ?? []).map((item) => (
+                  <div
+                    key={item.id}
+                    className="space-y-2 rounded-xl border p-3"
+                  >
+                    <Button
+                      variant="ghost"
+                      className="h-auto w-full justify-start whitespace-normal text-left"
+                      onClick={() => historyAction('select', item.id)}
+                    >
+                      {item.title}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(item.updatedAt).toLocaleString()}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => historyAction('delete', item.id)}
+                    >
+                      删除会话
+                    </Button>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <h2 className="font-medium">
+                  {h.selected?.title ?? '暂无历史'} · 只读
+                </h2>
+                <Button
+                  variant="outline"
+                  disabled={Boolean(h.error) || h.saving}
+                  onClick={() => historyAction('new')}
+                >
+                  开始新会话
+                </Button>
+                {h.selected && h.selected.entries.length > visibleCount && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      const n = historyViewport.current;
+                      if (n)
+                        historyAnchor.current = {
+                          top: n.scrollTop,
+                          height: n.scrollHeight,
+                        };
+                      setVisibleCount((n) => n + 20);
+                    }}
+                  >
+                    加载更早记录
+                  </Button>
+                )}
+                {h.selected?.entries.slice(-visibleCount).map((entry) => (
+                  <section
+                    key={entry.id}
+                    aria-label="历史消息"
+                    className="space-y-3 rounded-xl border p-4"
+                  >
+                    <time className="text-xs text-muted-foreground">
+                      {new Date(entry.at).toLocaleString()}
+                    </time>
+                    <p className="whitespace-pre-wrap">{entry.text}</p>
+                    <h3>{entry.title}</h3>
+                    <p>
+                      {entry.state === 'saved'
+                        ? '执行成功（已核验）'
+                        : entry.state === 'running' || entry.state === 'loading'
+                          ? '结果未确认，可能仍在其他标签处理；请核查，不会自动执行。'
+                          : entry.state === 'pending'
+                            ? '未执行，请新建会话重新生成计划。'
+                            : entry.state === 'unsaved'
+                              ? '当时已应用但未保存，当前持久化状态未知，请核查。'
+                              : entry.state === 'cancelled'
+                                ? '已取消／未执行'
+                                : entry.state === 'failed'
+                                  ? '失败，请核查实际数据。'
+                                  : '查询完成'}
+                    </p>
+                    {entry.executionAt && (
+                      <time className="text-xs">
+                        操作时间：{new Date(entry.executionAt).toLocaleString()}
+                      </time>
+                    )}
+                    <ul className="space-y-2">
+                      {entry.lines.map((line, index) => (
+                        <li key={index}>{line}</li>
+                      ))}
+                    </ul>
+                    {entry.error && <p>{entry.error}</p>}
+                    {entry.note && <p>{entry.note}</p>}
+                  </section>
+                ))}
+              </>
+            )}
+          </div>
+        </ScrollArea>
+      )}
       <div
         className={
           view === 'config' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'
@@ -746,8 +1080,12 @@ export function AiAssistant({
         </ScrollArea>
       </div>
       <div
-        className={view === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
-        inert={view !== 'chat'}
+        className={
+          view === 'chat' && !historyContent
+            ? 'flex min-h-0 flex-1 flex-col'
+            : 'hidden'
+        }
+        inert={view !== 'chat' || historyContent}
       >
         <div className="relative flex min-h-0 flex-1 flex-col">
           <ScrollArea
@@ -828,7 +1166,10 @@ export function AiAssistant({
                         <Button
                           type="button"
                           disabled={
-                            busy || stale(item.result.plan) || !configured
+                            busy ||
+                            stale(item.result.plan) ||
+                            !configured ||
+                            Boolean(h.error)
                           }
                           onClick={() => {
                             composer.current?.focus({ preventScroll: true });
@@ -961,7 +1302,7 @@ export function AiAssistant({
                   type="submit"
                   size="sm"
                   variant="default"
-                  disabled={!configured || !text.trim()}
+                  disabled={!configured || !text.trim() || Boolean(h.error)}
                 >
                   <ArrowUp />
                   {pending ? '取消待确认并发送' : '发送请求'}

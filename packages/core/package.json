@@ -19,7 +19,8 @@
     "./online-suggestions": "./src/online-suggestions.ts",
     "./backup": "./src/backup.ts",
     "./data-activity": "./src/data-activity.ts",
-    "./ai": "./src/ai.ts"
+    "./ai": "./src/ai.ts",
+    "./ai-history": "./src/ai-history.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

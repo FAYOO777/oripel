@@ -1,3 +1,4 @@
+import { aiHistory } from '../../ai-history';
 import { aiService } from '../../ai';
 import { nativeBookmarks } from '../../bookmarks';
 import { StrictMode } from 'react';
@@ -7,6 +8,10 @@ import '@fff/ui/styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StartPage bookmarkSource={nativeBookmarks} aiService={aiService} />
+    <StartPage
+      bookmarkSource={nativeBookmarks}
+      aiService={aiService}
+      aiHistory={aiHistory}
+    />
   </StrictMode>,
 );

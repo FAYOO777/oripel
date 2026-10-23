@@ -169,6 +169,7 @@ export interface AiKeyStore {
   subscribe(listener: () => void): () => void;
 }
 export interface AiService {
+  prepareRequest?(): void;
   configured(): Promise<boolean>;
   saveKey(key: string): Promise<void>;
   deleteKey(): Promise<void>;
@@ -177,12 +178,15 @@ export interface AiService {
   interpret(text: string, signal: AbortSignal): Promise<AiIntent>;
 }
 export function createAiService(store: AiKeyStore): AiService {
-  async function request(text: string, signal: AbortSignal) {
+  let preparedConsent: Promise<boolean> | undefined;
+  async function request(text: string, signal: AbortSignal, prepared = false) {
     signal.throwIfAborted();
     if (store.authorize) {
       let allowed = false;
       try {
-        allowed = await store.authorize();
+        const consent = prepared ? preparedConsent : undefined;
+        if (prepared) preparedConsent = undefined;
+        allowed = await (consent ?? store.authorize());
       } catch {
         /* Report consent failure without browser internals. */
       }
@@ -302,6 +306,17 @@ export function createAiService(store: AiKeyStore): AiService {
     }
   }
   return {
+    prepareRequest() {
+      // Firefox consent must originate in the user gesture, before awaiting the
+      // local history write. This prepares consent only; it sends no API call.
+      try {
+        preparedConsent = store.authorize
+          ? store.authorize().catch(() => false)
+          : Promise.resolve(true);
+      } catch {
+        preparedConsent = Promise.resolve(false);
+      }
+    },
     configured: async () => Boolean(await store.read()),
     async saveKey(input) {
       const key = input.trim();
@@ -327,7 +342,7 @@ export function createAiService(store: AiKeyStore): AiService {
     async interpret(text, signal) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符的管理请求。');
-      return request(text.trim(), signal);
+      return request(text.trim(), signal, true);
     },
   };
 }

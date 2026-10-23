@@ -282,7 +282,7 @@ test('local AI queries and previews never mutate navigation; targets and URLs ar
   expect(JSON.stringify(navigation)).toBe(before);
 });
 
-async function fixture(page: Page) {
+async function fixture(page: Page, history = false) {
   await useNavigationFixture(page, compactNavigation);
   await page.route('**/src/main.tsx*', async (route) => {
     const response = await route.fetch();
@@ -293,11 +293,16 @@ const testAi=createAiService({read:async()=>sessionStorage.getItem('test-only-ai
     await route.fulfill({
       response,
       body:
+        (history
+          ? `import {createHistoryRepository} from '/@fs/root/fff-start/packages/core/src/ai-history.ts';
+const historyListeners=new Set();const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem('test-only-history')||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');localStorage.setItem('test-only-history',JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
+`
+          : '') +
         injection +
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
           (match) =>
-            `${match}, aiService:testAi, bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
+            `${match}, aiService:testAi, ${history ? 'aiHistory:testHistory,' : ''} bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
         ),
     });
   });
@@ -324,7 +329,12 @@ async function save(page: Page) {
   await expect(
     page.getByRole('region', { name: 'API 配置', exact: true }),
   ).toBeHidden();
-  await expect(page.getByLabel('管理请求', { exact: true })).toBeFocused();
+  if (
+    (await page
+      .locator('[data-ai-assistant]')
+      .getAttribute('data-history-readonly')) !== 'true'
+  )
+    await expect(page.getByLabel('管理请求', { exact: true })).toBeFocused();
 }
 async function ask(page: Page, text: string) {
   await page.getByLabel('管理请求', { exact: true }).fill(text);
@@ -1423,3 +1433,162 @@ for (const theme of ['dark', 'light'])
       path: `.output/ai-polish/${theme}-${test.info().project.name}.png`,
     });
   });
+
+test('history restores readonly after close and refresh; sessions can be deleted without changing data', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.route('https://api.deepseek.com/**', (r) =>
+    r.fulfill({ json: completion(intent()) }),
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await expect(page.getByLabel('管理请求')).toBeVisible();
+  await ask(page, '历史查询 GitHub');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('查询完成');
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '历史查询 GitHub',
+  );
+  await expect(page.getByLabel('管理请求')).toBeHidden();
+  await page.reload();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    'GitHub',
+  );
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  // Seed an interrupted state in isolated history; this does not simulate an OS crash.
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('test-only-history')!);
+    d.sessions[0].entries[0].state = 'running';
+    localStorage.setItem('test-only-history', JSON.stringify(d));
+  });
+  await page.reload();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '结果未确认',
+  );
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  await page.getByRole('button', { name: '历史会话', exact: true }).click();
+  await page.getByRole('button', { name: '删除会话', exact: true }).click();
+  await page.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(1);
+  await page.getByRole('button', { name: '清空全部历史' }).click();
+  await page.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('test-only-ai-key')),
+  ).toBe(secret);
+});
+
+test('history failure blocks inference and retry never repeats business or model calls', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  let requests = 0;
+  await page.route('https://api.deepseek.com/**', (r) => {
+    requests++;
+    return r.fulfill({
+      json: completion(
+        intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          name: '历史分类',
+        }),
+      ),
+    });
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await page.evaluate(() => Reflect.set(window, 'historyFail', true));
+  await ask(page, '新建历史分类');
+  await expect(page.getByRole('alert').first()).toContainText('历史');
+  expect(requests).toBe(0);
+  await page.evaluate(() => Reflect.set(window, 'historyFail', false));
+  await page.getByRole('button', { name: '重试保存历史' }).click();
+  await expect(page.getByRole('button', { name: '重试保存历史' })).toHaveCount(
+    0,
+  );
+  await ask(page, '新建历史分类');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '已取消',
+  );
+  expect(requests).toBe(1);
+});
+
+test('history keeps business success separate from history failure and restores operations without executable controls', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  let calls = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    calls++;
+    return route.fulfill({
+      json: completion(
+        intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          name: '追溯分类',
+        }),
+      ),
+    });
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '新建追溯分类');
+  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await page.evaluate((prefKey) => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      original.call(this, k, v);
+      if (k === prefKey) Reflect.set(window, 'historyFail', true);
+    };
+  }, PREFERENCES_KEY);
+  await page.getByRole('button', { name: '确认执行' }).click();
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByRole('alert').first()).toContainText('历史未保存');
+  const before = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    PREFERENCES_KEY,
+  );
+  await page.evaluate(() => Reflect.set(window, 'historyFail', false));
+  await page.getByRole('button', { name: '重试保存历史' }).click();
+  await expect(page.getByRole('button', { name: '重试保存历史' })).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+  ).toBe(before);
+  expect(calls).toBe(1);
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '执行成功',
+  );
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '再次新建追溯分类');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('失败');
+  await page.getByRole('button', { name: '历史会话', exact: true }).click();
+  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(2);
+  await page.setViewportSize({ width: 320, height: 480 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.screenshot({
+    path: `.output/ai-history/list-${test.info().project.name}.png`,
+  });
+});

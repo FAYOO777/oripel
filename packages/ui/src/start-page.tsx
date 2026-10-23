@@ -1,3 +1,4 @@
+import type { AiHistoryService } from '@fff/core/ai-history';
 import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
 import type { BookmarkSource } from '@fff/core/bookmarks';
@@ -38,6 +39,7 @@ export function StartPage({
 }: {
   bookmarkSource?: BookmarkSource;
   aiService?: AiService;
+  aiHistory?: AiHistoryService;
   className?: string;
   suggestionTransport?: SuggestionTransport;
 }) {
@@ -52,10 +54,12 @@ function StartPageContent({
   className,
   suggestionTransport = 'direct',
   aiService,
+  aiHistory,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
   aiService?: AiService;
+  aiHistory?: AiHistoryService;
 }) {
   const [preferences, updatePreferences] = usePreferences();
   const layout = parseLayoutPreferences(preferences.layout);
@@ -308,6 +312,7 @@ function StartPageContent({
                   <AiAssistant
                     ref={ai}
                     service={aiService}
+                    history={aiHistory}
                     active={mode === 'ai' && !busy}
                     onRequestClose={closeAi}
                   />

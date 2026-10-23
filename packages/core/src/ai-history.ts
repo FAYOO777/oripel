@@ -1,0 +1,247 @@
+// View-only records: executable plans and navigation baselines never cross here.
+export const AI_HISTORY_KEY = 'fff-start:ai-history:v1';
+export type HistoryState =
+  | 'loading'
+  | 'ready'
+  | 'pending'
+  | 'running'
+  | 'saved'
+  | 'unsaved'
+  | 'failed'
+  | 'cancelled';
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  updatedAt: number;
+  executionAt: number | null;
+  text: string;
+  state: HistoryState;
+  title: string;
+  lines: string[];
+  operation: boolean;
+  error: string;
+  note: string;
+}
+export interface HistorySession {
+  id: string;
+  owner: string;
+  revision: number;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  archived: boolean;
+  entries: HistoryEntry[];
+}
+export interface HistoryData {
+  version: 1;
+  epoch: string;
+  sessions: HistorySession[];
+  deleted: string[];
+}
+export type HistoryCommand =
+  | { action: 'read' }
+  | { action: 'clear' }
+  | { action: 'delete'; epoch: string; id: string }
+  | { action: 'put'; epoch: string; session: HistorySession; create: boolean };
+export interface AiHistoryService {
+  request(command: HistoryCommand): Promise<HistoryData>;
+  subscribe(listener: () => void): () => void;
+}
+const fail = () => {
+  throw new Error('历史数据无法识别，已保留原记录；可确认清空后重新开始。');
+};
+const bytes = (value: unknown) =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+function object(value: unknown, fields: string[]): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return fail();
+  const v = value as Record<string, unknown>;
+  if (
+    Object.keys(v).some((k) => !fields.includes(k)) ||
+    fields.some((k) => !Object.hasOwn(v, k))
+  )
+    return fail();
+  return v;
+}
+function str(value: unknown, max = 131072): string {
+  if (typeof value !== 'string' || value.length > max) return fail();
+  return value;
+}
+function number(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    return fail();
+  return value;
+}
+function id(value: unknown): string {
+  const s = str(value, 80);
+  if (!/^[a-zA-Z0-9-]+$/u.test(s) || !s) return fail();
+  return s;
+}
+export function parseHistorySession(value: unknown): HistorySession {
+  const s = object(value, [
+    'id',
+    'owner',
+    'revision',
+    'title',
+    'createdAt',
+    'updatedAt',
+    'archived',
+    'entries',
+  ]);
+  if (
+    typeof s.archived !== 'boolean' ||
+    !Array.isArray(s.entries) ||
+    s.entries.length > 100
+  )
+    return fail();
+  const entries = s.entries.map((value) => {
+    const e = object(value, [
+      'id',
+      'at',
+      'updatedAt',
+      'executionAt',
+      'text',
+      'state',
+      'title',
+      'lines',
+      'operation',
+      'error',
+      'note',
+    ]);
+    if (
+      ![
+        'loading',
+        'ready',
+        'pending',
+        'running',
+        'saved',
+        'unsaved',
+        'failed',
+        'cancelled',
+      ].includes(String(e.state)) ||
+      typeof e.operation !== 'boolean' ||
+      !Array.isArray(e.lines) ||
+      e.lines.length > 100
+    )
+      return fail();
+    const entry: HistoryEntry = {
+      id: id(e.id),
+      at: number(e.at),
+      updatedAt: number(e.updatedAt),
+      executionAt: e.executionAt === null ? null : number(e.executionAt),
+      text: str(e.text, 1000),
+      state: e.state as HistoryState,
+      title: str(e.title),
+      lines: e.lines.map((v) => str(v)),
+      operation: e.operation,
+      error: str(e.error),
+      note: str(e.note),
+    };
+    if (bytes(entry) > 128 * 1024)
+      throw new Error('单轮历史超过 128KiB，请缩小查询；原历史未被删除。');
+    return entry;
+  });
+  if (new Set(entries.map((e) => e.id)).size !== entries.length) return fail();
+  return {
+    id: id(s.id),
+    owner: id(s.owner),
+    revision: number(s.revision),
+    title: str(s.title, 1000),
+    createdAt: number(s.createdAt),
+    updatedAt: number(s.updatedAt),
+    archived: s.archived,
+    entries,
+  };
+}
+export function parseHistory(value: unknown): HistoryData {
+  const d = object(value, ['version', 'epoch', 'sessions', 'deleted']);
+  if (
+    d.version !== 1 ||
+    !Array.isArray(d.sessions) ||
+    d.sessions.length > 50 ||
+    !Array.isArray(d.deleted)
+  )
+    return fail();
+  const sessions = d.sessions.map(parseHistorySession);
+  if (new Set(sessions.map((s) => s.id)).size !== sessions.length)
+    return fail();
+  const data: HistoryData = {
+    version: 1,
+    epoch: id(d.epoch),
+    sessions,
+    deleted: d.deleted.map(id),
+  };
+  if (bytes(data) > 2 * 1024 * 1024)
+    throw new Error('历史超过 2MiB，请先清理记录。');
+  return data;
+}
+export function createHistoryRepository(historyStorage: {
+  read(): Promise<unknown>;
+  write(data: HistoryData): Promise<void>;
+  key(): Promise<string>;
+}) {
+  let queue: Promise<unknown> = Promise.resolve();
+  async function run(command: HistoryCommand): Promise<HistoryData> {
+    if (command.action === 'clear') {
+      const data: HistoryData = {
+        version: 1,
+        epoch: crypto.randomUUID(),
+        sessions: [],
+        deleted: [],
+      };
+      await historyStorage.write(data);
+      return data;
+    }
+    const raw = await historyStorage.read();
+    const data: HistoryData =
+      raw === undefined
+        ? { version: 1, epoch: crypto.randomUUID(), sessions: [], deleted: [] }
+        : parseHistory(raw);
+    // Persist the initial generation so independent tabs share the same epoch.
+    if (raw === undefined) await historyStorage.write(data);
+    if (command.action === 'read') return data;
+    if (command.epoch !== data.epoch)
+      throw new Error('历史已在其他标签清空，请重新读取；旧记录不会恢复。');
+    if (command.action === 'delete') {
+      data.sessions = data.sessions.filter((s) => s.id !== command.id);
+      if (!data.deleted.includes(command.id)) data.deleted.push(id(command.id));
+    } else if (command.action === 'put') {
+      const s = parseHistorySession(command.session);
+      if (data.deleted.includes(s.id))
+        throw new Error('此会话已被删除，不能恢复旧记录。');
+      const old = data.sessions.find((item) => item.id === s.id);
+      if (!old && !command.create)
+        throw new Error('此会话不存在，请新建会话。');
+      if (old && (old.owner !== s.owner || (old.archived && !s.archived)))
+        throw new Error('历史会话只读，请新建会话。');
+      if (old && old.revision >= s.revision) return data;
+      const key = await historyStorage.key();
+      if (key && s.entries.some((e) => e.text.includes(key)))
+        throw new Error('请勿在管理请求中包含 API Key。');
+      // Whitelist fields above; redact local query/operation descriptions too.
+      if (key) {
+        const redact = (v: string) => v.split(key).join('[敏感内容已隐藏]');
+        s.title = redact(s.title);
+        s.entries = s.entries.map((e) => ({
+          ...e,
+          title: redact(e.title),
+          lines: e.lines.map(redact),
+          error: redact(e.error),
+          note: redact(e.note),
+        }));
+      }
+      data.sessions = [
+        ...data.sessions.filter((item) => item.id !== s.id),
+        s,
+      ].sort((a, b) => b.updatedAt - a.updatedAt);
+    } else return fail();
+    const checked = parseHistory(data);
+    await historyStorage.write(checked);
+    return checked;
+  }
+  return (command: HistoryCommand) => {
+    const result = queue.then(() => run(command));
+    queue = result.catch(() => {});
+    return result;
+  };
+}
