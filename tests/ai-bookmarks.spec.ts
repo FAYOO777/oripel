@@ -353,7 +353,7 @@ const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{
     .getByLabel('管理请求', { exact: true })
     .fill('仅处理我指定的一条书签');
   await page.getByRole('button', { name: '发送请求' }).click();
-  await expect(page.getByLabel('AI 结果')).toContainText('尚未执行');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
   return requests;
 }
 async function state(page: Page) {
@@ -378,7 +378,7 @@ for (const c of cases)
     const before = await state(page);
     expect(before.calls).toHaveLength(0);
     await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
-    await expect(page.getByLabel('AI 结果')).toContainText('尚未执行');
+    await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
     expect(requests).toHaveLength(1);
     const content = JSON.stringify(requests);
     expect(content).not.toContain('example.invalid/audit');
@@ -389,7 +389,7 @@ for (const c of cases)
         b.click();
         b.click();
       });
-    await expect(page.getByLabel('AI 结果')).toContainText('执行成功');
+    await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
     const after = await state(page);
     expect(after.calls).toHaveLength(1);
     expect(after.tree).not.toEqual(before.tree);
@@ -407,8 +407,9 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
   await fixture(page, cases[2]!.patch);
   const before = await state(page);
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(page.getByLabel('AI 结果')).toContainText('已取消');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('已取消');
   expect(await state(page)).toEqual(before);
+  await page.getByLabel('管理请求').fill('再次处理指定的一条书签');
   await page.getByRole('button', { name: '发送请求' }).click();
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.evaluate(() => {
@@ -420,7 +421,7 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
     f.find('github').title = '外部修改';
     f.emit();
   });
-  await expect(page.getByLabel('AI 结果')).toContainText('过期');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('过期');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
   expect((await state(page)).calls).toHaveLength(0);
 });
@@ -438,9 +439,10 @@ test('UI surfaces failed native writes and revoked permission without success fe
     ).bookmarkTest.fail();
   });
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果')).toContainText('执行失败');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行失败');
   await expect(page.getByRole('alert')).toContainText('API 写入失败');
   expect((await state(page)).tree).toEqual(before.tree);
+  await page.getByLabel('管理请求').fill('再次处理指定的一条书签');
   await page.getByRole('button', { name: '发送请求' }).click();
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.evaluate(() => {
@@ -482,7 +484,7 @@ test('issued native write waits for verification; Escape and key changes cannot 
     'ai',
   );
   await expect(
-    page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true }),
+    page.getByRole('region', { name: 'AI 管理', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: '返回搜索', exact: true }),
@@ -490,12 +492,12 @@ test('issued native write waits for verification; Escape and key changes cannot 
   await page.evaluate(() => {
     (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
   });
-  await expect(page.getByLabel('AI 结果')).toContainText('正在执行');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('正在执行');
   expect((await state(page)).calls).toHaveLength(0);
   await page.evaluate(() => {
     (window as unknown as { releaseNative: () => void }).releaseNative();
   });
-  await expect(page.getByLabel('AI 结果')).toContainText('执行成功');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
   expect((await state(page)).calls).toHaveLength(1);
 });
 
@@ -535,7 +537,7 @@ for (const theme of ['dark', 'light'])
     ).toBe(390);
     expect(
       await page
-        .getByRole('region', { name: 'AI 助手内容' })
+        .getByRole('region', { name: 'AI 对话' })
         .evaluate((n) => n.scrollWidth <= n.clientWidth),
     ).toBe(true);
     await page.screenshot({

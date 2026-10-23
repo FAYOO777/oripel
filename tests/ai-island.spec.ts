@@ -4,7 +4,7 @@ import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 
 const shell = (page: Page) => page.getByTestId('primary-island');
 const ai = (page: Page) =>
-  page.getByRole('region', { name: 'DeepSeek AI 助手', exact: true });
+  page.getByRole('region', { name: 'AI 管理', exact: true });
 async function settled(page: Page, mode: string) {
   await expect(shell(page)).toHaveAttribute('data-mode', mode);
   await expect(shell(page)).toHaveAttribute('data-morphing', 'false');
@@ -54,11 +54,9 @@ test('one shell preserves input, selection and AI instance; home restores shortc
   await openAi(page);
   await expect(ai(page)).toBeVisible();
   await expect(
-    ai(page).getByRole('heading', { name: 'DeepSeek AI 助手' }),
+    ai(page).getByRole('heading', { name: 'AI 管理' }),
   ).toBeFocused();
-  await expect(
-    page.getByRole('dialog', { name: 'DeepSeek AI 助手' }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'AI 管理' })).toHaveCount(0);
   await expect(page.locator('[data-slot=dialog-overlay]')).toHaveCount(0);
   await expect(input).toHaveValue('keep island selection');
   expect(await input.evaluate((n) => n.closest('[inert]') !== null)).toBe(true);
@@ -316,7 +314,7 @@ for (const theme of ['dark', 'light'])
       ).toBe(viewport.width);
       expect(
         await page
-          .getByRole('region', { name: 'AI 助手内容' })
+          .getByRole('region', { name: 'AI 对话' })
           .evaluate(
             (n) => n.clientHeight > 0 && n.scrollWidth <= n.clientWidth,
           ),

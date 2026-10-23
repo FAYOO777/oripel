@@ -61,17 +61,25 @@ async function workflow(evaluate, visit, browser, setIntent) {
   };
   const click = (text) =>
     evaluate(
-      `(()=>{const b=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(text)}&&b.getClientRects().length&&!b.closest('[inert]'));if(!b||b.disabled)throw Error('Missing/enabled button: '+${JSON.stringify(text)});b.click();})()`,
+      `(()=>{const b=Array.from(document.querySelectorAll('button')).find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===${JSON.stringify(text)}&&b.getClientRects().length&&!b.closest('[inert]'));if(!b||b.disabled)throw Error('Missing/enabled button: '+${JSON.stringify(text)});b.click();})()`,
     );
   const fill = (selector, value) =>
     evaluate(
       `(()=>{const i=document.querySelector(${JSON.stringify(selector)});i.focus();Object.getOwnPropertyDescriptor(i instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));})()`,
     );
+  let loadedOnce = false;
   const load = async () => {
+    console.log(
+      `${browser}: loading ${loadedOnce ? 'a fresh document' : 'the extension page'}`,
+    );
+    if (loadedOnce) await evaluate('window.fffAiReloadPending=true');
     await visit();
     await until(() =>
-      evaluate("Boolean(document.querySelector('input[name=q]'))"),
+      evaluate(
+        "!window.fffAiReloadPending && document.readyState==='complete' && Boolean(document.querySelector('input[name=q]'))",
+      ),
     );
+    loadedOnce = true;
   };
   const mock = async () => {
     if (browser === 'firefox')
@@ -89,15 +97,28 @@ async function workflow(evaluate, visit, browser, setIntent) {
   };
   const text = () =>
     evaluate(
-      "document.querySelector('[aria-label=\"AI 结果\"]')?.textContent||''",
+      "Array.from(document.querySelectorAll('[aria-label=\"AI 结果\"]')).at(-1)?.textContent||''",
     );
   const ask = async (patch) => {
     const intent = { ...emptyIntent, ...patch };
+    console.log(`${browser}: preview ${intent.action}`);
     setIntent(intent);
     await evaluate(`window.aiCompletion=${JSON.stringify(completion(intent))}`);
+    const count = await evaluate(
+      "document.querySelectorAll('[data-ai-turn]').length",
+    );
     await fill('#ai-request', '处理指定的一条原生书签');
-    await click('发送请求');
-    await until(async () => (await text()).includes('尚未执行'));
+    const pending = await evaluate(
+      "Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='取消待确认并发送'&&!b.closest('[inert]'))",
+    );
+    await click(pending ? '取消待确认并发送' : '发送请求');
+    await until(
+      async () =>
+        (await evaluate(
+          "document.querySelectorAll('[data-ai-turn]').length",
+        )) ===
+          count + 1 && (await text()).includes('尚未执行'),
+    );
   };
   const confirm = async () => {
     await click('确认执行');
@@ -129,7 +150,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
   await click('保存 Key');
   await until(() =>
     evaluate(
-      "document.querySelector('summary').textContent.includes('已保存 Key')",
+      "document.querySelector('[data-ai-assistant]').dataset.configured==='true'&&!document.querySelector('#ai-request').closest('[inert]')",
     ),
   );
   const prefs = await evaluate(
@@ -185,6 +206,16 @@ async function workflow(evaluate, visit, browser, setIntent) {
   all = await flatten();
   assert.equal(all.find((n) => n.id === id).parentId, fixture.work.id);
   assert.equal(
+    await evaluate("document.querySelectorAll('[data-ai-turn]').length"),
+    4,
+  );
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(\'[data-ai-state="saved"]\').length',
+    ),
+    3,
+  );
+  assert.equal(
     await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
     prefs,
   );
@@ -217,6 +248,10 @@ async function workflow(evaluate, visit, browser, setIntent) {
   assert.equal(all.find((n) => n.id === id).title, 'DeepSeek work');
   assert.equal(all.find((n) => n.id === id).url, 'https://www.deepseek.com/en');
   await open();
+  assert.equal(
+    await evaluate("document.querySelectorAll('[data-ai-turn]').length"),
+    0,
+  );
   await ask({
     action: 'delete_bookmark',
     target: 'DeepSeek work',
@@ -362,21 +397,50 @@ for (const browser of ['chromium', 'firefox']) {
       await remote.installTemporaryAddon(extension, false);
       const addon = await remote.getInstalledAddon('fff-start@local.invalid');
       const url = new URL('newtab.html', addon.manifestURL).href;
-      const { tabs } = await remote.client.request('listTabs');
+      const request = async (message) => {
+        let timer;
+        try {
+          return await Promise.race([
+            remote.client.request(message),
+            new Promise((_, reject) => {
+              timer = setTimeout(
+                () =>
+                  reject(
+                    Error(`Firefox RDP ${message.type ?? message} timed out`),
+                  ),
+                15000,
+              );
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      const { tabs } = await request('listTabs');
       const descriptor = tabs[0].actor;
-      visit = () =>
-        remote.client.request({
-          to: descriptor,
-          type: 'navigateTo',
-          url,
-          waitForLoad: true,
-        });
+      let visited = false;
+      visit = async () => {
+        if (visited) {
+          // Same-URL navigateTo(waitForLoad) can never reply although Firefox
+          // loaded the page. Reply to eval first, then reload; load() checks that
+          // the old document marker disappeared before any assertion continues.
+          await evaluate('setTimeout(() => location.reload(), 0); true');
+        } else {
+          await request({
+            to: descriptor,
+            type: 'navigateTo',
+            url,
+            waitForLoad: false,
+          });
+          visited = true;
+        }
+      };
       evaluate = async (expression) => {
-        const { frame } = await remote.client.request({
+        const { frame } = await request({
           to: descriptor,
           type: 'getTarget',
         });
-        const { evalResult } = await remote.client.request({
+        const { evalResult } = await request({
           to: frame.webExtensionInspectedWindowActor,
           type: 'eval',
           webExtensionCallerInfo: {
@@ -405,6 +469,10 @@ for (const browser of ['chromium', 'firefox']) {
       error: String(error.stack || error),
     });
   } finally {
+    await fs.writeFile(
+      root + '/extensions.json',
+      JSON.stringify(results, null, 2),
+    );
     remote?.disconnect();
     await context?.close();
   }
