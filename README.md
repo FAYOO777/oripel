@@ -101,7 +101,9 @@ pnpm build                  # 依次构建 Web 测试产物和 Firefox 扩展
 pnpm format                 # 格式化源码
 ```
 
-首次运行浏览器测试前执行 `pnpm exec playwright install --with-deps chromium firefox`。原有测试使用 headless shell；新增链接与输入交互测试使用完整 Chromium 通道，验证原生后台标签页与组合输入。导航专项的 Firefox 回归运行 `pnpm exec playwright test --config playwright.navigation.config.ts --workers=1`，两浏览器分批执行。
+真实扩展冒烟使用 `pnpm test:e2e:extension:chromium`、`pnpm test:e2e:extension:firefox` 或串行双端 `pnpm test:e2e:extension`。它们自动构建扩展，在 Xvfb 中使用隔离 Profile 加载实际 MV3 产物，并验证新标签页、基础交互、2–5 步只读 AI 计划与重启存储。环境、证据及验证边界见 [真实扩展 E2E](docs/EXTENSION_E2E.md)。这些测试不启动 Web 服务。
+
+首次运行已有 Web 浏览器测试前执行 `pnpm exec playwright install --with-deps chromium firefox`。原有测试使用 headless shell；新增链接与输入交互测试使用完整 Chromium 通道，验证原生后台标签页与组合输入。导航专项的 Firefox 回归运行 `pnpm exec playwright test --config playwright.navigation.config.ts --workers=1`，两浏览器分批执行。
 默认配置复用已运行的局域网开发服务器；没有服务时会自动启动。测试使用全新浏览器上下文和隔离存储；副本补丁必须使用独立 loopback 服务，不用正式预览检验。在线请求使用测试专用的可控响应，验证延迟、失败、取消及乱序，实际服务结果单独记录于 `packages/ui/SEARCH.md`。
 搜索和网址跳转测试拦截目标请求，检查导航地址与参数，不依赖外部站点的网络可用性。
 Referrer 隐私专项 `tests/referrer-policy.spec.ts` 则启动本机接收端，检查浏览器实际发送的 HTTP 请求头，包含无策略对照、三种引擎、原生链接及新标签页，并保留历史 PWA 离线缓存入口的回归。先执行 `pnpm build` 生成 Web 测试产物和 Firefox 扩展，再运行浏览器测试；Firefox 专项还会在隔离配置中临时安装扩展，通过 Firefox 调试协议操作真正的 `moz-extension://` 页面，不需要系统安装 Firefox，也不接触用户浏览器配置。历史 PWA 用例保留不代表恢复 PWA 发布目标。
@@ -113,7 +115,7 @@ Firefox 扩展产物为 `apps/extension/.output/firefox-mv3/`。
 在 Firefox 打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，加载产物中的 `manifest.json`，再打开新标签页。
 临时加载会在浏览器重启后移除；这里没有签名、上传或发布步骤。
 
-正式交付目标为 Firefox 和 Chromium 两种扩展包。当前根目录的 `build:extension` 及扩展 workspace 的构建脚本只显式覆盖 Firefox；`pnpm build` 也不构建 Chromium 扩展。Chromium 专用构建、打包及两类扩展的发布流程是后续兼容性工作的待办，本轮不调整构建配置。构建成功不替代 Firefox Nightly／Zen／Chrome／Chromium 的实际扩展验收。
+正式交付目标为 Firefox 和 Chromium 两种扩展包。根目录的 `build:extension` 和 `pnpm build` 仍构建 Firefox；Chromium 可通过 `pnpm --filter @fff/extension build:chromium` 单独构建到 `apps/extension/.output/chrome-mv3/`。打包及两类扩展的正式发布流程仍待补齐。构建成功不替代 Firefox Nightly／Zen／Chrome／Chromium 的实际扩展验收。
 
 在安装了 Firefox 的开发环境中，可执行 `pnpm dev:extension` 使用 WXT 自动加载和热更新。
 Web 开发预览不需要 VM 安装 Firefox。

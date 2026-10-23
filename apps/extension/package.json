@@ -7,7 +7,8 @@
     "dev:firefox": "wxt -b firefox",
     "build:firefox": "wxt prepare && tsc --noEmit && wxt build -b firefox",
     "typecheck": "wxt prepare && tsc --noEmit",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "build:chromium": "wxt prepare && tsc --noEmit && wxt build -b chrome"
   },
   "dependencies": {
     "@fff/core": "workspace:*",

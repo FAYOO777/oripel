@@ -1,0 +1,65 @@
+# 真实扩展 E2E · 第一阶段
+
+这些入口构建并加载正式 MV3 产物，在 Xvfb 有界面浏览器中串行运行；不启动 Web 开发服务，也不使用模拟浏览器 API 的 Web 页面。
+
+```sh
+pnpm test:e2e:extension:chromium
+pnpm test:e2e:extension:firefox
+pnpm test:e2e:extension             # Chromium 完成并退出后，再执行 Firefox
+```
+
+每次运行自动构建对应扩展。仅单独构建 Chromium 时使用 `pnpm --filter @fff/extension build:chromium`，产物为 `apps/extension/.output/chrome-mv3/`；Firefox 沿用 `pnpm build:extension`。现有 `pnpm build` 的职责保持不变。
+
+## 环境与隔离
+
+运行环境为 Linux、项目现有 Node/pnpm、Playwright 缓存中的 Chromium 和 Firefox，以及 `Xvfb`、`xauth`、`xdotool`、`ldd`；原生弹层截图另用已有 Python 3 标准库及 libX11。不自动下载浏览器或安装系统组件；缺少组件会失败并记录原因。本次 FFF-Dev 仅补装 `xauth`、`xdotool` 及其小型依赖 `libxmuu1`、`libxdo3`，已有两套浏览器均可运行，无需 Selenium、geckodriver、系统 Firefox 或桌面环境。
+
+普通用户直接运行。root 执行时，协调脚本通过 `setpriv` 将浏览器降权为现有 `dev` 用户；可通过 `FFF_E2E_BROWSER_USER` 指定另一个已有的非 root 用户。没有可用用户时失败，不回退为 root 或关闭沙箱。Chromium 显式开启 `chromiumSandbox`。
+
+每个浏览器创建专用临时目录，复制当前缓存的浏览器二进制和未修改的扩展构建产物；这样非 root 浏览器无需访问 `/root`。Profile、HOME、缓存与 Xauthority 均独立，不使用真实用户目录。每次只保留一套浏览器运行，约需额外 1 GiB 临时空间。Xvfb 使用独立显示号和随机授权 Cookie，仅开放本机 Unix socket，不修改全局图形配置。
+
+同一 checkout 用 `.output/e2e/.run-lock` 阻止重复启动。本轮的构建、浏览器启动、协议请求和流程均有超时，正常结束或测试失败后关闭浏览器、Xvfb 并清理临时目录。强制终止 Node、主机重启或进程崩溃可能留下锁和临时目录：先检查锁中 PID、进程归属及目录内容，再只清理本次创建的资源。不要批量停止浏览器或清理其他 Profile。
+
+## 两端驱动
+
+- Chromium：Playwright `launchPersistentContext`，加载真实 MV3 扩展，断言 Service Worker URL、Manifest 和原生 runtime 身份；通过 `chrome://newtab/` 验证浏览器的新标签页覆盖，界面操作使用 Playwright 定位器。每个阶段记录 Trace。
+- Firefox：Playwright 启动现有缓存 Firefox；复用 WXT 已安装的 Mozilla `web-ext`，通过仅 loopback 可连接的 Firefox 调试协议临时安装未修改的扩展。先打开扩展内页面作为引导，再调用原生 `browser.tabs.create({active: true})`，不指定 URL；只在浏览器实际创建的新标签页上执行冒烟，核对其扩展 URL、runtime 与安装信息。直接导航 `about:newtab` 会得到内置页面，不能代表 Firefox 的新标签页覆盖入口。扩展页面不由 Playwright 的普通 Page API 控制，使用 RDP 检查真实 DOM，输入事件在页面内生成，按钮点击由 `xdotool` 在 Xvfb 中产生真实鼠标事件；页面截图由 Firefox screenshot actor 生成；浏览器授权提示属于独立原生弹层，使用 X11 截图保留实际画面。
+
+Firefox 不使用 Chromium 的加载参数。临时扩展在浏览器退出时移除；重启阶段会再次临时安装同一产物，仅测试 Profile 设置 `keepStorageOnUninstall` 和 `keepUuidOnUninstall`，检查同一扩展来源的存储恢复。这不能代表签名安装的完整生命周期。Firefox 文字填入仍使用 DOM 输入事件，不能代替真实 IME、快捷键或用户实机验收。
+
+实现复用现有 Playwright、`web-ext` 和项目已有的 RDP 方式，没有引入第二套浏览器测试依赖。`playwright*.config.ts`、Web 服务和已有回归保持独立。
+
+## 冒烟范围
+
+- 实际扩展加载、新标签页接管、MV3 身份；Chromium Service Worker 注册。
+- 搜索聚焦、输入与清空；搜索、设置、AI 岛切换，搜索状态与组件实例保持。
+- 常规设置、API 配置打开及返回、聊天输入、无 Key 时禁止发送。
+- 真实 `storage.local` 写入／读取，UI 修改主题，刷新和关闭／重启浏览器后恢复。
+- 模拟 DeepSeek Tool Call，分别展示 2、3、4、5 步计划，断言顺序、操作摘要、依赖和 `@step:sN` 引用。
+- 每个计划没有写入控件，显示「计划预览 · 尚未执行」；偏好及收藏目录字节保持不变。刷新及重启后的本地历史保持只读，没有历史计划执行入口。
+- 单步预览仍有可用确认入口；取消后业务数据不变。本阶段不点击任何 AI 确认执行按钮。
+- 采集真实页面异常与 Firefox 缓存启动错误；异常、空白页或错误来源都会令测试失败。
+
+模型响应在扩展页面的 `fetch` 层模拟，不调用 DeepSeek。假 Key 通过原生 `storage.local` 写入全新 Profile，API 配置输入只验证基本交互；不读取任何真实 Key，不模拟 `browser/chrome`、权限 API 或后台历史消息。Firefox 首次发送时，通过仅测试 Profile 启用的浏览器 chrome 调试读取原生授权提示，严格核对扩展名称、认证信息类型和无额外权限，再用真实鼠标点击 Allow；保留授权提示截图与摘要。这只验证当前缓存构建的提示，不能覆盖签名安装或其他版本／语言。Chromium 拦截页面外部 HTTP 请求；Firefox 测试关闭在线建议并替换页面 fetch。测试不提交搜索、不打开外部站点。
+
+扩展可选书签权限保持未授予，断言与构建 Manifest 一致，不导入或改写原生书签。数据不变断言覆盖本阶段实际使用的网站／分类目录和偏好；原生书签的授权及读写专项留待后续。
+
+## 证据与结果
+
+每次生成 `.output/e2e/<UTC批次>/<chromium|firefox>/`：
+
+- `build.log`、`environment.log`、`actions.log`、实际 `manifest.json`。
+- 首页、设置、无 Key AI、2–5 步计划、刷新历史、单步预览和重启截图；Firefox 另存 `authentication-consent.png/json` 原生授权证据。
+- Chromium 的 `smoke-trace.zip`、`restart-trace.zip`，可用 `pnpm exec playwright show-trace <路径>` 查看。
+- 失败时的 `failure.txt`、可获取的 `failure.png` 和 `failure-dom.txt`。
+- 批次根目录的 `report.json`：HEAD、浏览器版本／UID、各项检查、错误及验证边界；非零退出码表示失败。
+
+Firefox 没有能覆盖 RDP 交互的 Playwright Trace，因此不生成误导性的 Trace；使用原生截图、逐条操作日志和失败现场。所有 Profile 都在临时目录，不进入证据或 Git；`.output/` 已被忽略。
+
+实际扩展行为与模拟模型响应在报告中分别标记。静态类型／lint／格式检查另行执行，不计作浏览器测试通过。
+
+## 尚未覆盖与下一阶段
+
+签名、正式扩展包安装、Chrome 品牌浏览器、Firefox ESR／Zen、可选权限提示与撤销、其他版本／语言的 Firefox 数据收集授权、真实 DeepSeek 网络与错误响应、真实 IME、完整功能矩阵及多步骤写入均未验证。下一阶段可先补原生书签授权和存储跨标签场景，再分批扩展功能回归，继续保持单 worker。第一阶段不提供多步骤写入能力。
+
+官方机制参考：[Playwright Chromium 扩展](https://playwright.dev/docs/chrome-extensions)、[Mozilla web-ext](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/)、[原生 tabs.create 默认新标签页](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create)、[Firefox 原生截图协议](https://github.com/mozilla-firefox/firefox/blob/main/devtools/shared/specs/screenshot.js)。
