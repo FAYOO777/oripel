@@ -126,7 +126,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         state: item.state,
         title: item.result?.title ?? '',
         lines: item.result?.lines ?? [],
-        operation: Boolean(item.result?.plan),
+        operation: item.result?.kind === 'multi' || Boolean(item.result?.plan),
         error: item.error,
         note: item.note,
       };

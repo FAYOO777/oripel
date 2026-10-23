@@ -104,6 +104,29 @@ export class AiConversation {
   private pending:
     | { intent: AiIntent; target?: Reference; destination?: Reference }
     | undefined;
+  /** A read-only planning request must not advance the live single-step context. */
+  forPreview() {
+    const copy = new AiConversation();
+    copy.target = this.target;
+    copy.destination = this.destination;
+    copy.afterNative = this.afterNative;
+    return copy;
+  }
+  referenceForPreview(
+    selector: string,
+    kind: 'sites' | 'categories',
+    data: AiContextData,
+  ): string {
+    const ref =
+      selector === '@current'
+        ? this.target
+        : selector === '@destination'
+          ? this.destination
+          : undefined;
+    if (!this.contextSent || !ref || ref.kind !== kind)
+      throw new Error('计划中的指代对象不明确或类型不符，请补充准确目标。');
+    return this.check(ref, candidates(data))!.id;
+  }
   clear() {
     this.contextSent = false;
     this.afterNative = undefined;

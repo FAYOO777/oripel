@@ -1,0 +1,483 @@
+import { test, expect } from '@playwright/test';
+import { parsePreferences } from '../packages/core/src/preferences';
+import {
+  AiConversation,
+  type AiContextData,
+} from '../packages/core/src/ai-context';
+import { previewAiMulti } from '../packages/core/src/ai-multi';
+import {
+  createAiService,
+  parseAiMultiIntent,
+  isMultiStepRequest,
+  type AiIntent,
+  type AiMultiIntent,
+} from '../packages/core/src/ai';
+const intent = (patch: Partial<AiIntent>): AiIntent => ({
+  action: 'move_site',
+  scope: 'sites',
+  target: 'DeepSeek',
+  category: '@step:s1',
+  name: '',
+  url: '',
+  emptyOnly: false,
+  ...patch,
+});
+const request = '新建一个 AI 工具分类，然后把 DeepSeek 和 ChatGPT 移进去';
+const multi = (): AiMultiIntent => ({
+  kind: 'multi_preview',
+  complete: true,
+  unhandled: [],
+  steps: [
+    {
+      key: 's1',
+      source: '新建一个 AI 工具分类',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_category',
+        scope: 'categories',
+        target: '',
+        category: '',
+        name: 'AI 工具',
+      }),
+    },
+    {
+      key: 's2',
+      source: '把 DeepSeek 和 ChatGPT 移进去',
+      dependsOn: ['s1'],
+      intent: intent({}),
+    },
+    {
+      key: 's3',
+      source: '把 DeepSeek 和 ChatGPT 移进去',
+      dependsOn: ['s1'],
+      intent: intent({ target: 'ChatGPT' }),
+    },
+  ],
+});
+function data(): AiContextData {
+  return {
+    navigation: parsePreferences(
+      JSON.stringify({
+        navigation: {
+          catalog: {
+            categories: [
+              { id: 'dev', name: '开发', order: 0 },
+              { id: 'life', name: '日常', order: 1 },
+            ],
+            sites: [
+              {
+                id: 'ds',
+                name: 'DeepSeek',
+                url: 'https://www.deepseek.com/',
+                category: 'dev',
+                order: 0,
+              },
+              {
+                id: 'cg',
+                name: 'ChatGPT',
+                url: 'https://chatgpt.com/',
+                category: 'dev',
+                order: 1,
+              },
+            ],
+          },
+        },
+      }),
+    ).navigation,
+    bookmarks: [],
+    ready: false,
+  };
+}
+function preview(
+  value = multi(),
+  text = request,
+  d = data(),
+  c = new AiConversation(),
+) {
+  return previewAiMulti(value, text, d, c);
+}
+test('multi projects dependencies in memory and returns display-only steps without executable plans', () => {
+  const d = data(),
+    before = JSON.stringify(d);
+  const result = preview(multi(), request, d);
+  expect(result.kind).toBe('multi');
+  expect(result.steps).toHaveLength(3);
+  expect(result.steps![1]!.dependsOn).toEqual(['s1']);
+  expect(result.lines.join()).toContain('@step:s1');
+  expect(result.plan).toBeUndefined();
+  expect(JSON.stringify(result)).not.toMatch(
+    /baseNavigation|createdId|targetId|bookmark/,
+  );
+  expect(JSON.stringify(d)).toBe(before);
+});
+test('multi supports distinct edits and renamed-category dependencies using the existing validators', () => {
+  const value = multi();
+  value.steps = [
+    {
+      key: 's1',
+      source: '将 DeepSeek 改名为 DS',
+      dependsOn: [],
+      intent: intent({ action: 'edit_site', category: '', name: 'DS' }),
+    },
+    {
+      key: 's2',
+      source: '将 ChatGPT 改名为 CG',
+      dependsOn: [],
+      intent: intent({
+        action: 'edit_site',
+        target: 'ChatGPT',
+        category: '',
+        name: 'CG',
+      }),
+    },
+  ];
+  expect(
+    preview(value, '将 DeepSeek 改名为 DS，然后将 ChatGPT 改名为 CG').steps,
+  ).toHaveLength(2);
+  value.steps = [
+    {
+      key: 's1',
+      source: '把开发分类改名为工具',
+      dependsOn: [],
+      intent: intent({
+        action: 'rename_category',
+        scope: 'categories',
+        target: '开发',
+        category: '',
+        name: '工具',
+      }),
+    },
+    {
+      key: 's2',
+      source: '将 ChatGPT 移到日常',
+      dependsOn: [],
+      intent: intent({ target: 'ChatGPT', category: '日常' }),
+    },
+  ];
+  expect(
+    preview(value, '把开发分类改名为工具，然后将 ChatGPT 移到日常').steps,
+  ).toHaveLength(2);
+});
+test('multi rejects unsupported, overlong, partial and extra-authority schemas', () => {
+  const v = multi();
+  for (const bad of [
+    { ...v, complete: false },
+    { ...v, unhandled: ['删除'] },
+    { ...v, execute: true },
+    { ...v, steps: Array.from({ length: 6 }, () => v.steps[0]) },
+    { ...v, steps: [v.steps[0]] },
+  ])
+    expect(() => parseAiMultiIntent(bad)).toThrow();
+  const deletion = multi();
+  deletion.steps[1]!.intent = intent({ action: 'delete_site', category: '' });
+  expect(() => parseAiMultiIntent(deletion)).toThrow('仅支持');
+  const ids = multi();
+  Object.assign(ids.steps[1]!.intent, { targetId: 'ds' });
+  expect(() => parseAiMultiIntent(ids)).toThrow();
+});
+test('multi rejects missing, wrong-type and forward temporary references, cycles and undeclared dependencies', () => {
+  for (const category of ['@step:s5', '@step:s2']) {
+    const v = multi();
+    v.steps[1]!.intent.category = category;
+    expect(() => preview(v)).toThrow('临时引用');
+  }
+  const v = multi();
+  v.steps[0]!.dependsOn = ['s3'];
+  expect(() => preview(v)).toThrow('依赖');
+  const missing = multi();
+  missing.steps[1]!.dependsOn = [];
+  expect(() => preview(missing)).toThrow('依赖');
+  const named = multi();
+  named.steps[1]!.intent.category = 'AI 工具';
+  expect(() => preview(named)).toThrow('临时引用');
+});
+test('multi rejects ambiguity, missing targets, conflicting duplicate writes and unsafe URLs as a whole', () => {
+  const d = data();
+  d.navigation.catalog!.sites.push({
+    ...d.navigation.catalog!.sites[0]!,
+    id: 'ds2',
+    category: 'life',
+  });
+  expect(() => preview(multi(), request, d)).toThrow('重名');
+  const missing = multi();
+  missing.steps[2]!.intent.target = 'Missing';
+  missing.steps.forEach((s) => {
+    s.source = s.source.replace('ChatGPT', 'Missing');
+  });
+  expect(() => preview(missing, request.replace('ChatGPT', 'Missing'))).toThrow(
+    '不存在',
+  );
+  const duplicate = multi();
+  duplicate.steps = [
+    {
+      key: 's1',
+      source: '把 DeepSeek 改名为 DS',
+      dependsOn: [],
+      intent: intent({ action: 'edit_site', category: '', name: 'DS' }),
+    },
+    {
+      key: 's2',
+      source: '把 DS 移到日常',
+      dependsOn: [],
+      intent: intent({ target: 'DS', category: '日常' }),
+    },
+  ];
+  expect(() =>
+    preview(duplicate, '把 DeepSeek 改名为 DS，然后把 DS 移到日常'),
+  ).toThrow('重复');
+  const unsafe = multi();
+  unsafe.steps.pop();
+  unsafe.steps[0]!.source = '新建AI工具分类';
+  unsafe.steps[1]!.source = '新增网站Unsafe网址javascript:alert(1)';
+  unsafe.steps[1]!.intent = intent({
+    action: 'create_site',
+    target: '',
+    name: 'Unsafe',
+    url: 'javascript:alert(1)',
+  });
+  expect(() =>
+    preview(
+      unsafe,
+      '新建AI工具分类，然后新增网站Unsafe网址javascript:alert(1)',
+    ),
+  ).toThrow();
+});
+test('multi refuses omitted clauses, coordinated targets and unsupported requests rather than showing partial results', () => {
+  const omitted = multi();
+  omitted.steps.pop();
+  expect(() => preview(omitted)).toThrow('未全部');
+  expect(() => preview(multi(), request + '，然后删除旧分类')).toThrow(
+    '不支持',
+  );
+  expect(() =>
+    preview(multi(), request + '，然后将 DeepSeek 改名为 DS'),
+  ).toThrow('覆盖');
+  expect(() =>
+    preview({
+      ...multi(),
+      steps: multi().steps.map((s) => ({ ...s, source: request })),
+    }),
+  ).toThrow('覆盖');
+  expect(() =>
+    preview(multi(), request.replace('ChatGPT', 'Missing')),
+  ).toThrow();
+});
+test('multi can use a validated active reference without changing it or inheriting pending single-step instructions', () => {
+  const d = data(),
+    c = new AiConversation();
+  c.prepare('找到DeepSeek网站', d);
+  c.resolve(
+    intent({ action: 'query', target: 'DeepSeek', category: '' }),
+    '找到DeepSeek网站',
+    d,
+  );
+  const copy = c.forPreview();
+  const ctx = copy.prepare('新建一个 AI 工具分类，然后把它移进去', d);
+  expect(ctx).toEqual({ target: { scope: 'sites', selector: '@current' } });
+  const v = multi();
+  v.steps[1]!.intent.target = '@current';
+  v.steps[1]!.source = '把它移进去';
+  v.steps.pop();
+  expect(preview(v, '新建一个 AI 工具分类，然后把它移进去', d, copy).kind).toBe(
+    'multi',
+  );
+  expect(c.prepare('把它改名为DS', d)?.target?.scope).toBe('sites');
+  expect(
+    c.resolve(
+      intent({
+        action: 'edit_site',
+        target: '@current',
+        category: '',
+        name: 'DS',
+      }),
+      '把它改名为DS',
+      d,
+    ).plan!.targetId,
+  ).toBe('ds');
+});
+test('multi API uses one separate tool, a bounded context and never accepts a single-step response', async () => {
+  const old = globalThis.fetch;
+  const s = createAiService({
+    read: async () => 'fake-only-key',
+    save: async () => {},
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+  let calls = 0;
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    const body = JSON.parse(String(options!.body));
+    expect(body.tool_choice.function.name).toBe('preview_navigation_steps');
+    expect(body.tools).toHaveLength(1);
+    expect(body.messages).toHaveLength(2);
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'preview_navigation_steps',
+                    arguments: JSON.stringify(multi()),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+  };
+  try {
+    expect(
+      await s.previewSteps!(request, new AbortController().signal),
+    ).toEqual(multi());
+    await expect(
+      s.interpret(request, new AbortController().signal),
+    ).rejects.toThrow('多');
+    expect(calls).toBe(1);
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                tool_calls: [
+                  {
+                    type: 'function',
+                    function: {
+                      name: 'interpret_navigation',
+                      arguments: JSON.stringify(
+                        intent({
+                          action: 'create_category',
+                          scope: 'categories',
+                          target: '',
+                          category: '',
+                          name: 'Wrong',
+                        }),
+                      ),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    await expect(
+      s.previewSteps!(request, new AbortController().signal),
+    ).rejects.toThrow('多步骤结果');
+  } finally {
+    globalThis.fetch = old;
+  }
+  expect(
+    isMultiStepRequest(
+      '将 GitHub 改名为 GitHub 工作台，网址改成 https://github.com/new',
+    ),
+  ).toBe(false);
+  expect(isMultiStepRequest(request)).toBe(true);
+  expect(isMultiStepRequest('修改 GitHub 的名称和网址')).toBe(false);
+  expect(
+    isMultiStepRequest(
+      '将 GitHub 名称改为工作台和网址改为 https://github.com/new',
+    ),
+  ).toBe(false);
+  expect(isMultiStepRequest('把 DeepSeek 和 ChatGPT 改为新名称')).toBe(true);
+});
+
+test('multi validates five steps including created-site references and rejects temporary type confusion', () => {
+  const clauses = [
+    '新建 AI 工具分类',
+    '新增 A 网站网址 https://example.com/a',
+    '把新建网站改名为 B',
+    '将 DeepSeek 改名为 DS',
+    '把开发分类改名为工具',
+  ];
+  const v: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      {
+        key: 's1',
+        source: clauses[0]!,
+        dependsOn: [],
+        intent: intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          category: '',
+          name: 'AI 工具',
+        }),
+      },
+      {
+        key: 's2',
+        source: clauses[1]!,
+        dependsOn: ['s1'],
+        intent: intent({
+          action: 'create_site',
+          target: '',
+          category: '@step:s1',
+          name: 'A',
+          url: 'https://example.com/a',
+        }),
+      },
+      {
+        key: 's3',
+        source: clauses[2]!,
+        dependsOn: ['s2'],
+        intent: intent({
+          action: 'edit_site',
+          target: '@step:s2',
+          category: '',
+          name: 'B',
+        }),
+      },
+      {
+        key: 's4',
+        source: clauses[3]!,
+        dependsOn: [],
+        intent: intent({
+          action: 'edit_site',
+          target: 'DeepSeek',
+          category: '',
+          name: 'DS',
+        }),
+      },
+      {
+        key: 's5',
+        source: clauses[4]!,
+        dependsOn: [],
+        intent: intent({
+          action: 'rename_category',
+          scope: 'categories',
+          target: '开发',
+          category: '',
+          name: '工具',
+        }),
+      },
+    ],
+  };
+  expect(preview(v, clauses.join('，然后')).steps).toHaveLength(5);
+  const bad = structuredClone(v);
+  bad.steps[2]!.intent.target = '@step:s1';
+  bad.steps[2]!.dependsOn = ['s1'];
+  expect(() => preview(bad, clauses.join('，然后'))).toThrow('类型');
+});
+
+test('multi retains clause order and accepts explicit coordinated move grammar', () => {
+  const v = multi();
+  v.steps.forEach((s) => {
+    s.source = s.source.replace('移进去', '都移进去');
+  });
+  expect(preview(v, request.replace('移进去', '都移进去')).total).toBe(3);
+  const reversed = multi();
+  const original = reversed.steps[0]!;
+  reversed.steps[0] = { ...reversed.steps[1]!, key: 's1', dependsOn: [] };
+  reversed.steps[1] = { ...original, key: 's2' };
+  expect(() => preview(reversed)).toThrow('顺序');
+});

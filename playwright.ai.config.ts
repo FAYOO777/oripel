@@ -7,6 +7,7 @@ export default defineConfig({
     'ai-island.spec.ts',
     'ai-history.spec.ts',
     'ai-context.spec.ts',
+    'ai-multi.spec.ts',
   ],
   workers: 1,
   fullyParallel: false,

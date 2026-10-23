@@ -5,6 +5,7 @@ import {
   parseAiIntent,
   previewAiIntent,
   type AiIntent,
+  type AiMultiIntent,
   type AiKeyStore,
 } from '../packages/core/src/ai';
 import {
@@ -1751,3 +1752,214 @@ test('context UI supplements a duplicate target without replacing the original o
   ).toHaveCount(0);
   expect(await persistedNavigation(page)).toEqual(after);
 });
+
+const multiRequest = '新建一个 AI 工具分类，然后把 DeepSeek 和 ChatGPT 移进去';
+const multiResult = (): AiMultiIntent => ({
+  kind: 'multi_preview',
+  complete: true,
+  unhandled: [],
+  steps: [
+    {
+      key: 's1',
+      source: '新建一个 AI 工具分类',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_category',
+        scope: 'categories',
+        target: '',
+        name: 'AI 工具',
+      }),
+    },
+    {
+      key: 's2',
+      source: '把 DeepSeek 和 ChatGPT 移进去',
+      dependsOn: ['s1'],
+      intent: intent({
+        action: 'move_site',
+        target: 'DeepSeek',
+        category: '@step:s1',
+      }),
+    },
+    {
+      key: 's3',
+      source: '把 DeepSeek 和 ChatGPT 移进去',
+      dependsOn: ['s1'],
+      intent: intent({
+        action: 'move_site',
+        target: 'ChatGPT',
+        category: '@step:s1',
+      }),
+    },
+  ],
+});
+async function multiUi(
+  page: Page,
+  history = false,
+  theme: 'dark' | 'light' = 'dark',
+) {
+  await fixture(page, history);
+  const nav = structuredClone(navigation);
+  nav.catalog!.sites.push(
+    ...['DeepSeek', 'ChatGPT'].map((name, index) => ({
+      ...nav.catalog!.sites[0]!,
+      id: `multi-${index}`,
+      name,
+      url: `https://example.com/${index}`,
+      order: index + 1,
+    })),
+  );
+  await page.addInitScript(
+    ({ key, nav, theme }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            themeMode: theme,
+            navigation: nav,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, nav, theme },
+  );
+}
+function multiCompletion(value: unknown) {
+  const c = completion(value);
+  c.choices[0]!.message.tool_calls[0]!.function.name =
+    'preview_navigation_steps';
+  return c;
+}
+test('multi UI has no execution controls, preserves single-step context and archives only readonly summaries', async ({
+  page,
+}) => {
+  await multiUi(page, true);
+  const bodies: {
+    messages: { content: string }[];
+    tool_choice: { function: { name: string } };
+  }[] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const body = route.request().postDataJSON();
+    bodies.push(body);
+    const multi = body.tool_choice.function.name === 'preview_navigation_steps';
+    return route.fulfill({
+      json: multi
+        ? multiCompletion(multiResult())
+        : completion(
+            intent(
+              body.messages.at(-1).content.includes('改名')
+                ? { action: 'edit_site', target: '@current', name: '工作台' }
+                : {},
+            ),
+          ),
+    });
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '找到GitHub网站');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('查询完成');
+  const before = await persistedNavigation(page);
+  await ask(page, multiRequest);
+  const card = page.getByLabel('AI 结果').last();
+  await expect(card).toContainText('多步骤计划 · 3 项');
+  await expect(card).toContainText('计划预览 · 尚未执行');
+  await expect(
+    card.getByRole('list', { name: '多步骤计划' }).locator(':scope > li'),
+  ).toHaveCount(3);
+  await expect(card).toContainText('依赖：步骤 1');
+  await expect(card).toContainText('@step:s1');
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toHaveCount(0);
+  expect(await persistedNavigation(page)).toEqual(before);
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'aiBookmarkWrites') || 0),
+  ).toBe(0);
+  await ask(page, '把它改名为工作台');
+  await expect(page.getByLabel('AI 结果').last()).toContainText(
+    '目标网站：GitHub',
+  );
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page);
+  const history = page.getByRole('region', { name: '聊天历史' });
+  await expect(history).toContainText('计划预览 · 尚未执行（只读）');
+  await expect(history).toContainText('步骤 3：移动网站');
+  await expect(
+    page.getByRole('button', { name: '确认执行', exact: true }),
+  ).toHaveCount(0);
+  const stored = await page.evaluate(() =>
+    localStorage.getItem('test-only-history')!,
+  );
+  expect(stored).not.toMatch(/baseNavigation|createdId|targetId|dependsOn/);
+  expect(await persistedNavigation(page)).toEqual(before);
+  expect(bodies[1]!.messages).toHaveLength(2);
+  await page.reload();
+  await open(page);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '步骤 3：移动网站',
+  );
+});
+test('multi UI rejects incomplete and mixed unsupported responses without displaying partial steps or writing data', async ({
+  page,
+}) => {
+  await multiUi(page);
+  let response: unknown = {
+    ...multiResult(),
+    complete: false,
+    unhandled: ['无法识别其余目标'],
+  };
+  await page.route('https://api.deepseek.com/**', (r) =>
+    r.fulfill({ json: multiCompletion(response) }),
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  const before = await persistedNavigation(page);
+  await ask(page, multiRequest);
+  await expect(page.getByLabel('AI 结果').last()).toContainText('请求失败');
+  await expect(page.getByRole('list', { name: '多步骤计划' })).toHaveCount(0);
+  response = multiResult();
+  await ask(page, multiRequest + '，然后删除空分类');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('不支持');
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+  expect(await persistedNavigation(page)).toEqual(before);
+});
+for (const theme of ['dark', 'light'] as const)
+  test(`multi UI fits a short narrow ${theme} reduced-motion island`, async ({
+    page,
+  }) => {
+    await multiUi(page, false, theme);
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.route('https://api.deepseek.com/**', (r) =>
+      r.fulfill({ json: multiCompletion(multiResult()) }),
+    );
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page);
+    await save(page);
+    const input = page.locator('#ai-request');
+    await ask(page, multiRequest);
+    await expect(page.getByLabel('AI 结果').last()).toContainText('多步骤计划');
+    await expect(input).toBeInViewport();
+    await expect(
+      page.getByRole('region', { name: 'AI 管理', exact: true }),
+    ).toHaveCSS(
+      'color',
+      theme === 'dark' ? 'oklch(0.985 0 0)' : 'oklch(0.145 0 0)',
+    );
+    expect(
+      await page
+        .locator('[data-ai-assistant]')
+        .evaluate((n) => n.scrollWidth <= n.clientWidth),
+    ).toBe(true);
+    await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+    await page.screenshot({
+      path: `.output/ai-multi/${theme}-${test.info().project.name}.png`,
+    });
+  });

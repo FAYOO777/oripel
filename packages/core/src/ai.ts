@@ -165,6 +165,147 @@ export function parseAiIntent(value: unknown): AiIntent {
     throw invalid();
   return intent;
 }
+export interface AiMultiIntent {
+  kind: 'multi_preview';
+  complete: true;
+  unhandled: string[];
+  steps: {
+    key: string;
+    source: string;
+    dependsOn: string[];
+    intent: AiIntent;
+  }[];
+}
+const multiActions = [
+  'create_category',
+  'rename_category',
+  'create_site',
+  'edit_site',
+  'move_site',
+] as const;
+export const AI_MULTI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string', enum: ['multi_preview'] },
+    complete: {
+      type: 'boolean',
+      description: '只有完整覆盖全部要求时为true；不得省略不支持或不确定的操作',
+    },
+    unhandled: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '无法处理的全部要求；非空时整份拒绝',
+    },
+    steps: {
+      type: 'array',
+      minItems: 2,
+      maxItems: 5,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          key: { type: 'string', enum: ['s1', 's2', 's3', 's4', 's5'] },
+          source: {
+            type: 'string',
+            description:
+              '逐字引用原指令中对应的完整分句，保留空格；共同作用于多个目标的步骤可引用相同分句',
+          },
+          dependsOn: {
+            type: 'array',
+            items: { type: 'string', enum: ['s1', 's2', 's3', 's4', 's5'] },
+          },
+          intent: {
+            ...AI_SCHEMA,
+            properties: {
+              ...AI_SCHEMA.properties,
+              action: { type: 'string', enum: multiActions },
+              scope: { type: 'string', enum: ['sites', 'categories'] },
+            },
+          },
+        },
+        required: ['key', 'source', 'dependsOn', 'intent'],
+      },
+    },
+  },
+  required: ['kind', 'complete', 'unhandled', 'steps'],
+};
+export function parseAiMultiIntent(value: unknown): AiMultiIntent {
+  const exact = (v: unknown, fields: string[]): Record<string, unknown> => {
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      Array.isArray(v) ||
+      Object.keys(v).length !== fields.length ||
+      fields.some((k) => !Object.hasOwn(v, k))
+    )
+      throw invalid();
+    return v as Record<string, unknown>;
+  };
+  const v = exact(value, ['kind', 'complete', 'unhandled', 'steps']);
+  if (
+    v.kind !== 'multi_preview' ||
+    v.complete !== true ||
+    !Array.isArray(v.unhandled) ||
+    v.unhandled.length ||
+    !Array.isArray(v.steps) ||
+    v.steps.length < 2 ||
+    v.steps.length > 5
+  )
+    throw new Error(
+      '多步骤要求未被完整解析或超过 2–5 步，本次不展示部分计划，请明确全部步骤及目标。',
+    );
+  const steps = v.steps.map((value, index) => {
+    const s = exact(value, ['key', 'source', 'dependsOn', 'intent']);
+    if (
+      s.key !== `s${index + 1}` ||
+      typeof s.source !== 'string' ||
+      !s.source.trim() ||
+      s.source.length > 1000 ||
+      !Array.isArray(s.dependsOn) ||
+      s.dependsOn.some((d) => typeof d !== 'string' || !/^s[1-5]$/u.test(d)) ||
+      new Set(s.dependsOn).size !== s.dependsOn.length
+    )
+      throw invalid();
+    const intent = parseAiIntent(s.intent);
+    if (
+      !multiActions.includes(intent.action as (typeof multiActions)[number]) ||
+      intent.scope === 'bookmarks'
+    )
+      throw new Error(
+        '多步骤仅支持网站新增、编辑、移动及分类新建、重命名；整份计划未执行。',
+      );
+    return {
+      key: s.key as string,
+      source: s.source.trim(),
+      dependsOn: s.dependsOn as string[],
+      intent,
+    };
+  });
+  return { kind: 'multi_preview', complete: true, unhandled: [], steps };
+}
+/** Conservative routing: a multi-target request must never become one write. */
+export function isMultiStepRequest(text: string): boolean {
+  const t = text
+    .replace(/https?:\/\/[^\s，,；;。]+/giu, '网址')
+    .replace(
+      /(?:[，,]|并且|并)?\s*(?:网址|地址|URL|名称|名字)(?:改成|改为|修改为)[^，,；;。]*/giu,
+      '',
+    )
+    .replace(/(?:和|与|及|、|以及)\s*$/u, '');
+  const sequence =
+    /\bthen\b|\bafterwards\b|\band (?:move|rename|create|add|edit|delete)\b|然后|接着|随后|之后|同时|先.+再|再把|再将|[2-9二三四五六七八九]\s*(?:步|项操作)/iu;
+  const subjects =
+    /(?:和|与|、|以及).*(?:移|改名|修改|编辑|改为|改成|重命名)|(?:移动|修改|编辑|重命名).*(?:和|与|、|以及)(?!\s*(?:名称|名字|标题|网址|地址|URL))/iu;
+  return (
+    sequence.test(t) ||
+    subjects.test(t) ||
+    (t.match(
+      /新建|新增|创建|重命名|改名|改为|改成|修改|编辑|移动|移到|移进|移入|移至|删除|移除|收藏/gu,
+    )?.length ?? 0) > 1
+  );
+}
+
 export interface AiKeyStore {
   authorize?(): Promise<boolean>;
   read(): Promise<string>;
@@ -188,6 +329,11 @@ export interface AiService {
   deleteKey(): Promise<void>;
   subscribe(listener: () => void): () => void;
   test(signal: AbortSignal): Promise<void>;
+  previewSteps?(
+    text: string,
+    signal: AbortSignal,
+    context?: AiRequestContext,
+  ): Promise<AiMultiIntent>;
   interpret(
     text: string,
     signal: AbortSignal,
@@ -201,6 +347,7 @@ export function createAiService(store: AiKeyStore): AiService {
     signal: AbortSignal,
     prepared = false,
     context?: AiRequestContext,
+    multi = false,
   ) {
     signal.throwIfAborted();
     if (store.authorize) {
@@ -272,13 +419,14 @@ export function createAiService(store: AiKeyStore): AiService {
           model: AI_MODEL,
           thinking: { type: 'disabled' },
           stream: false,
-          max_tokens: 1200,
+          max_tokens: multi ? 2800 : 1200,
           temperature: 0,
           messages: [
             {
               role: 'system',
-              content:
-                '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/单条原生书签的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签操作scope=bookmarks；target为书签原名或用户提供的完整网址，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark的目标已有文件夹；edit_bookmark仅改名称或网址。禁止书签文件夹写入、排序、批量、多步或自动操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。',
+              content: multi
+                ? '你是FFF Start只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至5步。只支持create_category、rename_category、create_site、edit_site、move_site；不支持删除、书签、文件夹、自动整理。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s5编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。尚未创建的对象必须用@step:s1格式引用其创建步骤，类别用category，网站用target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。'
+                : '你是FFF Start导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/单条原生书签的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签操作scope=bookmarks；target为书签原名或用户提供的完整网址，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark的目标已有文件夹；edit_bookmark仅改名称或网址。禁止书签文件夹写入、排序、批量、多步或自动操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。',
             },
             ...(summary
               ? [
@@ -296,15 +444,21 @@ export function createAiService(store: AiKeyStore): AiService {
             {
               type: 'function',
               function: {
-                name: 'interpret_navigation',
-                description: '解析只读查询或单步变更计划；无执行权限',
-                parameters: AI_SCHEMA,
+                name: multi
+                  ? 'preview_navigation_steps'
+                  : 'interpret_navigation',
+                description: multi
+                  ? '完整的2至5步只读计划；没有执行权限'
+                  : '解析只读查询或单步变更计划；无执行权限',
+                parameters: multi ? AI_MULTI_SCHEMA : AI_SCHEMA,
               },
             },
           ],
           tool_choice: {
             type: 'function',
-            function: { name: 'interpret_navigation' },
+            function: {
+              name: multi ? 'preview_navigation_steps' : 'interpret_navigation',
+            },
           },
         }),
       });
@@ -356,20 +510,22 @@ export function createAiService(store: AiKeyStore): AiService {
         !Array.isArray(calls) ||
         calls.length !== 1 ||
         calls[0]?.type !== 'function' ||
-        calls[0].function?.name !== 'interpret_navigation' ||
+        calls[0].function?.name !==
+          (multi ? 'preview_navigation_steps' : 'interpret_navigation') ||
         typeof calls[0].function.arguments !== 'string' ||
         calls[0].function.arguments.length > 12_000
       )
         throw invalid();
-      const intent = parseAiIntent(JSON.parse(calls[0].function.arguments));
-      if (
-        Object.values(intent).some(
-          (value) => typeof value === 'string' && value.includes(key),
-        )
-      )
-        throw invalid();
+      const intent = multi
+        ? parseAiMultiIntent(JSON.parse(calls[0].function.arguments))
+        : parseAiIntent(JSON.parse(calls[0].function.arguments));
+      if (JSON.stringify(intent).includes(key)) throw invalid();
       return intent;
     } catch {
+      if (multi)
+        throw new Error(
+          '多步骤结果不完整、超限或包含不支持的操作，请明确 2–5 步网站／分类任务；不会展示部分计划。',
+        );
       throw invalid();
     }
   }
@@ -407,10 +563,23 @@ export function createAiService(store: AiKeyStore): AiService {
     async test(signal) {
       await request('查询所有分类', signal);
     },
+    async previewSteps(text, signal, context) {
+      if (!text.trim() || text.length > 1000)
+        throw new Error('请输入 1–1000 个字符的管理请求。');
+      return (await request(
+        text.trim(),
+        signal,
+        true,
+        context,
+        true,
+      )) as AiMultiIntent;
+    },
     async interpret(text, signal, context) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符的管理请求。');
-      return request(text.trim(), signal, true, context);
+      if (isMultiStepRequest(text))
+        throw new Error('该指令包含多个目标或步骤，请使用只读多步骤预览。');
+      return (await request(text.trim(), signal, true, context)) as AiIntent;
     },
   };
 }
@@ -438,10 +607,16 @@ export interface AiBindings {
   sourceFolderId?: string;
 }
 export interface AiPreview {
-  kind: 'query' | 'plan';
+  kind: 'query' | 'plan' | 'multi';
   title: string;
   lines: string[];
   total: number;
+  steps?: {
+    key: string;
+    title: string;
+    lines: string[];
+    dependsOn: string[];
+  }[];
   // IDs and baseline are resolved locally, never accepted from the model.
   plan?: AiPlan;
 }

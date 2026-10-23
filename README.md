@@ -4,7 +4,7 @@ FFF Start 是一个**本地优先的浏览器新标签页扩展（Extension-only
 
 独立 Web/PWA 不再作为正式产品维护或发布。`apps/web` 继续提供 Vite 开发预览，用于 UI 调试、组件开发和自动化测试，与扩展共用页面和核心逻辑；保留现有应用、依赖和工具链。
 
-开发重心转向核心功能完善、交互细节和扩展兼容性，依次推进搜索岛、网站／分类及原生书签管理、Firefox Nightly／Zen／Chromium 实际扩展体验，并探索 DeepSeek AI 管理助手。AI 提供 BYOK 配置、本地查询和网站／分类及单条原生书签的操作预览，用户确认后才执行；书签文件夹仅读取，详见 [AI 助手](packages/ui/AI.md)；优先级、BYOK、安全确认原则及暂缓事项统一见 [开发路线](docs/ROADMAP.md)。当前脚本显式构建 Firefox，Chromium 构建与打包流程仍需补齐，详见下文「检查与构建」。
+开发重心转向核心功能完善、交互细节和扩展兼容性，依次推进搜索岛、网站／分类及原生书签管理、Firefox Nightly／Zen／Chromium 实际扩展体验，并探索 DeepSeek AI 管理助手。AI 提供 BYOK 配置、本地查询和网站／分类及单条原生书签的操作预览，单步操作用户确认后才执行；另支持 2–5 步网站／分类只读计划预览，不能执行；书签文件夹仅读取，详见 [AI 助手](packages/ui/AI.md)；优先级、BYOK、安全确认原则及暂缓事项统一见 [开发路线](docs/ROADMAP.md)。当前脚本显式构建 Firefox，Chromium 构建与打包流程仍需补齐，详见下文「检查与构建」。
 
 ## 当前能力
 

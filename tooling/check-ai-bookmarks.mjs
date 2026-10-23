@@ -38,7 +38,10 @@ const completion = (intent) => ({
           {
             type: 'function',
             function: {
-              name: 'interpret_navigation',
+              name:
+                intent.kind === 'multi_preview'
+                  ? 'preview_navigation_steps'
+                  : 'interpret_navigation',
               arguments: JSON.stringify(intent),
             },
           },
@@ -335,11 +338,84 @@ async function workflow(evaluate, visit, browser, setIntent) {
     all.some((n) => n.id === fixture.audit.id),
     true,
   );
+  // A multi-step preview must leave both real business stores untouched.
+  await open();
+  await click('新建会话');
+  const previewRequest =
+    '新建FFF预览分类，然后新增Preview网站网址https://example.invalid/preview';
+  const siteIntent = {
+    scope: 'sites',
+    target: '',
+    category: '@step:s1',
+    name: 'Preview',
+    url: 'https://example.invalid/preview',
+    emptyOnly: false,
+    action: 'create_site',
+  };
+  const multiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      {
+        key: 's1',
+        source: '新建FFF预览分类',
+        dependsOn: [],
+        intent: {
+          ...siteIntent,
+          scope: 'categories',
+          action: 'create_category',
+          category: '',
+          name: 'FFF预览',
+          url: '',
+        },
+      },
+      {
+        key: 's2',
+        source: '新增Preview网站网址https://example.invalid/preview',
+        dependsOn: ['s1'],
+        intent: siteIntent,
+      },
+    ],
+  };
+  setIntent(multiIntent);
+  await evaluate(
+    `window.aiCompletion=${JSON.stringify(completion(multiIntent))}`,
+  );
+  const previewPreferences = await evaluate(
+    "localStorage.getItem('fff-start:preferences:v2')",
+  );
+  const previewBookmarks = await flatten();
+  await fill('#ai-request', previewRequest);
+  await click('发送请求');
+  await until(async () => {
+    const output = await text();
+    if (output.includes('请求失败')) throw Error(output);
+    return output.includes('多步骤计划') && output.includes('尚未执行');
+  });
+  assert.equal(
+    await evaluate(
+      'document.querySelectorAll(\'[aria-label="多步骤计划"] > li\').length',
+    ),
+    2,
+  );
+  assert.equal(
+    await evaluate(
+      "Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='确认执行')",
+    ),
+    false,
+  );
+  assert.equal(
+    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    previewPreferences,
+  );
+  assert.deepEqual(await flatten(), previewBookmarks);
   // Remove only the unique fixture folder in this disposable browser profile.
   await native(
     `await api.bookmarks.removeTree(${JSON.stringify(fixture.folder.id)});return true;`,
   );
   return {
+    multiPreviewWithoutWrites: true,
     nativeCreate: true,
     nativeEditNameAndUrl: true,
     nativeMove: true,
@@ -396,7 +472,13 @@ for (const browser of ['chromium', 'firefox']) {
           'Bearer test-only-fake-key',
         );
         const body = route.request().postDataJSON();
-        if (currentIntent.target === '@current') {
+        if (currentIntent.kind === 'multi_preview') {
+          assert.equal(
+            body.tool_choice.function.name,
+            'preview_navigation_steps',
+          );
+          assert.equal(body.messages.length, 2);
+        } else if (currentIntent.target === '@current') {
           assert.equal(body.messages.length, 3);
           assert.equal(
             body.messages.at(-1).content,

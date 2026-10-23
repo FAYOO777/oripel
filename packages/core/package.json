@@ -21,7 +21,8 @@
     "./data-activity": "./src/data-activity.ts",
     "./ai": "./src/ai.ts",
     "./ai-history": "./src/ai-history.ts",
-    "./ai-context": "./src/ai-context.ts"
+    "./ai-context": "./src/ai-context.ts",
+    "./ai-multi": "./src/ai-multi.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

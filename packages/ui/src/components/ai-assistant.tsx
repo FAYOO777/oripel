@@ -1,6 +1,7 @@
 import type { AiHistoryService } from '@fff/core/ai-history';
 import { useAiHistory } from '../lib/use-ai-history';
 import { AiConversation, type AiContextData } from '@fff/core/ai-context';
+import { previewAiMulti } from '@fff/core/ai-multi';
 import {
   useCallback,
   useEffect,
@@ -22,6 +23,7 @@ import {
 import { SidebarTrigger } from './sidebar';
 import {
   aiNavigationVersion,
+  isMultiStepRequest,
   type AiPreview,
   type AiPlan,
   type AiService,
@@ -309,27 +311,54 @@ export function AiAssistant({
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
-      const context = conversation.current.prepare(instruction, contextData());
-      const intent = await service.interpret(
-        instruction,
-        running.controller.signal,
-        context,
-      );
-      if (!isJob(running)) return;
-      const latest = current.current;
-      if (intent.action.endsWith('bookmark') && !latest.bookmarks.canWrite)
-        throw new Error(
-          '原生书签写入仅在已授权的浏览器扩展中可用，请先在书签页面授权。',
+      const multi = isMultiStepRequest(instruction);
+      const localContext = multi
+        ? conversation.current.forPreview()
+        : conversation.current;
+      const context = localContext.prepare(instruction, contextData());
+      let result: AiPreview;
+      if (multi) {
+        if (!service.previewSteps)
+          throw new Error('当前环境未提供多步骤只读预览，请使用扩展最新版本。');
+        const parsed = await service.previewSteps(
+          instruction,
+          running.controller.signal,
+          context,
         );
-      const result = conversation.current.resolve(
-        intent,
-        instruction,
-        contextData(),
-      );
+        if (!isJob(running)) return;
+        result = previewAiMulti(
+          parsed,
+          instruction,
+          contextData(),
+          localContext,
+        );
+      } else {
+        const intent = await service.interpret(
+          instruction,
+          running.controller.signal,
+          context,
+        );
+        if (!isJob(running)) return;
+        const latest = current.current;
+        if (intent.action.endsWith('bookmark') && !latest.bookmarks.canWrite)
+          throw new Error(
+            '原生书签写入仅在已授权的浏览器扩展中可用，请先在书签页面授权。',
+          );
+        result = conversation.current.resolve(
+          intent,
+          instruction,
+          contextData(),
+        );
+      }
       updateTurns((items) =>
         items.map((item) =>
           item.id === id
-            ? { ...item, result, state: result.plan ? 'pending' : 'ready' }
+            ? {
+                ...item,
+                result,
+                state:
+                  result.kind === 'plan' && result.plan ? 'pending' : 'ready',
+              }
             : item,
         ),
       );
@@ -380,6 +409,7 @@ export function AiAssistant({
     const plan = item?.result?.plan;
     if (
       !plan ||
+      item?.result?.kind !== 'plan' ||
       item.state !== 'pending' ||
       job.current ||
       handledPlans.current.has(plan) ||
@@ -639,6 +669,8 @@ export function AiAssistant({
         : '正在删除 Key…';
 
   function status(item: Turn) {
+    if (item.result?.kind === 'multi')
+      return '计划预览 · 尚未执行。本轮不提供多步骤执行，请核对全部步骤与原指令。';
     if (item.state === 'loading') return '正在处理请求…';
     if (item.state === 'saved') return item.note || '执行成功，修改已保存。';
     if (item.state === 'unsaved')
@@ -983,7 +1015,9 @@ export function AiAssistant({
                                 ? '已取消／未执行'
                                 : entry.state === 'failed'
                                   ? '失败，请核查实际数据。'
-                                  : '查询完成'}
+                                  : entry.operation
+                                    ? '计划预览 · 尚未执行（只读）'
+                                    : '查询完成'}
                     </p>
                     {entry.executionAt && (
                       <time className="text-xs">
@@ -1140,7 +1174,7 @@ export function AiAssistant({
             {!turns.length && (
               <div className="space-y-3 text-sm text-muted-foreground">
                 <p>查询网站、分类和书签，或提出一项管理需求。</p>
-                <p>每次修改都会先展示计划，由你确认后执行。</p>
+                <p>单步修改确认后执行；2–5 步连续任务仅生成只读预览。</p>
                 <p>
                   仅本次会话支持指代；需要时向 DeepSeek 发送一份最多 4KiB
                   的类型及待补充指令摘要，不发送历史消息或数据列表。
@@ -1170,7 +1204,7 @@ export function AiAssistant({
                     aria-label="AI 结果"
                     data-ai-state={item.state}
                     className={
-                      item.result?.plan
+                      item.result?.kind === 'multi' || item.result?.plan
                         ? 'space-y-3 rounded-xl border p-4'
                         : 'space-y-3'
                     }
@@ -1180,12 +1214,40 @@ export function AiAssistant({
                       <h2 className="font-medium">{item.result.title}</h2>
                     )}
                     <p className="text-muted-foreground">{status(item)}</p>
-                    {item.result && (
-                      <ul className="space-y-2">
-                        {item.result.lines.map((line, index) => (
-                          <li key={index}>{line}</li>
+                    {item.result?.kind === 'multi' ? (
+                      <ol aria-label="多步骤计划" className="space-y-4">
+                        {item.result.steps?.map((step, index) => (
+                          <li
+                            key={step.key}
+                            className="space-y-2 border-t pt-3"
+                          >
+                            <h3 className="font-medium">
+                              步骤 {index + 1}：{step.title}
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                              依赖：
+                              {step.dependsOn.length
+                                ? step.dependsOn
+                                    .map((key) => `步骤 ${key.slice(1)}`)
+                                    .join('、')
+                                : '无'}
+                            </p>
+                            <ul className="space-y-2">
+                              {step.lines.map((line, i) => (
+                                <li key={i}>{line}</li>
+                              ))}
+                            </ul>
+                          </li>
                         ))}
-                      </ul>
+                      </ol>
+                    ) : (
+                      item.result && (
+                        <ul className="space-y-2">
+                          {item.result.lines.map((line, index) => (
+                            <li key={index}>{line}</li>
+                          ))}
+                        </ul>
+                      )
                     )}
                     {item.note && item.state !== 'saved' && (
                       <p className="text-muted-foreground">{item.note}</p>
@@ -1195,36 +1257,38 @@ export function AiAssistant({
                         {item.error}
                       </p>
                     )}
-                    {item.result?.plan && item.state === 'pending' && (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          disabled={
-                            busy ||
-                            stale(item.result.plan) ||
-                            !configured ||
-                            Boolean(h.error)
-                          }
-                          onClick={() => {
-                            composer.current?.focus({ preventScroll: true });
-                            void confirmPlan(item.id);
-                          }}
-                        >
-                          确认执行
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => {
-                            cancelPlan(item.id);
-                            composer.current?.focus({ preventScroll: true });
-                          }}
-                        >
-                          取消
-                        </Button>
-                      </div>
-                    )}
+                    {item.result?.kind === 'plan' &&
+                      item.result.plan &&
+                      item.state === 'pending' && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            disabled={
+                              busy ||
+                              stale(item.result.plan) ||
+                              !configured ||
+                              Boolean(h.error)
+                            }
+                            onClick={() => {
+                              composer.current?.focus({ preventScroll: true });
+                              void confirmPlan(item.id);
+                            }}
+                          >
+                            确认执行
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              cancelPlan(item.id);
+                              composer.current?.focus({ preventScroll: true });
+                            }}
+                          >
+                            取消
+                          </Button>
+                        </div>
+                      )}
                     {item.result?.title === '需要补充信息' &&
                       item.id === turns.at(-1)?.id &&
                       conversation.current.awaitingClarification &&
