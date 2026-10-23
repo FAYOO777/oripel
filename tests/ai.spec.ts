@@ -1269,3 +1269,157 @@ for (const theme of ['dark', 'light'])
       path: `.output/ai-chat/short-${theme}-${test.info().project.name}.png`,
     });
   });
+
+test('polish keeps focus after card actions and rejects blank or repeated sends', async ({
+  page,
+}) => {
+  await actionFixture(page, {
+    action: 'create_category',
+    scope: 'categories',
+    target: '',
+    name: '焦点测试分类',
+  });
+  const input = page.getByLabel('管理请求');
+  await input.fill('   \n ');
+  await expect(page.getByRole('button', { name: '发送请求' })).toBeDisabled();
+  await input.press('Enter');
+  await expect(page.getByLabel('用户消息')).toHaveCount(0);
+  await input.fill('新建焦点测试分类');
+  await page
+    .getByRole('button', { name: '发送请求' })
+    .evaluate((b: HTMLButtonElement) => {
+      b.click();
+      b.click();
+    });
+  await expect(page.getByLabel('用户消息')).toHaveCount(1);
+  await expect(
+    page.getByRole('button', { name: '取消', exact: true }),
+  ).toBeEnabled();
+  await page.getByRole('button', { name: '取消', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await ask(page, '新建焦点测试分类');
+  await page.getByRole('button', { name: '确认执行' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(input).toBeFocused();
+  await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+});
+
+test('polish restores configuration focus without stealing it and reports cancelled tests', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let pending: Route | undefined;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    pending = route;
+  });
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.getByLabel('管理请求').fill('保留草稿');
+  await page.getByRole('button', { name: 'API 配置', exact: true }).click();
+  const testButton = page.getByRole('button', { name: '测试连接' });
+  const key = page.getByLabel('DeepSeek API Key', { exact: true });
+  await testButton.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => Boolean(pending)).toBe(true);
+  await page.getByRole('button', { name: '取消请求', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(testButton).toBeFocused();
+  await expect(
+    page.getByRole('region', { name: 'API 配置', exact: true }),
+  ).toContainText('连接测试已取消');
+  await pending!.fulfill({ json: completion(intent()) });
+  pending = undefined;
+  await testButton.click();
+  await expect.poll(() => Boolean(pending)).toBe(true);
+  const configArea = page.getByRole('region', {
+    name: 'API 配置',
+    exact: true,
+  });
+  await configArea.focus();
+  await pending!.fulfill({ json: completion(intent()) });
+  await expect(testButton).toBeEnabled();
+  await expect(configArea).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 480 });
+  await configArea.evaluate((n) => {
+    n.scrollTop = n.scrollHeight;
+  });
+  await page.getByRole('button', { name: '返回对话' }).click();
+  await expect(page.getByLabel('管理请求')).toHaveValue('保留草稿');
+  await page.getByRole('button', { name: 'API 配置', exact: true }).click();
+  await expect(key).toBeFocused();
+  expect(await configArea.evaluate((n) => n.scrollTop)).toBe(0);
+  const field = await key.boundingBox();
+  const area = await configArea.boundingBox();
+  expect(field!.y).toBeGreaterThanOrEqual(area!.y);
+  expect(field!.y + field!.height).toBeLessThanOrEqual(area!.y + area!.height);
+  await expect(key).toHaveValue('');
+  await expect(key).toHaveAttribute('type', 'password');
+  const remove = page.getByRole('button', { name: '删除 Key' });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(configArea).toContainText('API Key 已删除');
+  await expect(key).toBeFocused();
+  expect(await configArea.evaluate((n) => n.scrollTop)).toBe(0);
+});
+
+for (const theme of ['dark', 'light'])
+  test(`polish fits pending actions in a 320px ${theme} viewport`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(
+      ({ key, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            themeMode: theme,
+            onlineSuggestions: false,
+          }),
+        ),
+      { key: PREFERENCES_KEY, theme },
+    );
+    await fixture(page);
+    await page.route('https://api.deepseek.com/**', (route) =>
+      route.fulfill({
+        json: completion(
+          intent({
+            action: 'create_category',
+            scope: 'categories',
+            target: '',
+            name: '窄窗测试',
+          }),
+        ),
+      }),
+    );
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page);
+    await save(page);
+    await ask(page, '新建窄窗测试');
+    await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+    await page.getByLabel('管理请求').fill('下一条草稿');
+    const send = page.getByRole('button', { name: '取消待确认并发送' });
+    await send.focus();
+    expect(await send.evaluate((n) => getComputedStyle(n).boxShadow)).not.toBe(
+      'none',
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    expect(
+      await page
+        .locator('form:has(#ai-request)')
+        .evaluate((n) => n.scrollWidth <= n.clientWidth),
+    ).toBe(true);
+    await page.screenshot({
+      path: `.output/ai-polish/${theme}-${test.info().project.name}.png`,
+    });
+  });

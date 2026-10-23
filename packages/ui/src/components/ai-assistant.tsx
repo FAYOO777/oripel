@@ -171,7 +171,10 @@ export function AiAssistant({
     };
   }, [service, cancel, updateTurns]);
 
-  async function configure(action: 'save' | 'delete' | 'test') {
+  async function configure(
+    action: 'save' | 'delete' | 'test',
+    trigger: HTMLButtonElement,
+  ) {
     if (!service || job.current || !active || view !== 'config') return;
     const running: Job = {
       controller: new AbortController(),
@@ -179,6 +182,7 @@ export function AiAssistant({
       turnId: null,
       native: false,
     };
+    configFocus.current = trigger;
     const generation = session.current;
     changeJob(running);
     setConfigError('');
@@ -385,6 +389,8 @@ export function AiAssistant({
 
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const configViewport = useRef<HTMLDivElement>(null);
+  const configFocus = useRef<HTMLButtonElement | null>(null);
   const content = useRef<HTMLOListElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const following = useRef(true);
@@ -425,6 +431,32 @@ export function AiAssistant({
     },
     focusInitial,
   }));
+  useLayoutEffect(() => {
+    if (active && view === 'config' && configViewport.current)
+      configViewport.current.scrollTop = 0;
+  }, [active, view]);
+  useEffect(() => {
+    if (!active || view !== 'config') {
+      configFocus.current = null;
+      return;
+    }
+    if (busy) return;
+    const target = configFocus.current;
+    configFocus.current = null;
+    // Restore only focus lost by disabling/removing the triggering control.
+    // A user who moved to another field keeps that focus.
+    if (
+      target &&
+      (document.activeElement === document.body ||
+        document.activeElement === target)
+    ) {
+      if (!target.disabled) target.focus({ preventScroll: true });
+      else {
+        if (configViewport.current) configViewport.current.scrollTop = 0;
+        focusInitial();
+      }
+    }
+  }, [active, view, busy, focusInitial]);
   useEffect(() => {
     if (active) focusInitial();
   }, [active, focusInitial]);
@@ -620,6 +652,7 @@ export function AiAssistant({
           viewportProps={{
             role: 'region',
             'aria-label': 'API 配置',
+            ref: configViewport,
             className: 'p-6 [&>div]:w-full [&>div]:table-fixed',
           }}
         >
@@ -663,7 +696,9 @@ export function AiAssistant({
                 <Button
                   size="sm"
                   disabled={!service || busy || !key.trim()}
-                  onClick={() => void configure('save')}
+                  onClick={(event) =>
+                    void configure('save', event.currentTarget)
+                  }
                 >
                   保存 Key
                 </Button>
@@ -671,7 +706,9 @@ export function AiAssistant({
                   size="sm"
                   variant="outline"
                   disabled={!configured || busy}
-                  onClick={() => void configure('test')}
+                  onClick={(event) =>
+                    void configure('test', event.currentTarget)
+                  }
                 >
                   测试连接
                 </Button>
@@ -679,12 +716,21 @@ export function AiAssistant({
                   size="sm"
                   variant="ghost"
                   disabled={!configured || busy}
-                  onClick={() => void configure('delete')}
+                  onClick={(event) =>
+                    void configure('delete', event.currentTarget)
+                  }
                 >
                   删除 Key
                 </Button>
                 {task?.action === 'test' && (
-                  <Button size="sm" variant="outline" onClick={() => cancel()}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setConfigMessage('连接测试已取消。');
+                      cancel();
+                    }}
+                  >
                     取消请求
                   </Button>
                 )}
@@ -784,7 +830,10 @@ export function AiAssistant({
                           disabled={
                             busy || stale(item.result.plan) || !configured
                           }
-                          onClick={() => void confirmPlan(item.id)}
+                          onClick={() => {
+                            composer.current?.focus({ preventScroll: true });
+                            void confirmPlan(item.id);
+                          }}
                         >
                           确认执行
                         </Button>
@@ -792,7 +841,10 @@ export function AiAssistant({
                           type="button"
                           variant="outline"
                           disabled={busy}
-                          onClick={() => cancelPlan(item.id)}
+                          onClick={() => {
+                            cancelPlan(item.id);
+                            composer.current?.focus({ preventScroll: true });
+                          }}
                         >
                           取消
                         </Button>
@@ -870,7 +922,7 @@ export function AiAssistant({
               className="justify-between gap-2"
               onClick={() => composer.current?.focus({ preventScroll: true })}
             >
-              <span className="text-xs font-normal">
+              <span className="min-w-0 text-xs font-normal [overflow-wrap:anywhere]">
                 {nativeWriting
                   ? '正在核对书签结果'
                   : task?.action === 'execute'
