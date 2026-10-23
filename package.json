@@ -25,7 +25,10 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
     "test:e2e:extension:chromium": "node tooling/extension-e2e/run.mjs chromium",
     "test:e2e:extension:firefox": "node tooling/extension-e2e/run.mjs firefox",
-    "test:e2e:extension": "node tooling/extension-e2e/run.mjs all"
+    "test:e2e:extension": "node tooling/extension-e2e/run.mjs all",
+    "test:e2e:extension:full": "node tooling/extension-e2e/run.mjs all full",
+    "test:e2e:extension:full:chromium": "node tooling/extension-e2e/run.mjs chromium full",
+    "test:e2e:extension:full:firefox": "node tooling/extension-e2e/run.mjs firefox full"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

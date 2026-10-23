@@ -134,8 +134,39 @@ export async function prepareRuntime(name, extension, logPath) {
       XDG_CACHE_HOME: join(home, '.cache'),
       XDG_CONFIG_HOME: join(home, '.config'),
     };
+    const metrics = {
+      sampleCount: 0,
+      peakBrowserRssKiB: 0,
+      note: '1s samples; sum of browser process RSS, shared pages counted per process; excludes builds',
+    };
+    let sampling = false;
+    const sample = async () => {
+      if (sampling) return;
+      sampling = true;
+      let sum = 0;
+      try {
+        for (const pid of await fs.readdir('/proc')) {
+          if (!/^\d+$/.test(pid)) continue;
+          try {
+            const exe = await fs.readlink(`/proc/${pid}/exe`);
+            if (exe.startsWith(binaryDir + '/')) {
+              const status = await fs.readFile(`/proc/${pid}/status`, 'utf8');
+              sum += Number(status.match(/VmRSS:\s+(\d+)/)?.[1] || 0);
+            }
+          } catch {
+            /* process exited */
+          }
+        }
+        metrics.sampleCount++;
+        metrics.peakBrowserRssKiB = Math.max(metrics.peakBrowserRssKiB, sum);
+      } finally {
+        sampling = false;
+      }
+    };
+    const sampler = setInterval(sample, 1000);
     return {
       dir,
+      metrics,
       profile,
       extension: copiedExtension,
       executablePath,
@@ -143,6 +174,7 @@ export async function prepareRuntime(name, extension, logPath) {
       uid,
       version,
       async close() {
+        clearInterval(sampler);
         if (display.exitCode === null) {
           display.kill('SIGTERM');
           await bounded(
@@ -181,7 +213,18 @@ export async function launchDriver(name, runtime, output, phase) {
   };
   let context, remote;
   try {
-    let evaluate, newTab, reload, screenshot, source, evidence, click, fill;
+    let evaluate,
+      newTab,
+      reload,
+      screenshot,
+      source,
+      evidence,
+      click,
+      fill,
+      selectTab,
+      press,
+      setBookmarkDecision;
+    const testTabs = [];
     const errors = [];
     if (name === 'chromium') {
       context = await chromium.launchPersistentContext(runtime.profile, {
@@ -224,12 +267,18 @@ export async function launchDriver(name, runtime, output, phase) {
       );
       newTab = async () => {
         page = await context.newPage();
+        testTabs.push(page);
         // Ask the browser for its new-tab page, never navigate directly to source.
         await page.goto('chrome://newtab/');
+      };
+      selectTab = async (index) => {
+        page = testTabs[index];
+        await page.bringToFront();
       };
       evaluate = (expression) => page.evaluate(expression);
       click = (label, role) =>
         page.getByRole(role, { name: label, exact: true }).click();
+      press = (key) => page.keyboard.press(key);
       fill = (selector, value) => page.locator(selector).fill(value);
       reload = () => page.reload();
       screenshot = (path) => page.screenshot({ path });
@@ -283,6 +332,10 @@ export async function launchDriver(name, runtime, output, phase) {
         until,
       });
       let consentHandled = false;
+      let bookmarkDecision = true;
+      setBookmarkDecision = (allow) => {
+        bookmarkDecision = allow;
+      };
       assert.equal(addon.temporarilyInstalled, true);
       assert.equal(addon.name, 'FFF Start');
       source = new URL('newtab.html', addon.manifestURL).href;
@@ -322,31 +375,77 @@ export async function launchDriver(name, runtime, output, phase) {
           throw Error(JSON.stringify(evalResult.exceptionInfo));
         return evalResult.value;
       };
-      click = async (label) => {
-        const point = await evaluate(
-          `(${((label) => {
-            const buttons = [...document.querySelectorAll('button')].filter(
-              (b) =>
-                (b.getAttribute('aria-label') || b.textContent.trim()) ===
-                  label &&
-                b.getClientRects().length &&
-                !b.closest('[inert]'),
-            );
-            if (buttons.length !== 1 || buttons[0].disabled)
-              throw Error(`Expected one enabled control: ${label}`);
-            buttons[0].scrollIntoView({ block: 'nearest' });
-            const rect = buttons[0].getBoundingClientRect();
-            return {
-              x: Math.round(window.mozInnerScreenX + rect.x + rect.width / 2),
-              y: Math.round(window.mozInnerScreenY + rect.y + rect.height / 2),
-            };
-          }).toString()})(${JSON.stringify(label)})`,
+      press = (key) =>
+        execFileSync(
+          'xdotool',
+          [
+            'key',
+            key === 'ArrowUp' ? 'Up' : key === 'ArrowDown' ? 'Down' : key,
+          ],
+          { env: runtime.env, timeout: 5000 },
         );
+      click = async (label, role = 'button') => {
+        await until(
+          () =>
+            evaluate(
+              `Boolean([...document.querySelectorAll(${JSON.stringify(role === 'button' ? 'button' : `[role="${role}"]`)})].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===${JSON.stringify(label)} && b.getClientRects().length && !b.closest('[inert]') && !b.disabled))`,
+            ),
+          `control ready: ${label}`,
+        );
+        let point, previousPoint;
+        await until(async () => {
+          point = await evaluate(
+            `(${((label, role) => {
+              const buttons = [
+                ...document.querySelectorAll(
+                  role === 'button' ? 'button' : `[role="${role}"]`,
+                ),
+              ].filter(
+                (b) =>
+                  (b.getAttribute('aria-label') || b.textContent.trim()) ===
+                    label &&
+                  b.getClientRects().length &&
+                  !b.closest('[inert]'),
+              );
+              if (buttons.length !== 1 || buttons[0].disabled)
+                throw Error(`Expected one enabled control: ${label}`);
+              buttons[0].scrollIntoView({ block: 'nearest' });
+              const rect = buttons[0].getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+              );
+              if (!hit || !buttons[0].contains(hit)) return null;
+              return {
+                x: Math.round(window.mozInnerScreenX + rect.x + rect.width / 2),
+                y: Math.round(
+                  window.mozInnerScreenY + rect.y + rect.height / 2,
+                ),
+              };
+            }).toString()})(${JSON.stringify(label)}, ${JSON.stringify(role)})`,
+          );
+          const stable = point && JSON.stringify(point) === previousPoint;
+          previousPoint = JSON.stringify(point);
+          return stable;
+        }, `control receives pointer and is stable: ${label}`);
         execFileSync(
           'xdotool',
           ['mousemove', String(point.x), String(point.y), 'click', '1'],
           { env: runtime.env, timeout: 5000 },
         );
+        if (
+          label === '授权读取书签' ||
+          label === 'E2E grant bookmarks' ||
+          label === 'E2E deny bookmarks'
+        )
+          await chrome.approveAuthentication(
+            output,
+            runtime.env,
+            'bookmarks',
+            label === '授权读取书签'
+              ? bookmarkDecision
+              : label.includes('grant'),
+          );
         if (label === '发送请求' && !consentHandled) {
           await chrome.approveAuthentication(output, runtime.env);
           consentHandled = true;
@@ -381,8 +480,16 @@ export async function launchDriver(name, runtime, output, phase) {
           descriptor = created.actor;
           return true;
         }, 'Firefox native tabs.create() new-tab override');
+        testTabs.push(descriptor);
         evidence.newTabEntry =
           'native tabs.create({active:true}) without URL, from addon bootstrap';
+      };
+      selectTab = async (index) => {
+        descriptor = testTabs[index];
+        const frame = await target();
+        await chrome.evaluate(
+          `JSON.stringify((()=>{const w=Services.wm.getMostRecentWindow('navigator:browser');w.gBrowser.selectedTab=[...w.gBrowser.tabs].find(t=>t.linkedBrowser.browsingContext.id===${frame.browsingContextID});return true})())`,
+        );
       };
       reload = async () => {
         await evaluate(
@@ -447,6 +554,15 @@ export async function launchDriver(name, runtime, output, phase) {
     }
     return {
       context,
+      captureDisplay: (path) =>
+        execFileSync(
+          'python3',
+          [resolve('tooling/extension-e2e/capture-display.py'), path],
+          { env: runtime.env, timeout: 5000 },
+        ),
+      selectTab,
+      press,
+      setBookmarkDecision,
       click,
       fill,
       evaluate,

@@ -67,7 +67,12 @@ export async function chromeInspector(
         remote.client.off('e2e-evaluation-result', listen);
       }
     },
-    async approveAuthentication(output, env) {
+    async approveAuthentication(
+      output,
+      env,
+      kind = 'authentication',
+      allow = true,
+    ) {
       let state;
       await until(async () => {
         state = await this.evaluate(`JSON.stringify((()=>{
@@ -75,7 +80,7 @@ export async function chromeInspector(
           const panel=w.document.getElementById('notification-popup');
           const n=w.document.getElementById('addon-webext-permissions-notification');
           if(panel?.state!=='open'||!n)return {open:false};
-          const b=n.querySelector('.popup-notification-primary-button');
+          const b=n.querySelector(${JSON.stringify(allow ? '.popup-notification-primary-button' : '.popup-notification-secondary-button')});
           const rect=b.getBoundingClientRect();
           return {open:true,name:n.getAttribute('name'),button:b.getAttribute('label'),disabled:b.disabled,
             required:n.querySelector('#addon-webext-perm-list-required')?.textContent,
@@ -85,18 +90,28 @@ export async function chromeInspector(
         return state.open && !state.disabled;
       }, 'Firefox authenticationInfo permission prompt');
       assert.equal(state.name, 'FFF Start');
-      assert.equal(state.button, 'Allow');
-      assert.equal(state.required, '');
-      assert.match(state.data, /authentication information/);
+      assert.equal(state.button, allow ? 'Allow' : 'Deny');
+      if (kind === 'authentication') {
+        assert.equal(state.required, '');
+        assert.match(state.data, /authentication information/);
+      } else {
+        assert.match(state.required, /bookmark/i);
+      }
       await fs.writeFile(
-        join(output, 'authentication-consent.json'),
+        join(
+          output,
+          `${kind === 'authentication' ? 'authentication-consent' : kind + '-' + (allow ? 'allow' : 'deny')}.json`,
+        ),
         JSON.stringify(state, null, 2),
       );
       execFileSync(
         'python3',
         [
           resolve('tooling/extension-e2e/capture-display.py'),
-          join(output, 'authentication-consent.png'),
+          join(
+            output,
+            `${kind === 'authentication' ? 'authentication-consent' : kind + '-' + (allow ? 'allow' : 'deny')}.png`,
+          ),
         ],
         { env, timeout: 5000 },
       );

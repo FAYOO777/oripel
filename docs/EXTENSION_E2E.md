@@ -1,4 +1,4 @@
-# 真实扩展 E2E · 第一阶段
+# 真实扩展 E2E
 
 这些入口构建并加载正式 MV3 产物，在 Xvfb 有界面浏览器中串行运行；不启动 Web 开发服务，也不使用模拟浏览器 API 的 Web 页面。
 
@@ -12,7 +12,7 @@ pnpm test:e2e:extension             # Chromium 完成并退出后，再执行 Fi
 
 ## 环境与隔离
 
-运行环境为 Linux、项目现有 Node/pnpm、Playwright 缓存中的 Chromium 和 Firefox，以及 `Xvfb`、`xauth`、`xdotool`、`ldd`；原生弹层截图另用已有 Python 3 标准库及 libX11。不自动下载浏览器或安装系统组件；缺少组件会失败并记录原因。本次 FFF-Dev 仅补装 `xauth`、`xdotool` 及其小型依赖 `libxmuu1`、`libxdo3`，已有两套浏览器均可运行，无需 Selenium、geckodriver、系统 Firefox 或桌面环境。
+运行环境为 Linux、项目现有 Node/pnpm、Playwright 缓存中的 Chromium 和 Firefox，以及 `Xvfb`、`xauth`、`xdotool`、`ldd`；原生弹层截图另用已有 Python 3 标准库及 libX11。不自动下载浏览器或安装系统组件；缺少组件会失败并记录原因。第一阶段 FFF-Dev 仅补装 `xauth`、`xdotool` 及其小型依赖 `libxmuu1`、`libxdo3`，第二阶段没有新增依赖。已有两套浏览器均可运行，无需 Selenium、geckodriver、系统 Firefox 或桌面环境。
 
 普通用户直接运行。root 执行时，协调脚本通过 `setpriv` 将浏览器降权为现有 `dev` 用户；可通过 `FFF_E2E_BROWSER_USER` 指定另一个已有的非 root 用户。没有可用用户时失败，不回退为 root 或关闭沙箱。Chromium 显式开启 `chromiumSandbox`。
 
@@ -29,7 +29,7 @@ Firefox 不使用 Chromium 的加载参数。临时扩展在浏览器退出时�
 
 实现复用现有 Playwright、`web-ext` 和项目已有的 RDP 方式，没有引入第二套浏览器测试依赖。`playwright*.config.ts`、Web 服务和已有回归保持独立。
 
-## 冒烟范围
+## 快速冒烟范围
 
 - 实际扩展加载、新标签页接管、MV3 身份；Chromium Service Worker 注册。
 - 搜索聚焦、输入与清空；搜索、设置、AI 岛切换，搜索状态与组件实例保持。
@@ -37,12 +37,12 @@ Firefox 不使用 Chromium 的加载参数。临时扩展在浏览器退出时�
 - 真实 `storage.local` 写入／读取，UI 修改主题，刷新和关闭／重启浏览器后恢复。
 - 模拟 DeepSeek Tool Call，分别展示 2、3、4、5 步计划，断言顺序、操作摘要、依赖和 `@step:sN` 引用。
 - 每个计划没有写入控件，显示「计划预览 · 尚未执行」；偏好及收藏目录字节保持不变。刷新及重启后的本地历史保持只读，没有历史计划执行入口。
-- 单步预览仍有可用确认入口；取消后业务数据不变。本阶段不点击任何 AI 确认执行按钮。
+- 单步预览仍有可用确认入口；取消后业务数据不变。快速冒烟不点击任何 AI 确认执行按钮。
 - 采集真实页面异常与 Firefox 缓存启动错误；异常、空白页或错误来源都会令测试失败。
 
 模型响应在扩展页面的 `fetch` 层模拟，不调用 DeepSeek。假 Key 通过原生 `storage.local` 写入全新 Profile，API 配置输入只验证基本交互；不读取任何真实 Key，不模拟 `browser/chrome`、权限 API 或后台历史消息。Firefox 首次发送时，通过仅测试 Profile 启用的浏览器 chrome 调试读取原生授权提示，严格核对扩展名称、认证信息类型和无额外权限，再用真实鼠标点击 Allow；保留授权提示截图与摘要。这只验证当前缓存构建的提示，不能覆盖签名安装或其他版本／语言。Chromium 拦截页面外部 HTTP 请求；Firefox 测试关闭在线建议并替换页面 fetch。测试不提交搜索、不打开外部站点。
 
-扩展可选书签权限保持未授予，断言与构建 Manifest 一致，不导入或改写原生书签。数据不变断言覆盖本阶段实际使用的网站／分类目录和偏好；原生书签的授权及读写专项留待后续。
+快速冒烟中扩展可选书签权限保持未授予，断言与构建 Manifest 一致，不导入或改写原生书签。数据不变断言覆盖快速冒烟实际使用的网站／分类目录和偏好；原生书签的授权及读写专项见下方核心回归。
 
 ## 证据与结果
 
@@ -58,8 +58,47 @@ Firefox 没有能覆盖 RDP 交互的 Playwright Trace，因此不生成误导�
 
 实际扩展行为与模拟模型响应在报告中分别标记。静态类型／lint／格式检查另行执行，不计作浏览器测试通过。
 
-## 尚未覆盖与下一阶段
+## 第一阶段验证边界
 
 签名、正式扩展包安装、Chrome 品牌浏览器、Firefox ESR／Zen、可选权限提示与撤销、其他版本／语言的 Firefox 数据收集授权、真实 DeepSeek 网络与错误响应、真实 IME、完整功能矩阵及多步骤写入均未验证。下一阶段可先补原生书签授权和存储跨标签场景，再分批扩展功能回归，继续保持单 worker。第一阶段不提供多步骤写入能力。
 
 官方机制参考：[Playwright Chromium 扩展](https://playwright.dev/docs/chrome-extensions)、[Mozilla web-ext](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/)、[原生 tabs.create 默认新标签页](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create)、[Firefox 原生截图协议](https://github.com/mozilla-firefox/firefox/blob/main/devtools/shared/specs/screenshot.js)。
+
+## 第二阶段：核心回归与快速冒烟
+
+原有三个入口仍为快速冒烟，使用未修改的扩展 Manifest，验证安装身份、岛屿交互、2–5 步只读预览及基础重启恢复。第二阶段另提供串行核心回归入口；名称中的 full 表示本轮核心场景集合，不代表所有浏览器、所有功能和所有竞态已覆盖。
+
+```sh
+pnpm test:e2e:extension:full:chromium
+pnpm test:e2e:extension:full:firefox
+pnpm test:e2e:extension:full
+```
+
+完整回归复用同一构建、隔离 Profile、Xvfb、Playwright/web-ext 驱动，先执行快速冒烟，再测试：
+
+- 网站 UI 新增、非法网址拒绝、名称/网址编辑、移动分类、删除和刷新恢复。
+- 分类 UI 新建、改名、非空删除阻止、空分类首页隐藏、删除空分类、键盘排序及顺序持久化。
+- 原生书签 API 创建专用树和链接，编辑、移动、删除单条链接；读取真实事件、原生结果和渲染树，刷新后核对。
+- 同一 Profile 两个真实新标签页：交替创建分类、分类改名、网站增改删的即时同步；两个表单先同时准备、再按 A→B 顺序保存，核对两份修改都保留；刷新及浏览器重启检查目录字节一致，并复用冒烟中的原生存储和多步骤只读历史恢复检查。
+- 模拟模型、真实业务接口的单步网站/分类及原生书签执行；预览不写、取消不写、重复确认仅一份对象、其他标签变更使计划过期。
+- 新建、切换及删除历史会话、关闭岛屿再打开、刷新只读恢复、查询结果与新会话模型请求边界；新会话指代请求的类型摘要为空，旧目标不可执行。历史卡片没有可重复执行入口。多步骤安全检查继续复用快速冒烟，不新增执行能力。
+
+### 原生权限与功能测试的区别
+
+Firefox 使用产品本身的「授权读取书签」入口，检查原生 Deny、Allow、API 撤销及再次授权，并核对 UI 反馈。驱动从浏览器 chrome DOM 读取实际按钮边界后发送 X11 鼠标事件，窗口固定；页面点击等待控件位置稳定且中心可接收鼠标事件，避免下拉菜单退场遮挡。英文提示名称和文本是已知限制，不使用随机坐标。`bookmarks-allow.png/json` 和 `bookmarks-deny.png/json` 保存原生提示证据。
+
+Chromium 当前驱动中的可选书签权限请求未返回，原生授权/拒绝弹窗明确跳过。在快速冒烟完成后，仅修改即将丢弃的扩展副本 Manifest，把 bookmarks 作为必需权限并重新加载，以独立验证已授权状态下的原生 CRUD、事件及 AI 书签操作。原始 `manifest.json`、副本 `fixture-manifest.json` 和跳过原因同时保留；正式源码及权限不变。这些结果不得作为 Chromium 原生弹窗验收。
+
+### 故障注入和仍未覆盖的情况
+
+`integration/preference-save-failure` 在真实扩展页面中，仅让偏好键的 `Storage.setItem` 抛出 QuotaExceededError；其余原生 API 保持真实。验证 AI 显示未保存、持久字节不变、原生历史记录为 unsaved，随后恢复方法并刷新。这是明确标记的集成故障注入，不代表真实磁盘故障、浏览器配额耗尽或后台历史存储失败已经验证。真实原生历史后台的配额/I/O 失败另列为跳过项。
+
+并发验证只有记录中的受控时序，不能推出不存在其他丢失更新或竞态。真实 DeepSeek、系统 IME、正式签名安装、其他浏览器版本/语言仍需另行验收。
+
+### 报告与失败处理
+
+`report.json` 新增 suite、durationMs、coverageComplete、逐模块 passed/failed/skipped 和 resources 字段。跳过项即使退出码为零也会令 coverageComplete 为 false；失败始终令命令非零退出。每个核心用例保留步骤、耗时、截图；失败另存错误、DOM 及含浏览器原生弹层的全屏截图。操作日志和 Chromium Trace 仍沿用第一阶段格式。
+
+resources 是每秒采样的本次浏览器进程 RSS 合计峰值，共享页会重复计算，不包含构建进程，不能视作精确物理内存峰值。整个双端任务串行，不增加 worker 或其他测试框架。
+
+发现业务缺陷时保留失败，不修改业务代码；先检查断言、选择器与驱动限制，再最小化复现。测试脚本问题可修复，但不得删断言或放宽产品规则换取通过。
