@@ -1,5 +1,8 @@
 import {
   applyAiPlan,
+  aiNavigationVersion,
+  parseAiIntent,
+  type AiPlan,
   parseAiMultiIntent,
   previewAiIntent,
   type AiBindings,
@@ -9,6 +12,118 @@ import {
 } from './ai';
 import { favoriteCatalog } from './favorite-catalog';
 import type { AiContextData, AiConversation } from './ai-context';
+
+// Storage parsing preserves data but may reorder object properties. Array order
+// remains significant; compare all effective/unknown fields without key order.
+export function multiNavigationVersion(
+  navigation: AiContextData['navigation'],
+): string {
+  const sort = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sort);
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, item]) => [key, sort(item)]),
+      );
+    return value;
+  };
+  return JSON.stringify(sort(JSON.parse(aiNavigationVersion(navigation))));
+}
+export type MultiStepState =
+  'waiting' | 'running' | 'completed' | 'failed' | 'not_run' | 'unknown';
+export interface MultiStepOutcome {
+  state: MultiStepState;
+  at: number | null;
+  message: string;
+}
+export interface AiMultiExecutionPlan {
+  readonly baseline: string;
+  readonly steps: readonly AiPlan[];
+}
+export const multiStepLabel = (state: MultiStepState) =>
+  ({
+    waiting: '待执行',
+    running: '执行中 · 结果未确认',
+    completed: '已完成（已核验保存）',
+    failed: '执行失败',
+    not_run: '未执行',
+    unknown: '结果未确认，请核查',
+  })[state];
+export function multiHistoryLines(
+  preview: AiPreview,
+  outcomes: MultiStepOutcome[] | undefined,
+  state: string,
+) {
+  if (preview.kind !== 'multi') return preview.lines;
+  return [
+    `总操作数量：${preview.total}`,
+    ...preview.steps!.flatMap((step, index) => {
+      const outcome = outcomes?.[index];
+      return [
+        `步骤 ${index + 1}：${step.title}`,
+        `状态：${multiStepLabel(outcome?.state ?? (state === 'running' ? 'unknown' : 'not_run'))}`,
+        ...(outcome?.at
+          ? [`操作时间：${new Date(outcome.at).toISOString()}`]
+          : []),
+        ...(outcome?.message ? [outcome.message] : []),
+        `依赖：${step.dependsOn.join('、') || '无'}`,
+        ...step.lines,
+      ];
+    }),
+  ];
+}
+const approvals = new WeakMap<AiPreview, AiMultiExecutionPlan>();
+const approved = new WeakSet<AiMultiExecutionPlan>();
+export const getAiMultiPlan = (preview: AiPreview) => approvals.get(preview);
+export function validateAiMultiPlan(
+  plan: AiMultiExecutionPlan,
+  navigation: AiContextData['navigation'],
+) {
+  if (!approved.has(plan) || plan.steps.length < 2 || plan.steps.length > 5)
+    throw new Error('计划未经过本地完整校验，请重新生成。');
+  if (plan.baseline !== multiNavigationVersion(navigation))
+    throw new Error('数据已变化，多步骤计划已过期；未执行任何步骤。');
+  let projected = navigation;
+  for (const step of plan.steps) {
+    const intent = parseAiIntent(step.intent);
+    if (
+      ![
+        'create_category',
+        'rename_category',
+        'create_site',
+        'edit_site',
+        'move_site',
+      ].includes(intent.action) ||
+      step.bookmark
+    )
+      throw new Error('多步骤计划包含不允许的操作。');
+    if (
+      multiNavigationVersion(JSON.parse(step.baseNavigation)) !==
+      multiNavigationVersion(projected)
+    )
+      throw new Error('步骤基线与完整计划不一致，请重新生成。');
+    projected = applyAiPlan(
+      { ...step, baseNavigation: aiNavigationVersion(projected) },
+      projected,
+    );
+  }
+}
+/** Bind only outputs verified persisted by the caller, never virtual IDs. */
+export function materializeAiMultiStep(
+  template: AiPlan,
+  navigation: AiContextData['navigation'],
+  outputs: ReadonlyMap<string, string>,
+): AiPlan {
+  const id = (value: string) => outputs.get(value) ?? value;
+  return {
+    intent: { ...template.intent },
+    baseNavigation: aiNavigationVersion(navigation),
+    ...(template.targetId ? { targetId: id(template.targetId) } : {}),
+    ...(template.categoryId ? { categoryId: id(template.categoryId) } : {}),
+    ...(template.createdId ? { createdId: crypto.randomUUID() } : {}),
+  };
+}
 
 const fold = (s: string) => s.toLocaleLowerCase();
 const clean = (s: string) => s.replace(/[\s，,；;。！!：:]/gu, '');
@@ -78,7 +193,7 @@ export function validateMultiSource(text: string, multi: AiMultiIntent) {
       );
   }
 }
-/** Pure virtual projection. No writer, persistence service or executable result. */
+/** Pure projection; a nonserializable local approval is required by the separate executor. */
 export function previewAiMulti(
   raw: AiMultiIntent,
   text: string,
@@ -95,6 +210,7 @@ export function previewAiMulti(
   const written = new Map<string, { step: string; created: boolean }>();
   const touchedSites = new Set<string>();
   const createdUrls = new Set<string>();
+  const compiled: AiPlan[] = [];
   const summaries: NonNullable<AiPreview['steps']> = [];
   for (const [index, step] of multi.steps.entries()) {
     const deps = new Set(step.dependsOn);
@@ -176,6 +292,9 @@ export function previewAiMulti(
     const preview = previewAiIntent(i, virtual, [], false, bindings);
     const plan = preview.plan;
     if (!plan || plan.bookmark) throw new Error('多步骤计划包含不支持的操作。');
+    compiled.push(
+      Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
+    );
     const next = applyAiPlan(plan, virtual);
     if (JSON.stringify(next) === JSON.stringify(virtual))
       throw new Error(`步骤 ${index + 1} 没有实际变更，请核对指令。`);
@@ -203,11 +322,11 @@ export function previewAiMulti(
       lines: [
         ...preview.lines,
         ...(i.action.startsWith('create_')
-          ? [`临时对象：@step:${step.key}（仅计划内，尚未创建）`]
+          ? [`临时对象：@step:${step.key}（仅计划内，实际创建以执行结果为准）`]
           : []),
         ...[step.intent.target, step.intent.category]
           .filter((s) => s.startsWith('@step:'))
-          .map((s) => `临时引用：${s}（尚未创建，仅计划内可用）`),
+          .map((s) => `临时引用：${s}（仅计划内引用，实际绑定以执行结果为准）`),
       ],
       dependsOn: [...deps].sort(),
     });
@@ -231,18 +350,25 @@ export function previewAiMulti(
   }
   const lines = [
     `总操作数量：${summaries.length}`,
-    '计划预览 · 尚未执行；本轮不提供多步骤执行。',
+    '计划待确认 · 尚未执行；确认整体计划后按序执行。',
     ...summaries.flatMap((s, index) => [
       `步骤 ${index + 1}：${s.title}`,
       `依赖：${s.dependsOn.length ? s.dependsOn.map((key) => `步骤 ${key.slice(1)}`).join('、') : '无'}`,
       ...s.lines,
     ]),
   ];
-  return {
+  const result: AiPreview = {
     kind: 'multi',
     title: `多步骤计划 · ${summaries.length} 项`,
     total: summaries.length,
     lines,
     steps: summaries,
   };
+  const approval = Object.freeze({
+    baseline: multiNavigationVersion(data.navigation),
+    steps: Object.freeze(compiled),
+  });
+  approved.add(approval);
+  approvals.set(result, approval);
+  return result;
 }

@@ -6,6 +6,7 @@ import type {
   HistoryEntry,
   HistoryState,
 } from '@fff/core/ai-history';
+import { multiHistoryLines, type MultiStepOutcome } from '@fff/core/ai-multi';
 import type { AiPreview } from '@fff/core/ai';
 type Input = {
   id: number;
@@ -14,6 +15,7 @@ type Input = {
   result: AiPreview | null;
   error: string;
   note: string;
+  multiOutcomes?: MultiStepOutcome[] | undefined;
 };
 export function useAiHistory(service: AiHistoryService | undefined) {
   const [data, setData] = useState<HistoryData | null>(null);
@@ -125,7 +127,9 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         text: item.text,
         state: item.state,
         title: item.result?.title ?? '',
-        lines: item.result?.lines ?? [],
+        lines: item.result
+          ? multiHistoryLines(item.result, item.multiOutcomes, item.state)
+          : [],
         operation: item.result?.kind === 'multi' || Boolean(item.result?.plan),
         error: item.error,
         note: item.note,

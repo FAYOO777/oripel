@@ -1,14 +1,20 @@
-import { applyAiPlan, type AiPlan } from '@fff/core/ai';
+import { aiNavigationVersion, applyAiPlan, type AiPlan } from '@fff/core/ai';
 import {
   assertDataIdle,
   beginDataWrite,
   registerBackupGuard,
 } from '@fff/core/data-activity';
 import { useSyncExternalStore } from 'react';
+import { runAiMulti, type MultiExecutionIo } from './execute-ai-multi';
+import {
+  multiNavigationVersion,
+  type AiMultiExecutionPlan,
+} from '@fff/core/ai-multi';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   type Preferences,
+  parsePreferences,
 } from '@fff/core/preferences';
 import {
   createPreferencesStore,
@@ -106,6 +112,51 @@ export async function executeAiPlan(
             '当前数据尚未保存或无法读取，请先处理未保存提示，再重新生成计划。',
           );
         return { navigation: applyAiPlan(plan, current.navigation) };
+      });
+    },
+  );
+}
+
+export async function executeAiMulti(
+  plan: AiMultiExecutionPlan,
+  signal: AbortSignal,
+  checkpoint: MultiExecutionIo['checkpoint'],
+) {
+  if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
+  return navigator.locks.request(
+    'fff-start:ai-navigation',
+    { signal },
+    async () => {
+      await assertDataIdle();
+      return runAiMulti(plan, signal, {
+        read() {
+          const raw = localStorage.getItem(PREFERENCES_KEY);
+          // A fresh installation legitimately has no preference record yet.
+          if (raw === null) return DEFAULT_PREFERENCES.navigation;
+          if (JSON.parse(raw).schemaVersion !== 2)
+            throw new Error('无法读取当前持久化偏好，请重新生成。');
+          return parsePreferences(raw).navigation;
+        },
+        writable: () => store.getSaveStatus().state === 'saved',
+        write: (step) =>
+          updatePreferences((current) => {
+            if (
+              store.getSaveStatus().state !== 'saved' ||
+              multiNavigationVersion(current.navigation) !==
+                multiNavigationVersion(JSON.parse(step.baseNavigation))
+            )
+              throw new Error('数据已变化，拒绝当前步骤。');
+            return {
+              navigation: applyAiPlan(
+                {
+                  ...step,
+                  baseNavigation: aiNavigationVersion(current.navigation),
+                },
+                current.navigation,
+              ),
+            };
+          }),
+        checkpoint,
       });
     },
   );

@@ -1,7 +1,13 @@
 import type { AiHistoryService } from '@fff/core/ai-history';
 import { useAiHistory } from '../lib/use-ai-history';
 import { AiConversation, type AiContextData } from '@fff/core/ai-context';
-import { previewAiMulti } from '@fff/core/ai-multi';
+import {
+  previewAiMulti,
+  getAiMultiPlan,
+  multiStepLabel,
+  type AiMultiExecutionPlan,
+  type MultiStepOutcome,
+} from '@fff/core/ai-multi';
 import {
   useCallback,
   useEffect,
@@ -33,6 +39,7 @@ import { bookmarkPlanVersion } from '@fff/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
   executeAiPlan,
+  executeAiMulti,
   usePreferencePersistence,
   usePreferences,
 } from '../lib/use-preferences';
@@ -67,10 +74,12 @@ interface Turn {
   state: TurnState;
   error: string;
   note: string;
+  multiPlan?: AiMultiExecutionPlan | undefined;
+  multiOutcomes?: MultiStepOutcome[] | undefined;
 }
 interface Job {
   controller: AbortController;
-  action: 'ask' | 'execute' | 'save' | 'delete' | 'test';
+  action: 'ask' | 'execute' | 'multi' | 'save' | 'delete' | 'test';
   turnId: number | null;
   native: boolean;
 }
@@ -146,7 +155,13 @@ export function AiAssistant({
   const cancel = useCallback(
     (note = '') => {
       const running = job.current;
-      if (!running || running.native || ownKeyMutation(running)) return;
+      if (
+        !running ||
+        running.native ||
+        running.action === 'multi' ||
+        ownKeyMutation(running)
+      )
+        return;
       conversation.current.clear();
       running.controller.abort();
       changeJob(null);
@@ -172,7 +187,7 @@ export function AiAssistant({
       const first = initial;
       initial = false;
       // Native writes must finish verification even if a Key changes elsewhere.
-      if (!job.current?.native) {
+      if (!job.current?.native && job.current?.action !== 'multi') {
         cancel('API Key 已变化，请重新发送请求。');
         updateTurns((items) =>
           items.map((item) =>
@@ -319,7 +334,7 @@ export function AiAssistant({
       let result: AiPreview;
       if (multi) {
         if (!service.previewSteps)
-          throw new Error('当前环境未提供多步骤只读预览，请使用扩展最新版本。');
+          throw new Error('当前环境未提供多步骤计划，请使用扩展最新版本。');
         const parsed = await service.previewSteps(
           instruction,
           running.controller.signal,
@@ -356,8 +371,12 @@ export function AiAssistant({
             ? {
                 ...item,
                 result,
+                multiPlan: getAiMultiPlan(result),
                 state:
-                  result.kind === 'plan' && result.plan ? 'pending' : 'ready',
+                  (result.kind === 'plan' && result.plan) ||
+                  getAiMultiPlan(result)
+                    ? 'pending'
+                    : 'ready',
               }
             : item,
         ),
@@ -480,6 +499,91 @@ export function AiAssistant({
       if (job.current === running) changeJob(null);
     }
   }
+  async function confirmMulti(id: number) {
+    const item = turnsRef.current.find((entry) => entry.id === id);
+    const plan = item?.multiPlan;
+    if (
+      !plan ||
+      item.result?.kind !== 'multi' ||
+      item.state !== 'pending' ||
+      job.current ||
+      !active ||
+      !configured ||
+      view !== 'chat' ||
+      (historyRef.current.enabled &&
+        (historyRef.current.readonly || historyRef.current.error))
+    )
+      return;
+    const running: Job = {
+      controller: new AbortController(),
+      action: 'multi',
+      turnId: id,
+      native: false,
+    };
+    changeJob(running);
+    const update = (
+      outcomes: MultiStepOutcome[],
+      state: TurnState = 'running',
+      note = '',
+    ) =>
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === id
+            ? { ...entry, state, multiOutcomes: outcomes, note }
+            : entry,
+        ),
+      );
+    update(plan.steps.map(() => ({ state: 'waiting', at: null, message: '' })));
+    try {
+      await historyRef.current.flush();
+      const result = await executeAiMulti(
+        plan,
+        running.controller.signal,
+        async (outcomes) => {
+          update(outcomes);
+          await historyRef.current.flush();
+        },
+      );
+      update(
+        result.outcomes,
+        result.complete ? 'saved' : 'failed',
+        result.message,
+      );
+      // A history error must not overwrite the verified business outcome.
+      // The history hook keeps dirty data and exposes its separate retry.
+      await historyRef.current.flush().catch(() => {});
+    } catch (cause) {
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === id
+            ? {
+                ...entry,
+                state: 'failed',
+                error:
+                  cause instanceof Error
+                    ? cause.message
+                    : '结果未确认，请核查实际数据。',
+                multiOutcomes: entry.multiOutcomes?.map((step) =>
+                  step.state === 'waiting'
+                    ? { ...step, state: 'not_run' }
+                    : step.state === 'running'
+                      ? {
+                          ...step,
+                          state: 'unknown',
+                          message: '执行被中断，实际结果未确认，请核查。',
+                        }
+                      : step,
+                ),
+              }
+            : entry,
+        ),
+      );
+    } finally {
+      // Virtual projections must never become live conversational references.
+      conversation.current.clear();
+      if (isJob(running)) changeJob(null);
+    }
+  }
   function cancelPlan(id: number) {
     if (job.current) return;
     conversation.current.clear();
@@ -509,7 +613,7 @@ export function AiAssistant({
   const composing = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
-  const nativeWriting = Boolean(task?.native);
+  const nativeWriting = Boolean(task?.native || task?.action === 'multi');
   const focusInitial = useCallback(() => {
     const field = root.current?.querySelector<HTMLElement>(
       !service
@@ -529,7 +633,7 @@ export function AiAssistant({
   }, [service, view, h.readonly, historyView]);
   useImperativeHandle(ref, () => ({
     prepareLeave() {
-      if (job.current?.native) return false;
+      if (job.current?.native || job.current?.action === 'multi') return false;
       cancel();
       conversation.current.clear();
       session.current++;
@@ -669,8 +773,15 @@ export function AiAssistant({
         : '正在删除 Key…';
 
   function status(item: Turn) {
-    if (item.result?.kind === 'multi')
-      return '计划预览 · 尚未执行。本轮不提供多步骤执行，请核对全部步骤与原指令。';
+    if (item.result?.kind === 'multi') {
+      if (item.state === 'pending')
+        return '计划预览 · 尚未执行。请核对全部步骤，确认后按序执行。';
+      if (item.state === 'running')
+        return '正在逐项执行与核验，请勿关闭或刷新页面。';
+      if (item.state === 'cancelled')
+        return item.note || '已取消，全部步骤未执行。';
+      return item.note || '执行已停止，请核查各步骤的实际结果。';
+    }
     if (item.state === 'loading') return '正在处理请求…';
     if (item.state === 'saved') return item.note || '执行成功，修改已保存。';
     if (item.state === 'unsaved')
@@ -773,7 +884,7 @@ export function AiAssistant({
           aria-label="返回搜索"
           disabled={nativeWriting}
           title={
-            nativeWriting ? '正在执行原生书签操作，完成后可返回' : '返回搜索'
+            nativeWriting ? '正在执行并核验操作，完成后可返回' : '返回搜索'
           }
           onClick={onRequestClose}
         >
@@ -1174,7 +1285,10 @@ export function AiAssistant({
             {!turns.length && (
               <div className="space-y-3 text-sm text-muted-foreground">
                 <p>查询网站、分类和书签，或提出一项管理需求。</p>
-                <p>单步修改确认后执行；2–5 步连续任务仅生成只读预览。</p>
+                <p>
+                  单步修改确认后执行；2–5
+                  步连续任务整体确认后按序执行，失败立即停止。
+                </p>
                 <p>
                   仅本次会话支持指代；需要时向 DeepSeek 发送一份最多 4KiB
                   的类型及待补充指令摘要，不发送历史消息或数据列表。
@@ -1219,11 +1333,35 @@ export function AiAssistant({
                         {item.result.steps?.map((step, index) => (
                           <li
                             key={step.key}
+                            data-step-state={
+                              item.multiOutcomes?.[index]?.state ??
+                              (item.state === 'pending' ? 'waiting' : 'not_run')
+                            }
                             className="space-y-2 border-t pt-3"
                           >
                             <h3 className="font-medium">
                               步骤 {index + 1}：{step.title}
                             </h3>
+                            <p>
+                              {multiStepLabel(
+                                item.multiOutcomes?.[index]?.state ??
+                                  (item.state === 'pending'
+                                    ? 'waiting'
+                                    : 'not_run'),
+                              )}
+                            </p>
+                            {item.multiOutcomes?.[index]?.at && (
+                              <time className="text-xs text-muted-foreground">
+                                {new Date(
+                                  item.multiOutcomes[index]!.at!,
+                                ).toLocaleString()}
+                              </time>
+                            )}
+                            {item.multiOutcomes?.[index]?.message && (
+                              <p className="text-muted-foreground">
+                                {item.multiOutcomes[index]!.message}
+                              </p>
+                            )}
                             <p className="text-xs text-muted-foreground">
                               依赖：
                               {step.dependsOn.length
@@ -1249,14 +1387,50 @@ export function AiAssistant({
                         </ul>
                       )
                     )}
-                    {item.note && item.state !== 'saved' && (
-                      <p className="text-muted-foreground">{item.note}</p>
-                    )}
+                    {item.note &&
+                      item.state !== 'saved' &&
+                      item.result?.kind !== 'multi' && (
+                        <p className="text-muted-foreground">{item.note}</p>
+                      )}
                     {item.error && (
                       <p role="alert" className="text-destructive">
                         {item.error}
                       </p>
                     )}
+                    {item.result?.kind === 'multi' &&
+                      item.state === 'pending' && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            disabled={busy || !configured || Boolean(h.error)}
+                            onClick={() => {
+                              composer.current?.focus({ preventScroll: true });
+                              void confirmMulti(item.id);
+                            }}
+                          >
+                            确认执行
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              cancelPlan(item.id);
+                              composer.current?.focus({ preventScroll: true });
+                            }}
+                          >
+                            取消
+                          </Button>
+                        </div>
+                      )}
+                    {item.result?.kind === 'multi' &&
+                      item.state === 'failed' &&
+                      saveStatus.state !== 'saved' && (
+                        <div className="space-y-2">
+                          <p>
+                            本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                          </p>
+                          <PreferenceSaveNotice />
+                        </div>
+                      )}
                     {item.result?.kind === 'plan' &&
                       item.result.plan &&
                       item.state === 'pending' && (
@@ -1390,7 +1564,9 @@ export function AiAssistant({
             >
               <span className="min-w-0 text-xs font-normal [overflow-wrap:anywhere]">
                 {nativeWriting
-                  ? '正在核对书签结果'
+                  ? task?.action === 'multi'
+                    ? '正在逐项执行与核验'
+                    : '正在核对书签结果'
                   : task?.action === 'execute'
                     ? '正在执行…'
                     : busy
@@ -1409,7 +1585,9 @@ export function AiAssistant({
                   }}
                   aria-label={
                     nativeWriting
-                      ? '正在核对书签结果'
+                      ? task?.action === 'multi'
+                        ? '正在逐项执行与核验'
+                        : '正在核对书签结果'
                       : task?.action === 'execute'
                         ? '取消执行'
                         : '取消请求'

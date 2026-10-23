@@ -5,6 +5,7 @@ import * as fs from 'node:fs/promises';
 import { helpers } from './smoke.mjs';
 import { until } from './runtime.mjs';
 import { completion } from './fixtures.mjs';
+import { multiExecution } from './multi.mjs';
 
 export async function core(driver, output, record) {
   const h = helpers(driver);
@@ -1192,6 +1193,7 @@ export async function core(driver, output, record) {
       passed: false,
       reason,
     });
+  await multiExecution(driver, scenario);
   await home();
   return await snapshot();
 }

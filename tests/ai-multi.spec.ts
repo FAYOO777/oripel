@@ -481,3 +481,218 @@ test('multi retains clause order and accepts explicit coordinated move grammar',
   reversed.steps[1] = { ...original, key: 's2' };
   expect(() => preview(reversed)).toThrow('顺序');
 });
+
+// The runner receives only a locally validated in-memory approval. Storage and
+// history are isolated here; real extension persistence is covered by E2E.
+test('multi execution binds actual created IDs, verifies each write, and cannot be repeated', async () => {
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { applyAiPlan } = await import('../packages/core/src/ai');
+  let navigation = data().navigation,
+    writes = 0;
+  const plan = getAiMultiPlan(
+    preview(multi(), request, { ...data(), navigation }),
+  )!;
+  const checkpoints: string[][] = [];
+  const io = {
+    read: () => navigation,
+    writable: () => true,
+    write: (step: import('../packages/core/src/ai').AiPlan) => {
+      writes++;
+      navigation = applyAiPlan(step, navigation);
+      return true;
+    },
+    checkpoint: async (
+      steps: import('../packages/core/src/ai-multi').MultiStepOutcome[],
+    ) => {
+      checkpoints.push(steps.map((s) => s.state));
+    },
+  };
+  const result = await runAiMulti(plan, new AbortController().signal, io);
+  expect(result.complete).toBe(true);
+  expect(writes).toBe(3);
+  const category = navigation.catalog!.categories.find(
+    (c) => c.name === 'AI 工具',
+  )!;
+  expect(category.id).not.toBe(plan.steps[0]!.createdId);
+  expect(
+    navigation.catalog!.sites.every((s) => s.category === category.id),
+  ).toBe(true);
+  expect(checkpoints).toHaveLength(6);
+  await runAiMulti(plan, new AbortController().signal, io);
+  expect(writes).toBe(3);
+});
+
+test('multi preflight rejects changed data, unbranded plans and unsaved state before the first write', async () => {
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  for (const fault of ['changed', 'unbranded', 'unsaved']) {
+    const navigation = data().navigation;
+    const original = getAiMultiPlan(
+      preview(multi(), request, { ...data(), navigation }),
+    )!;
+    if (fault === 'changed') navigation.catalog!.sites[0]!.name = 'Changed';
+    let writes = 0;
+    const result = await runAiMulti(
+      fault === 'unbranded' ? structuredClone(original) : original,
+      new AbortController().signal,
+      {
+        read: () => navigation,
+        writable: () => fault !== 'unsaved',
+        write: () => {
+          writes++;
+          return true;
+        },
+        checkpoint: async () => {},
+      },
+    );
+    expect(writes).toBe(0);
+    expect(result.outcomes.every((s) => s.state === 'not_run')).toBe(true);
+  }
+});
+
+test('multi stops at failure, unknown write, history failure and aborted checkpoint without retry or rollback', async () => {
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { applyAiPlan } = await import('../packages/core/src/ai');
+  for (const fault of [
+    'write',
+    'unknown',
+    'history',
+    'abort',
+    'external',
+    'throw-after-save',
+  ]) {
+    let navigation = data().navigation,
+      writes = 0;
+    const plan = getAiMultiPlan(
+      preview(multi(), request, { ...data(), navigation }),
+    )!;
+    const controller = new AbortController();
+    const result = await runAiMulti(plan, controller.signal, {
+      read: () => {
+        if (fault === 'unknown' && writes === 2) throw Error('read failure');
+        return navigation;
+      },
+      writable: () => true,
+      write: (step) => {
+        writes++;
+        if (fault === 'write' && writes === 2) return false;
+        navigation = applyAiPlan(step, navigation);
+        if (fault === 'throw-after-save' && writes === 2)
+          throw Error('late error');
+        return true;
+      },
+      checkpoint: async (steps) => {
+        if (writes === 1 && steps[1]?.state === 'running') {
+          if (fault === 'history') throw Error('history failed');
+          if (fault === 'abort') controller.abort();
+          if (fault === 'external')
+            navigation.catalog!.sites[0]!.name = 'External';
+        }
+      },
+    });
+    expect(result.complete).toBe(false);
+    expect(result.outcomes[0]!.state).toBe('completed');
+    expect(result.outcomes[1]!.state).toBe(
+      fault === 'unknown'
+        ? 'unknown'
+        : fault === 'throw-after-save'
+          ? 'completed'
+          : 'failed',
+    );
+    expect(result.outcomes[2]!.state).toBe('not_run');
+    expect(writes).toBe(
+      ['write', 'unknown', 'throw-after-save'].includes(fault) ? 2 : 1,
+    );
+    expect(
+      navigation.catalog!.categories.some((c) => c.name === 'AI 工具'),
+    ).toBe(true);
+  }
+});
+
+test('multi preserves verified results when the following history checkpoint fails, and never continues', async () => {
+  const { getAiMultiPlan, multiHistoryLines } =
+    await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { applyAiPlan } = await import('../packages/core/src/ai');
+  let navigation = data().navigation,
+    writes = 0;
+  const resultPreview = preview(multi(), request, { ...data(), navigation });
+  const plan = getAiMultiPlan(resultPreview)!;
+  const result = await runAiMulti(plan, new AbortController().signal, {
+    read: () => navigation,
+    writable: () => true,
+    write: (step) => {
+      navigation = applyAiPlan(step, navigation);
+      writes++;
+      return true;
+    },
+    checkpoint: async (steps) => {
+      if (steps[0]!.state === 'completed')
+        throw Error('history after write failure');
+    },
+  });
+  expect(writes).toBe(1);
+  expect(result.outcomes.map((s) => s.state)).toEqual([
+    'completed',
+    'not_run',
+    'not_run',
+  ]);
+  expect(result.message).toContain('历史未保存');
+  expect(
+    JSON.stringify(multiHistoryLines(resultPreview, result.outcomes, 'failed')),
+  ).not.toMatch(/baseNavigation|createdId|targetId/);
+  expect(navigation.catalog!.categories.some((c) => c.name === 'AI 工具')).toBe(
+    true,
+  );
+});
+
+test('multi persistence verification tolerates parser key order while detecting actual content and array changes', async () => {
+  const { getAiMultiPlan, multiNavigationVersion } =
+    await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { applyAiPlan, aiNavigationVersion } =
+    await import('../packages/core/src/ai');
+  let navigation = data().navigation;
+  const plan = getAiMultiPlan(
+    preview(multi(), request, { ...data(), navigation }),
+  )!;
+  const result = await runAiMulti(plan, new AbortController().signal, {
+    read: () =>
+      parsePreferences(JSON.stringify({ schemaVersion: 2, navigation }))
+        .navigation,
+    writable: () => true,
+    write: (step) => {
+      expect(multiNavigationVersion(navigation)).toBe(
+        multiNavigationVersion(JSON.parse(step.baseNavigation)),
+      );
+      navigation = applyAiPlan(
+        { ...step, baseNavigation: aiNavigationVersion(navigation) },
+        navigation,
+      );
+      return true;
+    },
+    checkpoint: async () => {},
+  });
+  expect(result.complete).toBe(true);
+  const same = Object.fromEntries(
+    Object.entries(navigation).reverse(),
+  ) as typeof navigation;
+  expect(multiNavigationVersion(same)).toBe(multiNavigationVersion(navigation));
+  const reordered = structuredClone(navigation);
+  reordered.catalog!.sites.reverse();
+  expect(multiNavigationVersion(reordered)).not.toBe(
+    multiNavigationVersion(navigation),
+  );
+  const changed = structuredClone(navigation);
+  changed.catalog!.sites[0]!.name = 'Changed';
+  expect(multiNavigationVersion(changed)).not.toBe(
+    multiNavigationVersion(navigation),
+  );
+});

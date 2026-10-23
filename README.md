@@ -4,7 +4,7 @@ FFF Start 是一个**本地优先的浏览器新标签页扩展（Extension-only
 
 独立 Web/PWA 不再作为正式产品维护或发布。`apps/web` 继续提供 Vite 开发预览，用于 UI 调试、组件开发和自动化测试，与扩展共用页面和核心逻辑；保留现有应用、依赖和工具链。
 
-开发重心转向核心功能完善、交互细节和扩展兼容性，依次推进搜索岛、网站／分类及原生书签管理、Firefox Nightly／Zen／Chromium 实际扩展体验，并探索 DeepSeek AI 管理助手。AI 提供 BYOK 配置、本地查询和网站／分类及单条原生书签的操作预览，单步操作用户确认后才执行；另支持 2–5 步网站／分类只读计划预览，不能执行；书签文件夹仅读取，详见 [AI 助手](packages/ui/AI.md)；优先级、BYOK、安全确认原则及暂缓事项统一见 [开发路线](docs/ROADMAP.md)。当前脚本显式构建 Firefox，Chromium 构建与打包流程仍需补齐，详见下文「检查与构建」。
+开发重心转向核心功能完善、交互细节和扩展兼容性，依次推进搜索岛、网站／分类及原生书签管理、Firefox Nightly／Zen／Chromium 实际扩展体验，并探索 DeepSeek AI 管理助手。AI 提供 BYOK 配置、本地查询和网站／分类及单条原生书签的操作预览，单步操作用户确认后才执行；另支持 2–5 步网站／分类计划，经整体确认后顺序执行、逐项核验、失败即停；历史只读不可重放；书签文件夹仅读取，详见 [AI 助手](packages/ui/AI.md)；优先级、BYOK、安全确认原则及暂缓事项统一见 [开发路线](docs/ROADMAP.md)。当前脚本显式构建 Firefox，Chromium 构建与打包流程仍需补齐，详见下文「检查与构建」。
 
 ## 当前能力
 
@@ -101,7 +101,7 @@ pnpm build                  # 依次构建 Web 测试产物和 Firefox 扩展
 pnpm format                 # 格式化源码
 ```
 
-真实扩展冒烟使用 `pnpm test:e2e:extension:chromium`、`pnpm test:e2e:extension:firefox` 或串行双端 `pnpm test:e2e:extension`。它们自动构建扩展，在 Xvfb 中使用隔离 Profile 加载实际 MV3 产物，并验证新标签页、基础交互、2–5 步只读 AI 计划与重启存储。环境、证据及验证边界见 [真实扩展 E2E](docs/EXTENSION_E2E.md)。这些测试不启动 Web 服务。
+真实扩展冒烟使用 `pnpm test:e2e:extension:chromium`、`pnpm test:e2e:extension:firefox` 或串行双端 `pnpm test:e2e:extension`。它们自动构建扩展，在 Xvfb 中使用隔离 Profile 加载实际 MV3 产物，并验证新标签页、基础交互、2–5 步 AI 计划预览／取消零写入与重启存储；完整业务与多步骤执行回归使用 `pnpm test:e2e:extension:full`。环境、证据及验证边界见 [真实扩展 E2E](docs/EXTENSION_E2E.md)。这些测试不启动 Web 服务。
 
 首次运行已有 Web 浏览器测试前执行 `pnpm exec playwright install --with-deps chromium firefox`。原有测试使用 headless shell；新增链接与输入交互测试使用完整 Chromium 通道，验证原生后台标签页与组合输入。导航专项的 Firefox 回归运行 `pnpm exec playwright test --config playwright.navigation.config.ts --workers=1`，两浏览器分批执行。
 默认配置复用已运行的局域网开发服务器；没有服务时会自动启动。测试使用全新浏览器上下文和隔离存储；副本补丁必须使用独立 loopback 服务，不用正式预览检验。在线请求使用测试专用的可控响应，验证延迟、失败、取消及乱序，实际服务结果单独记录于 `packages/ui/SEARCH.md`。

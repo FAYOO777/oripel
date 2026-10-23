@@ -39,7 +39,7 @@ const report = {
     'No live DeepSeek connection. Fake key seeded using native storage; model fetch simulated in page.',
     'Firefox temporary addon reinstalled on restart with keepStorageOnUninstall/keepUuidOnUninstall in test profile only.',
     'Firefox clicks use X11 trusted input; text uses RDP DOM input events. No Firefox Playwright trace; native screenshots and action log instead.',
-    'No real IME, Zen/Nightly, full feature matrix or multistep execution coverage.',
+    'No real IME, Zen/Nightly, full feature matrix coverage.',
   ],
   browsers: [],
 };
@@ -174,7 +174,7 @@ try {
       driver = undefined;
       driver = attach(await launchDriver(name, runtime, directory, 'restart'));
       await bounded(
-        verifyRestart(driver, persisted, directory, record),
+        verifyRestart(driver, persisted, directory, record, full),
         `${name} restart`,
         45_000,
       );

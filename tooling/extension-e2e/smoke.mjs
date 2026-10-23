@@ -413,16 +413,15 @@ export async function smoke(driver, output, record) {
     }
     assert.deepEqual(
       rendered.actions,
-      [],
-      'Multi preview must not have executable controls',
+      ['确认执行', '取消'],
+      'Whole plan requires explicit confirmation',
     );
+    await click('取消');
     assert.equal(
-      await ev(() =>
-        [...document.querySelectorAll('button')].some(
-          (b) => b.textContent.trim() === '确认执行',
-        ),
+      await ev(
+        () => document.querySelectorAll('[data-ai-state=pending]').length,
       ),
-      false,
+      0,
     );
     assert.equal(
       await snapshot(),
@@ -434,7 +433,7 @@ export async function smoke(driver, output, record) {
       orderedSteps: count,
       dependencies: true,
       temporaryReferences: true,
-      executionControls: 0,
+      explicitConfirmationThenCancel: true,
       preferenceBytesUnchanged: true,
       modelResponse: 'simulated fetch; real extension UI/validator/history',
     });
@@ -458,7 +457,7 @@ export async function smoke(driver, output, record) {
       ev(() =>
         document
           .querySelector('[aria-label="聊天历史"]')
-          ?.textContent.includes('计划预览 · 尚未执行（只读）'),
+          ?.textContent.includes('已取消／未执行'),
       ),
     'real background history after reload',
   );
@@ -479,7 +478,7 @@ export async function smoke(driver, output, record) {
   });
 
   // Regression boundary: a single-step preview still exposes its established
-  // confirmation entry. Cancel it; this task never executes any AI write.
+  // confirmation entry. Cancel it; the smoke phase never executes any AI write.
   await ev((response) => {
     window.fetch = async () =>
       new Response(JSON.stringify(response), {
@@ -533,7 +532,13 @@ export async function smoke(driver, output, record) {
   return persisted;
 }
 
-export async function verifyRestart(driver, persisted, output, record) {
+export async function verifyRestart(
+  driver,
+  persisted,
+  output,
+  record,
+  full = false,
+) {
   const h = helpers(driver);
   await driver.newTab();
   await h.ready();
@@ -556,9 +561,9 @@ export async function verifyRestart(driver, persisted, output, record) {
   await h.mode('ai');
   const stored = await h.native(`
     const data=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];
-    const session=data.sessions.find(s=>s.entries.some(e=>e.title==='多步骤计划 · 2 项'));
+    const session=data.sessions.find(s=>s.entries.length===4&&s.entries.every((e,i)=>e.title==='多步骤计划 · '+(i+2)+' 项'));
     if(!session)throw Error('Missing multi-preview history after restart');
-    return {title:session.title,entries:session.entries.map(e=>({title:e.title,executionAt:e.executionAt,state:e.state})),serialized:JSON.stringify(data)};
+    return {title:session.title,position:data.sessions.filter(s=>s.title===session.title).findIndex(s=>s.id===session.id),entries:session.entries.map(e=>({title:e.title,executionAt:e.executionAt,state:e.state})),serialized:JSON.stringify(data)};
   `);
   assert.deepEqual(
     stored.entries.map((entry) => entry.title),
@@ -566,13 +571,33 @@ export async function verifyRestart(driver, persisted, output, record) {
   );
   assert.ok(
     stored.entries.every(
-      (entry) => entry.executionAt === null && entry.state === 'ready',
+      (entry) => entry.executionAt === null && entry.state === 'cancelled',
     ),
   );
   assert.doesNotMatch(
     stored.serialized,
     /baseNavigation|createdId|targetId|dependsOn/,
   );
+  if (full) {
+    const completed = await h.native(
+      "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.title==='多步骤计划 · 2 项'&&e.state==='saved');",
+    );
+    assert.ok(
+      completed.length > 0,
+      'Completed multi execution must survive browser restart',
+    );
+    assert.ok(
+      completed.every(
+        (e) =>
+          e.executionAt &&
+          e.lines.filter((l) => l === '状态：已完成（已核验保存）').length ===
+            2,
+      ),
+    );
+    const c = JSON.parse(persisted).navigation.catalog;
+    assert.equal(c.sites.find((s) => s.id === 'fixture-0').name, 'DS');
+    assert.equal(c.sites.find((s) => s.id === 'fixture-1').name, 'CG');
+  }
   await h.click('历史会话');
   await until(
     () =>
@@ -588,13 +613,24 @@ export async function verifyRestart(driver, persisted, output, record) {
       ),
     'persisted multistep session selector',
   );
-  await h.click(stored.title);
+  // Session titles are intentionally short and may repeat. Select the exact
+  // persisted session in the unchanged, native repository ordering.
+  await h.ev(({ title, position }) => {
+    const buttons = [...document.querySelectorAll('button')].filter(
+      (b) =>
+        b.textContent.trim() === title &&
+        b.getClientRects().length &&
+        !b.closest('[inert]'),
+    );
+    if (!buttons[position]) throw Error('Missing exact history session');
+    buttons[position].click();
+  }, stored);
   await until(
     () =>
       h.ev(() =>
         document
           .querySelector('[aria-label="聊天历史"]')
-          ?.textContent.includes('计划预览 · 尚未执行（只读）'),
+          ?.textContent.includes('已取消／未执行'),
       ),
     'history after browser restart',
   );
