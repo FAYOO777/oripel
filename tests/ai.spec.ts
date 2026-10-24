@@ -2102,3 +2102,122 @@ for (const theme of ['dark', 'light'])
       path: `.output/plan-mode/narrow-${theme}-${test.info().project.name}.png`,
     });
   });
+
+for (const theme of ['dark', 'light'])
+  test(`Plan final confirmation fits a short narrow ${theme} island and remains explicit`, async ({
+    page,
+  }) => {
+    await fixture(page, true);
+    await page.addInitScript(
+      ({ key, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            themeMode: theme,
+            onlineSuggestions: false,
+          }),
+        ),
+      { key: PREFERENCES_KEY, theme },
+    );
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let draft: object | null = {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        {
+          key: 's1',
+          dependsOn: [],
+          intent: intent({
+            action: 'create_category',
+            scope: 'categories',
+            target: '',
+            name: 'Plan 确认测试',
+          }),
+        },
+      ],
+    };
+    await page.route('https://api.deepseek.com/**', (route) => {
+      expect(route.request().postDataJSON().tool_choice.function.name).toBe(
+        'discuss_navigation',
+      );
+      const json = completion({
+        message: '请核对最终计划。',
+        query: null,
+        draft,
+      });
+      json.choices[0]!.message.tool_calls[0]!.function.name =
+        'discuss_navigation';
+      return route.fulfill({ json });
+    });
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page, true);
+    await save(page);
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    const before = await page.evaluate(
+      (key) => localStorage.getItem(key),
+      PREFERENCES_KEY,
+    );
+    await ask(page, '新建一个 Plan 确认测试分类。');
+    const confirm = page.getByRole('button', {
+      name: '确认并执行',
+      exact: true,
+    });
+    await expect(confirm).toBeEnabled();
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+    ).toBe(before);
+    draft = null;
+    await ask(page, '执行吧，确认。');
+    await expect(page.getByLabel('AI 结果')).toHaveCount(2);
+    await expect(page.getByLabel('AI 结果').last()).toContainText('管理讨论');
+    await expect(confirm).toBeEnabled();
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+    ).toBe(before);
+    await page.getByLabel('管理请求', { exact: true }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    expect(
+      await confirm.evaluate((n) => getComputedStyle(n).boxShadow),
+    ).not.toBe('none');
+    const box = await confirm.boundingBox(),
+      shell = await page.getByTestId('primary-island').boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(shell!.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(shell!.x + shell!.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    await page.screenshot({
+      path: `.output/plan-execution/narrow-${theme}-${test.info().project.name}.png`,
+    });
+    await confirm.press('Enter');
+    await expect(page.getByLabel('AI 结果').first()).toHaveAttribute(
+      'data-ai-state',
+      'saved',
+    );
+    await expect(confirm).toHaveCount(0);
+    const saved = await page.evaluate(
+      (key) =>
+        JSON.parse(localStorage.getItem(key)!).navigation.catalog.categories,
+      PREFERENCES_KEY,
+    );
+    expect(
+      saved.filter((c: { name: string }) => c.name === 'Plan 确认测试'),
+    ).toHaveLength(1);
+    await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page, true);
+    await expect(
+      page.getByRole('region', { name: '聊天历史', exact: true }),
+    ).toContainText('执行成功（已核验）');
+    await expect(confirm).toHaveCount(0);
+  });

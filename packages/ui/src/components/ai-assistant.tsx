@@ -1,3 +1,4 @@
+import { compileDraft } from '@fff/core/ai-plan';
 import {
   PlanningConversation,
   inspectDraft,
@@ -11,6 +12,7 @@ import {
   previewAiMulti,
   getAiMultiPlan,
   multiStepLabel,
+  multiNavigationVersion,
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
 } from '@fff/core/ai-multi';
@@ -82,6 +84,9 @@ interface Turn {
   note: string;
   draftVersion?: number | undefined;
   draft?: Draft | null;
+  draftBlocked?: string;
+  confirmedAt?: number;
+  verifiedAt?: number;
   multiPlan?: AiMultiExecutionPlan | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
 }
@@ -296,6 +301,64 @@ export function AiAssistant({
       ready: latest.bookmarks.status === 'ready',
     };
   }
+  function currentDraft(item: Turn) {
+    return (
+      planMode &&
+      item.draftVersion === planning.current.version &&
+      item.draft === planning.current.draft &&
+      !planning.current.restricted
+    );
+  }
+  function prepareDraft(draft: Draft, version: number, fallback: AiPreview) {
+    try {
+      if (planning.current.restricted)
+        throw Error('你已要求只规划。解除限制后仍需另行点击确认并执行。');
+      const result = compileDraft(draft, contextData(), planning.current.urls);
+      if (result.plan?.bookmark && !current.current.bookmarks.canWrite)
+        throw Error('请先在书签页面授权原生书签，再继续生成最终计划。');
+      result.title = `最终计划 v${version} · ${result.title}`;
+      return {
+        result,
+        multiPlan: getAiMultiPlan(result),
+        state: 'pending' as const,
+        draftBlocked: '',
+      };
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : '请继续补充草案。';
+      return {
+        result: fallback,
+        state: 'ready' as const,
+        draftBlocked: /结构|Schema/u.test(message)
+          ? '步骤中的参数尚不明确，请继续补充。'
+          : message,
+      };
+    }
+  }
+  function finishDraft(item: Turn) {
+    if (
+      !item.draftVersion ||
+      planning.current.draft !== item.draft ||
+      planning.current.version !== item.draftVersion
+    )
+      return;
+    const final = turnsRef.current.find((t) => t.id === item.id);
+    if (!final) return;
+    const summary = [
+      final.state === 'saved'
+        ? '全部修改已核验保存。'
+        : '未全部核验成功，不得当作全部完成。',
+      final.note,
+      final.error,
+      ...(final.multiOutcomes?.map(
+        (o, i) => `步骤${i + 1}：${multiStepLabel(o.state)} ${o.message}`,
+      ) ?? []),
+      ...(final.result?.steps?.map((s) => `${s.title} ${s.lines.join('；')}`) ??
+        final.result?.lines ??
+        []),
+    ].join('\n');
+    planning.current.settle(item.draftVersion, summary);
+  }
   async function ask() {
     if (
       !service ||
@@ -325,11 +388,19 @@ export function AiAssistant({
     updateTurns((items) => [
       ...items.map((item) =>
         item.state === 'pending'
-          ? {
-              ...item,
-              state: 'cancelled' as const,
-              note: '已取消，已发送新请求。',
-            }
+          ? discussion && item.draftVersion
+            ? planning.current.restricted
+              ? {
+                  ...item,
+                  state: 'ready' as const,
+                  draftBlocked: '你已要求只规划，当前计划不会执行。',
+                }
+              : item
+            : {
+                ...item,
+                state: 'cancelled' as const,
+                note: '已取消，已发送新请求。',
+              }
           : item,
       ),
       {
@@ -359,13 +430,29 @@ export function AiAssistant({
           contextData(),
           planning.current.urls,
         );
+        const compiled = response.draft
+          ? prepareDraft(
+              response.draft,
+              planning.current.version + 1,
+              checked.preview,
+            )
+          : { result: checked.preview, state: 'ready' as const };
         planning.current.accept(
           instruction,
           response,
           mayShareQuery(instruction, response.query)
             ? checked.local
             : undefined,
-          checked.feedback,
+          [
+            ...new Set([
+              ...checked.feedback,
+              ...('draftBlocked' in compiled &&
+              compiled.draftBlocked &&
+              !planning.current.restricted
+                ? [compiled.draftBlocked]
+                : []),
+            ]),
+          ],
         );
         if (response.draft)
           checked.preview.lines.unshift(
@@ -376,14 +463,19 @@ export function AiAssistant({
             item.id === id
               ? {
                   ...item,
-                  result: checked.preview,
-                  state: 'ready',
+                  ...compiled,
                   draftVersion: response.draft
                     ? planning.current.version
                     : undefined,
                   draft: response.draft,
                 }
-              : item,
+              : response.draft && item.draftVersion && item.state === 'pending'
+                ? {
+                    ...item,
+                    state: 'cancelled',
+                    note: '已被新版草案替代，未执行。',
+                  }
+                : item,
           ),
         );
         return;
@@ -492,6 +584,7 @@ export function AiAssistant({
       !plan ||
       item?.result?.kind !== 'plan' ||
       item.state !== 'pending' ||
+      (Boolean(item.draftVersion) && !currentDraft(item)) ||
       job.current ||
       handledPlans.current.has(plan) ||
       !configured ||
@@ -512,7 +605,9 @@ export function AiAssistant({
     changeJob(running);
     updateTurns((items) =>
       items.map((entry) =>
-        entry.id === id ? { ...entry, state: 'running', error: '' } : entry,
+        entry.id === id
+          ? { ...entry, state: 'running', error: '', confirmedAt: Date.now() }
+          : entry,
       ),
     );
     try {
@@ -530,21 +625,25 @@ export function AiAssistant({
             conversation.current.committed(plan, contextData());
           } catch {
             conversation.current.clear();
-            planning.current.clear();
+            if (!item.draftVersion) planning.current.clear();
             setRestriction(planning.current.restricted);
           }
         } else conversation.current.clear();
         updateTurns((items) =>
           items.map((entry) =>
             entry.id === id
-              ? { ...entry, state: saved ? 'saved' : 'unsaved' }
+              ? {
+                  ...entry,
+                  state: saved ? 'saved' : 'unsaved',
+                  verifiedAt: Date.now(),
+                }
               : entry,
           ),
         );
       }
     } catch (cause) {
       conversation.current.clear();
-      planning.current.clear();
+      if (!item.draftVersion) planning.current.clear();
       setRestriction(planning.current.restricted);
       if (job.current === running)
         updateTurns((items) =>
@@ -562,6 +661,7 @@ export function AiAssistant({
           ),
         );
     } finally {
+      finishDraft(item);
       if (job.current === running) changeJob(null);
     }
   }
@@ -572,6 +672,7 @@ export function AiAssistant({
       !plan ||
       item.result?.kind !== 'multi' ||
       item.state !== 'pending' ||
+      (Boolean(item.draftVersion) && !currentDraft(item)) ||
       job.current ||
       !active ||
       !configured ||
@@ -595,7 +696,14 @@ export function AiAssistant({
       updateTurns((items) =>
         items.map((entry) =>
           entry.id === id
-            ? { ...entry, state, multiOutcomes: outcomes, note }
+            ? {
+                ...entry,
+                state,
+                multiOutcomes: outcomes,
+                note,
+                confirmedAt: entry.confirmedAt ?? Date.now(),
+                ...(state !== 'running' ? { verifiedAt: Date.now() } : {}),
+              }
             : entry,
         ),
       );
@@ -647,14 +755,27 @@ export function AiAssistant({
     } finally {
       // Virtual projections must never become live conversational references.
       conversation.current.clear();
-      planning.current.clear();
+      if (item.draftVersion) finishDraft(item);
+      else planning.current.clear();
       setRestriction(planning.current.restricted);
       if (isJob(running)) changeJob(null);
     }
   }
   function cancelPlan(id: number) {
     if (job.current) return;
+    const target = turnsRef.current.find((t) => t.id === id);
+    if (
+      !target ||
+      target.state !== 'pending' ||
+      (target.draftVersion && !currentDraft(target))
+    )
+      return;
     conversation.current.clear();
+    if (target?.draftVersion)
+      planning.current.settle(
+        target.draftVersion,
+        '用户已取消该计划，未执行修改。',
+      );
     updateTurns((items) =>
       items.map((item) =>
         item.id === id && item.state === 'pending'
@@ -706,6 +827,7 @@ export function AiAssistant({
       conversation.current.clear();
       planning.current.clear(true);
       setRestriction(planning.current.restricted);
+      setPlanMode(Boolean(service?.discuss));
       session.current++;
       setKey('');
       setText('');
@@ -843,7 +965,19 @@ export function AiAssistant({
         : '正在删除 Key…';
 
   function status(item: Turn) {
-    if (item.draftVersion) return '只读 Plan 草案，不代表执行授权。';
+    if (
+      item.draftVersion &&
+      item.state === 'pending' &&
+      ((item.multiPlan &&
+        item.multiPlan.baseline !==
+          multiNavigationVersion(preferences.navigation)) ||
+        (item.result?.plan && stale(item.result.plan)))
+    )
+      return '数据已变化，当前计划已过期；请继续对话生成更新后的最终计划。';
+    if (item.draftVersion && item.draftBlocked && item.state === 'ready')
+      return `只读预览：${item.draftBlocked}`;
+    if (item.draftVersion && item.state === 'ready')
+      return '讨论草案，尚不具备执行条件。';
     if (item.result?.title === '管理讨论') return '讨论回复，不涉及业务修改。';
     if (item.result?.kind === 'multi') {
       if (item.state === 'pending')
@@ -980,7 +1114,7 @@ export function AiAssistant({
             aria-label={planMode ? '切换到单次操作' : '切换到 Plan 对话'}
             title={
               restriction
-                ? '本会话已限制只读，请新建会话后使用单次操作。'
+                ? '本会话只规划；可在当前草案卡片解除限制，或新建会话。'
                 : undefined
             }
             onClick={() => {
@@ -1394,7 +1528,7 @@ export function AiAssistant({
             {service?.discuss && (
               <p className="mb-4 text-xs text-muted-foreground">
                 {planMode
-                  ? 'Plan 对话 · 所有草案只读，不提供执行按钮；可直接聊天调整。'
+                  ? 'Plan 对话 · 可持续讨论；只有点击「确认并执行」才修改数据。'
                   : '单次操作 · 沿用原有解析及人工确认流程。'}{' '}
                 {restriction && '本会话已锁定只读。'}
               </p>
@@ -1408,7 +1542,7 @@ export function AiAssistant({
                 </p>
                 <p>
                   {planMode
-                    ? '草案始终不可执行；原有确认执行流程请切换到「单次操作」。'
+                    ? '完整草案通过本地校验后显示最终计划；聊天中的「执行」不会授权修改。'
                     : '单步修改确认后执行；2–5 步连续任务整体确认后按序执行，失败立即停止。'}
                 </p>
                 <p>
@@ -1458,10 +1592,52 @@ export function AiAssistant({
                         {item.draftVersion === planning.current.version &&
                         planning.current.draft === item.draft
                           ? '当前有效版本'
-                          : '历史版本，已失效'}{' '}
-                        · 不可执行
+                          : ['saved', 'unsaved', 'failed'].includes(item.state)
+                            ? '已处理版本，不可重复执行'
+                            : '历史版本，已失效'}
                       </p>
                     )}
+                    {item.draftVersion && (
+                      <p className="text-xs text-muted-foreground">
+                        操作数量：{item.draft?.steps.length}
+                      </p>
+                    )}
+                    {item.draftVersion && (
+                      <p className="text-xs text-muted-foreground">
+                        核对全部变更后再确认；执行前重新检查数据。中途失败会停止，已保存修改保留，不自动回滚。
+                      </p>
+                    )}
+                    {item.draftVersion &&
+                      restriction &&
+                      planning.current.draft === item.draft &&
+                      item.state === 'ready' && (
+                        <Button
+                          variant="outline"
+                          disabled={busy || Boolean(h.error)}
+                          onClick={() => {
+                            if (
+                              job.current ||
+                              planning.current.draft !== item.draft ||
+                              !item.draft
+                            )
+                              return;
+                            planning.current.allowConfirmation();
+                            setRestriction(false);
+                            const prepared = prepareDraft(
+                              item.draft,
+                              item.draftVersion!,
+                              item.result!,
+                            );
+                            updateTurns((items) =>
+                              items.map((t) =>
+                                t.id === item.id ? { ...t, ...prepared } : t,
+                              ),
+                            );
+                          }}
+                        >
+                          解除只规划限制（不执行）
+                        </Button>
+                      )}
                     {item.result && (
                       <h2 className="font-medium">{item.result.title}</h2>
                     )}
@@ -1538,16 +1714,26 @@ export function AiAssistant({
                       </p>
                     )}
                     {item.result?.kind === 'multi' &&
-                      item.state === 'pending' && (
+                      item.state === 'pending' &&
+                      (!item.draftVersion || currentDraft(item)) && (
                         <div className="flex flex-wrap gap-2">
                           <Button
-                            disabled={busy || !configured || Boolean(h.error)}
+                            disabled={
+                              busy ||
+                              !configured ||
+                              Boolean(h.error) ||
+                              (Boolean(item.draftVersion) &&
+                                item.multiPlan?.baseline !==
+                                  multiNavigationVersion(
+                                    preferences.navigation,
+                                  ))
+                            }
                             onClick={() => {
                               composer.current?.focus({ preventScroll: true });
                               void confirmMulti(item.id);
                             }}
                           >
-                            确认执行
+                            {item.draftVersion ? '确认并执行' : '确认执行'}
                           </Button>
                           <Button
                             variant="outline"
@@ -1573,7 +1759,8 @@ export function AiAssistant({
                       )}
                     {item.result?.kind === 'plan' &&
                       item.result.plan &&
-                      item.state === 'pending' && (
+                      item.state === 'pending' &&
+                      (!item.draftVersion || currentDraft(item)) && (
                         <div className="flex flex-wrap gap-2">
                           <Button
                             type="button"
@@ -1588,7 +1775,7 @@ export function AiAssistant({
                               void confirmPlan(item.id);
                             }}
                           >
-                            确认执行
+                            {item.draftVersion ? '确认并执行' : '确认执行'}
                           </Button>
                           <Button
                             type="button"
@@ -1752,7 +1939,7 @@ export function AiAssistant({
                   disabled={!configured || !text.trim() || Boolean(h.error)}
                 >
                   <ArrowUp />
-                  {pending ? '取消待确认并发送' : '发送请求'}
+                  {pending && !planMode ? '取消待确认并发送' : '发送请求'}
                 </InputGroupButton>
               )}
             </InputGroupAddon>
@@ -1761,13 +1948,13 @@ export function AiAssistant({
             id={hintId}
             className="text-xs font-normal leading-5 text-muted-foreground"
           >
-            {pending
+            {pending && !planMode
               ? '发送新请求将取消上一项待确认计划。'
               : !configured && service
                 ? '请通过顶部 API 配置保存 Key。'
                 : !planMode
                   ? '单次操作需要指代时发送最多 4KiB 的必要类型摘要；历史不自动作为模型上下文。'
-                  : 'Plan 对话仅发送最多 8KiB 的当前草案与最近两轮摘要及明确查询的必要结果（至多10行）；不上传完整历史或数据树，目标在本地校验。'}
+                  : '讨论不授权执行；Plan 对话仅发送最多 8KiB 的当前草案与最近两轮摘要及明确查询的必要结果（至多10行）；不上传完整历史或数据树，目标在本地校验。'}
           </p>
         </form>
       </div>

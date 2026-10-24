@@ -1,0 +1,361 @@
+import { test, expect } from '@playwright/test';
+import { compileDraft } from '../packages/core/src/ai-plan';
+import {
+  PlanningConversation,
+  type Draft,
+} from '../packages/core/src/ai-discussion';
+import {
+  applyAiPlan,
+  type AiIntent,
+  type AiPlan,
+} from '../packages/core/src/ai';
+import {
+  getAiMultiPlan,
+  validateAiMultiPlan,
+} from '../packages/core/src/ai-multi';
+import { parsePreferences } from '../packages/core/src/preferences';
+import { runAiMulti } from '../packages/ui/src/lib/execute-ai-multi';
+import { convertBookmarks } from '../packages/core/src/bookmarks';
+import { aiBookmarkFixture } from './ai-bookmark-fixture';
+const intent = (patch: Partial<AiIntent> = {}): AiIntent => ({
+  action: 'create_category',
+  scope: 'categories',
+  target: '',
+  category: '',
+  name: 'AI 工具',
+  url: '',
+  emptyOnly: false,
+  ...patch,
+});
+const draft = (): Draft => ({
+  status: 'complete',
+  missing: [],
+  unhandled: [],
+  steps: [
+    { key: 's1', dependsOn: [], intent: intent() },
+    ...['DeepSeek', 'ChatGPT'].map((target, i) => ({
+      key: `s${i + 2}`,
+      dependsOn: ['s1'],
+      intent: intent({
+        action: 'move_site',
+        scope: 'sites',
+        target,
+        name: '',
+        category: '@step:s1',
+      }),
+    })),
+  ],
+});
+const data = () => ({
+  navigation: parsePreferences(
+    JSON.stringify({
+      schemaVersion: 2,
+      navigation: {
+        catalog: {
+          categories: [{ id: 'dev', name: '开发', order: 0 }],
+          sites: ['DeepSeek', 'ChatGPT'].map((name, order) => ({
+            id: `site${order}`,
+            name,
+            url: `https://example.com/${order}`,
+            category: 'dev',
+            order,
+          })),
+        },
+      },
+    }),
+  ).navigation,
+  bookmarks: [],
+  ready: false,
+});
+const compile = (d = draft(), ctx = data()) => compileDraft(d, ctx, new Set());
+test('Plan conversion covers every step without linguistic sources, binds local IDs and stays pure', () => {
+  const ctx = data(),
+    before = JSON.stringify(ctx),
+    v = draft();
+  const p = compile(v, ctx),
+    a = getAiMultiPlan(p)!;
+  expect(p.total).toBe(v.steps.length);
+  expect(a.steps).toHaveLength(3);
+  expect(a.steps[1]!.targetId).toBe('site0');
+  expect(a.steps[1]!.categoryId).toBe(a.steps[0]!.createdId);
+  validateAiMultiPlan(a, ctx.navigation);
+  expect(JSON.stringify(ctx)).toBe(before);
+  expect(() =>
+    validateAiMultiPlan(structuredClone(a), ctx.navigation),
+  ).toThrow();
+});
+test('incomplete, unhandled, oversized, unsafe, cyclic or unsupported drafts cannot partially compile', () => {
+  const variants: Draft[] = [];
+  for (const status of ['suggestion', 'incomplete', 'needs_info'] as const)
+    variants.push({ ...draft(), status });
+  variants.push(
+    { ...draft(), missing: ['名称'] },
+    { ...draft(), unhandled: ['还有一个要求'] },
+  );
+  variants.push({
+    ...draft(),
+    steps: Array.from({ length: 6 }, (_, i) => ({
+      key: `s${i + 1}`,
+      dependsOn: [],
+      intent: intent({ name: `C${i}` }),
+    })),
+  });
+  const deletion = draft();
+  deletion.steps[1]!.intent = intent({
+    action: 'delete_site',
+    scope: 'sites',
+    target: 'DeepSeek',
+    name: '',
+  });
+  variants.push(deletion);
+  const cycle = draft();
+  cycle.steps[0]!.dependsOn = ['s2'];
+  variants.push(cycle);
+  const badId = draft();
+  Object.assign(badId.steps[1]!.intent, { targetId: 'evil' });
+  variants.push(badId);
+  const bookmark = draft();
+  bookmark.steps[1]!.intent = intent({
+    action: 'delete_bookmark',
+    scope: 'bookmarks',
+    target: 'GitHub',
+    name: '',
+  });
+  variants.push(bookmark);
+  for (const v of variants) expect(() => compile(v)).toThrow();
+});
+test('ambiguous, missing, conflicting targets and invented URLs remain blocked', () => {
+  const ctx = data();
+  ctx.navigation.catalog!.sites.push({
+    ...ctx.navigation.catalog!.sites[0]!,
+    id: 'duplicate',
+  });
+  expect(() => compile(draft(), ctx)).toThrow('重名');
+  const missing = draft();
+  missing.steps[1]!.intent.target = '不存在';
+  expect(() => compile(missing)).toThrow('不存在');
+  const conflict = draft();
+  conflict.steps[2]!.intent.target = 'DeepSeek';
+  expect(() => compile(conflict)).toThrow();
+  const url = {
+    ...draft(),
+    steps: [
+      {
+        key: 's1',
+        dependsOn: [],
+        intent: intent({
+          action: 'edit_site',
+          scope: 'sites',
+          target: 'DeepSeek',
+          name: '',
+          url: 'https://new.example.com',
+        }),
+      },
+    ],
+  };
+  expect(() => compile(url)).toThrow('网址');
+  expect(
+    compileDraft(url, data(), new Set(['https://new.example.com/'])).plan!
+      .targetId,
+  ).toBe('site0');
+});
+test('all existing single operations compile through their existing local validators', () => {
+  for (const i of [
+    intent(),
+    intent({ action: 'rename_category', target: '开发', name: '工具' }),
+    intent({
+      action: 'create_site',
+      scope: 'sites',
+      name: 'New',
+      category: '开发',
+      url: 'https://new.example.com',
+    }),
+    intent({
+      action: 'edit_site',
+      scope: 'sites',
+      target: 'DeepSeek',
+      name: 'DS',
+    }),
+    intent({
+      action: 'delete_site',
+      scope: 'sites',
+      target: 'DeepSeek',
+      name: '',
+    }),
+  ]) {
+    const v: Draft = {
+      ...draft(),
+      steps: [{ key: 's1', dependsOn: [], intent: i }],
+    };
+    expect(
+      compileDraft(v, data(), new Set(['https://new.example.com/'])).plan,
+    ).toBeTruthy();
+  }
+  const ctx = data();
+  ctx.navigation.catalog!.categories.push({
+    id: 'empty',
+    name: '空',
+    order: 1,
+  });
+  expect(
+    compile(
+      {
+        ...draft(),
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: intent({
+              action: 'delete_category',
+              target: '空',
+              name: '',
+            }),
+          },
+        ],
+      },
+      ctx,
+    ).plan,
+  ).toBeTruthy();
+  const f = aiBookmarkFixture();
+  const bctx = { ...data(), bookmarks: convertBookmarks(f.tree), ready: true };
+  for (const i of [
+    intent({
+      action: 'create_bookmark',
+      scope: 'bookmarks',
+      name: 'New',
+      url: 'https://new.example.com',
+      category: '工作',
+    }),
+    intent({
+      action: 'edit_bookmark',
+      scope: 'bookmarks',
+      target: 'GitHub',
+      name: 'GH',
+      sourceFolder: '工作',
+    }),
+    intent({
+      action: 'move_bookmark',
+      scope: 'bookmarks',
+      target: 'GitHub',
+      name: '',
+      category: 'AI 工具',
+      sourceFolder: '工作',
+    }),
+    intent({
+      action: 'delete_bookmark',
+      scope: 'bookmarks',
+      target: 'GitHub',
+      name: '',
+      sourceFolder: '工作',
+    }),
+  ]) {
+    expect(
+      compileDraft(
+        { ...draft(), steps: [{ key: 's1', dependsOn: [], intent: i }] },
+        bctx,
+        new Set(['https://new.example.com/']),
+      ).plan!.bookmark,
+    ).toBeTruthy();
+  }
+  expect(f.calls).toHaveLength(0);
+});
+test('converted multi approval uses existing runner for actual IDs, verification and one attempt', async () => {
+  let navigation = data().navigation,
+    writes = 0;
+  const a = getAiMultiPlan(compile(draft(), { ...data(), navigation }))!;
+  const io = {
+    read: () => navigation,
+    writable: () => true,
+    checkpoint: async () => {},
+    write: (p: AiPlan) => {
+      writes++;
+      navigation = applyAiPlan(p, navigation);
+      return true;
+    },
+  };
+  const r = await runAiMulti(a, new AbortController().signal, io);
+  expect(r.complete).toBe(true);
+  expect(writes).toBe(3);
+  const c = navigation.catalog!.categories.find((c) => c.name === 'AI 工具')!;
+  expect(c.id).not.toBe(a.steps[0]!.createdId);
+  expect(navigation.catalog!.sites.every((s) => s.category === c.id)).toBe(
+    true,
+  );
+  await runAiMulti(a, new AbortController().signal, io);
+  expect(writes).toBe(3);
+});
+test('converted plans retain full preflight and stop on the first failed save or history checkpoint', async () => {
+  for (const fault of ['stale', 'save', 'history']) {
+    let navigation = data().navigation,
+      writes = 0,
+      checkpoints = 0;
+    const a = getAiMultiPlan(compile(draft(), { ...data(), navigation }))!;
+    if (fault === 'stale') navigation.catalog!.sites[0]!.name = 'Changed';
+    const r = await runAiMulti(a, new AbortController().signal, {
+      read: () => navigation,
+      writable: () => true,
+      checkpoint: async () => {
+        if (fault === 'history' && ++checkpoints === 3)
+          throw Error('History failed');
+      },
+      write: (p) => {
+        if (fault === 'save' && ++writes === 2) return false;
+        if (fault !== 'save') writes++;
+        navigation = applyAiPlan(p, navigation);
+        return true;
+      },
+    });
+    expect(r.complete).toBe(false);
+    expect(writes).toBe(fault === 'stale' ? 0 : fault === 'save' ? 2 : 1);
+    expect(navigation.catalog!.sites.every((s) => s.category === 'dev')).toBe(
+      true,
+    );
+  }
+});
+test('only explicit local release removes restriction; actual outcomes replace the draft without rearming it', () => {
+  const c = new PlanningConversation();
+  c.restrict('只规划，不执行');
+  c.accept('建分类', { message: '建议', draft: draft(), query: null });
+  const v = c.version;
+  c.accept('执行吧', { message: '聊天无授权', draft: null, query: null });
+  expect(c.restricted).toBe(true);
+  c.allowConfirmation();
+  expect(c.restricted).toBe(false);
+  c.settle(v, '已完成第一步，第二步失败，第三步未执行。');
+  expect(c.draft).toBeNull();
+  expect(c.context()).toContain('第二步失败');
+  expect(c.context()).not.toContain('baseline');
+  c.clear(true);
+  expect(c.context()).not.toContain('失败');
+});
+
+test('all supported Plan sizes 2 through 5 execute the exact full structured draft', async () => {
+  for (const count of [2, 3, 4, 5]) {
+    let navigation = data().navigation,
+      writes = 0;
+    const v: Draft = {
+      ...draft(),
+      steps: Array.from({ length: count }, (_, i) => ({
+        key: `s${i + 1}`,
+        dependsOn: [],
+        intent: intent({ name: `Range ${count}-${i}` }),
+      })),
+    };
+    const a = getAiMultiPlan(compile(v, { ...data(), navigation }))!;
+    const r = await runAiMulti(a, new AbortController().signal, {
+      read: () => navigation,
+      writable: () => true,
+      checkpoint: async () => {},
+      write: (p) => {
+        writes++;
+        navigation = applyAiPlan(p, navigation);
+        return true;
+      },
+    });
+    expect(r.complete).toBe(true);
+    expect(writes).toBe(count);
+    expect(
+      navigation.catalog!.categories.filter((c) => c.name.startsWith('Range ')),
+    ).toHaveLength(count);
+  }
+});

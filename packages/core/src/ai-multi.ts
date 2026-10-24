@@ -4,6 +4,7 @@ import {
   parseAiIntent,
   type AiPlan,
   parseAiMultiIntent,
+  parseAiExecutionSteps,
   previewAiIntent,
   type AiBindings,
   type AiIntent,
@@ -202,6 +203,21 @@ export function previewAiMulti(
 ): AiPreview {
   const multi = parseAiMultiIntent(raw);
   validateMultiSource(text, multi);
+  return compileSteps(multi.steps, data, context, text);
+}
+/** Same local compiler and approvals; Plan drafts have no natural-language source contract. */
+export function previewAiStructuredSteps(
+  raw: unknown,
+  data: AiContextData,
+): AiPreview {
+  return compileSteps(parseAiExecutionSteps(raw), data);
+}
+function compileSteps(
+  steps: Omit<AiMultiIntent['steps'][number], 'source'>[],
+  data: AiContextData,
+  context?: AiConversation,
+  text?: string,
+): AiPreview {
   let virtual = structuredClone(data.navigation);
   const outputs = new Map<
     string,
@@ -212,12 +228,10 @@ export function previewAiMulti(
   const createdUrls = new Set<string>();
   const compiled: AiPlan[] = [];
   const summaries: NonNullable<AiPreview['steps']> = [];
-  for (const [index, step] of multi.steps.entries()) {
+  for (const [index, step] of steps.entries()) {
     const deps = new Set(step.dependsOn);
     if (
-      [...deps].some(
-        (key) => !multi.steps.slice(0, index).some((s) => s.key === key),
-      )
+      [...deps].some((key) => !steps.slice(0, index).some((s) => s.key === key))
     )
       throw new Error(
         `步骤 ${index + 1} 存在循环、向后或未知依赖，整份计划已拒绝。`,
@@ -242,8 +256,10 @@ export function previewAiMulti(
         if (!deps.has(key))
           throw new Error(`步骤 ${index + 1} 未声明临时引用 ${key} 的依赖。`);
         id = output.id;
-      } else if (selector.startsWith('@'))
+      } else if (selector.startsWith('@')) {
+        if (!context) throw Error('草案引用尚未明确，请指定对象名称或步骤。');
         id = context.referenceForPreview(selector, kind, data);
+      }
       const matches = items.filter(
         (n) =>
           (id
@@ -334,6 +350,7 @@ export function previewAiMulti(
   // Known explicit website mentions must not be silently omitted by the model.
   for (const site of favoriteCatalog(data.navigation).sites) {
     if (
+      text !== undefined &&
       (text.includes(site.name) || text.includes(site.url)) &&
       !touchedSites.has(site.id)
     ) {

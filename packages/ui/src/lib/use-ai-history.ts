@@ -16,6 +16,8 @@ type Input = {
   error: string;
   note: string;
   draftVersion?: number | undefined;
+  confirmedAt?: number;
+  verifiedAt?: number;
   multiOutcomes?: MultiStepOutcome[] | undefined;
 };
 export function useAiHistory(service: AiHistoryService | undefined) {
@@ -129,7 +131,15 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         state: item.state,
         title: item.result?.title ?? '',
         lines: item.result
-          ? multiHistoryLines(item.result, item.multiOutcomes, item.state)
+          ? [
+              ...(item.confirmedAt
+                ? [`用户确认时间：${new Date(item.confirmedAt).toISOString()}`]
+                : []),
+              ...(item.verifiedAt
+                ? [`结果核验时间：${new Date(item.verifiedAt).toISOString()}`]
+                : []),
+              ...multiHistoryLines(item.result, item.multiOutcomes, item.state),
+            ]
           : [],
         operation:
           item.result?.kind === 'multi' ||

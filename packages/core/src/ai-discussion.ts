@@ -240,9 +240,10 @@ export function inspectDraft(
           bindings,
         );
         details.push(...p.lines);
-        if (!p.plan || p.plan.bookmark)
-          throw Error('原生书签草案保留讨论，本轮不验证其多步投影。');
-        nav = applyAiPlan(p.plan, nav);
+        if (!p.plan) throw Error('此项尚无可验证的业务修改。');
+        if (p.plan.bookmark && d.steps.length > 1)
+          throw Error('多步骤原生书签草案仅供讨论，请拆分为单步。');
+        if (!p.plan.bookmark) nav = applyAiPlan(p.plan, nav);
         if (p.plan.createdId)
           outputs.set(step.key, { id: p.plan.createdId, scope: intent.scope });
       } catch (error) {
@@ -270,9 +271,9 @@ export function inspectDraft(
     lines.push(
       draftLabels[status],
       `草案操作数量：${steps.length}`,
-      '只读草案 · 不可执行',
+      '草案预览 · 尚未执行；执行条件与界面确认另行检查',
       ...(steps.length > 5
-        ? ['超过现有执行器 5 步能力，未来需拆分；本轮不会执行。']
+        ? ['超过现有执行器 5 步能力，请通过对话拆分；不会执行部分步骤。']
         : []),
       ...(d.missing.length
         ? [d.missing.map((s) => `待补充：${s}`).join('\n')]
@@ -330,10 +331,30 @@ export class PlanningConversation {
     if (/只规划|只生成|不要执行|不执行|先看看|仅规划|先别执行/u.test(text))
       this.restricted = true;
   }
+  allowConfirmation() {
+    this.restricted = false;
+  }
+  settle(version: number, summary: string) {
+    if (this.version !== version) return;
+    this.draft = null;
+    this.feedback = [];
+    // Verified outcomes, never the executable plan, become the next task summary.
+    this.recent = [
+      ...this.recent.slice(-1),
+      { user: '上一计划的实际处理结果', assistant: summary.slice(0, 1500) },
+    ];
+    try {
+      this.context();
+    } catch {
+      this.recent = this.recent.slice(-1);
+    }
+  }
   context() {
     const s = JSON.stringify({
       draft: this.draft,
-      restriction: '只读规划，不可执行',
+      restriction: this.restricted
+        ? '用户要求只规划；仅用户界面可撤销此限制'
+        : '只有用户点击界面确认按钮才能执行，聊天无执行权限',
       recent: this.recent,
       validation: this.feedback,
     });

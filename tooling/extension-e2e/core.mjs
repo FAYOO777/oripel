@@ -7,6 +7,7 @@ import { until } from './runtime.mjs';
 import { completion } from './fixtures.mjs';
 import { multiExecution } from './multi.mjs';
 import { planningSuite } from './planning.mjs';
+import { planExecutionSuite } from './plan-execution.mjs';
 
 export async function core(driver, output, record) {
   const h = helpers(driver);
@@ -1199,6 +1200,9 @@ export async function core(driver, output, record) {
       passed: false,
       reason,
     });
+  // Multi's final case establishes the catalog checked after browser restart.
+  // Run reset-owning Plan execution fixtures before that persistence sentinel.
+  await planExecutionSuite(driver, scenario);
   await multiExecution(driver, scenario);
   await planningSuite(driver, scenario);
   await home();

@@ -4,6 +4,7 @@ export default defineConfig({
   testMatch: [
     'ai.spec.ts',
     'ai-discussion.spec.ts',
+    'ai-plan.spec.ts',
     'ai-bookmarks.spec.ts',
     'ai-island.spec.ts',
     'ai-history.spec.ts',

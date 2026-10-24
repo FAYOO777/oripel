@@ -1,0 +1,58 @@
+import { parseDiscussion, type Draft } from './ai-discussion';
+import { previewAiIntent, type AiPreview } from './ai';
+import { previewAiStructuredSteps } from './ai-multi';
+import type { AiContextData } from './ai-context';
+
+/** Compile every structured step, never a subset or model-provided business ID.
+ * The returned local approval is still not user authorization to execute. */
+export function compileDraft(
+  raw: Draft,
+  data: AiContextData,
+  urls: ReadonlySet<string>,
+): AiPreview {
+  let draft: Draft;
+  try {
+    draft = parseDiscussion({ message: '', query: null, draft: raw }).draft!;
+  } catch {
+    throw Error('草案中的步骤或参数不明确，请继续补充。');
+  }
+  if (
+    draft.status !== 'complete' ||
+    draft.missing.length ||
+    draft.unhandled.length
+  )
+    throw Error('草案尚未完整，请先补充缺失信息或未处理要求。');
+  if (!draft.steps.length || draft.steps.length > 5)
+    throw Error(
+      '当前执行能力为单步或 2–5 步，请通过对话拆分整份草案；不会只执行其中一部分。',
+    );
+  for (const step of draft.steps) {
+    if (step.intent.url) {
+      let provided = false;
+      try {
+        provided = urls.has(new URL(step.intent.url).href);
+      } catch {
+        /* Local business validator also rejects unsafe URLs. */
+      }
+      if (!provided)
+        throw Error('请在对话中提供或确认准确的网址，再生成最终计划。');
+    }
+  }
+  if (draft.steps.length > 1)
+    return previewAiStructuredSteps(draft.steps, data);
+  const step = draft.steps[0]!;
+  if (
+    step.dependsOn.length ||
+    [step.intent.target, step.intent.category].some((s) => s.startsWith('@'))
+  )
+    throw Error('单步目标或依赖未明确，请补充准确对象。');
+  const preview = previewAiIntent(
+    step.intent,
+    data.navigation,
+    data.bookmarks,
+    data.ready,
+  );
+  if (preview.kind !== 'plan' || !preview.plan)
+    throw Error('此草案尚无可执行的业务修改，请继续讨论。');
+  return preview;
+}

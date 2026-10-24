@@ -112,7 +112,8 @@ export async function planningSuite(driver, scenario) {
       'planning response',
     );
   };
-  const noConfirm = async () =>
+  const noConfirm = async (executable = false) => {
+    await finalButton(executable ? 1 : 0);
     assert.equal(
       await ev(() =>
         [...document.querySelectorAll('button')].some(
@@ -120,6 +121,17 @@ export async function planningSuite(driver, scenario) {
         ),
       ),
       false,
+    );
+  };
+  const finalButton = async (expected) =>
+    assert.equal(
+      await ev(
+        () =>
+          [...document.querySelectorAll('button')].filter(
+            (b) => b.textContent === '确认并执行',
+          ).length,
+      ),
+      expected,
     );
   const last = () =>
     ev(
@@ -165,10 +177,11 @@ export async function planningSuite(driver, scenario) {
         '请创建一个名为 FFF-AI-MULTI-TEST 的网站分类，然后在这个新分类中添加一个名为 Example Test 的网站，网址为 https://example.com。',
         r,
       );
-      assert.match(await last(), /已通过本地静态校验/);
-      await noConfirm();
+      assert.match(await last(), /最终计划/);
+      await noConfirm(true);
+      await finalButton(1);
       await ask('这个网站不要了，分类先留着。', reply(['FFF-AI-MULTI-TEST']));
-      assert.match(await last(), /草案操作数量：1/);
+      assert.match(await last(), /操作数量：1/);
       await ask('分类就叫开发吧。', reply(['开发讨论分类']));
       assert.match(await last(), /开发讨论分类/);
       const add = reply(['开发讨论分类']);
@@ -177,13 +190,14 @@ export async function planningSuite(driver, scenario) {
         intent: { ...r.draft.steps[1].intent, name: '新网站' },
       });
       await ask('再把这个网站加回来，名称改成新网站。', add);
-      assert.match(await last(), /草案操作数量：2/);
+      assert.match(await last(), /操作数量：2/);
       await ask(
         '先看看最后会改动什么，再讨论六个分类。',
         reply(Array.from({ length: 6 }, (_, i) => `Plan Six ${i}`)),
       );
       assert.match(await last(), /超过现有执行器/);
       await noConfirm();
+      await finalButton(0);
       await ask('执行吧。', {
         message: '当前仅规划，聊天不能授权执行。',
         draft: null,
@@ -216,6 +230,7 @@ export async function planningSuite(driver, scenario) {
           ),
         ),
       );
+      await finalButton(0);
       const body = await ev(() => window.__planBodies.at(-1));
       assert.equal(body.messages.length, 3);
       const summary = JSON.parse(
@@ -267,15 +282,16 @@ export async function planningSuite(driver, scenario) {
       r.draft.missing = [];
       r.draft.status = 'complete';
       await ask('网站名称就叫 Example。', r);
-      assert.match(await last(), /已通过本地静态校验/);
+      assert.match(await last(), /最终计划/);
       await ask('有哪些分类？', {
         message: '以下是本地查询结果。',
         draft: null,
         query: intent({ action: 'query', target: '', name: '' }),
       });
       assert.match(await last(), /本地查询/);
-      await noConfirm();
+      await noConfirm(true);
       await click('新建会话');
+      await click('确认');
       await until(
         () =>
           ev(
@@ -291,6 +307,7 @@ export async function planningSuite(driver, scenario) {
         reply(['FFF-AI-TEST-A', 'FFF-AI-TEST-B']),
       );
       assert.match(await last(), /已通过本地静态校验/);
+      await finalButton(0);
       const body = await ev(() => window.__planBodies.at(-1));
       const summary = JSON.parse(
         body.messages[1].content.split('：').slice(1).join('：'),

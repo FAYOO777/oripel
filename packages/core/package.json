@@ -23,7 +23,8 @@
     "./ai-history": "./src/ai-history.ts",
     "./ai-context": "./src/ai-context.ts",
     "./ai-multi": "./src/ai-multi.ts",
-    "./ai-discussion": "./src/ai-discussion.ts"
+    "./ai-discussion": "./src/ai-discussion.ts",
+    "./ai-plan": "./src/ai-plan.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
