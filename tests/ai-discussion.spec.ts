@@ -1,0 +1,208 @@
+import { test, expect } from '@playwright/test';
+import {
+  PlanningConversation,
+  parseDiscussion,
+  inspectDraft,
+} from '../packages/core/src/ai-discussion';
+import { parsePreferences } from '../packages/core/src/preferences';
+import { createAiService } from '../packages/core/src/ai';
+import { getAiMultiPlan } from '../packages/core/src/ai-multi';
+const intent = (name: string) => ({
+  action: 'create_category' as const,
+  scope: 'categories' as const,
+  target: '',
+  category: '',
+  name,
+  url: '',
+  emptyOnly: false,
+});
+const response = (n = 2) => ({
+  message: '这是只读建议。',
+  query: null,
+  draft: {
+    status: 'complete' as const,
+    missing: [],
+    unhandled: [] as string[],
+    steps: Array.from({ length: n }, (_, i) => ({
+      key: `s${i + 1}`,
+      dependsOn: [] as string[],
+      intent: intent(`分类${i}`),
+    })),
+  },
+});
+const data = () => ({
+  navigation: parsePreferences(
+    JSON.stringify({
+      schemaVersion: 2,
+      navigation: { catalog: { categories: [], sites: [] } },
+    }),
+  ).navigation,
+  bookmarks: [],
+  ready: false,
+});
+test('discussion accepts two failed natural-language cases without mechanical source coverage and never returns executable plans', () => {
+  const d = data(),
+    before = JSON.stringify(d);
+  for (const text of [
+    '请创建一个名为 FFF-AI-MULTI-TEST 的网站分类，然后在这个新分类中添加一个名为 Example Test 的网站，网址为 https://example.com。',
+    '请生成一个包含以下两个步骤的管理计划：\n第一步：新建分类 FFF-AI-TEST-A。\n第二步：新建分类 FFF-AI-TEST-B。\n只生成这两个步骤，不执行任何操作。',
+  ]) {
+    const c = new PlanningConversation();
+    c.restrict(text);
+    const r = parseDiscussion(response());
+    c.accept(text, r);
+    const checked = inspectDraft(r, d);
+    expect(checked.status).toBe('validated');
+    expect(checked.preview.lines.join()).toContain('操作：新建分类');
+    expect(checked.preview.plan).toBeUndefined();
+    expect(getAiMultiPlan(checked.preview)).toBeUndefined();
+    expect(JSON.stringify(d)).toBe(before);
+  }
+  expect(inspectDraft(response(6), d).status).toBe('validated');
+});
+test('draft revisions replace, missing fields survive, restrictions cannot be cleared by model or cancel, contexts bounded and sessions isolated', () => {
+  const c = new PlanningConversation();
+  c.restrict('只规划，不执行');
+  c.accept('建两个分类', response());
+  c.accept('这个不要了', response(1));
+  expect(c.version).toBe(2);
+  expect(c.draft!.steps).toHaveLength(1);
+  expect(c.restricted).toBe(true);
+  const missing = response(1);
+  missing.draft.steps[0]!.intent.name = '';
+  expect(inspectDraft(missing, data()).status).toBe('needs_info');
+  c.accept('名称之后补充', missing);
+  expect(c.draft!.steps[0]!.intent.name).toBe('');
+  c.accept(
+    '取消全部草案',
+    parseDiscussion({
+      ...response(0),
+      draft: { ...response(0).draft, status: 'suggestion' },
+    }),
+  );
+  expect(c.draft!.steps).toHaveLength(0);
+  expect(c.restricted).toBe(true);
+  c.clear();
+  expect(c.restricted).toBe(true);
+  c.clear(true);
+  expect(c.restricted).toBe(false);
+  expect(new PlanningConversation().context()).not.toContain('分类0');
+  expect(() => c.accept('过长草案', response(100))).toThrow('8KiB');
+  expect(c.draft).toBeNull();
+});
+test('query tool and schema cannot smuggle writes or IDs; dependency mistakes are not validated', () => {
+  expect(() =>
+    parseDiscussion({ ...response(), query: intent('禁止写入') }),
+  ).toThrow('不能');
+  const bad = response();
+  Object.assign(bad.draft.steps[0]!.intent, { targetId: 'injected' });
+  expect(() => parseDiscussion(bad)).toThrow();
+  const cycle = response();
+  cycle.draft.steps[0]!.dependsOn = ['s2'];
+  expect(inspectDraft(cycle, data()).status).toBe('needs_info');
+  const unhandled = response();
+  unhandled.draft.unhandled = ['未知实质要求'];
+  expect(inspectDraft(unhandled, data()).status).toBe('needs_info');
+});
+test('discussion transport sends only current task summary and uses separate read-only tool', async () => {
+  const old = globalThis.fetch;
+  const c = new PlanningConversation();
+  c.accept('建两个分类', response());
+  let calls = 0;
+  const service = createAiService({
+    read: async () => 'fake-discussion-key',
+    save: async () => {},
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+  globalThis.fetch = async (_url, init) => {
+    calls++;
+    const body = JSON.parse(String(init!.body));
+    expect(body.tool_choice.function.name).toBe('discuss_navigation');
+    expect(body.messages).toHaveLength(3);
+    expect(body.messages[2].content).toBe('这个不要了');
+    expect(JSON.stringify(body)).not.toContain('baseNavigation');
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'discuss_navigation',
+                    arguments: JSON.stringify(response(1)),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+  };
+  try {
+    expect(
+      (
+        await service.discuss!(
+          '这个不要了',
+          new AbortController().signal,
+          c.context(),
+        )
+      ).draft!.steps,
+    ).toHaveLength(1);
+    await expect(
+      service.discuss!('hello', new AbortController().signal, 'x'.repeat(8193)),
+    ).rejects.toThrow();
+    expect(calls).toBe(1);
+  } finally {
+    globalThis.fetch = old;
+  }
+});
+
+test('draft URL provenance cannot be invented, and local query context is limited to ten rows', () => {
+  const r = response(1);
+  r.draft.steps[0]!.intent = {
+    ...intent('Site'),
+    action: 'create_site',
+    scope: 'sites',
+    category: 'Unresolved',
+    url: 'https://invented.invalid',
+  } as never;
+  expect(inspectDraft(r, data(), new Set()).preview.lines.join()).toContain(
+    '未在当前任务',
+  );
+  const c = new PlanningConversation();
+  c.restrict('网址为 https://example.com。');
+  expect(c.urls.has('https://example.com/')).toBe(true);
+  const d = data();
+  d.navigation.catalog!.categories = Array.from({ length: 20 }, (_, i) => ({
+    id: String(i),
+    name: `C${i}`,
+    order: i,
+  }));
+  const q = inspectDraft(
+    { message: '查询', draft: null, query: { ...intent(''), action: 'query' } },
+    d,
+  );
+  expect(q.local).toHaveLength(10);
+  expect(q.preview.lines).toHaveLength(2);
+  expect(q.preview.lines.join()).toContain('C19');
+});
+
+test('model lookup cannot authorize uploading unrelated bookmark results', async () => {
+  const { mayShareQuery } = await import('../packages/core/src/ai-discussion');
+  const q = {
+    ...intent(''),
+    action: 'query' as const,
+    scope: 'bookmarks' as const,
+    target: '',
+  };
+  expect(mayShareQuery('讨论网站分类', q)).toBe(false);
+  expect(mayShareQuery('有哪些书签', q)).toBe(true);
+  expect(mayShareQuery('列出 GitHub 书签', { ...q, target: 'Other' })).toBe(
+    false,
+  );
+});

@@ -76,6 +76,19 @@ export function helpers(driver) {
         }, expected),
       `island settled: ${expected}`,
     );
+  const legacy = async () => {
+    if (
+      await ev(() =>
+        [...document.querySelectorAll('button')].some(
+          (b) =>
+            b.getAttribute('aria-label') === '切换到单次操作' &&
+            !b.disabled &&
+            b.getClientRects().length,
+        ),
+      )
+    )
+      await click('切换到单次操作');
+  };
   const ready = async () => {
     await until(
       () =>
@@ -113,7 +126,7 @@ export function helpers(driver) {
     );
   };
   const snapshot = () => ev((key) => localStorage.getItem(key), preferencesKey);
-  return { ev, native, click, fill, mode, ready, noErrors, snapshot };
+  return { ev, native, click, fill, mode, ready, noErrors, snapshot, legacy };
 }
 
 export async function smoke(driver, output, record) {
@@ -194,6 +207,7 @@ export async function smoke(driver, output, record) {
   });
   await click('AI 助手');
   await mode('ai');
+  await h.legacy();
   if (
     await ev(() =>
       Boolean(document.querySelector('#deepseek-key')?.getClientRects().length),
@@ -295,6 +309,7 @@ export async function smoke(driver, output, record) {
   );
   await click('AI 助手');
   await mode('ai');
+  await h.legacy();
   await until(
     () =>
       ev(
@@ -452,6 +467,7 @@ export async function smoke(driver, output, record) {
   );
   await click('AI 助手');
   await mode('ai');
+  await h.legacy();
   await until(
     () =>
       ev(() =>

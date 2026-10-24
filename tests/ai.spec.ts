@@ -309,7 +309,7 @@ const historyListeners=new Set();const historyRequest=createHistoryRepository({r
     });
   });
 }
-async function open(page: Page) {
+async function open(page: Page, planning = false) {
   await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
   await expect(page.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
@@ -319,6 +319,14 @@ async function open(page: Page) {
     'data-morphing',
     'false',
   );
+  // Reduced motion can settle the island before the navigation Sheet unmounts.
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  if (!planning) {
+    const legacy = page.getByRole('button', { name: '切换到单次操作' });
+    if (await legacy.isVisible()) await legacy.click();
+  }
   return page.getByRole('region', { name: 'AI 管理', exact: true });
 }
 async function save(page: Page) {
@@ -1961,5 +1969,136 @@ for (const theme of ['dark', 'light'] as const)
     await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
     await page.screenshot({
       path: `.output/ai-multi/${theme}-${test.info().project.name}.png`,
+    });
+  });
+
+for (const theme of ['dark', 'light'])
+  test(`Plan discussion stays read-only in a short narrow ${theme} island with IME and manual scrolling`, async ({
+    page,
+  }) => {
+    await fixture(page, true);
+    await page.addInitScript(
+      ({ key, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            themeMode: theme,
+            onlineSuggestions: false,
+          }),
+        ),
+      { key: PREFERENCES_KEY, theme },
+    );
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.emulateMedia({
+      reducedMotion: 'reduce',
+      colorScheme: theme as 'dark' | 'light',
+    });
+    let requests = 0;
+    await page.route('https://api.deepseek.com/**', (route) => {
+      requests++;
+      const body = route.request().postDataJSON();
+      expect(body.tool_choice.function.name).toBe('discuss_navigation');
+      return route.fulfill({
+        json: {
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                tool_calls: [
+                  {
+                    type: 'function',
+                    function: {
+                      name: 'discuss_navigation',
+                      arguments: JSON.stringify({
+                        message:
+                          '可以继续讨论。' +
+                          '长路径 https://example.com/very-long-path '.repeat(
+                            12,
+                          ),
+                        draft: null,
+                        query: null,
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    });
+    await page.goto('/');
+    const bytes = await page.evaluate(
+      (key) => localStorage.getItem(key),
+      PREFERENCES_KEY,
+    );
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page, true);
+    await save(page);
+    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await expect(page.locator('[data-ai-assistant]')).toHaveAttribute(
+      'data-history-readonly',
+      'false',
+    );
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const input = page.getByLabel('管理请求', { exact: true });
+    await expect(input).toBeFocused();
+    await input.fill('讨论整理方案');
+    await input.dispatchEvent('compositionstart');
+    await input.press('Enter');
+    expect(requests).toBe(0);
+    await input.dispatchEvent('compositionend');
+    await input.press('Shift+Enter');
+    expect(await input.inputValue()).toContain('\n');
+    await input.press('Enter');
+    await expect(page.getByLabel('AI 结果').last()).toContainText(
+      '可以继续讨论',
+    );
+    await expect(input).toBeFocused();
+    const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+    await expect
+      .poll(() =>
+        area.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop),
+      )
+      .toBeLessThanOrEqual(2);
+    await area.evaluate((n) => {
+      n.scrollTop = 0;
+    });
+    await expect(page.getByRole('button', { name: '查看最新' })).toBeVisible();
+    await ask(page, '继续讨论，不执行');
+    await expect(page.getByLabel('AI 结果')).toHaveCount(2);
+    await expect(page.getByLabel('AI 结果').last()).toContainText(
+      '可以继续讨论',
+    );
+    expect(await area.evaluate((n) => n.scrollTop)).toBe(0);
+    await expect(
+      page.getByRole('button', { name: '确认执行', exact: true }),
+    ).toHaveCount(0);
+    const shell = await page.getByTestId('primary-island').boundingBox();
+    for (const control of [
+      input,
+      page.getByRole('button', { name: '切换到单次操作' }),
+      page.getByRole('button', { name: '发送请求', exact: true }),
+    ]) {
+      const box = await control.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(shell!.x);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(
+        shell!.x + shell!.width + 1,
+      );
+      expect(box!.y + box!.height).toBeLessThanOrEqual(
+        shell!.y + shell!.height + 1,
+      );
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(390);
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+    ).toBe(bytes);
+    await page.screenshot({
+      path: `.output/plan-mode/narrow-${theme}-${test.info().project.name}.png`,
     });
   });

@@ -349,6 +349,7 @@ const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{
     'data-morphing',
     'false',
   );
+  await page.getByRole('button', { name: '切换到单次操作' }).click();
   await page
     .getByLabel('管理请求', { exact: true })
     .fill('仅处理我指定的一条书签');

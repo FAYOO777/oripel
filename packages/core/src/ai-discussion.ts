@@ -1,0 +1,393 @@
+import {
+  AI_SCHEMA,
+  parseAiIntent,
+  previewAiIntent,
+  applyAiPlan,
+  type AiIntent,
+  type AiPreview,
+} from './ai';
+import type { AiContextData } from './ai-context';
+export const DISCUSSION_BYTES = 8192;
+export interface Draft {
+  status: 'suggestion' | 'incomplete' | 'needs_info' | 'complete';
+  missing: string[];
+  unhandled: string[];
+  steps: { key: string; dependsOn: string[]; intent: AiIntent }[];
+}
+export interface Discussion {
+  message: string;
+  draft: Draft | null;
+  query: AiIntent | null;
+}
+export function discussionSchema() {
+  const strings = { type: 'array', items: { type: 'string' } };
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['message', 'draft', 'query'],
+    properties: {
+      message: { type: 'string' },
+      query: { anyOf: [{ type: 'null' }, AI_SCHEMA] },
+      draft: {
+        anyOf: [
+          { type: 'null' },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['status', 'missing', 'unhandled', 'steps'],
+            properties: {
+              status: {
+                type: 'string',
+                enum: ['suggestion', 'incomplete', 'needs_info', 'complete'],
+              },
+              missing: strings,
+              unhandled: strings,
+              steps: {
+                type: 'array',
+                maxItems: 100,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['key', 'dependsOn', 'intent'],
+                  properties: {
+                    key: { type: 'string' },
+                    dependsOn: strings,
+                    intent: AI_SCHEMA,
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
+  };
+}
+const object = (v: unknown, keys: string[]) => {
+  if (
+    !v ||
+    typeof v !== 'object' ||
+    Array.isArray(v) ||
+    Object.keys(v).length !== keys.length ||
+    keys.some((k) => !Object.hasOwn(v, k))
+  )
+    throw Error('对话结构不符合要求，原草案未更新。');
+  return v as Record<string, unknown>;
+};
+const string = (v: unknown) => {
+  if (typeof v !== 'string' || v.length > 4000)
+    throw Error('对话字段无效或过长。');
+  return v;
+};
+const strings = (v: unknown) => {
+  if (!Array.isArray(v) || v.length > 100) throw Error('对话列表无效或过长。');
+  return v.map(string);
+};
+export function parseDiscussion(v: unknown): Discussion {
+  const r = object(v, ['message', 'draft', 'query']);
+  let draft: Draft | null = null;
+  if (r.draft !== null) {
+    const d = object(r.draft, ['status', 'missing', 'unhandled', 'steps']);
+    if (
+      !['suggestion', 'incomplete', 'needs_info', 'complete'].includes(
+        String(d.status),
+      ) ||
+      !Array.isArray(d.steps) ||
+      d.steps.length > 100
+    )
+      throw Error('草案过长或状态无效，请拆分讨论；原草案未更新。');
+    draft = {
+      status: d.status as Draft['status'],
+      missing: strings(d.missing),
+      unhandled: strings(d.unhandled),
+      steps: d.steps.map((v, i) => {
+        const s = object(v, ['key', 'dependsOn', 'intent']);
+        if (s.key !== `s${i + 1}`) throw Error('草案步骤编号无效。');
+        return {
+          key: String(s.key),
+          dependsOn: strings(s.dependsOn),
+          intent: parseAiIntent(s.intent),
+        };
+      }),
+    };
+  }
+  const query = r.query === null ? null : parseAiIntent(r.query);
+  if (query && query.action !== 'query')
+    throw Error('对话查询不能包含写入指令。');
+  return { message: string(r.message), draft, query };
+}
+export const draftLabels = {
+  suggestion: '讨论中的建议',
+  incomplete: '尚未完成的草案',
+  needs_info: '待补充信息',
+  complete: '已整理的完整草案',
+  validated: '已通过本地静态校验',
+};
+const actionLabels: Record<string, string> = {
+  create_category: '新建分类',
+  rename_category: '重命名分类',
+  delete_category: '删除分类',
+  create_site: '新增网站',
+  edit_site: '编辑网站',
+  move_site: '移动网站',
+  delete_site: '删除网站',
+  create_bookmark: '新增书签',
+  edit_bookmark: '编辑书签',
+  move_bookmark: '移动书签',
+  delete_bookmark: '删除书签',
+  unsupported: '待明确的要求',
+  query: '查询',
+};
+/** Pure projection only. Never creates an execution approval or retains AiPlan. */
+export function inspectDraft(
+  reply: Discussion,
+  data: AiContextData,
+  userUrls?: ReadonlySet<string>,
+): {
+  preview: AiPreview;
+  status: keyof typeof draftLabels;
+  local: string[];
+  feedback: string[];
+} {
+  const lines = [reply.message];
+  const local: string[] = [];
+  const feedback: string[] = [];
+  let status: keyof typeof draftLabels = reply.draft?.status ?? 'suggestion';
+  if (reply.query) {
+    try {
+      const q = previewAiIntent(
+        reply.query,
+        data.navigation,
+        data.bookmarks,
+        data.ready,
+      );
+      local.push(...q.lines.slice(0, 10));
+      lines.push(
+        [
+          `本地查询：${q.title}，共 ${q.total} 项（最多展示100项）`,
+          ...q.lines,
+        ].join('\n'),
+      );
+    } catch (error) {
+      lines.push(
+        `本地查询需要补充：${error instanceof Error ? error.message : '目标信息不足。'}`,
+      );
+    }
+  }
+  if (reply.draft) {
+    const d = reply.draft;
+    let nav = structuredClone(data.navigation);
+    const outputs = new Map<string, { id: string; scope: string }>();
+    const errors: string[] = [];
+    const steps = d.steps.map((step, i) => {
+      const details = [
+        `操作：${actionLabels[step.intent.action]}`,
+        `目标：${step.intent.target || step.intent.name || '待补充'}`,
+        ...(step.intent.category ||
+        [
+          'create_site',
+          'move_site',
+          'create_bookmark',
+          'move_bookmark',
+        ].includes(step.intent.action)
+          ? [`分类／文件夹：${step.intent.category || '待补充'}`]
+          : []),
+        `依赖：${step.dependsOn.join('、') || '无'}`,
+      ];
+      try {
+        if (
+          step.dependsOn.some(
+            (k) => !d.steps.slice(0, i).some((s) => s.key === k),
+          )
+        )
+          throw Error('依赖存在循环、向后引用或未知步骤。');
+        const intent = { ...step.intent };
+        if (intent.url && userUrls && !userUrls.has(new URL(intent.url).href))
+          throw Error('新网址未在当前任务的用户输入中提供，请补充或确认网址。');
+        const bindings: { targetId?: string; categoryId?: string } = {};
+        for (const field of ['target', 'category'] as const) {
+          const value = intent[field];
+          if (value.startsWith('@step:')) {
+            const key = value.slice(6),
+              out = outputs.get(key);
+            const scope = field === 'category' ? 'categories' : intent.scope;
+            if (!out || out.scope !== scope || !step.dependsOn.includes(key))
+              throw Error('临时引用不存在、类型不符或缺少依赖。');
+            if (field === 'target') {
+              bindings.targetId = out.id;
+              const n =
+                scope === 'categories'
+                  ? nav.catalog?.categories.find((n) => n.id === out.id)
+                  : nav.catalog?.sites.find((n) => n.id === out.id);
+              if (!n) throw Error('临时目标未找到。');
+              intent.target = 'url' in n ? String(n.url) : n.name;
+            } else {
+              bindings.categoryId = out.id;
+              intent.category = nav.catalog!.categories.find(
+                (n) => n.id === out.id,
+              )!.name;
+            }
+          } else if (value.startsWith('@'))
+            throw Error('请明确当前草案中的对象名称或步骤引用。');
+        }
+        if (intent.action === 'query' || intent.action === 'unsupported')
+          throw Error('此项仅供讨论，尚非已验证修改。');
+        const p = previewAiIntent(
+          intent,
+          nav,
+          data.bookmarks,
+          data.ready,
+          bindings,
+        );
+        details.push(...p.lines);
+        if (!p.plan || p.plan.bookmark)
+          throw Error('原生书签草案保留讨论，本轮不验证其多步投影。');
+        nav = applyAiPlan(p.plan, nav);
+        if (p.plan.createdId)
+          outputs.set(step.key, { id: p.plan.createdId, scope: intent.scope });
+      } catch (error) {
+        const note = error instanceof Error ? error.message : '需要补充信息。';
+        details.push(`待核对：${note}`);
+        errors.push(`步骤 ${i + 1}：${note}`);
+        feedback.push(`步骤 ${i + 1}：${note}`);
+      }
+      return {
+        key: step.key,
+        title: `${step.intent.name || step.intent.target || '待补充目标'}`,
+        dependsOn: step.dependsOn,
+        lines: details,
+      };
+    });
+    if (errors.length) status = 'needs_info';
+    else if (
+      d.status === 'complete' &&
+      d.steps.length &&
+      !d.missing.length &&
+      !d.unhandled.length
+    )
+      status = 'validated';
+    if (d.unhandled.length || d.missing.length) status = 'needs_info';
+    lines.push(
+      draftLabels[status],
+      `草案操作数量：${steps.length}`,
+      '只读草案 · 不可执行',
+      ...(steps.length > 5
+        ? ['超过现有执行器 5 步能力，未来需拆分；本轮不会执行。']
+        : []),
+      ...(d.missing.length
+        ? [d.missing.map((s) => `待补充：${s}`).join('\n')]
+        : []),
+      ...(d.unhandled.length
+        ? [d.unhandled.map((s) => `未处理要求：${s}`).join('\n')]
+        : []),
+      ...steps.map((s, i) =>
+        [`步骤 ${i + 1}：${s.title}`, ...s.lines].join('\n'),
+      ),
+    );
+    return {
+      preview: {
+        kind: 'query',
+        title: 'Plan 草案 · 只读',
+        lines,
+        total: steps.length,
+        steps,
+      },
+      status,
+      local,
+      feedback,
+    };
+  }
+  return {
+    preview: { kind: 'query', title: '管理讨论', lines, total: 0 },
+    status,
+    local,
+    feedback,
+  };
+}
+export class PlanningConversation {
+  draft: Draft | null = null;
+  restricted = false;
+  version = 0;
+  urls = new Set<string>();
+  feedback: string[] = [];
+  recent: { user: string; assistant: string; local?: string[] }[] = [];
+  clear(resetRestriction = false) {
+    this.draft = null;
+    this.urls.clear();
+    this.feedback = [];
+    if (resetRestriction) this.restricted = false;
+    this.version = 0;
+    this.recent = [];
+  }
+  restrict(text: string) {
+    for (const value of text.match(/https?:\/\/[^\s，,；;。<>）)]+/giu) ?? []) {
+      try {
+        this.urls.add(new URL(value).href);
+      } catch {
+        /* Ask for a valid URL during local validation. */
+      }
+    }
+    if (/只规划|只生成|不要执行|不执行|先看看|仅规划|先别执行/u.test(text))
+      this.restricted = true;
+  }
+  context() {
+    const s = JSON.stringify({
+      draft: this.draft,
+      restriction: '只读规划，不可执行',
+      recent: this.recent,
+      validation: this.feedback,
+    });
+    if (new TextEncoder().encode(s).length > DISCUSSION_BYTES)
+      throw Error(
+        '当前任务摘要超过 8KiB，请新建会话拆分讨论；不会静默截断草案。',
+      );
+    return s;
+  }
+  accept(
+    text: string,
+    r: Discussion,
+    local?: string[],
+    feedback: string[] = [],
+  ) {
+    const prior = this.draft;
+    const priorFeedback = this.feedback;
+    this.feedback = r.draft ? feedback : [...this.feedback, ...feedback];
+    const priorRecent = this.recent;
+    this.draft = r.draft ?? this.draft;
+    this.recent = [
+      ...this.recent,
+      {
+        user: text.slice(0, 1000),
+        assistant: r.message.slice(0, 500),
+        ...(local ? { local: local.slice(0, 10) } : {}),
+      },
+    ].slice(-2);
+    try {
+      this.context();
+    } catch (e) {
+      this.draft = prior;
+      this.feedback = priorFeedback;
+      this.recent = priorRecent;
+      throw e;
+    }
+    if (r.draft) this.version++;
+  }
+}
+
+/** A model-requested lookup alone is not permission to upload its local rows. */
+export function mayShareQuery(text: string, query: AiIntent | null): boolean {
+  if (!query) return false;
+  const scope =
+    query.scope === 'bookmarks'
+      ? /书签|文件夹/u
+      : query.scope === 'categories'
+        ? /分类/u
+        : /网站|站点/u;
+  if (!scope.test(text)) return false;
+  return Boolean(
+    (query.target &&
+      text.toLocaleLowerCase().includes(query.target.toLocaleLowerCase())) ||
+    (query.category && text.includes(query.category)) ||
+    (!query.target && !query.category && /所有|全部|有哪些|列出/u.test(text)),
+  );
+}

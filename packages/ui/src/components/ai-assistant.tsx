@@ -1,3 +1,9 @@
+import {
+  PlanningConversation,
+  inspectDraft,
+  mayShareQuery,
+  type Draft,
+} from '@fff/core/ai-discussion';
 import type { AiHistoryService } from '@fff/core/ai-history';
 import { useAiHistory } from '../lib/use-ai-history';
 import { AiConversation, type AiContextData } from '@fff/core/ai-context';
@@ -74,6 +80,8 @@ interface Turn {
   state: TurnState;
   error: string;
   note: string;
+  draftVersion?: number | undefined;
+  draft?: Draft | null;
   multiPlan?: AiMultiExecutionPlan | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
 }
@@ -100,6 +108,9 @@ export function AiAssistant({
   ref?: Ref<AiAssistantHandle>;
 }) {
   const conversation = useRef(new AiConversation());
+  const planning = useRef(new PlanningConversation());
+  const [planMode, setPlanMode] = useState(Boolean(service?.discuss));
+  const [restriction, setRestriction] = useState(false);
   const h = useAiHistory(history);
   const historyRef = useRef(h);
   useLayoutEffect(() => {
@@ -163,6 +174,8 @@ export function AiAssistant({
       )
         return;
       conversation.current.clear();
+      planning.current.clear();
+      setRestriction(planning.current.restricted);
       running.controller.abort();
       changeJob(null);
       if (running.turnId !== null)
@@ -184,6 +197,8 @@ export function AiAssistant({
     const refresh = () => {
       const token = ++version;
       conversation.current.clear();
+      planning.current.clear();
+      setRestriction(planning.current.restricted);
       const first = initial;
       initial = false;
       // Native writes must finish verification even if a Key changes elsewhere.
@@ -294,6 +309,10 @@ export function AiAssistant({
       return;
     const instruction = text.trim();
     if (!instruction || instruction.length > 1000) return;
+    planning.current.restrict(instruction);
+    const discussion = planMode || planning.current.restricted;
+    setRestriction(planning.current.restricted);
+    if (discussion) setPlanMode(true);
     if (historyRef.current.enabled) service.prepareRequest?.();
     const id = ++nextId.current;
     const running: Job = {
@@ -326,6 +345,49 @@ export function AiAssistant({
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
+      if (discussion) {
+        if (!service.discuss)
+          throw new Error('当前服务不支持只读 Plan 对话，未生成执行计划。');
+        const response = await service.discuss(
+          instruction,
+          running.controller.signal,
+          planning.current.context(),
+        );
+        if (!isJob(running)) return;
+        const checked = inspectDraft(
+          response,
+          contextData(),
+          planning.current.urls,
+        );
+        planning.current.accept(
+          instruction,
+          response,
+          mayShareQuery(instruction, response.query)
+            ? checked.local
+            : undefined,
+          checked.feedback,
+        );
+        if (response.draft)
+          checked.preview.lines.unshift(
+            `草案 v${planning.current.version} · 只读记录；静态校验仅反映生成时数据，不保证语义覆盖。`,
+          );
+        updateTurns((items) =>
+          items.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  result: checked.preview,
+                  state: 'ready',
+                  draftVersion: response.draft
+                    ? planning.current.version
+                    : undefined,
+                  draft: response.draft,
+                }
+              : item,
+          ),
+        );
+        return;
+      }
       const multi = isMultiStepRequest(instruction);
       const localContext = multi
         ? conversation.current.forPreview()
@@ -468,6 +530,8 @@ export function AiAssistant({
             conversation.current.committed(plan, contextData());
           } catch {
             conversation.current.clear();
+            planning.current.clear();
+            setRestriction(planning.current.restricted);
           }
         } else conversation.current.clear();
         updateTurns((items) =>
@@ -480,6 +544,8 @@ export function AiAssistant({
       }
     } catch (cause) {
       conversation.current.clear();
+      planning.current.clear();
+      setRestriction(planning.current.restricted);
       if (job.current === running)
         updateTurns((items) =>
           items.map((entry) =>
@@ -581,6 +647,8 @@ export function AiAssistant({
     } finally {
       // Virtual projections must never become live conversational references.
       conversation.current.clear();
+      planning.current.clear();
+      setRestriction(planning.current.restricted);
       if (isJob(running)) changeJob(null);
     }
   }
@@ -636,6 +704,8 @@ export function AiAssistant({
       if (job.current?.native || job.current?.action === 'multi') return false;
       cancel();
       conversation.current.clear();
+      planning.current.clear(true);
+      setRestriction(planning.current.restricted);
       session.current++;
       setKey('');
       setText('');
@@ -773,6 +843,8 @@ export function AiAssistant({
         : '正在删除 Key…';
 
   function status(item: Turn) {
+    if (item.draftVersion) return '只读 Plan 草案，不代表执行授权。';
+    if (item.result?.title === '管理讨论') return '讨论回复，不涉及业务修改。';
     if (item.result?.kind === 'multi') {
       if (item.state === 'pending')
         return '计划预览 · 尚未执行。请核对全部步骤，确认后按序执行。';
@@ -818,6 +890,8 @@ export function AiAssistant({
     }
     setConfirmation(null);
     conversation.current.clear();
+    planning.current.clear(true);
+    setRestriction(planning.current.restricted);
     if (action === 'delete' || action === 'clear') {
       void h.remove(action === 'clear' ? null : id!);
       return;
@@ -898,6 +972,38 @@ export function AiAssistant({
         >
           AI 管理
         </h1>
+        {service?.discuss && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy || restriction}
+            aria-label={planMode ? '切换到单次操作' : '切换到 Plan 对话'}
+            title={
+              restriction
+                ? '本会话已限制只读，请新建会话后使用单次操作。'
+                : undefined
+            }
+            onClick={() => {
+              if (job.current || planning.current.restricted) return;
+              conversation.current.clear();
+              planning.current.clear();
+              updateTurns((items) =>
+                items.map((item) =>
+                  item.state === 'pending'
+                    ? {
+                        ...item,
+                        state: 'cancelled',
+                        note: '已切换模式，原计划失效。',
+                      }
+                    : item,
+                ),
+              );
+              setPlanMode(!planMode);
+            }}
+          >
+            {planMode ? '单次操作' : 'Plan 对话'}
+          </Button>
+        )}
         {h.enabled && (
           <>
             <Button
@@ -1137,7 +1243,9 @@ export function AiAssistant({
                     )}
                     <ul className="space-y-2">
                       {entry.lines.map((line, index) => (
-                        <li key={index}>{line}</li>
+                        <li key={index} className="whitespace-pre-wrap">
+                          {line}
+                        </li>
                       ))}
                     </ul>
                     {entry.error && <p>{entry.error}</p>}
@@ -1194,7 +1302,8 @@ export function AiAssistant({
               <p className="text-muted-foreground">
                 仅保存在当前扩展的本地存储中，不进入备份。保存后不回显密钥。连接测试会向
                 DeepSeek 发起一次少量用量的请求。指代或补充时仅发送最多 4KiB
-                的必要类型／待补充指令摘要；本地历史不自动作为模型上下文。
+                的必要类型／待补充指令摘要；Plan 对话使用最多 8KiB
+                的当前草案与最近两轮摘要及明确查询的必要结果（至多10行），不发送完整历史或数据树。
               </p>
               {pending && (
                 <p className="text-muted-foreground">
@@ -1282,16 +1391,30 @@ export function AiAssistant({
               },
             }}
           >
+            {service?.discuss && (
+              <p className="mb-4 text-xs text-muted-foreground">
+                {planMode
+                  ? 'Plan 对话 · 所有草案只读，不提供执行按钮；可直接聊天调整。'
+                  : '单次操作 · 沿用原有解析及人工确认流程。'}{' '}
+                {restriction && '本会话已锁定只读。'}
+              </p>
+            )}
             {!turns.length && (
               <div className="space-y-3 text-sm text-muted-foreground">
-                <p>查询网站、分类和书签，或提出一项管理需求。</p>
                 <p>
-                  单步修改确认后执行；2–5
-                  步连续任务整体确认后按序执行，失败立即停止。
+                  {planMode
+                    ? '可以先聊整理思路，再逐步完善只读草案。'
+                    : '查询网站、分类和书签，或提出一项管理需求。'}
                 </p>
                 <p>
-                  仅本次会话支持指代；需要时向 DeepSeek 发送一份最多 4KiB
-                  的类型及待补充指令摘要，不发送历史消息或数据列表。
+                  {planMode
+                    ? '草案始终不可执行；原有确认执行流程请切换到「单次操作」。'
+                    : '单步修改确认后执行；2–5 步连续任务整体确认后按序执行，失败立即停止。'}
+                </p>
+                <p>
+                  {planMode
+                    ? '只使用当前任务的有限摘要，不自动上传完整历史或书签树。'
+                    : '仅本次会话支持指代；需要时发送最多 4KiB 的类型及待补充指令摘要，不发送历史消息或数据列表。'}
                 </p>
                 {!service && (
                   <p role="status">
@@ -1318,12 +1441,27 @@ export function AiAssistant({
                     aria-label="AI 结果"
                     data-ai-state={item.state}
                     className={
-                      item.result?.kind === 'multi' || item.result?.plan
+                      item.draftVersion ||
+                      item.result?.kind === 'multi' ||
+                      item.result?.plan
                         ? 'space-y-3 rounded-xl border p-4'
                         : 'space-y-3'
                     }
                   >
                     <span className="sr-only">助手：</span>
+                    {item.draftVersion && (
+                      <p
+                        className="text-xs text-muted-foreground"
+                        data-draft-version={item.draftVersion}
+                      >
+                        草案 v{item.draftVersion} ·{' '}
+                        {item.draftVersion === planning.current.version &&
+                        planning.current.draft === item.draft
+                          ? '当前有效版本'
+                          : '历史版本，已失效'}{' '}
+                        · 不可执行
+                      </p>
+                    )}
                     {item.result && (
                       <h2 className="font-medium">{item.result.title}</h2>
                     )}
@@ -1382,7 +1520,9 @@ export function AiAssistant({
                       item.result && (
                         <ul className="space-y-2">
                           {item.result.lines.map((line, index) => (
-                            <li key={index}>{line}</li>
+                            <li key={index} className="whitespace-pre-wrap">
+                              {line}
+                            </li>
                           ))}
                         </ul>
                       )
@@ -1473,6 +1613,8 @@ export function AiAssistant({
                           disabled={busy}
                           onClick={() => {
                             conversation.current.clear();
+                            planning.current.clear();
+                            setRestriction(planning.current.restricted);
                             updateTurns((items) =>
                               items.map((entry) =>
                                 entry.id === item.id
@@ -1538,7 +1680,9 @@ export function AiAssistant({
               disabled={!service}
               aria-describedby={hintId}
               className="min-h-16 max-h-[min(8rem,25dvh)] [field-sizing:fixed]"
-              placeholder="提出一项管理需求…"
+              placeholder={
+                planMode ? '讨论你的想法，或继续修改草案…' : '提出一项管理需求…'
+              }
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (
@@ -1621,7 +1765,9 @@ export function AiAssistant({
               ? '发送新请求将取消上一项待确认计划。'
               : !configured && service
                 ? '请通过顶部 API 配置保存 Key。'
-                : '指代或补充时发送最多 4KiB 的必要摘要；历史不自动作为上下文，目标在本地校验。'}
+                : !planMode
+                  ? '单次操作需要指代时发送最多 4KiB 的必要类型摘要；历史不自动作为模型上下文。'
+                  : 'Plan 对话仅发送最多 8KiB 的当前草案与最近两轮摘要及明确查询的必要结果（至多10行）；不上传完整历史或数据树，目标在本地校验。'}
           </p>
         </form>
       </div>

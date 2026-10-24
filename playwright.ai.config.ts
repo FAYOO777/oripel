@@ -3,6 +3,7 @@ export default defineConfig({
   testDir: './tests',
   testMatch: [
     'ai.spec.ts',
+    'ai-discussion.spec.ts',
     'ai-bookmarks.spec.ts',
     'ai-island.spec.ts',
     'ai-history.spec.ts',

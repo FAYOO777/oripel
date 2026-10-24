@@ -166,7 +166,7 @@ try {
         persisted = await bounded(
           core(driver, directory, record),
           'core suite',
-          300_000,
+          420_000,
         );
       result.extension = { ...driver.evidence };
       delete result.extension.collectErrors;

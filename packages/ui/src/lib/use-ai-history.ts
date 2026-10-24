@@ -15,6 +15,7 @@ type Input = {
   result: AiPreview | null;
   error: string;
   note: string;
+  draftVersion?: number | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
 };
 export function useAiHistory(service: AiHistoryService | undefined) {
@@ -130,7 +131,10 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         lines: item.result
           ? multiHistoryLines(item.result, item.multiOutcomes, item.state)
           : [],
-        operation: item.result?.kind === 'multi' || Boolean(item.result?.plan),
+        operation:
+          item.result?.kind === 'multi' ||
+          Boolean(item.result?.plan) ||
+          Boolean(item.draftVersion),
         error: item.error,
         note: item.note,
       };

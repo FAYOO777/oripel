@@ -81,6 +81,7 @@ export async function multiExecution(driver, scenario) {
     await h.ready();
     await click('AI 助手');
     await mode('ai');
+    await h.legacy();
     await click('新建会话');
     await until(
       () => ev(() => !document.querySelector('#ai-request').closest('[inert]')),
@@ -210,6 +211,7 @@ export async function multiExecution(driver, scenario) {
       assert.equal(await snapshot(), bytes);
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       assert.equal(
         await ev(
           () =>
@@ -357,6 +359,7 @@ export async function multiExecution(driver, scenario) {
       assert.equal(await snapshot(), bytes);
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       assert.equal(
         await ev(() =>
           [...document.querySelectorAll('button')].some(
@@ -417,12 +420,14 @@ export async function multiExecution(driver, scenario) {
       );
       await click('设置');
       await mode('ai');
+      await h.legacy();
       const bytes = await snapshot();
       await driver.reload();
       await h.ready();
       assert.equal(await snapshot(), bytes);
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       await until(
         () =>
           ev(() =>
@@ -457,6 +462,7 @@ export async function multiExecution(driver, scenario) {
       await h.ready();
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       await click('新建会话');
       await until(
         () =>

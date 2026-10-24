@@ -6,6 +6,7 @@ import { helpers } from './smoke.mjs';
 import { until } from './runtime.mjs';
 import { completion } from './fixtures.mjs';
 import { multiExecution } from './multi.mjs';
+import { planningSuite } from './planning.mjs';
 
 export async function core(driver, output, record) {
   const h = helpers(driver);
@@ -95,6 +96,7 @@ export async function core(driver, output, record) {
         await home();
         await click('AI 助手');
         await mode('ai');
+        await h.legacy();
       }
       await fn();
       await h.noErrors();
@@ -639,6 +641,7 @@ export async function core(driver, output, record) {
   await home();
   await click('AI 助手');
   await mode('ai');
+  await h.legacy();
   const ask = async (intent, text) => {
     if (
       await ev(
@@ -968,6 +971,7 @@ export async function core(driver, output, record) {
       await h.ready();
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       assert.equal(
         await ev(() =>
           [...document.querySelectorAll('button')].some(
@@ -1022,6 +1026,7 @@ export async function core(driver, output, record) {
       await home();
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       await ui('执行成功（已核验）');
       assert.equal(await snapshot(), unchanged);
       await click('历史会话');
@@ -1131,6 +1136,7 @@ export async function core(driver, output, record) {
       await home();
       await click('AI 助手');
       await mode('ai');
+      await h.legacy();
       await ask(
         {
           action: 'create_category',
@@ -1194,6 +1200,7 @@ export async function core(driver, output, record) {
       reason,
     });
   await multiExecution(driver, scenario);
+  await planningSuite(driver, scenario);
   await home();
   return await snapshot();
 }
