@@ -44,7 +44,12 @@ import {
   History,
   Plus,
 } from 'lucide-react';
-import { SidebarTrigger } from './sidebar';
+import { SidebarTrigger, useSidebar } from './sidebar';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './collapsible';
 import {
   aiNavigationVersion,
   isMultiStepRequest,
@@ -801,6 +806,13 @@ export function AiAssistant({
   const configFocus = useRef<HTMLButtonElement | null>(null);
   const content = useRef<HTMLOListElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const configFeedback = useRef<HTMLDivElement>(null);
+  const confirmationTrigger = useRef<HTMLElement | null>(null);
+  const reviewed = useRef(new Set<number>());
+  const { toggleSidebar } = useSidebar();
+  const [inputNotice, setInputNotice] = useState('');
+  const limitId = useId();
+  useEffect(() => setInputNotice(''), [text, active, view]);
   useEffect(() => {
     if (sessionFocus) composer.current?.focus({ preventScroll: true });
   }, [sessionFocus]);
@@ -811,6 +823,7 @@ export function AiAssistant({
   const hintId = useId();
   const composing = useRef(false);
   const menuViewChange = useRef(false);
+  const menuLatest = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
   const nativeWriting = Boolean(task?.native || task?.action === 'multi');
@@ -856,6 +869,7 @@ export function AiAssistant({
       setConfigMessage('');
       setView(service && !configured ? 'config' : 'chat');
       following.current = true;
+      reviewed.current.clear();
       scrollPosition.current = 0;
       setAway(false);
       return true;
@@ -894,6 +908,23 @@ export function AiAssistant({
   useLayoutEffect(() => {
     if (!active || view !== 'chat' || !viewport.current) return;
     const node = viewport.current;
+    // A new long confirmation card starts at its overview, not its last button.
+    // Never pull a reader away from an older message.
+    const latest = turns.at(-1);
+    if (latest?.state === 'pending' && !reviewed.current.has(latest.id)) {
+      reviewed.current.add(latest.id);
+      const card = content.current?.querySelector<HTMLElement>(
+        `[data-ai-turn="${latest.id}"] [aria-label="AI 结果"]`,
+      );
+      if (following.current && card && card.offsetHeight > node.clientHeight) {
+        node.scrollTop +=
+          card.getBoundingClientRect().top - node.getBoundingClientRect().top;
+        following.current = false;
+        scrollPosition.current = node.scrollTop;
+        setAway(true);
+        return;
+      }
+    }
     node.scrollTop = !turnsRef.current.length
       ? 0
       : following.current
@@ -1038,6 +1069,10 @@ export function AiAssistant({
   ) {
     if (job.current) return;
     if (!confirmed && (action === 'delete' || action === 'clear' || pending)) {
+      confirmationTrigger.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
       setConfirmation(id ? { action, id } : { action });
       return;
     }
@@ -1092,6 +1127,32 @@ export function AiAssistant({
     setKey('');
     setView('config');
   }
+  function returnFromConfirmation() {
+    setConfirmation(null);
+    requestAnimationFrame(() => {
+      if (
+        root.current?.closest('[inert]') ||
+        document.activeElement !== document.body
+      )
+        return;
+      const trigger = confirmationTrigger.current;
+      if (
+        trigger?.isConnected &&
+        trigger.getClientRects().length &&
+        !trigger.matches(':disabled')
+      )
+        trigger.focus({ preventScroll: true });
+      else focusInitial();
+    });
+  }
+  function showLatest() {
+    following.current = true;
+    setAway(false);
+    if (viewport.current) {
+      viewport.current.scrollTop = viewport.current.scrollHeight;
+      viewport.current.focus({ preventScroll: true });
+    }
+  }
   function switchMode() {
     if (job.current || planning.current.restricted) return;
     conversation.current.clear();
@@ -1107,6 +1168,20 @@ export function AiAssistant({
   }
   const historyContent =
     h.enabled && (h.readonly || historyView || Boolean(confirmation));
+  useLayoutEffect(() => {
+    if (!active || view !== 'config' || !configFocus.current) return;
+    const focused = document.activeElement;
+    if (focused !== document.body && focused !== configFocus.current) return;
+    const area = configViewport.current;
+    const feedback = configFeedback.current;
+    if (!area || !feedback) return;
+    const bounds = feedback.getBoundingClientRect();
+    const visible = area.getBoundingClientRect();
+    if (bounds.bottom > visible.bottom)
+      area.scrollTop += bounds.bottom - visible.bottom + 8;
+    else if (bounds.top < visible.top)
+      area.scrollTop += bounds.top - visible.top - 8;
+  }, [active, view, configStatus, configError]);
   return (
     <section
       ref={root}
@@ -1123,7 +1198,7 @@ export function AiAssistant({
         composing.current = false;
       }}
     >
-      <header className="flex shrink-0 items-center gap-1 border-b px-4 py-3 sm:px-6">
+      <header className="ai-header flex shrink-0 items-center gap-1 border-b px-4 py-3 sm:px-6">
         <Button
           type="button"
           variant="ghost"
@@ -1137,7 +1212,10 @@ export function AiAssistant({
         >
           <ArrowLeft />
         </Button>
-        <SidebarTrigger aria-label="打开资源导航" className="md:hidden" />
+        <SidebarTrigger
+          aria-label="打开资源导航"
+          className="ai-resource-trigger md:hidden"
+        />
         <h1
           id={titleId}
           tabIndex={-1}
@@ -1151,6 +1229,8 @@ export function AiAssistant({
               size="icon-sm"
               variant="ghost"
               aria-label="历史会话"
+              aria-pressed={historyView}
+              className="ai-session-action"
               title="历史会话"
               disabled={busy}
               onClick={() => {
@@ -1166,6 +1246,7 @@ export function AiAssistant({
               size="icon-sm"
               variant="ghost"
               aria-label="新建会话"
+              className="ai-session-action"
               title="新建会话"
               disabled={busy || Boolean(h.error) || h.saving || !h.data}
               onClick={() => historyAction('new')}
@@ -1190,13 +1271,51 @@ export function AiAssistant({
           <DropdownMenuContent
             align="end"
             onCloseAutoFocus={(event) => {
-              if (menuViewChange.current) {
+              if (menuLatest.current) {
+                event.preventDefault();
+                menuLatest.current = false;
+                queueMicrotask(showLatest);
+              } else if (menuViewChange.current) {
                 event.preventDefault();
                 menuViewChange.current = false;
                 queueMicrotask(focusInitial);
               }
             }}
           >
+            {h.enabled && (
+              <>
+                <DropdownMenuItem
+                  disabled={busy}
+                  onSelect={() => {
+                    setView('chat');
+                    setKey('');
+                    setHistoryView((v) => !v);
+                    setConfirmation(null);
+                  }}
+                >
+                  历史会话
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={busy || Boolean(h.error) || h.saving || !h.data}
+                  onSelect={() => historyAction('new')}
+                >
+                  新建会话
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem className="md:hidden" onSelect={toggleSidebar}>
+              打开资源导航
+            </DropdownMenuItem>
+            {away && view === 'chat' && !historyContent && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  menuLatest.current = true;
+                }}
+              >
+                查看最新
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               disabled={busy || view === 'config'}
               onSelect={() => {
@@ -1301,12 +1420,13 @@ export function AiAssistant({
                 >
                   确认
                 </Button>
-                <Button variant="outline" onClick={() => setConfirmation(null)}>
+                <Button variant="outline" onClick={returnFromConfirmation}>
                   返回
                 </Button>
               </section>
             ) : historyView ? (
               <>
+                <h2 className="font-medium">历史会话</h2>
                 {!h.readonly && (
                   <Button
                     variant="outline"
@@ -1317,10 +1437,29 @@ export function AiAssistant({
                 )}
                 <Button
                   variant="outline"
+                  disabled={!h.data?.sessions.length || h.saving}
                   onClick={() => historyAction('clear')}
                 >
                   清空全部历史
                 </Button>
+                {!h.data && (
+                  <p className="text-muted-foreground">
+                    {h.error
+                      ? '历史暂不可用，请先处理上方提示。'
+                      : '正在读取历史…'}
+                  </p>
+                )}
+                {h.data && h.data.sessions.length === 0 && (
+                  <div className="space-y-3">
+                    <p className="text-muted-foreground">暂无聊天记录。</p>
+                    <Button
+                      disabled={Boolean(h.error) || h.saving || !h.data}
+                      onClick={() => historyAction('new')}
+                    >
+                      开始新会话
+                    </Button>
+                  </div>
+                )}
                 {(h.data?.sessions ?? []).map((item) => (
                   <div
                     key={item.id}
@@ -1507,12 +1646,6 @@ export function AiAssistant({
                 }
                 onChange={(event) => setKey(event.target.value)}
               />
-              <p className="text-muted-foreground">
-                仅保存在当前扩展的本地存储中，不进入备份。保存后不回显密钥。连接测试会向
-                DeepSeek 发起一次少量用量的请求。指代或补充时仅发送最多 4KiB
-                的必要类型／待补充指令摘要；Plan 对话使用最多 8KiB
-                的当前草案与最近两轮摘要及明确查询的必要结果（至多10行），不发送完整历史或数据树。
-              </p>
               {pending && (
                 <p className="text-muted-foreground">
                   保存或删除 Key 将取消待确认计划；测试连接不影响计划。
@@ -1562,12 +1695,30 @@ export function AiAssistant({
                 )}
               </div>
             </div>
-            {configStatus && <p>{configStatus}</p>}
-            {configError && (
-              <p role="alert" className="text-destructive">
-                {configError}
-              </p>
-            )}
+            <div ref={configFeedback} className="space-y-2">
+              {configStatus && <p>{configStatus}</p>}
+              {configError && (
+                <p role="alert" className="text-destructive">
+                  {configError}
+                </p>
+              )}
+            </div>
+            <p className="text-muted-foreground">
+              Key 仅保存在本机，不回显；AI 请求会发送至 DeepSeek，修改需确认。
+            </p>
+            <Collapsible className="space-y-3">
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  数据与隐私详情
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="text-muted-foreground">
+                Key 不进入备份。连接测试会向 DeepSeek
+                发起一次少量用量的请求。指代或补充时仅发送最多 4KiB
+                的必要类型／待补充指令摘要；Plan 对话使用最多 8KiB
+                的当前草案与最近两轮摘要及明确查询的必要结果（至多10行），不发送完整历史或数据树。
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </ScrollArea>
       </div>
@@ -1579,7 +1730,7 @@ export function AiAssistant({
         }
         inert={view !== 'chat' || historyContent}
       >
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="ai-messages relative flex min-h-0 flex-1 flex-col">
           <ScrollArea
             className="min-h-0 flex-1"
             viewportProps={{
@@ -1588,7 +1739,10 @@ export function AiAssistant({
               'aria-label': 'AI 对话',
               style: { overflowAnchor: 'none' },
               className:
-                'px-4 pt-5 pb-12 sm:px-6 [&>div]:w-full [&>div]:table-fixed',
+                (turns.length
+                  ? 'px-4 pt-5 pb-12 sm:px-6 '
+                  : 'px-4 py-3 sm:px-6 ') +
+                '[&>div]:w-full [&>div]:table-fixed',
               onScroll: (event) => {
                 const node = event.currentTarget;
                 if (!active || view !== 'chat' || !node.clientHeight) return;
@@ -1987,20 +2141,15 @@ export function AiAssistant({
               type="button"
               size="sm"
               variant="outline"
-              className="absolute right-6 bottom-3"
-              onClick={() => {
-                following.current = true;
-                setAway(false);
-                if (viewport.current)
-                  viewport.current.scrollTop = viewport.current.scrollHeight;
-              }}
+              className="ai-latest absolute right-6 bottom-3"
+              onClick={showLatest}
             >
               查看最新
             </Button>
           )}
         </div>
         <form
-          className="shrink-0 space-y-2 border-t px-4 py-3 sm:px-6"
+          className="ai-composer shrink-0 space-y-2 border-t px-4 py-3 sm:px-6"
           onSubmit={(event) => {
             event.preventDefault();
             if (!composing.current) void ask();
@@ -2016,12 +2165,26 @@ export function AiAssistant({
               value={text}
               maxLength={1000}
               disabled={!service}
-              aria-describedby={hintId}
+              aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
               rows={2}
-              className="min-h-16 max-h-[min(8rem,25dvh)] pr-14 [field-sizing:fixed]"
+              className="min-h-[min(4rem,20dvh)] max-h-[min(8rem,25dvh)] pr-14 [field-sizing:fixed]"
               placeholder={
                 planMode ? '讨论你的想法，或继续修改草案…' : '提出一项管理需求…'
               }
+              onPaste={(event) => {
+                const field = event.currentTarget;
+                const remaining =
+                  1000 -
+                  (text.length - (field.selectionEnd - field.selectionStart));
+                if (
+                  event.clipboardData.getData('text/plain').length > remaining
+                ) {
+                  event.preventDefault();
+                  setInputNotice(
+                    '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
+                  );
+                }
+              }}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (
@@ -2115,15 +2278,20 @@ export function AiAssistant({
           </InputGroup>
           <div className="flex items-start gap-3 text-xs text-muted-foreground">
             <p id={hintId} className="min-w-0 flex-1">
-              {nativeWriting
-                ? '正在执行并核验结果，请稍候。'
-                : busy
-                  ? '正在处理，请稍候。'
-                  : pending && !planMode
-                    ? '发送新请求将取消待确认计划。'
-                    : !configured && service
-                      ? '请先配置 API Key。'
-                      : '消息发送至 DeepSeek，修改需确认。'}
+              <span className="ai-hint-full">
+                {nativeWriting
+                  ? '正在执行并核验结果，请稍候。'
+                  : busy
+                    ? '正在处理，请稍候。'
+                    : pending && !planMode
+                      ? '发送新请求将取消待确认计划。'
+                      : !configured && service
+                        ? '请先配置 API Key。'
+                        : '消息发送至 DeepSeek，修改需确认。'}
+              </span>
+              <span className="ai-hint-compact">
+                {busy ? '处理中…' : '修改需确认'}
+              </span>
             </p>
             <Button
               type="button"
@@ -2135,6 +2303,14 @@ export function AiAssistant({
               隐私说明
             </Button>
           </div>
+          {(text.length >= 900 || inputNotice) && (
+            <div id={limitId} className="text-xs text-muted-foreground">
+              <span>
+                {text.length}/1000{text.length === 1000 ? ' · 已达上限' : ''}
+              </span>
+              {inputNotice && <p role="status">{inputNotice}</p>}
+            </div>
+          )}
         </form>
       </div>
     </section>

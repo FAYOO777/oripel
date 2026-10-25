@@ -2208,8 +2208,11 @@ for (const theme of ['dark', 'light'])
       await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
     ).toBe(before);
     await page.getByLabel('管理请求', { exact: true }).focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    // The optional latest-message control participates in the real Tab order.
+    for (let step = 0; step < 6; step++) {
+      await page.keyboard.press('Shift+Tab');
+      if (await confirm.evaluate((n) => n === document.activeElement)) break;
+    }
     await expect(confirm).toBeFocused();
     expect(
       await confirm.evaluate((n) => getComputedStyle(n).boxShadow),
@@ -2293,6 +2296,9 @@ test('chat polish menu and examples preserve draft, focus and zero writes', asyn
   await expect(
     page.getByLabel('DeepSeek API Key', { exact: true }),
   ).toBeFocused();
+  await page
+    .getByRole('button', { name: '数据与隐私详情', exact: true })
+    .click();
   await expect(
     page.getByRole('region', { name: 'API 配置', exact: true }),
   ).toContainText('8KiB');
@@ -2506,3 +2512,304 @@ for (const theme of ['dark', 'light'])
         path: `.output/chat-polish/${theme}-${width}-${test.info().project.name}.png`,
       });
     });
+
+async function mockDiscussion(page: Page, getValue: () => unknown) {
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: {
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'discuss_navigation',
+                    arguments: JSON.stringify(getValue()),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    }),
+  );
+}
+const layoutDraft = (count = 3) => ({
+  message: '请核对以下计划，确认前不会修改数据。',
+  query: null,
+  draft: {
+    status: 'complete',
+    missing: [],
+    unhandled: [],
+    steps: Array.from({ length: count }, (_, i) => ({
+      key: `s${i + 1}`,
+      dependsOn: [],
+      intent: intent({
+        action: 'create_category',
+        scope: 'categories',
+        target: '',
+        name: `布局核对分类${i + 1}`,
+      }),
+    })),
+  },
+});
+
+test('AI layout keeps config actions and failed connection feedback visible', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, true);
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await open(page, true);
+  await save(page);
+  await aiMenuAction(page, 'API 配置');
+  const area = page.getByRole('region', { name: 'API 配置', exact: true });
+  const testButton = page.getByRole('button', {
+    name: '测试连接',
+    exact: true,
+  });
+  const within = async (locator: ReturnType<Page['locator']>) => {
+    const bounds = (await area.boundingBox())!;
+    const box = (await locator.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(bounds.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+  };
+  await within(testButton);
+  await page.route('https://api.deepseek.com/**', (r) =>
+    r.fulfill({
+      status: 401,
+      json: { error: { message: 'test-only failure' } },
+    }),
+  );
+  await testButton.click();
+  await expect(area.getByRole('alert')).toContainText('认证失败');
+  await within(area.getByRole('alert'));
+  await expect(testButton).toBeFocused();
+  const details = page.getByRole('button', {
+    name: '数据与隐私详情',
+    exact: true,
+  });
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await expect(area).toContainText('8KiB');
+  await page.screenshot({
+    path: `.output/ai-layout-fixes/config-${test.info().project.name}.png`,
+  });
+});
+
+test('AI layout warns about length and rejects oversized paste without losing draft', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.goto('/');
+  await open(page, true);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  let calls = 0;
+  await page.route('https://api.deepseek.com/**', (r) => {
+    calls++;
+    return r.abort();
+  });
+  const field = page.getByLabel('管理请求', { exact: true });
+  await field.fill('保留原有草稿');
+  await field.evaluate((n) => {
+    const clip = new DataTransfer();
+    clip.setData('text/plain', '测'.repeat(1100));
+    // Firefox clears clipboardData on constructed ClipboardEvents. Supply an
+    // explicit UI event fixture; this does not claim an OS clipboard paste.
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: clip });
+    n.dispatchEvent(event);
+  });
+  await expect(field).toHaveValue('保留原有草稿');
+  await expect(
+    page.getByRole('status').filter({ hasText: '本次粘贴未加入' }),
+  ).toBeVisible();
+  await field.fill('测'.repeat(999));
+  await field.press('End');
+  await page.keyboard.insertText('试验');
+  expect((await field.inputValue()).length).toBe(1000);
+  await expect(page.locator('[data-ai-assistant] form')).toContainText(
+    '已达上限',
+  );
+  await field.fill('正常长度');
+  await expect(page.locator('[data-ai-assistant] form')).not.toContainText(
+    '已达上限',
+  );
+  expect(calls).toBe(0);
+});
+
+test('AI layout reviews new long plans without stealing manual reading and restores latest focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, true);
+  let value = layoutDraft();
+  await mockDiscussion(page, () => value);
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await open(page, true);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  const before = await page.evaluate(
+    (k) => localStorage.getItem(k),
+    PREFERENCES_KEY,
+  );
+  await ask(page, '规划三个布局核对分类');
+  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+  const card = page.getByLabel('AI 结果').last();
+  await expect(card).toHaveAttribute('data-ai-state', 'pending');
+  const bounds = (await area.boundingBox())!;
+  const version = (await card.locator('[data-draft-version]').boundingBox())!;
+  expect(version.y).toBeGreaterThanOrEqual(bounds.y);
+  expect(version.y + version.height).toBeLessThanOrEqual(
+    bounds.y + bounds.height,
+  );
+  await area.evaluate((n) => {
+    n.scrollTop = 0;
+  });
+  await expect.poll(() => area.evaluate((n) => n.scrollTop)).toBe(0);
+  value = layoutDraft(2);
+  await ask(page, '改为两个布局核对分类');
+  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+    'data-ai-state',
+    'pending',
+  );
+  await expect.poll(() => area.evaluate((n) => n.scrollTop)).toBe(0);
+  const latest = page.getByRole('button', { name: '查看最新', exact: true });
+  await latest.focus();
+  await latest.press('Enter');
+  await expect(area).toBeFocused();
+  await expect
+    .poll(() =>
+      area.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop),
+    )
+    .toBeLessThanOrEqual(1);
+  expect(
+    await page.evaluate((k) => localStorage.getItem(k), PREFERENCES_KEY),
+  ).toBe(before);
+});
+
+test('AI layout handles empty history, confirmation return and compact empty scroll', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, true);
+  await mockDiscussion(page, () => layoutDraft(1));
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await open(page, true);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+  expect(await area.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
+  await page.getByRole('button', { name: '历史会话', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: '聊天历史', exact: true }),
+  ).toContainText('暂无聊天记录');
+  await expect(
+    page.getByRole('button', { name: '清空全部历史', exact: true }),
+  ).toBeDisabled();
+  await page.getByRole('button', { name: '返回当前会话', exact: true }).click();
+  await ask(page, '规划一个布局核对分类');
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toBeEnabled();
+  const trigger = page.getByRole('button', { name: '新建会话', exact: true });
+  await trigger.click();
+  await page.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(trigger).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toBeEnabled();
+});
+
+test('AI layout retains usable controls with large text and a long narrow URL', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, true);
+  const url =
+    'https://example.com/development/documentation/project/very-long-path?filter=tooling';
+  await mockDiscussion(page, () => ({
+    message: '请核对网址。',
+    query: null,
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        {
+          key: 's1',
+          dependsOn: [],
+          intent: intent({
+            action: 'create_site',
+            target: '',
+            name: 'Example Test',
+            url,
+            category: '工作',
+          }),
+        },
+      ],
+    },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await open(page, true);
+  await save(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, `在工作分类新增 Example Test，网址 ${url}`);
+  await expect(page.getByLabel('AI 结果').last()).toContainText(url);
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page
+    .getByLabel('管理请求', { exact: true })
+    .fill('多行草稿\n'.repeat(20));
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-ai-assistant]')
+        .evaluate((n) => Math.round(n.getBoundingClientRect().width)),
+    )
+    .toBe(326);
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  const root = (await page.locator('[data-ai-assistant]').boundingBox())!;
+  const header = (await page.locator('.ai-header').boundingBox())!;
+  const form = (await page.locator('.ai-composer').boundingBox())!;
+  expect(form.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(form.y + form.height).toBeLessThanOrEqual(root.y + root.height + 1);
+  expect(
+    await page
+      .getByRole('heading', { name: 'AI 管理', exact: true })
+      .evaluate((n) => n.scrollWidth <= n.clientWidth),
+  ).toBe(true);
+  await page.getByRole('button', { name: '更多 AI 选项', exact: true }).click();
+  await expect(
+    page.getByRole('menuitem', { name: '新建会话', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page
+    .locator('[data-slot=dropdown-menu-content]')
+    .waitFor({ state: 'detached' });
+  await page.screenshot({
+    path: `.output/ai-layout-fixes/large-text-${test.info().project.name}.png`,
+  });
+});

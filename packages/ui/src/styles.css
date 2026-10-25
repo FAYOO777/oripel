@@ -1114,6 +1114,40 @@
     padding: 20px;
   }
 }
+
+/* AI-only space adaptation; the shared island geometry stays unchanged. */
+.ai-assistant {
+  container: ai-layout / inline-size;
+}
+.ai-messages {
+  container: ai-messages / size;
+}
+.ai-hint-compact {
+  display: none;
+}
+@container ai-layout (width < 17rem) {
+  .ai-session-action {
+    display: none;
+  }
+}
+@container ai-layout (width < 14rem) {
+  .ai-resource-trigger,
+  .ai-hint-full {
+    display: none;
+  }
+  .ai-hint-compact {
+    display: inline;
+  }
+  .ai-header,
+  .ai-composer {
+    padding-block: 0.5rem;
+  }
+}
+@container ai-messages (height < 5rem) {
+  .ai-latest {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   :root[data-layout-motion] {
     transition: none;
