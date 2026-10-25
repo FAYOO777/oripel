@@ -698,7 +698,11 @@ export async function core(driver, output, record) {
             [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
               ?.textContent || '';
           if (t.includes('请求失败')) throw Error(t);
-          return t.includes('尚未执行') || t.includes('查询完成');
+          return (
+            t.includes('尚未执行') ||
+            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+              ?.dataset.aiState === 'ready'
+          );
         }),
       'AI result',
     );

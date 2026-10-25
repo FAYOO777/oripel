@@ -71,14 +71,7 @@ export async function planningSuite(driver, scenario) {
         ),
       'new planning session',
     );
-    if (
-      await ev(() =>
-        [...document.querySelectorAll('button')].some(
-          (b) => b.getAttribute('aria-label') === '切换到 Plan 对话',
-        ),
-      )
-    )
-      await click('切换到 Plan 对话');
+    // Entering AI now defaults to Plan; no mode switch is needed.
   };
   const ask = async (text, value, tool = 'discuss_navigation') => {
     const count = await ev(
@@ -205,15 +198,16 @@ export async function planningSuite(driver, scenario) {
       });
       await noConfirm();
       assert.equal(await snapshot(), bytes);
+      await click('更多 AI 选项');
       assert.equal(
-        await ev(
-          () =>
-            [...document.querySelectorAll('button')].find(
-              (b) => b.getAttribute('aria-label') === '切换到单次操作',
-            ).disabled,
+        await ev(() =>
+          document
+            .querySelector('[role="menuitem"][aria-label="切换到单次操作"]')
+            .getAttribute('aria-disabled'),
         ),
-        true,
+        'true',
       );
+      await driver.press('Escape');
       assert.equal(
         await ev(
           () =>
@@ -273,11 +267,14 @@ export async function planningSuite(driver, scenario) {
         }),
       });
       await ask('新建一个分类，然后添加网站，网址是 https://example.com。', r);
-      assert.match(await last(), /待补充信息/);
+      assert.match(await last(), /待补充：分类叫什么名称？/);
+      assert.match(await last(), /待补充：网站叫什么名称？/);
+      await finalButton(0);
       r.draft.steps[0].intent.name = 'Plan Named';
       r.draft.missing = ['网站叫什么名称？'];
       await ask('分类就叫 Plan Named。', r);
-      assert.match(await last(), /待补充信息/);
+      assert.match(await last(), /待补充：网站叫什么名称？/);
+      await finalButton(0);
       r.draft.steps[1].intent.name = 'Example';
       r.draft.missing = [];
       r.draft.status = 'complete';
@@ -306,7 +303,7 @@ export async function planningSuite(driver, scenario) {
         '请生成一个包含以下两个步骤的管理计划：\n第一步：新建分类 FFF-AI-TEST-A。\n第二步：新建分类 FFF-AI-TEST-B。\n只生成这两个步骤，不执行任何操作。',
         reply(['FFF-AI-TEST-A', 'FFF-AI-TEST-B']),
       );
-      assert.match(await last(), /已通过本地静态校验/);
+      assert.match(await last(), /只读预览|只规划/);
       await finalButton(0);
       const body = await ev(() => window.__planBodies.at(-1));
       const summary = JSON.parse(

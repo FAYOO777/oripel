@@ -215,8 +215,13 @@ export async function multiExecution(driver, scenario) {
       assert.equal(
         await ev(
           () =>
-            document.querySelectorAll('[aria-label="聊天历史"] button').length >
-            0,
+            document.querySelector('[data-ai-assistant]').dataset
+              .historyReadonly === 'true' &&
+            Boolean(document.querySelector('[aria-label="聊天历史"]')) &&
+            [...document.querySelectorAll('button')].some(
+              (b) =>
+                b.textContent === '开始新会话' && b.getClientRects().length,
+            ),
         ),
         true,
       );

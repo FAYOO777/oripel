@@ -142,7 +142,7 @@ export async function planExecutionSuite(driver, scenario) {
               (n) => n.dataset.aiState === 'running',
             ) === false &&
             !document.querySelector(
-              '[data-ai-assistant] button[aria-label="API 配置"]',
+              '[data-ai-assistant] button[aria-label="更多 AI 选项"]',
             ).disabled,
         ),
       'execution settled',

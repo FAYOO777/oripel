@@ -1,3 +1,4 @@
+import { aiLegacy } from './ai-ui-actions';
 import { expect, test, type Page } from '@playwright/test';
 import {
   parseAiIntent,
@@ -349,7 +350,7 @@ const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{
     'data-morphing',
     'false',
   );
-  await page.getByRole('button', { name: '切换到单次操作' }).click();
+  await aiLegacy(page);
   await page
     .getByLabel('管理请求', { exact: true })
     .fill('仅处理我指定的一条书签');

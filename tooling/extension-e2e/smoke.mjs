@@ -28,7 +28,7 @@ export function helpers(driver) {
     assert.equal(result.error, undefined);
     return result.value;
   };
-  const click = (label, role = 'button') =>
+  const directClick = (label, role = 'button') =>
     driver.click
       ? driver.click(label, role)
       : ev((label) => {
@@ -45,6 +45,16 @@ export function helpers(driver) {
             );
           buttons[0].click();
         }, label);
+  const click = async (label, role = 'button') => {
+    if (
+      role === 'button' &&
+      ['API 配置', '切换到单次操作', '切换到 Plan 对话'].includes(label)
+    ) {
+      await directClick('更多 AI 选项');
+      return directClick(label, 'menuitem');
+    }
+    return directClick(label, role);
+  };
   const fill = (selector, value) =>
     driver.fill
       ? driver.fill(selector, value)
@@ -78,16 +88,29 @@ export function helpers(driver) {
     );
   const legacy = async () => {
     if (
+      await ev(() => {
+        const b = document.querySelector('button[aria-label="更多 AI 选项"]');
+        return (
+          !b ||
+          b.disabled ||
+          !b.getClientRects().length ||
+          Boolean(b.closest('[inert]'))
+        );
+      })
+    )
+      return;
+    await directClick('更多 AI 选项');
+    if (
       await ev(() =>
-        [...document.querySelectorAll('button')].some(
+        [...document.querySelectorAll('[role="menuitem"]')].some(
           (b) =>
             b.getAttribute('aria-label') === '切换到单次操作' &&
-            !b.disabled &&
-            b.getClientRects().length,
+            b.getAttribute('aria-disabled') !== 'true',
         ),
       )
     )
-      await click('切换到单次操作');
+      await directClick('切换到单次操作', 'menuitem');
+    else await driver.press('Escape');
   };
   const ready = async () => {
     await until(
