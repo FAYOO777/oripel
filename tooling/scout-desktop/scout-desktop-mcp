@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+exec /usr/sbin/runuser -u scout -- /usr/bin/env -i \
+  HOME=/home/scout \
+  USER=scout \
+  LOGNAME=scout \
+  LANG=C.UTF-8 \
+  PATH=/usr/local/bin:/usr/bin:/bin \
+  XDG_RUNTIME_DIR=/run/user/1000 \
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+  XDG_SESSION_TYPE=wayland \
+  XDG_CURRENT_DESKTOP=GNOME \
+  WAYLAND_DISPLAY=wayland-0 \
+  DISPLAY=:0 \
+  /usr/bin/python3 /usr/local/lib/scout-desktop/utf8_proxy.py
