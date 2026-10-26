@@ -9,7 +9,8 @@ const searchInput = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
 const searchResults = (page: Page) =>
   page.getByRole('listbox', { name: '搜索结果' });
-const island = (page: Page) => page.locator('[data-slot=input-group]');
+const island = (page: Page) =>
+  page.locator('.primary-home [data-slot=input-group]');
 
 async function stubDestination(page: Page, pattern: string) {
   await page.route(pattern, (route) =>

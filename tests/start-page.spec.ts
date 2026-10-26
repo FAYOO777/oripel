@@ -38,7 +38,7 @@ test('desktop navigation and bookmark folders are interactive', async ({
   expect(errors).toEqual([]);
 });
 
-test('wallpaper spans the viewport and the fixed island does not shift search', async ({
+test('default solid canvas spans the viewport and the fixed island does not shift search', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
@@ -55,8 +55,9 @@ test('wallpaper spans the viewport and the fixed island does not shift search', 
   expect(box?.y).toBe(8);
   expect(box?.height).toBe(1424);
   await expect(island).toHaveCSS('background-color', 'oklch(0.205 0 0)');
-  const wallpaper = await page.getByTestId('canvas-background').boundingBox();
-  expect(wallpaper).toMatchObject({ x: 0, y: 0, width: 2560, height: 1440 });
+  const background = await page.locator('.start-page').boundingBox();
+  expect(background).toMatchObject({ x: 0, y: 0, width: 2560, height: 1440 });
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
   const search = page.getByRole('search');
   const before = await search.boundingBox();
   const canvas = await page.getByRole('main').boundingBox();
@@ -77,7 +78,7 @@ test('wallpaper spans the viewport and the fixed island does not shift search', 
   const input = page.getByRole('combobox', { name: '搜索或输入网址' });
   await expect(input).toHaveCSS('border-top-width', '0px');
   await expect(input).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.locator('[data-slot=input-group]')).toHaveCSS(
+  await expect(page.locator('.primary-home [data-slot=input-group]')).toHaveCSS(
     'height',
     '60px',
   );
@@ -234,6 +235,7 @@ for (const [input, destination] of [
 test('appearance and engine preferences survive reload', async ({ page }) => {
   await page.goto('/');
   await openWallpaperSettings(page);
+  await selectBackgroundMode(page, '纯色');
   await page.getByRole('radio', { name: '使用松林背景' }).click();
   await returnHome(page);
   await expect(page.locator('.start-page')).toHaveCSS(
@@ -251,6 +253,7 @@ test('appearance and engine preferences survive reload', async ({ page }) => {
     page.getByRole('button', { name: '切换搜索引擎，当前 Bing' }),
   ).toBeVisible();
   await openWallpaperSettings(page);
+  await selectBackgroundMode(page, '纯色');
   await selectBackgroundMode(page, '纯色');
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
   await expect(page.locator('.start-page')).toHaveCSS(
@@ -279,6 +282,7 @@ test('mobile drawer traps focus, opens folders, dismisses and handles resize', a
     dialog.getByRole('link', { name: 'Are.na', exact: true }),
   ).toBeVisible();
   await openWallpaperSettings(page);
+  await selectBackgroundMode(page, '纯色');
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
   await returnHome(page);
   await expect(dialog).toBeHidden();
@@ -339,6 +343,7 @@ test('keyboard shortcut focuses search and missing storage does not break the pa
     page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeFocused();
   await openWallpaperSettings(page);
+  await selectBackgroundMode(page, '纯色');
   await page.getByRole('radio', { name: '使用墨黑背景' }).click();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',

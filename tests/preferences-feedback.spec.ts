@@ -340,7 +340,7 @@ test('wallpaper failure stays visible on settings and home, reserves content spa
   await selectBackgroundPreset(page, '松林');
   await assertWarning(page);
   await expect(notice(page)).toContainText('浏览器存储空间不足。');
-  expect((await stored(page)).background).toBe('lake');
+  expect((await stored(page)).background).toBe('ink');
   await mkdir('.output', { recursive: true });
   const browser = test.info().project.use.browserName ?? 'chromium';
   await page.screenshot({
@@ -514,8 +514,9 @@ test('real other-tab storage events preserve local pending edits and never clear
     page.getByRole('button', { name: '切换搜索引擎，当前 Bing' }),
   ).toBeVisible();
   await assertWarning(page);
-  expect((await stored(page)).background).toBe('lake');
-  await openWallpaperSettings(page);
+  expect((await stored(page)).background).toBe('ink');
+  // Inspect the synchronized solid mode without changing the pending value.
+  await enterSettings(page);
   await expect(
     page.getByRole('radio', { name: '使用松林背景' }),
   ).toHaveAttribute('aria-checked', 'true');
@@ -526,7 +527,7 @@ test('real other-tab storage events preserve local pending edits and never clear
     background: 'pine',
     engine: 'bing',
   });
-  await openWallpaperSettings(next);
+  await enterSettings(next);
   await expect(
     next.getByRole('radio', { name: '使用松林背景' }),
   ).toHaveAttribute('aria-checked', 'true');

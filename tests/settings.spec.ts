@@ -21,7 +21,8 @@ test.beforeEach(async ({ page }) => mockSuggestions(page));
 
 async function togglePaused(page: Page) {
   await page
-    .locator('[data-slot=sidebar-footer] button')
+    .locator('[data-slot=sidebar-footer]')
+    .getByRole('button', { name: /^(设置|返回首页)$/ })
     .evaluate(async (n) => {
       (n as HTMLButtonElement).click();
       const shell = document.querySelector('[data-testid=primary-island]')!;
@@ -159,7 +160,8 @@ test('rapid interruptions reverse from current geometry and resolve to the lates
   ).toBeHidden();
   await expect(input(page)).toBeFocused();
   await page
-    .locator('[data-slot=sidebar-footer] button')
+    .locator('[data-slot=sidebar-footer]')
+    .getByRole('button', { name: /^(设置|返回首页)$/ })
     .evaluate(async (n) => {
       for (let i = 0; i < 7; i++) {
         (n as HTMLButtonElement).click();
@@ -279,7 +281,6 @@ test('wallpaper controls still work and only the inner control area scrolls', as
   await page.goto('/');
   await enterSettings(page);
   const frame = await primaryIsland(page).boundingBox();
-  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
   await selectBackgroundPreset(page, '松林');
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
@@ -313,13 +314,13 @@ test('wallpaper controls still work and only the inner control area scrolls', as
   await expect(page.locator('[data-wallpaper-id]')).toHaveCount(8);
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   await page
-    .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+    .locator('[data-settings-page=appearance] .settings-appearance-controls')
     .evaluate((n) => {
       n.scrollTop = n.scrollHeight;
     });
   expect(
     await page
-      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+      .locator('[data-settings-page=appearance] .settings-appearance-controls')
       .evaluate((n) => n.scrollTop),
   ).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(

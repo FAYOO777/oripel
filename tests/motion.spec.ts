@@ -165,15 +165,15 @@ test('settings contents exit before entry, settle on the latest target and retai
     .locator('[data-testid=home-preview]')
     .evaluate((node) => node.setAttribute('data-retained', 'yes'));
   await expectContentHandoff({
-    root: page.locator('[data-settings-page=appearance] .settings-panels-body'),
-    panels: '.settings-subpanel',
-    trigger: page.getByRole('tab', { name: '布局', exact: true }),
-    from: 'theme',
-    to: 'layout',
+    root: page.locator('.settings-content'),
+    panels: '.settings-page',
+    trigger: page.getByRole('button', { name: '常规', exact: true }),
+    from: 'appearance',
+    to: 'general',
   });
-  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
-  await page.getByRole('tab', { name: '主题', exact: true }).click();
-  await expect(page.locator('.settings-panels-body')).toHaveAttribute(
+  await page.getByRole('button', { name: '书签', exact: true }).click();
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
     'idle',
   );
@@ -190,7 +190,12 @@ test('settings contents exit before entry, settle on the latest target and retai
     'data-content-phase',
     'idle',
   );
-  await expect(page.getByText('书签编辑与管理将在后续开放。')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '书签', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: '书签管理树', exact: true }),
+  ).toBeVisible();
   await returnHome(page);
 });
 

@@ -57,7 +57,7 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
       page.getByRole('radio', { name: `使用壁纸 ${name}`, exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /上传.*壁纸/ }),
+      page.getByRole('button', { name: /^(上传壁纸|上传并保存壁纸)$/ }),
     ).toBeEnabled();
   }
   await view.evaluate((node) => (node.scrollTop = 80));

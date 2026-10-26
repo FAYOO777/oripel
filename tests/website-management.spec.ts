@@ -117,12 +117,14 @@ test('populated category deletion is blocked until websites are moved, without l
     .getByRole('button', { name: '管理分类中的网站', exact: true })
     .click();
   for (const name of ['GitHub', 'Notion', 'Vercel']) {
+    await choose(page, '管理分类', '工作');
     await page
       .getByRole('button', { name: `编辑网站 ${name}`, exact: true })
       .click();
     await choose(page, '所属分类', '设计');
     await page.getByRole('button', { name: '保存', exact: true }).click();
   }
+  await choose(page, '管理分类', '工作');
   await expect(sites(page).getByRole('link')).toHaveCount(0);
   await page.getByRole('tab', { name: '分类管理', exact: true }).click();
   await expect(categoryRow(page, '工作')).toContainText('0 个网站');
@@ -491,15 +493,15 @@ test('top secondary navigation moves one capsule, fades content and keeps the is
   page,
 }) => {
   await page.goto('/');
-  await enterSettings(page);
+  await manager(page);
   const frame = await primaryIsland(page).boundingBox();
-  const list = page.getByRole('tablist', { name: '外观设置分类' });
+  const list = page.getByRole('tablist', { name: '网站与分类设置分类' });
   const pill = list.locator('[data-settings-indicator]');
   const before = (await pill.boundingBox())!;
   const preview = await page
-    .getByRole('complementary', { name: '首页预览', exact: true })
+    .getByRole('complementary', { name: '导航岛预览', exact: true })
     .boundingBox();
-  await page.getByRole('tab', { name: '布局', exact: true }).click();
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
   await pill.evaluate(async (node) => {
     const animations = node.getAnimations();
     for (const a of animations) a.pause();
@@ -510,21 +512,23 @@ test('top secondary navigation moves one capsule, fades content and keeps the is
   });
   const middle = (await pill.boundingBox())!;
   const target = (await page
-    .getByRole('tab', { name: '布局', exact: true })
+    .getByRole('tab', { name: '网站管理', exact: true })
     .boundingBox())!;
   expect(middle.x).toBeGreaterThan(before.x);
   expect(middle.x).toBeLessThan(target.x + 0.5);
   await pill.evaluate((n) => n.getAnimations().forEach((a) => a.finish()));
-  await expect(page.getByText('布局设置将在后续开放。')).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: '网站管理内容', exact: true }),
+  ).toBeVisible();
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   expect(
     await page
-      .getByRole('complementary', { name: '首页预览', exact: true })
+      .getByRole('complementary', { name: '导航岛预览', exact: true })
       .boundingBox(),
   ).toEqual(preview);
   expect((await list.boundingBox())!.y).toBeGreaterThan(
     (await page
-      .getByRole('heading', { name: '外观', exact: true })
+      .getByRole('heading', { name: '网站与分类', exact: true })
       .boundingBox())!.y,
   );
   await navigation(page)
@@ -541,19 +545,19 @@ test('secondary navigation reveals selected overflowing tabs without a native sc
   page,
 }) => {
   await page.goto('/');
-  await enterSettings(page);
-  const list = page.getByRole('tablist', { name: '外观设置分类' });
+  await manager(page);
+  const list = page.getByRole('tablist', { name: '网站与分类设置分类' });
   await list.evaluate((n) => {
     n.style.width = '90px';
   });
-  await page.getByRole('tab', { name: '主题', exact: true }).focus();
+  await page.getByRole('tab', { name: '分类管理', exact: true }).focus();
   await page.keyboard.press('End');
   await expect(
-    page.getByRole('tab', { name: '壁纸', exact: true }),
+    page.getByRole('tab', { name: '网站管理', exact: true }),
   ).toHaveAttribute('aria-selected', 'true');
   const bounds = (await list.boundingBox())!;
   const tab = (await page
-    .getByRole('tab', { name: '壁纸', exact: true })
+    .getByRole('tab', { name: '网站管理', exact: true })
     .boundingBox())!;
   expect(tab.x).toBeGreaterThanOrEqual(bounds.x - 1);
   expect(tab.x + tab.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);

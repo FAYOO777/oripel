@@ -16,19 +16,34 @@ test.beforeEach(async ({ page }) => {
   await enterSettings(page);
 });
 
-const appearanceTabs = { theme: '主题', layout: '布局', wallpaper: '壁纸' };
+// Appearance is one scrolling page now. Exercise the same handoff contract on
+// three real primary pages; website/category secondary tabs are covered below.
+const transitionPages = {
+  appearance: '外观',
+  sites: '网站与分类',
+  general: '常规',
+};
 const settingsPages = {
   appearance: '外观',
   sites: '网站与分类',
   bookmarks: '书签',
   general: '常规',
 };
-const appearanceRoot = (page: Page) =>
-  page.locator('[data-settings-page=appearance] .settings-panels-body');
+async function primaryTrigger(page: Page, label: string) {
+  const navigation = page.getByRole('navigation', {
+    name: '设置导航',
+    exact: true,
+  });
+  if (!(await navigation.isVisible()))
+    await page
+      .getByRole('button', { name: '打开设置导航', exact: true })
+      .click();
+  return navigation.getByRole('button', { name: label, exact: true });
+}
 const pageRoot = (page: Page) => page.locator('.settings-content');
 
-async function settle(page: Page, id: string, primary = false) {
-  const root = primary ? pageRoot(page) : appearanceRoot(page);
+async function settle(page: Page, id: string) {
+  const root = pageRoot(page);
   await expect(root).toHaveAttribute('data-content-phase', 'idle');
   await expect(root.locator(':scope > [data-active=true]')).toHaveAttribute(
     'data-content-id',
@@ -36,21 +51,21 @@ async function settle(page: Page, id: string, primary = false) {
   );
 }
 
-for (const [from, fromLabel] of Object.entries(appearanceTabs)) {
-  for (const [to, toLabel] of Object.entries(appearanceTabs)) {
+for (const [from, fromLabel] of Object.entries(transitionPages)) {
+  for (const [to, toLabel] of Object.entries(transitionPages)) {
     if (from === to) continue;
-    test(`appearance ${from} → ${to} fades the actual outgoing and incoming panels`, async ({
+    test(`retained preview ${from} → ${to} fades the actual outgoing and incoming panels`, async ({
       page,
     }, info) => {
-      await page.getByRole('tab', { name: fromLabel, exact: true }).click();
+      await (await primaryTrigger(page, fromLabel)).click();
       await settle(page, from);
       const preview = page.getByTestId('home-preview');
       const original = await preview.elementHandle();
       const shell = await page.getByTestId('primary-island').boundingBox();
       const samples = await expectContentHandoff({
-        root: appearanceRoot(page),
-        panels: '.settings-subpanel',
-        trigger: page.getByRole('tab', { name: toLabel, exact: true }),
+        root: pageRoot(page),
+        panels: '.settings-page',
+        trigger: await primaryTrigger(page, toLabel),
         from,
         to,
       });
@@ -64,9 +79,10 @@ for (const [from, fromLabel] of Object.entries(appearanceTabs)) {
       expect(await page.getByTestId('primary-island').boundingBox()).toEqual(
         shell,
       );
-      await expect(
-        page.getByRole('tab', { name: toLabel, exact: true }),
-      ).toHaveAttribute('aria-selected', 'true');
+      await expect(await primaryTrigger(page, toLabel)).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
     });
   }
 }
@@ -81,7 +97,7 @@ for (const [from, fromLabel] of Object.entries(settingsPages)) {
       await navigation
         .getByRole('button', { name: fromLabel, exact: true })
         .click();
-      await settle(page, from, true);
+      await settle(page, from);
       await expectContentHandoff({
         root: pageRoot(page),
         panels: '.settings-page',
@@ -99,7 +115,7 @@ for (const reverse of [false, true]) {
     page,
   }) => {
     await page.getByRole('button', { name: '网站与分类', exact: true }).click();
-    await settle(page, 'sites', true);
+    await settle(page, 'sites');
     if (reverse) {
       await page.getByRole('tab', { name: '网站管理', exact: true }).click();
       await expect(
@@ -129,23 +145,21 @@ for (const phase of ['exiting', 'entering'] as const) {
     test(`${phase} interrupted by ${reverse ? 'reversal' : 'a third tab'} keeps the rendered opacity and latest target`, async ({
       page,
     }) => {
-      const root = appearanceRoot(page);
-      const probe = await observeContentMotion(root, '.settings-subpanel');
+      const root = pageRoot(page);
+      const probe = await observeContentMotion(root, '.settings-page');
       try {
-        await page.getByRole('tab', { name: '布局', exact: true }).click();
+        await (await primaryTrigger(page, '网站与分类')).click();
         let index = 0;
         await probe.sample(index, 0.5);
         if (phase === 'entering') {
           await probe.finish(index++);
           await probe.sample(index, 0.5);
         }
-        const to = reverse ? 'theme' : 'wallpaper';
-        await page
-          .getByRole('tab', { name: appearanceTabs[to], exact: true })
-          .click();
+        const to = reverse ? 'appearance' : 'general';
+        await (await primaryTrigger(page, transitionPages[to])).click();
         const start = await probe.sample(++index, 0);
         const active = start.panels.find((panel) => panel.active)!;
-        expect(start.owner).toBe(phase === 'entering' ? 'layout' : 'theme');
+        expect(start.owner).toBe(phase === 'entering' ? 'sites' : 'appearance');
         expect(active.opacity).toBeCloseTo(0.5, 2);
         expect(start.phase).toBe(
           phase === 'exiting' && reverse ? 'entering' : 'exiting',
@@ -170,18 +184,20 @@ for (const phase of ['exiting', 'entering'] as const) {
 test('wallpaper preference updates and resizing do not restart the incoming panel or remount the preview', async ({
   page,
 }) => {
-  const root = appearanceRoot(page);
+  const root = pageRoot(page);
   const preview = await page.getByTestId('home-preview').elementHandle();
-  const probe = await observeContentMotion(root, '.settings-subpanel');
+  await (await primaryTrigger(page, '网站与分类')).click();
+  await settle(page, 'sites');
+  const probe = await observeContentMotion(root, '.settings-page');
   try {
-    await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+    await (await primaryTrigger(page, '外观')).click();
     await probe.sample(0, 0.5);
     await probe.finish(0);
     await probe.sample(1, 0.5);
     await selectBackgroundPreset(page, '深海');
     await page.setViewportSize({ width: 390, height: 844 });
     const during = await probe.sample(1, 0.5);
-    expect(during.owner).toBe('wallpaper');
+    expect(during.owner).toBe('appearance');
     expect(during.panels.find((panel) => panel.active)!.opacity).toBeCloseTo(
       0.5,
       2,
@@ -190,7 +206,7 @@ test('wallpaper preference updates and resizing do not restart the incoming pane
       await page.evaluate(() => window.contentMotionProbe!.animations.length),
     ).toBe(2);
     await probe.finish(1);
-    await settle(page, 'wallpaper');
+    await settle(page, 'appearance');
     expect(
       await page
         .getByTestId('home-preview')
@@ -213,23 +229,29 @@ test('wallpaper preference updates and resizing do not restart the incoming pane
 test('keyboard activation and clicking the selected tab use the same handoff without extra animations', async ({
   page,
 }) => {
-  const root = appearanceRoot(page);
+  await (await primaryTrigger(page, '网站与分类')).click();
+  await settle(page, 'sites');
+  const root = page.locator('[data-settings-page=sites] .settings-panels-body');
   const probe = await observeContentMotion(root, '.settings-subpanel');
   try {
-    await page.getByRole('tab', { name: '主题', exact: true }).focus();
+    await page.getByRole('tab', { name: '分类管理', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
     const exit = await probe.sample(0, 0.5);
-    expect(exit.owner).toBe('theme');
+    expect(exit.owner).toBe('categories');
     await probe.finish(0);
     const entry = await probe.sample(1, 0.5);
-    expect(entry.owner).toBe('layout');
+    expect(entry.owner).toBe('websites');
     expect(entry.panels.find((panel) => panel.active)!.opacity).toBeCloseTo(
       0.5,
       2,
     );
     await probe.finish(1);
-    await settle(page, 'layout');
-    await page.getByRole('tab', { name: '布局', exact: true }).click();
+    await expect(root).toHaveAttribute('data-content-phase', 'idle');
+    await expect(root.locator('[data-active=true]')).toHaveAttribute(
+      'data-content-id',
+      'websites',
+    );
+    await page.getByRole('tab', { name: '网站管理', exact: true }).click();
     expect(
       await page.evaluate(() => window.contentMotionProbe!.animations.length),
     ).toBe(2);
@@ -242,24 +264,24 @@ for (const phase of ['exiting', 'entering'] as const) {
   test(`enabling reduced motion during ${phase} cancels the handoff and reveals the latest target`, async ({
     page,
   }) => {
-    const root = appearanceRoot(page);
-    const probe = await observeContentMotion(root, '.settings-subpanel');
+    const root = pageRoot(page);
+    const probe = await observeContentMotion(root, '.settings-page');
     try {
-      await page.getByRole('tab', { name: '壁纸', exact: true }).click();
+      await (await primaryTrigger(page, '常规')).click();
       await probe.sample(0, 0.5);
       if (phase === 'entering') {
         await probe.finish(0);
         await probe.sample(1, 0.5);
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await settle(page, 'wallpaper');
-      await expect(root.locator('[data-content-id=wallpaper]')).toHaveCSS(
+      await settle(page, 'general');
+      await expect(root.locator('[data-content-id=general]')).toHaveCSS(
         'opacity',
         '1',
       );
       expect(
         await root
-          .locator('.settings-subpanel')
+          .locator('.settings-page')
           .evaluateAll(
             (nodes) => nodes.flatMap((node) => node.getAnimations()).length,
           ),
@@ -270,17 +292,17 @@ for (const phase of ['exiting', 'entering'] as const) {
   });
 }
 
-test('reduced motion switches every appearance tab immediately without an initial content animation', async ({
+test('reduced motion switches every primary page immediately without an initial content animation', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const root = appearanceRoot(page);
-  for (const [id, label] of Object.entries(appearanceTabs)) {
-    await page.getByRole('tab', { name: label, exact: true }).click();
+  const root = pageRoot(page);
+  for (const [id, label] of Object.entries(transitionPages)) {
+    await (await primaryTrigger(page, label)).click();
     await settle(page, id);
     expect(
       await root
-        .locator('.settings-subpanel')
+        .locator('.settings-page')
         .evaluateAll(
           (nodes) => nodes.flatMap((node) => node.getAnimations()).length,
         ),
@@ -293,32 +315,28 @@ for (const viewport of [
   { width: 1200, height: 800 },
   { width: 390, height: 844 },
 ]) {
-  test(`natural content fades remain continuous across all appearance directions at ${viewport.width}`, async ({
+  test(`natural content fades remain continuous across all primary page directions at ${viewport.width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize(viewport);
-    const root = appearanceRoot(page);
+    const root = pageRoot(page);
     const preview = await page.getByTestId('home-preview').elementHandle();
     const traces = [];
     // Every directed pair, including both directions involving the last tab.
     for (const to of [
-      'layout',
-      'wallpaper',
-      'theme',
-      'wallpaper',
-      'layout',
-      'theme',
+      'sites',
+      'general',
+      'appearance',
+      'general',
+      'sites',
+      'appearance',
     ]) {
-      const frames = await recordContentHandoff(
-        root,
-        '.settings-subpanel',
-        () =>
-          page
-            .getByRole('tab', {
-              name: appearanceTabs[to as keyof typeof appearanceTabs],
-              exact: true,
-            })
-            .click(),
+      const trigger = await primaryTrigger(
+        page,
+        transitionPages[to as keyof typeof transitionPages],
+      );
+      const frames = await recordContentHandoff(root, '.settings-page', () =>
+        trigger.click(),
       );
       traces.push({ to, frames });
       for (const phase of ['exiting', 'entering']) {

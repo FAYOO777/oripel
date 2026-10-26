@@ -8,6 +8,7 @@ import { createPreferencesStore } from '../packages/core/src/preferences-storage
 import { renameCategory } from '../packages/core/src/favorite-catalog';
 import { categorySites } from '../packages/core/src/navigation';
 import { enterSettings, returnHome } from './settings-helpers';
+import { useBookmarkFixture } from './navigation-fixture';
 
 const legacy = {
   sidebarMode: 'hover',
@@ -95,7 +96,11 @@ test('v1 migration copies all custom collections and preferences without rewriti
   const storage = memoryStorage({ [LEGACY_PREFERENCES_KEY]: legacyRaw });
   const store = storage.store();
   const snapshot = store.getSnapshot();
-  expect(snapshot).toEqual({ ...legacy, themeMode: 'dark' });
+  expect(snapshot).toEqual({
+    ...legacy,
+    themeMode: 'dark',
+    layout: { navigationWidth: 'standard', searchWidth: 'standard' },
+  });
   expect(
     categorySites(
       'projects',
@@ -272,7 +277,7 @@ test('missing legacy fields get compatible defaults without materializing or reo
   const storage = memoryStorage({ [LEGACY_PREFERENCES_KEY]: raw });
   const preferences = storage.store().getSnapshot();
   expect(preferences.engine).toBe('bing');
-  expect(preferences.background).toBe('lake');
+  expect(preferences.background).toBe('ink');
   expect(preferences.navigation.categoryOrder).toEqual(['design', 'work']);
   expect(preferences.navigation.catalog).toBeUndefined();
   expect(JSON.parse(storage.data.get(PREFERENCES_KEY)!)).toEqual({
@@ -507,8 +512,10 @@ test('browser v2 storage events synchronize live edits and retain unknown fields
   context,
 }) => {
   await seedLegacy(page);
+  await useBookmarkFixture(page);
   await page.goto('/');
   const next = await context.newPage();
+  await useBookmarkFixture(next);
   await next.goto('/');
   await openManager(page);
   await page

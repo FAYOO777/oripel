@@ -598,8 +598,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const original = await page.getByTestId('home-preview').elementHandle();
     for (const name of ['浅色', '跟随系统', '深色', '浅色'])
       await page.getByRole('radio', { name, exact: true }).click();
-    for (const name of ['布局', '壁纸', '主题'])
-      await page.getByRole('tab', { name, exact: true }).click();
+    for (const name of ['布局', '画布背景', '界面主题'])
+      await page
+        .getByRole('region', { name, exact: true })
+        .scrollIntoViewIfNeeded();
     for (const name of ['常规', '外观'])
       await page
         .getByRole('navigation', { name: '设置导航' })
@@ -610,8 +612,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       'idle',
     );
     await expect(
-      page.locator('[data-settings-page=appearance] .settings-panels-body'),
-    ).toHaveAttribute('data-content-phase', 'idle');
+      page.getByRole('region', { name: '外观设置内容', exact: true }),
+    ).toBeVisible();
     await expectTheme(page, 'light', 'light');
     await expect(
       page.getByRole('radio', { name: '浅色', exact: true }),
@@ -623,7 +625,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     ).toBe(true);
     expect(
       await page
-        .locator('.settings-subpanel[data-active=true]')
+        .locator('.settings-page[data-active=true]')
         .first()
         .evaluate((node) => node.getAnimations().length),
     ).toBe(0);

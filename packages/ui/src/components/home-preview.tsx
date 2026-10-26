@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { Settings2, X } from 'lucide-react';
+import { Settings2, Sparkles, X } from 'lucide-react';
 import { backgroundSettings } from '@fff/core/background';
 import type { Preferences } from '@fff/core/preferences';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
@@ -235,6 +235,12 @@ export function HomePreview({
                   <SidebarFooter>
                     <SidebarMenu>
                       <SidebarMenuItem>
+                        <SidebarMenuButton asChild>
+                          <span>
+                            <Sparkles className="text-muted-foreground" />
+                            <span>AI 助手</span>
+                          </span>
+                        </SidebarMenuButton>
                         <SidebarMenuButton asChild>
                           <span>
                             <Settings2 className="text-muted-foreground" />

@@ -8,6 +8,7 @@ import { completion } from './fixtures.mjs';
 import { multiExecution } from './multi.mjs';
 import { planningSuite } from './planning.mjs';
 import { planExecutionSuite } from './plan-execution.mjs';
+import { verifyNativeHistoryQuota } from './history-quota.mjs';
 
 export async function core(driver, output, record) {
   const h = helpers(driver);
@@ -1191,11 +1192,28 @@ export async function core(driver, output, record) {
       assert.equal(await snapshot(), before);
     },
   );
+  if (driver.source.startsWith('chrome-extension://')) {
+    await scenario(
+      'history',
+      'native-quota-failure',
+      [
+        'Use only disposable-profile storage to approach the actual native quota',
+        'Verify background history rejects a new session and preserves stored history',
+        'Free fixture capacity, retry once, and verify exactly one saved session',
+        'Restore fixture history and verify business data/model calls were unchanged',
+      ],
+      async () => {
+        await verifyNativeHistoryQuota(h, output);
+      },
+    );
+  }
   for (const [module, name, reason] of [
     [
       'history',
       'native-storage-failure',
-      'Real native history backend quota/I/O failure not induced. Preference failure is separately marked integration fault injection.',
+      driver.source.startsWith('chrome-extension://')
+        ? 'Real native quota rejection is tested separately; disk I/O failure not induced.'
+        : 'Real native history backend quota/I/O failure not induced in Firefox. Chromium native quota and preference fault injection are separately labelled.',
     ],
   ])
     record(`${module}/${name}`, {

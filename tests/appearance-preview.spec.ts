@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('preview reuses the actual desktop geometry, wallpaper, type, icons and stored navigation state', async ({
+test('preview reuses the actual desktop geometry, background, type, icons and stored navigation state', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -56,9 +56,11 @@ test('preview reuses the actual desktop geometry, wallpaper, type, icons and sto
   const homeNavigation = (await page
     .locator('[data-slot=sidebar-inner]')
     .boundingBox())!;
-  const wallpaper = await page
-    .getByTestId('canvas-background')
-    .evaluate((n) => getComputedStyle(n).backgroundImage);
+  const background = await page.locator('.start-page').evaluate((n) => ({
+    color: getComputedStyle(n).backgroundColor,
+    mode: n.getAttribute('data-background-mode'),
+  }));
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
   const wordmark = await page
     .getByRole('link', { name: 'Start', exact: true })
     .evaluate((n) => {
@@ -96,10 +98,15 @@ test('preview reuses the actual desktop geometry, wallpaper, type, icons and sto
     expect(Math.abs(miniatureNav[key] - homeNavigation[key])).toBeLessThan(1.5);
   }
   expect(
-    await preview(page)
-      .locator('[data-home-wallpaper]')
-      .evaluate((n) => getComputedStyle(n).backgroundImage),
-  ).toBe(wallpaper);
+    await canvas(page).evaluate((n) => ({
+      color: getComputedStyle(n).backgroundColor,
+      mode: n.getAttribute('data-background-mode'),
+    })),
+  ).toEqual(background);
+  await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(0);
+  await expect(
+    preview(page).locator('[data-slot=sidebar-footer]'),
+  ).toContainText('AI 助手');
   expect(
     await preview(page)
       .locator('.brand-wordmark')
@@ -184,7 +191,6 @@ test('wallpaper preferences update the same preview immediately without remounti
   await enterSettings(page);
   const original = await preview(page).elementHandle();
   const bounds = await primaryIsland(page).boundingBox();
-  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
   for (const [name, id, color] of [
     ['深海', 'slate', 'rgb(27, 37, 46)'],
     ['松林', 'pine', 'rgb(29, 41, 36)'],
@@ -309,7 +315,7 @@ test('category selection and live saved updates from another tab reach the previ
   ).toContainText('Design updated in another tab');
 });
 
-test('secondary tabs, primary settings pages and round trips retain one preview and the unsubmitted home input', async ({
+test('appearance sections, primary settings pages and round trips retain one preview and the unsubmitted home input', async ({
   page,
 }) => {
   await page.goto('/');
@@ -317,8 +323,10 @@ test('secondary tabs, primary settings pages and round trips retain one preview 
   await enterSettings(page);
   const original = await preview(page).elementHandle();
   const bounds = await preview(page).boundingBox();
-  for (const tab of ['布局', '壁纸', '主题']) {
-    await page.getByRole('tab', { name: tab, exact: true }).click();
+  for (const name of ['布局', '画布背景', '界面主题']) {
+    const section = page.getByRole('region', { name, exact: true });
+    await section.scrollIntoViewIfNeeded();
+    await expect(section).toBeVisible();
     expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
       true,
     );
@@ -420,7 +428,6 @@ for (const viewport of [
         .getByRole('button', { name: '打开资源导航', exact: true })
         .click();
     await enterSettings(page);
-    await page.getByRole('tab', { name: '壁纸', exact: true }).click();
     await expect(preview(page)).toBeVisible();
     const frame = (await preview(page)
       .locator('.home-preview-frame')
@@ -439,13 +446,13 @@ for (const viewport of [
     ).toBe(viewport.height);
     const before = await preview(page).boundingBox();
     await page
-      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+      .locator('[data-settings-page=appearance] .settings-appearance-controls')
       .evaluate((n) => {
         n.scrollTop = n.scrollHeight;
       });
     expect(await preview(page).boundingBox()).toEqual(before);
     const controls = (await page
-      .locator('.settings-subpanel[data-active=true] .settings-controls-scroll')
+      .locator('[data-settings-page=appearance] .settings-appearance-controls')
       .boundingBox())!;
     if (viewport.width <= 1279)
       expect(controls.y).toBeGreaterThanOrEqual(before!.y + before!.height);
@@ -465,7 +472,7 @@ for (const viewport of [
     await enterSettings(page);
     const section = page.locator('#settings-page-appearance');
     const columns = section.locator('.settings-appearance');
-    const left = columns.locator('.settings-panels-body');
+    const left = columns.locator('.settings-controls-scroll');
     const right = section.getByRole('complementary', {
       name: '首页预览',
       exact: true,
@@ -476,33 +483,33 @@ for (const viewport of [
       .boundingBox())!;
     expect(island.x - (navigationIsland.x + navigationIsland.width)).toBe(8);
     const header = await section.locator('.settings-page-header').boundingBox();
-    const subnav = await section.locator('.settings-subnav').boundingBox();
-    for (const tab of ['主题', '布局', '壁纸']) {
-      await page.getByRole('tab', { name: tab, exact: true }).click();
-      // With exit-before-entry, the outgoing panel remains displayed briefly.
-      const panel = section.getByRole('tabpanel', { name: tab, exact: true });
-      await expect(panel).toHaveCSS('opacity', '1');
-      const available = (await columns.boundingBox())!;
-      const leftBounds = (await left.boundingBox())!;
-      const rightBounds = (await right.boundingBox())!;
-      expect(leftBounds.width / available.width).toBeCloseTo(0.35, 3);
-      expect(rightBounds.width / available.width).toBeCloseTo(0.65, 3);
-      expect(leftBounds.y).toBe(rightBounds.y);
-      await expect(right).toHaveCSS('border-left-width', '0px');
-      await expect(right).toHaveCSS('border-bottom-width', '0px');
-      const leftTitle = (await panel.locator('h2').boundingBox())!;
-      const previewTitle = (await preview(page).locator('h2').boundingBox())!;
-      expect(Math.abs(leftTitle.y - previewTitle.y)).toBeLessThan(1);
-    }
-    const controls = section.locator(
-      '.settings-subpanel[data-active=true] .settings-controls-scroll',
-    );
+    // Appearance now exposes all three sections in one retained ScrollArea.
+    await expect(section.locator('.settings-subnav')).toHaveCount(0);
+    for (const name of ['界面主题', '布局', '画布背景'])
+      await expect(
+        section.getByRole('region', { name, exact: true }),
+      ).toHaveCount(1);
+    const available = (await columns.boundingBox())!;
+    const leftBounds = (await left.boundingBox())!;
+    const rightBounds = (await right.boundingBox())!;
+    expect(leftBounds.width / available.width).toBeCloseTo(0.35, 3);
+    expect(rightBounds.width / available.width).toBeCloseTo(0.65, 3);
+    expect(leftBounds.y).toBe(rightBounds.y);
+    await expect(right).toHaveCSS('border-left-width', '0px');
+    await expect(right).toHaveCSS('border-bottom-width', '0px');
+    const leftTitle = (await section
+      .getByRole('region', { name: '界面主题', exact: true })
+      .locator('h2')
+      .boundingBox())!;
+    const previewTitle = (await preview(page).locator('h2').boundingBox())!;
+    expect(Math.abs(leftTitle.y - previewTitle.y)).toBeLessThan(1);
+    const controls = section.locator('.settings-appearance-controls');
     const before = await preview(page).boundingBox();
     await controls.evaluate((node) => {
       const content = document.createElement('div');
       content.style.height = '2000px';
       content.textContent = '隔离测试中的长设置内容';
-      node.append(content);
+      node.firstElementChild!.append(content);
     });
     await controls.hover({ position: { x: 30, y: 30 } });
     await page.mouse.wheel(0, 1000);
@@ -514,9 +521,7 @@ for (const viewport of [
     expect(
       await section.locator('.settings-page-header').boundingBox(),
     ).toEqual(header);
-    expect(await section.locator('.settings-subnav').boundingBox()).toEqual(
-      subnav,
-    );
+    await expect(section.locator('.settings-subnav')).toHaveCount(0);
     const frame = (await preview(page)
       .locator('.home-preview-frame')
       .boundingBox())!;
@@ -542,11 +547,10 @@ test('reduced motion updates the same preview without adding entrance or wallpap
       (n) => n.getAnimations({ subtree: true }).length,
     ),
   ).toBe(0);
-  await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCSS(
+  await expect(preview(page).locator('[data-background-layer]')).toHaveCSS(
     'transition-duration',
     '0s',
   );
-  await page.getByRole('tab', { name: '壁纸', exact: true }).click();
   await selectBackgroundPreset(page, '深海');
   await expect(canvas(page)).toHaveAttribute(
     'data-preview-background',

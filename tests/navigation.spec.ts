@@ -14,6 +14,7 @@ import {
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import {
   openWallpaperSettings,
+  selectBackgroundMode,
   returnHome,
   waitForSettings,
 } from './settings-helpers';
@@ -1123,6 +1124,7 @@ test('navigation updates preserve engine/background preferences and respect stab
   await seed(page, { siteOrder: { work: ['vercel', 'github', 'notion'] } });
   await page.goto('/');
   await openWallpaperSettings(page);
+  await selectBackgroundMode(page, '纯色');
   await page.getByRole('radio', { name: '使用深海背景' }).click();
   await returnHome(page);
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();

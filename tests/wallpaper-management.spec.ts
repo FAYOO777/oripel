@@ -13,6 +13,7 @@ import { createPreferencesStore } from '../packages/core/src/preferences-storage
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import {
+  enterSettings,
   openWallpaperSettings,
   returnHome,
   selectBackgroundMode,
@@ -178,6 +179,7 @@ test('solid presets, native color and HEX remember their value independently of 
     'background-color',
     'rgb(242, 228, 206)',
   );
+  await selectBackgroundMode(page, '壁纸');
   await upload(page, 'remembered.png');
   await selectBackgroundMode(page, '壁纸');
   await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(1);
@@ -196,7 +198,8 @@ test('solid presets, native color and HEX remember their value independently of 
     path: `.output/wallpaper-management/solid-${test.info().project.use.browserName ?? 'chromium'}.png`,
   });
   await page.reload();
-  await openWallpaperSettings(page);
+  // Inspect the persisted mode without changing it through the wallpaper helper.
+  await enterSettings(page);
   await expect(
     page.getByRole('radio', { name: '纯色', exact: true }),
   ).toBeChecked();
@@ -429,7 +432,7 @@ for (const viewport of [
       await page.getByRole('button', { name: '打开资源导航' }).click();
     await openWallpaperSettings(page);
     await expect(
-      page.getByRole('button', { name: /上传.*壁纸/ }),
+      page.getByRole('button', { name: /^(上传壁纸|上传并保存壁纸)$/ }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -493,7 +496,7 @@ test('database upgrade preserves old settings; missing binary records use a visi
       });
     }),
   ).toEqual({
-    version: 20,
+    version: 30,
     setting: { key: 'greeting', value: 'existing data' },
   });
   await page.evaluate((key) => {
@@ -695,6 +698,19 @@ test('out-of-order image decodes cannot replace the latest choice and obsolete o
     new RegExp(latest),
   );
   await page.getByRole('radio', { name: '纯色', exact: true }).click();
+  await expect(page.getByTestId('canvas-background')).toHaveCount(0);
+  // The remembered selection retains its decoded resource for a later return.
+  expect(
+    await page.evaluate(
+      (url) => Reflect.get(window, 'revokedWallpapers').includes(url),
+      latest,
+    ),
+  ).toBe(false);
+  await selectBackgroundMode(page, '壁纸');
+  await page
+    .getByRole('button', { name: '删除壁纸 latest.png', exact: true })
+    .click();
+  await page.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(

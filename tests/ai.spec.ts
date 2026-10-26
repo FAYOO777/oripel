@@ -1856,7 +1856,7 @@ function multiCompletion(value: unknown) {
     'preview_navigation_steps';
   return c;
 }
-test('multi UI has no execution controls, preserves single-step context and archives only readonly summaries', async ({
+test('multi UI requires explicit confirmation, preserves single-step context and archives only readonly summaries', async ({
   page,
 }) => {
   await multiUi(page, true);
@@ -1901,7 +1901,7 @@ test('multi UI has no execution controls, preserves single-step context and arch
   await expect(card).toContainText('@step:s1');
   await expect(
     page.getByRole('button', { name: '确认执行', exact: true }),
-  ).toHaveCount(0);
+  ).toBeEnabled();
   expect(await persistedNavigation(page)).toEqual(before);
   expect(
     await page.evaluate(() => Reflect.get(window, 'aiBookmarkWrites') || 0),
@@ -1914,7 +1914,8 @@ test('multi UI has no execution controls, preserves single-step context and arch
   await page.getByRole('button', { name: '返回搜索', exact: true }).click();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
-  await expect(history).toContainText('计划预览 · 尚未执行（只读）');
+  await expect(history).toContainText('已取消／未执行');
+  await expect(history.getByRole('heading', { name: /只读/ })).toBeVisible();
   await expect(history).toContainText('步骤 3：移动网站');
   await expect(
     page.getByRole('button', { name: '确认执行', exact: true }),
@@ -1987,7 +1988,10 @@ for (const theme of ['dark', 'light'] as const)
         .locator('[data-ai-assistant]')
         .evaluate((n) => n.scrollWidth <= n.clientWidth),
     ).toBe(true);
-    await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
+    const confirm = page.getByRole('button', { name: '确认执行', exact: true });
+    await confirm.scrollIntoViewIfNeeded();
+    await expect(confirm).toBeInViewport();
+    await expect(confirm).toBeEnabled();
     await page.screenshot({
       path: `.output/ai-multi/${theme}-${test.info().project.name}.png`,
     });
