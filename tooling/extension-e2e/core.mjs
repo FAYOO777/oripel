@@ -1017,7 +1017,10 @@ export async function core(driver, output, record) {
       );
       assert.ok(saved, 'A confirmed operation must be present in history');
       const unchanged = await snapshot();
-      await click('历史会话');
+      await ev(() => {
+        const toggle = document.querySelector('button[aria-label="历史会话"]');
+        if (toggle?.getAttribute('aria-expanded') !== 'true') toggle?.click();
+      });
       await click(saved.title);
       await ui('· 只读');
       await ui('执行成功（已核验）');
@@ -1035,10 +1038,17 @@ export async function core(driver, output, record) {
       await h.legacy();
       await ui('执行成功（已核验）');
       assert.equal(await snapshot(), unchanged);
-      await click('历史会话');
       await ev(() => {
-        const b = [...document.querySelectorAll('button')].find(
-          (b) => b.textContent === '删除会话' && b.getClientRects().length,
+        const toggle = document.querySelector('button[aria-label="历史会话"]');
+        if (toggle?.getAttribute('aria-expanded') !== 'true') toggle?.click();
+      });
+      await ev(() =>
+        document.querySelector('button[aria-label^="会话选项："]')?.click(),
+      );
+      await ev(() => {
+        const b = [...document.querySelectorAll('[role=menuitem]')].find(
+          (b) =>
+            b.textContent.includes('删除会话') && b.getClientRects().length,
         );
         if (!b) throw Error('Missing session delete');
         b.click();

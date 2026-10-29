@@ -7,6 +7,7 @@ import {
   type AiPreview,
 } from './ai';
 import type { AiContextData } from './ai-context';
+import type { HistoryEntry } from './ai-history';
 export const DISCUSSION_BYTES = 8192;
 export interface Draft {
   status: 'suggestion' | 'incomplete' | 'needs_info' | 'complete';
@@ -312,6 +313,22 @@ export class PlanningConversation {
   urls = new Set<string>();
   feedback: string[] = [];
   recent: { user: string; assistant: string; local?: string[] }[] = [];
+  restore(entries: readonly HistoryEntry[]) {
+    this.clear(true);
+    // Recovered summaries are discussion context only. No draft, target binding,
+    // baseline or execution authorization is restored from history.
+    for (const entry of entries) this.restrict(entry.text);
+    this.recent = entries.slice(-2).map((entry) => ({
+      user: entry.text.slice(0, 600),
+      assistant: (entry.operation
+        ? `历史操作记录（不可重放），状态：${entry.state}。${entry.title}。${entry.note}。${entry.error}。${entry.lines.join('；')}`
+        : `${entry.title}。${entry.lines.join('；')}。${entry.error}`
+      ).slice(0, 600),
+    }));
+    // Only URLs explicitly present in the retained user messages are eligible.
+    this.urls.clear();
+    for (const entry of entries.slice(-2)) this.restrict(entry.text);
+  }
   clear(resetRestriction = false) {
     this.draft = null;
     this.urls.clear();

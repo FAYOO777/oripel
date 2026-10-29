@@ -637,7 +637,10 @@ export async function verifyRestart(
     assert.equal(c.sites.find((s) => s.id === 'fixture-0').name, 'DS');
     assert.equal(c.sites.find((s) => s.id === 'fixture-1').name, 'CG');
   }
-  await h.click('历史会话');
+  await h.ev(() => {
+    const toggle = document.querySelector('button[aria-label="历史会话"]');
+    if (toggle?.getAttribute('aria-expanded') !== 'true') toggle?.click();
+  });
   await until(
     () =>
       h.ev(

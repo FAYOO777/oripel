@@ -24,6 +24,9 @@ export function useAiHistory(service: AiHistoryService | undefined) {
   const [data, setData] = useState<HistoryData | null>(null);
   const [readonly, setReadonly] = useState(Boolean(service));
   const [selected, setSelected] = useState<HistorySession | null>(null);
+  const [restored, setRestored] = useState<HistoryEntry[]>([]);
+  const base = useRef<HistoryEntry[]>([]);
+  const writable = useRef(false);
   const [error, setError] = useState('');
   const errorRef = useRef('');
   const [saving, setSaving] = useState(false);
@@ -47,18 +50,29 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       epoch.current = d.epoch;
       setData(d);
       setSelected((previous) =>
-        dirty.current && dirty.current.id === previous?.id
-          ? previous
-          : (d.sessions.find((s) => s.id === previous?.id) ??
-            d.sessions[0] ??
-            null),
+        live.current && !created.current
+          ? null
+          : dirty.current && dirty.current.id === previous?.id
+            ? previous
+            : (d.sessions.find((s) => s.id === previous?.id) ??
+              d.sessions[0] ??
+              null),
       );
       if (
+        writable.current &&
         created.current &&
         live.current &&
         !d.sessions.some((s) => s.id === live.current!.id)
       )
         setFailure('会话已在其他标签删除，旧记录不会恢复。');
+      else if (
+        writable.current &&
+        created.current &&
+        live.current &&
+        d.sessions.find((s) => s.id === live.current!.id)?.owner !==
+          live.current.owner
+      )
+        setFailure('会话已在其他标签继续，请重新读取后继续。');
     } catch {
       setFailure('无法读取历史，请重试；不会覆盖原记录。');
     }
@@ -108,54 +122,68 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       });
   }
   function stage(items: Input[], archive = false) {
-    if (!service || !live.current || (!items.length && !created.current))
+    if (
+      !service ||
+      !writable.current ||
+      !live.current ||
+      (!items.length && !created.current)
+    )
       return;
     const previous = live.current;
     const now = Date.now();
-    const entries: HistoryEntry[] = items.map((item) => {
-      let id = ids.current.get(item.id);
-      if (!id) {
-        id = crypto.randomUUID();
-        ids.current.set(item.id, id);
-      }
-      const old = previous.entries.find((e) => e.id === id);
-      const entry: HistoryEntry = {
-        id,
-        at: old?.at ?? now,
-        updatedAt: now,
-        executionAt:
-          item.state === 'running'
-            ? (old?.executionAt ?? now)
-            : (old?.executionAt ?? null),
-        text: item.text,
-        state: item.state,
-        title: item.result?.title ?? '',
-        lines: item.result
-          ? [
-              ...(item.confirmedAt
-                ? [`用户确认时间：${new Date(item.confirmedAt).toISOString()}`]
-                : []),
-              ...(item.verifiedAt
-                ? [`结果核验时间：${new Date(item.verifiedAt).toISOString()}`]
-                : []),
-              ...multiHistoryLines(item.result, item.multiOutcomes, item.state),
-            ]
-          : [],
-        operation:
-          item.result?.kind === 'multi' ||
-          Boolean(item.result?.plan) ||
-          Boolean(item.draftVersion),
-        error: item.error,
-        note: item.note,
-      };
-      if (
-        old &&
-        JSON.stringify({ ...entry, updatedAt: old.updatedAt }) ===
-          JSON.stringify(old)
-      )
-        return old;
-      return entry;
-    });
+    const entries: HistoryEntry[] = [
+      ...base.current,
+      ...items.map((item) => {
+        let id = ids.current.get(item.id);
+        if (!id) {
+          id = crypto.randomUUID();
+          ids.current.set(item.id, id);
+        }
+        const old = previous.entries.find((e) => e.id === id);
+        const entry: HistoryEntry = {
+          id,
+          at: old?.at ?? now,
+          updatedAt: now,
+          executionAt:
+            item.state === 'running'
+              ? (old?.executionAt ?? now)
+              : (old?.executionAt ?? null),
+          text: item.text,
+          state: item.state,
+          title: item.result?.title ?? '',
+          lines: item.result
+            ? [
+                ...(item.confirmedAt
+                  ? [
+                      `用户确认时间：${new Date(item.confirmedAt).toISOString()}`,
+                    ]
+                  : []),
+                ...(item.verifiedAt
+                  ? [`结果核验时间：${new Date(item.verifiedAt).toISOString()}`]
+                  : []),
+                ...multiHistoryLines(
+                  item.result,
+                  item.multiOutcomes,
+                  item.state,
+                ),
+              ]
+            : [],
+          operation:
+            item.result?.kind === 'multi' ||
+            Boolean(item.result?.plan) ||
+            Boolean(item.draftVersion),
+          error: item.error,
+          note: item.note,
+        };
+        if (
+          old &&
+          JSON.stringify({ ...entry, updatedAt: old.updatedAt }) ===
+            JSON.stringify(old)
+        )
+          return old;
+        return entry;
+      }),
+    ];
     if (
       JSON.stringify(entries) === JSON.stringify(previous.entries) &&
       (!archive || previous.archived)
@@ -185,7 +213,10 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     generation.current++;
     liveEpoch.current = epoch.current;
     ids.current.clear();
+    base.current = [];
+    setRestored([]);
     created.current = false;
+    writable.current = true;
     live.current = {
       id: crypto.randomUUID(),
       owner: crypto.randomUUID(),
@@ -200,9 +231,44 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     setReadonly(false);
     return true;
   }
+  async function resume() {
+    if (!service || !readonly) return;
+    await flush();
+    if (!selected) {
+      if (!start()) throw new Error('无法开始会话，请重试。');
+      return;
+    }
+    try {
+      const d = await service.request({
+        action: 'resume',
+        epoch: epoch.current,
+        id: selected.id,
+        revision: selected.revision,
+        owner: crypto.randomUUID(),
+      });
+      const s = d.sessions.find((item) => item.id === selected.id)!;
+      generation.current++;
+      liveEpoch.current = d.epoch;
+      live.current = s;
+      writable.current = true;
+      created.current = true;
+      ids.current.clear();
+      base.current = s.entries;
+      setRestored(s.entries);
+      setSelected(s);
+      setData(d);
+      setReadonly(false);
+    } catch (cause) {
+      setFailure(
+        cause instanceof Error ? cause.message : '无法继续会话，请重试。',
+      );
+      throw cause;
+    }
+  }
   function archive(items: Input[]) {
     if (!service) return;
     stage(items, true);
+    writable.current = false;
     setReadonly(true);
   }
   async function retry() {
@@ -214,7 +280,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     } else await read();
   }
   async function remove(id: string | null) {
-    if (!service || removing.current) return;
+    if (!service || removing.current) return false;
     removing.current = true;
     setSaving(true);
     // Drain older writes before deleting, including failed work. No later retry
@@ -233,19 +299,27 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         live.current = null;
         dirty.current = null;
         created.current = false;
+        writable.current = false;
         ids.current.clear();
+        base.current = [];
+        setRestored([]);
       }
-      setSelected(d.sessions[0] ?? null);
-      setReadonly(true);
+      if (!id || id === selected?.id) {
+        setSelected(d.sessions[0] ?? null);
+        setReadonly(true);
+      }
       setFailure(dirty.current ? '已清理记录，请重试保存尚未保存的历史。' : '');
+      return true;
     } catch {
       setFailure('删除历史失败，原记录仍保留。');
+      return false;
     } finally {
       removing.current = false;
       setSaving(false);
     }
   }
   function select(s: HistorySession) {
+    writable.current = false;
     setSelected(s);
     setReadonly(true);
   }
@@ -253,15 +327,18 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     enabled: Boolean(service),
     readonly,
     selected,
+    restored,
     data,
     error,
     saving,
     stage,
     flush,
     start,
+    resume,
     archive,
     retry,
     remove,
     select,
+    isRemoving: () => removing.current,
   };
 }

@@ -185,3 +185,61 @@ test('consent is prepared in the gesture without sending an API request', async 
     globalThis.fetch = old;
   }
 });
+
+test('continued history claims a fresh revision without recovering execution authority', async () => {
+  let raw: unknown;
+  const repo = createHistoryRepository({
+    read: async () => raw,
+    write: async (d) => {
+      raw = structuredClone(d);
+    },
+    key: async () => '',
+  });
+  const initial = await repo({ action: 'read' });
+  const original = { ...sample(), archived: true };
+  await repo({
+    action: 'put',
+    epoch: initial.epoch,
+    session: original,
+    create: true,
+  });
+  const resumed = await repo({
+    action: 'resume',
+    epoch: initial.epoch,
+    id: original.id,
+    revision: original.revision,
+    owner: crypto.randomUUID(),
+  });
+  const continued = resumed.sessions[0]!;
+  expect(continued.entries).toEqual(original.entries);
+  expect(continued.owner).not.toBe(original.owner);
+  expect(continued.archived).toBe(false);
+  expect(continued.revision).toBe(2);
+  await expect(
+    repo({
+      action: 'put',
+      epoch: initial.epoch,
+      session: { ...original, revision: 3 },
+      create: false,
+    }),
+  ).rejects.toThrow('其他标签');
+  await expect(
+    repo({
+      action: 'resume',
+      epoch: initial.epoch,
+      id: original.id,
+      revision: 1,
+      owner: crypto.randomUUID(),
+    }),
+  ).rejects.toThrow('更新');
+  await repo({ action: 'delete', epoch: initial.epoch, id: original.id });
+  await expect(
+    repo({
+      action: 'resume',
+      epoch: initial.epoch,
+      id: original.id,
+      revision: 2,
+      owner: crypto.randomUUID(),
+    }),
+  ).rejects.toThrow('删除');
+});

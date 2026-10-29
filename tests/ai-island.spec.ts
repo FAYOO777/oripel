@@ -307,7 +307,7 @@ for (const theme of ['dark', 'light'])
       expect(
         Math.abs(bounds!.y + bounds!.height / 2 - viewport.height / 2),
       ).toBeLessThan(1);
-      expect(bounds!.width).toBeLessThanOrEqual(672);
+      expect(bounds!.width).toBeLessThanOrEqual(1088);
       expect(bounds!.height).toBeLessThanOrEqual(viewport.height * 0.85 + 1);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

@@ -346,6 +346,11 @@ async function save(page: Page) {
   )
     await expect(page.getByLabel('管理请求', { exact: true })).toBeFocused();
 }
+async function showHistory(page: Page) {
+  const toggle = page.getByRole('button', { name: '历史会话', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true')
+    await toggle.click();
+}
 async function ask(page: Page, text: string) {
   await page.getByLabel('管理请求', { exact: true }).fill(text);
   await page
@@ -1467,7 +1472,7 @@ test('history restores readonly after close and refresh; sessions can be deleted
   await page.goto('/');
   await open(page);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await expect(page.getByLabel('管理请求')).toBeVisible();
   await ask(page, '历史查询 GitHub');
   await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
@@ -1479,7 +1484,7 @@ test('history restores readonly after close and refresh; sessions can be deleted
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '历史查询 GitHub',
   );
-  await expect(page.getByLabel('管理请求')).toBeHidden();
+  await expect(page.getByLabel('管理请求')).toBeVisible();
   await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
@@ -1498,13 +1503,21 @@ test('history restores readonly after close and refresh; sessions can be deleted
     '结果未确认',
   );
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
-  await page.getByRole('button', { name: '历史会话', exact: true }).click();
-  await page.getByRole('button', { name: '删除会话', exact: true }).click();
+  await showHistory(page);
+  await page
+    .getByRole('button', { name: /^会话选项：/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: '删除会话', exact: true }).click();
   await page.getByRole('button', { name: '返回', exact: true }).click();
-  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(1);
-  await page.getByRole('button', { name: '清空全部历史' }).click();
+  await expect(page.getByRole('button', { name: /^会话选项：/ })).toHaveCount(
+    1,
+  );
+  await page.getByRole('button', { name: '清空历史' }).click();
   await page.getByRole('button', { name: '确认', exact: true }).click();
-  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^会话选项：/ })).toHaveCount(
+    0,
+  );
   expect(
     await page.evaluate(() => sessionStorage.getItem('test-only-ai-key')),
   ).toBe(secret);
@@ -1531,7 +1544,7 @@ test('history failure blocks inference and retry never repeats business or model
   await page.goto('/');
   await open(page);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await page.evaluate(() => Reflect.set(window, 'historyFail', true));
   await ask(page, '新建历史分类');
   await expect(page.getByRole('alert').first()).toContainText('历史');
@@ -1573,7 +1586,7 @@ test('history keeps business success separate from history failure and restores 
   await page.goto('/');
   await open(page);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, '新建追溯分类');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.evaluate((prefKey) => {
@@ -1605,11 +1618,13 @@ test('history keeps business success separate from history failure and restores 
     '执行成功',
   );
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, '再次新建追溯分类');
   await expect(page.getByLabel('AI 结果').last()).toContainText('失败');
-  await page.getByRole('button', { name: '历史会话', exact: true }).click();
-  await expect(page.getByRole('button', { name: '删除会话' })).toHaveCount(2);
+  await showHistory(page);
+  await expect(page.getByRole('button', { name: /^会话选项：/ })).toHaveCount(
+    2,
+  );
   await page.setViewportSize({ width: 320, height: 480 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -1655,7 +1670,7 @@ test('context UI references only the live session, confirms edits and never revi
   await page.goto('/');
   await open(page);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, '找到GitHub网站');
   await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
     'data-ai-state',
@@ -1678,7 +1693,7 @@ test('context UI references only the live session, confirms edits and never revi
     '工作台',
   );
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, '把它删除');
   await expect(page.getByLabel('AI 结果').last()).toContainText('需要补充信息');
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
@@ -1883,7 +1898,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await page.goto('/');
   await open(page);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, '找到GitHub网站');
   await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
     'data-ai-state',
@@ -1915,7 +1930,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   await expect(history).toContainText('已取消／未执行');
-  await expect(history.getByRole('heading', { name: /只读/ })).toBeVisible();
+  await expect(history).toContainText('只读');
   await expect(history).toContainText('步骤 3：移动网站');
   await expect(
     page.getByRole('button', { name: '确认执行', exact: true }),
@@ -2063,7 +2078,7 @@ for (const theme of ['dark', 'light'])
       .click();
     await open(page, true);
     await save(page);
-    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await aiMenuAction(page, '新建会话');
     await expect(page.locator('[data-ai-assistant]')).toHaveAttribute(
       'data-history-readonly',
       'false',
@@ -2183,7 +2198,7 @@ for (const theme of ['dark', 'light'])
       .click();
     await open(page, true);
     await save(page);
-    await page.getByRole('button', { name: '新建会话', exact: true }).click();
+    await aiMenuAction(page, '新建会话');
     const before = await page.evaluate(
       (key) => localStorage.getItem(key),
       PREFERENCES_KEY,
@@ -2263,7 +2278,7 @@ test('chat polish menu and examples preserve draft, focus and zero writes', asyn
   await page.goto('/');
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   const before = await page.evaluate(
     (key) => localStorage.getItem(key),
     PREFERENCES_KEY,
@@ -2347,7 +2362,7 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   await page.goto('/');
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   const before = await page.evaluate(
     (key) => localStorage.getItem(key),
     PREFERENCES_KEY,
@@ -2444,9 +2459,7 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   await open(page, true);
   const history = page.getByRole('region', { name: '聊天历史', exact: true });
   await expect(history).toContainText('只读');
-  await expect(
-    page.getByRole('button', { name: '开始新会话', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByLabel('管理请求', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toHaveCount(0);
@@ -2479,7 +2492,7 @@ for (const theme of ['dark', 'light'])
           .click();
       await open(page, true);
       await save(page);
-      await page.getByRole('button', { name: '新建会话', exact: true }).click();
+      await aiMenuAction(page, '新建会话');
       await expect(page.getByLabel('管理请求')).toBeVisible();
       const title = page.getByRole('heading', { name: 'AI 管理', exact: true });
       expect(await title.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(
@@ -2613,7 +2626,7 @@ test('AI layout warns about length and rejects oversized paste without losing dr
   await page.goto('/');
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   let calls = 0;
   await page.route('https://api.deepseek.com/**', (r) => {
     calls++;
@@ -2660,7 +2673,7 @@ test('AI layout reviews new long plans without stealing manual reading and resto
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   const before = await page.evaluate(
     (k) => localStorage.getItem(k),
     PREFERENCES_KEY,
@@ -2711,25 +2724,28 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   const area = page.getByRole('region', { name: 'AI 对话', exact: true });
   expect(await area.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
-  await page.getByRole('button', { name: '历史会话', exact: true }).click();
+  await showHistory(page);
   await expect(
-    page.getByRole('region', { name: '聊天历史', exact: true }),
+    page.getByRole('complementary', { name: '会话列表', exact: true }),
   ).toContainText('暂无聊天记录');
   await expect(
-    page.getByRole('button', { name: '清空全部历史', exact: true }),
+    page.getByRole('button', { name: '清空历史', exact: true }),
   ).toBeDisabled();
-  await page.getByRole('button', { name: '返回当前会话', exact: true }).click();
+  await page.getByRole('button', { name: '收起会话列表', exact: true }).click();
   await ask(page, '规划一个布局核对分类');
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toBeEnabled();
+  await showHistory(page);
   const trigger = page.getByRole('button', { name: '新建会话', exact: true });
   await trigger.click();
   await page.getByRole('button', { name: '返回', exact: true }).click();
-  await expect(trigger).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: '历史会话', exact: true }),
+  ).toBeFocused();
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toBeEnabled();
@@ -2769,7 +2785,7 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await open(page, true);
   await save(page);
-  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await aiMenuAction(page, '新建会话');
   await ask(page, `在工作分类新增 Example Test，网址 ${url}`);
   await expect(page.getByLabel('AI 结果').last()).toContainText(url);
   await expect(
@@ -2816,4 +2832,89 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
   await page.screenshot({
     path: `.output/ai-layout-fixes/large-text-${test.info().project.name}.png`,
   });
+});
+
+test('chat sidebar continues the same history without reviving old cards or uploading full history', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  const bodies: { messages: { content: string }[] }[] = [];
+  let value: unknown = layoutDraft(1);
+  await page.route('https://api.deepseek.com/**', (route) => {
+    bodies.push(route.request().postDataJSON());
+    const c = completion(value);
+    c.choices[0]!.message.tool_calls[0]!.function.name = 'discuss_navigation';
+    return route.fulfill({ json: c });
+  });
+  await page.goto('/');
+  await open(page, true);
+  await save(page);
+  await ask(page, '规划一个布局核对分类');
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toBeVisible();
+  const before = await page.evaluate(
+    (k) => localStorage.getItem(k),
+    PREFERENCES_KEY,
+  );
+  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await open(page, true);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '规划一个布局核对分类',
+  );
+  await expect(page.getByLabel('管理请求', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toHaveCount(0);
+  value = {
+    message: '可以继续讨论；旧操作不会执行。',
+    query: null,
+    draft: null,
+  };
+  await ask(page, '先解释一下，不要修改');
+  await expect(page.getByLabel('AI 结果').last()).toContainText('可以继续讨论');
+  const sessions = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('test-only-history')!).sessions,
+  );
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].entries).toHaveLength(2);
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1]!.messages).toHaveLength(3);
+  expect(JSON.stringify(bodies[1])).not.toContain('"entries"');
+  expect(JSON.stringify(bodies[1])).toContain('不可重放');
+  expect(
+    await page.evaluate((k) => localStorage.getItem(k), PREFERENCES_KEY),
+  ).toBe(before);
+  await page.reload();
+  await open(page, true);
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '先解释一下',
+  );
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toHaveCount(0);
+  await aiMenuAction(page, '新建会话');
+  await expect(page.getByRole('region', { name: '聊天历史' })).toHaveCount(0);
+  await expect(
+    page.getByRole('complementary', { name: '会话列表' }),
+  ).toBeVisible();
+  await page
+    .getByRole('navigation', { name: '历史会话' })
+    .getByRole('button', { name: '规划一个布局核对分类', exact: true })
+    .click();
+  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
+    '先解释一下',
+  );
+  await page.getByLabel('管理请求', { exact: true }).fill('保留新草稿');
+  await page.setViewportSize({ width: 390, height: 620 });
+  await page.getByRole('button', { name: '收起会话列表', exact: true }).click();
+  await expect(
+    page.getByRole('complementary', { name: '会话列表' }),
+  ).toBeHidden();
+  await expect(page.getByLabel('管理请求', { exact: true })).toHaveValue(
+    '保留新草稿',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
 });

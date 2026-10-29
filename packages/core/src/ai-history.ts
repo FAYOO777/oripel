@@ -42,6 +42,13 @@ export type HistoryCommand =
   | { action: 'read' }
   | { action: 'clear' }
   | { action: 'delete'; epoch: string; id: string }
+  | {
+      action: 'resume';
+      epoch: string;
+      id: string;
+      revision: number;
+      owner: string;
+    }
   | { action: 'put'; epoch: string; session: HistorySession; create: boolean };
 export interface AiHistoryService {
   request(command: HistoryCommand): Promise<HistoryData>;
@@ -202,7 +209,18 @@ export function createHistoryRepository(historyStorage: {
     if (command.action === 'read') return data;
     if (command.epoch !== data.epoch)
       throw new Error('历史已在其他标签清空，请重新读取；旧记录不会恢复。');
-    if (command.action === 'delete') {
+    if (command.action === 'resume') {
+      const old = data.sessions.find((s) => s.id === command.id);
+      if (!old || data.deleted.includes(command.id))
+        throw new Error('此会话已被删除，请重新选择会话。');
+      if (old.revision !== command.revision)
+        throw new Error('会话已在其他标签更新，请重新读取后继续。');
+      // Claim only the conversation, never a recovered execution approval.
+      // Old owners can no longer overwrite a continued conversation.
+      old.owner = id(command.owner);
+      old.revision++;
+      old.archived = false;
+    } else if (command.action === 'delete') {
       data.sessions = data.sessions.filter((s) => s.id !== command.id);
       if (!data.deleted.includes(command.id)) data.deleted.push(id(command.id));
     } else if (command.action === 'put') {
@@ -213,7 +231,7 @@ export function createHistoryRepository(historyStorage: {
       if (!old && !command.create)
         throw new Error('此会话不存在，请新建会话。');
       if (old && (old.owner !== s.owner || (old.archived && !s.archived)))
-        throw new Error('历史会话只读，请新建会话。');
+        throw new Error('会话已在其他标签继续，请重新读取后继续。');
       if (old && old.revision >= s.revision) return data;
       const key = await historyStorage.key();
       if (key && s.entries.some((e) => e.text.includes(key)))

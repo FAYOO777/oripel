@@ -220,7 +220,8 @@ export async function multiExecution(driver, scenario) {
             Boolean(document.querySelector('[aria-label="聊天历史"]')) &&
             [...document.querySelectorAll('button')].some(
               (b) =>
-                b.textContent === '开始新会话' && b.getClientRects().length,
+                b.getAttribute('aria-label') === '新建会话' &&
+                b.getClientRects().length,
             ),
         ),
         true,

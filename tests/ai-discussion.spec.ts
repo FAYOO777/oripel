@@ -206,3 +206,30 @@ test('model lookup cannot authorize uploading unrelated bookmark results', async
     false,
   );
 });
+
+test('continued discussion restores only bounded summaries and never an executable draft', () => {
+  const c = new PlanningConversation();
+  const entries = Array.from({ length: 30 }, (_, i) => ({
+    id: `entry-${i}`,
+    at: 1,
+    updatedAt: 1,
+    executionAt: null,
+    text: i === 0 ? '只规划，不执行' : `历史指令${i}`,
+    state: 'pending' as const,
+    title: '计划',
+    lines: ['分类详情'.repeat(500)],
+    operation: true,
+    error: '',
+    note: '尚未执行',
+  }));
+  c.restore(entries);
+  expect(c.draft).toBeNull();
+  expect(c.version).toBe(0);
+  expect(c.restricted).toBe(true);
+  expect(c.recent).toHaveLength(2);
+  expect(c.context()).toContain('不可重放');
+  expect(c.context()).not.toContain('历史指令10');
+  expect(new TextEncoder().encode(c.context()).length).toBeLessThanOrEqual(
+    8192,
+  );
+});
