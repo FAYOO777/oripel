@@ -31,7 +31,8 @@ export function WebsiteLogoPicker({
   const [query, setQuery] = useState(site.name);
   const [index, setIndex] = useState<Choice[] | null>(null);
   const [limit, setLimit] = useState(60);
-  const [error, setError] = useState('');
+  const [libraryError, setLibraryError] = useState('');
+  const [uploadError, setUploadError] = useState('');
   const [reading, setReading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const generation = useRef(0);
@@ -63,7 +64,7 @@ export function WebsiteLogoPicker({
         ]);
       },
       () => {
-        if (active) setError('本地图标库加载失败，请重试。');
+        if (active) setLibraryError('本地图标库加载失败，请重试。');
       },
     );
     return () => {
@@ -78,7 +79,10 @@ export function WebsiteLogoPicker({
   function select(next: LogoDraft) {
     generation.current++;
     setReading(false);
-    setError('');
+    // A new selection supersedes a failed upload attempt. The library error
+    // stays until its own retry succeeds; clearing it here while the import
+    // has failed would leave the library tab without a recovery entry.
+    setUploadError('');
     onChange(next);
   }
   return (
@@ -200,7 +204,7 @@ export function WebsiteLogoPicker({
                       );
                     })}
                   </div>
-                  {!index && !error && (
+                  {!index && !libraryError && (
                     <p className="py-6 text-sm text-muted-foreground">
                       正在加载本地图标库…
                     </p>
@@ -222,18 +226,23 @@ export function WebsiteLogoPicker({
                     </Button>
                   )}
                 </ScrollArea>
-                {error && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setError('');
-                      setAttempt((current) => current + 1);
-                    }}
-                  >
-                    重试加载
-                  </Button>
+                {libraryError && (
+                  <>
+                    <p role="alert" className="text-sm text-destructive">
+                      {libraryError}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setLibraryError('');
+                        setAttempt((current) => current + 1);
+                      }}
+                    >
+                      重试加载
+                    </Button>
+                  </>
                 )}
               </TabsContent>
               <TabsContent value="upload" className="space-y-3">
@@ -253,14 +262,14 @@ export function WebsiteLogoPicker({
                     if (!file) return;
                     const current = ++generation.current;
                     setReading(true);
-                    setError('');
+                    setUploadError('');
                     try {
                       const result = await prepareWebsiteIcon(file);
                       if (current === generation.current)
                         select({ type: 'file', blob: result });
                     } catch (error) {
                       if (current === generation.current)
-                        setError(
+                        setUploadError(
                           error instanceof Error
                             ? error.message
                             : '图片处理失败。',
@@ -275,13 +284,13 @@ export function WebsiteLogoPicker({
                     正在处理图片…
                   </p>
                 )}
+                {uploadError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {uploadError}
+                  </p>
+                )}
               </TabsContent>
             </Tabs>
-            {error && (
-              <p role="alert" className="mt-2 text-sm text-destructive">
-                {error}
-              </p>
-            )}
           </PopoverContent>
         </Popover>
         <Button

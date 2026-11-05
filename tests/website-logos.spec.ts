@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
@@ -450,6 +450,149 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   expect((await currentSite(page)).logo.id).not.toBe(previousId);
   // Prior persisted binary data is intentionally retained across replacements.
   expect(await assetCount(page)).toBe(before + 2);
+});
+
+test('upload errors stay in the upload tab and a loaded library never offers retry', async ({
+  page,
+  browserName,
+}) => {
+  test.setTimeout(90000);
+  await mkdir('.output/website-logos', { recursive: true });
+  await page.goto('/');
+  await management(page);
+  const original = await currentSite(page);
+  const before = await assetCount(page);
+  const form = await editor(page);
+  const panel = await picker(page);
+  await panel
+    .getByRole('textbox', { name: '搜索图标', exact: true })
+    .fill('github');
+  const github = panel.getByRole('button', {
+    name: '选择 GitHub 图标',
+    exact: true,
+  });
+  await expect(github).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles({
+    name: 'bad.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg/>'),
+  });
+  await expect(panel.getByRole('alert')).toContainText('PNG');
+  await panel.getByRole('tab', { name: '图标库', exact: true }).click();
+  await page.screenshot({
+    path: `.output/website-logos/${browserName}-upload-error-attribution.png`,
+  });
+  await expect(github).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(
+    panel.getByRole('button', { name: '重试加载', exact: true }),
+  ).toHaveCount(0);
+  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('PNG');
+  await panel
+    .getByLabel('上传网站图标', { exact: true })
+    .setInputFiles(await picture(page));
+  await expect(form.locator('[aria-label="当前图标预览"] img')).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.getByLabel('上传网站图标', { exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await form.getByRole('button', { name: '取消', exact: true }).click();
+  expect(await currentSite(page)).toEqual(original);
+  expect(await assetCount(page)).toBe(before);
+});
+
+test('library load failure keeps its retry in the library tab while uploads stay usable', async ({
+  page,
+  browserName,
+}) => {
+  test.setTimeout(90000);
+  await mkdir('.output/website-logos', { recursive: true });
+  // The injected failure is expected; it is recorded separately from any
+  // other console, network or page error, which must stay empty.
+  const pageErrors: string[] = [];
+  const injectedConsoleErrors: string[] = [];
+  const otherConsoleErrors: string[] = [];
+  const injectedFailedRequests: string[] = [];
+  const otherFailedRequests: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(String(error)));
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    const url = message.location()?.url ?? '';
+    const entry = url ? `${url} — ${text}` : text;
+    (text.includes('fff-brand-index') || url.includes('fff-brand-index')
+      ? injectedConsoleErrors
+      : otherConsoleErrors
+    ).push(entry);
+  });
+  page.on('requestfailed', (request) => {
+    const entry = `${request.url()} — ${
+      request.failure()?.errorText ?? 'unknown'
+    }`;
+    (request.url().includes('fff-brand-index')
+      ? injectedFailedRequests
+      : otherFailedRequests
+    ).push(entry);
+  });
+  await page.route('**/*fff-brand-index*', (route) => route.abort());
+  await page.goto('/');
+  await management(page);
+  const before = await assetCount(page);
+  const form = await editor(page);
+  const panel = await picker(page);
+  await expect(
+    panel.getByRole('alert').filter({ hasText: '本地图标库' }),
+  ).toBeVisible();
+  const retry = panel.getByRole('button', { name: '重试加载', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(
+    panel.getByText('正在加载本地图标库…', { exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: `.output/website-logos/${browserName}-library-failure.png`,
+  });
+  // The library failure must not block the independent local upload flow.
+  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await page.screenshot({
+    path: `.output/website-logos/${browserName}-library-failure-upload.png`,
+  });
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await panel
+    .getByLabel('上传网站图标', { exact: true })
+    .setInputFiles(await picture(page));
+  await expect(form.locator('[aria-label="当前图标预览"] img')).toBeVisible();
+  // Returning to the failed tab still shows the pending library error.
+  await panel.getByRole('tab', { name: '图标库', exact: true }).click();
+  await expect(
+    panel.getByRole('alert').filter({ hasText: '本地图标库' }),
+  ).toBeVisible();
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(
+    panel.getByRole('alert').filter({ hasText: '本地图标库' }),
+  ).toBeVisible();
+  expect(injectedFailedRequests.length).toBeGreaterThan(0);
+  expect(otherFailedRequests).toEqual([]);
+  expect(otherConsoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  await writeFile(
+    `.output/website-logos/${browserName}-library-failure-records.json`,
+    JSON.stringify(
+      {
+        consoleInjected: injectedConsoleErrors,
+        consoleOther: otherConsoleErrors,
+        requestFailedInjected: injectedFailedRequests,
+        requestFailedOther: otherFailedRequests,
+        pageErrors,
+      },
+      null,
+      2,
+    ),
+  );
+  expect(await assetCount(page)).toBe(before);
 });
 
 test('binary database upgrade preserves wallpaper data; oversized and cancelled decodes never alter a website', async ({
