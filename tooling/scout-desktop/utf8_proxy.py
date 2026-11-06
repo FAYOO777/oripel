@@ -18,6 +18,12 @@ EDITABLE = "org.a11y.atspi.EditableText"
 COLLECTION = "org.a11y.atspi.Collection"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 ROOT = "/org/a11y/atspi/accessible/root"
+# Upstream MCP calls can legitimately block on the RemoteDesktop portal
+# authorization dialog (REQUEST_TIMEOUT is 120s there). The proxy must wait
+# beyond that, or the adapter would cancel the request and still let the
+# upstream paste run later, reporting an uncertain write. Align with the
+# upstream contract plus margin instead of a fixed 40s.
+UPSTREAM_CALL_TIMEOUT_SEC = 150
 SELECTORS = ("window_id", "pid", "app_id", "wm_class", "title",
              "tty", "terminal_pid", "terminal_command", "terminal_cwd")
 DESCRIPTION = (
@@ -56,9 +62,16 @@ def unpack(result):
 
 
 def content(data):
-    # No duplicated structuredContent and no text echo (including on failure).
+    # OpenCode's MCP client validates structuredContent against the upstream
+    # type_text output schema (ActionOutput: ok/implemented/action/message are
+    # required; observation fields stay optional). The summary stays constant
+    # and carries no payload/正文.
+    data.setdefault("message",
+                    "Typed the UTF-8 payload into the focused field with exact readback verification.")
+    data.setdefault("implemented", True)
     return {"content": [{"type": "text", "text": json.dumps(
         data, ensure_ascii=False, separators=(",", ":"))}],
+        "structuredContent": data,
         "isError": not data.get("ok", False)}
 
 
@@ -232,18 +245,42 @@ class UnicodeInput:
         if field.snapshot() != before:
             raise InputError("Field changed; no fallback or automatic retry.")
 
-    async def verify(self, window, field, expected):
+    async def verify(self, window, target, expected):
+        # Readback is bound to the exact field identity confirmed before the
+        # write (its AT-SPI object reference) and to the target window. Text
+        # equality alone never proves the write reached that field: find()
+        # resolves the focused editable, so a different reference, a window
+        # focus change, or an unresolvable focus fails closed immediately.
         deadline = time.monotonic() + 1.5
         while True:
-            actual = field.snapshot()
+            current = (await self.tool("focused_window", {})).get("focused_window")
+            if not current or current["window_id"] != window["window_id"]:
+                raise InputError("Window focus changed; stopped for manual takeover.")
+            try:
+                field = self.access.find(window["pid"])
+            except (InputError, dbus.DBusException, OSError, asyncio.TimeoutError) as error:
+                raise InputError(
+                    "Text readback unavailable; outcome uncertain; do not retry automatically.") from error
+            if field.reference != target.reference:
+                raise InputError("Focus changed during input; inspect result before further input.")
+            try:
+                actual = field.snapshot()
+            except (InputError, dbus.DBusException, OSError, asyncio.TimeoutError) as error:
+                raise InputError(
+                    "Text readback unavailable; outcome uncertain; do not retry automatically.") from error
             self.metrics["verification_reads"] = self.metrics.get("verification_reads", 0) + 1
             if actual.text == expected:
                 break
             if time.monotonic() >= deadline:
                 raise InputError("Text readback mismatch; input outcome uncertain; do not retry automatically.")
             await asyncio.sleep(0.05)
+        # Desktop focus can change during the D-Bus text read. Recheck before
+        # reporting success or restoring the original field's caret.
         current = (await self.tool("focused_window", {})).get("focused_window")
-        if not current or current["window_id"] != window["window_id"] or not field.focused():
+        if not current or current["window_id"] != window["window_id"]:
+            raise InputError("Window focus changed; stopped for manual takeover.")
+        focused = self.access.find(window["pid"])
+        if focused.reference != target.reference or not target.focused():
             raise InputError("Focus changed during input; inspect result before further input.")
         return actual
 
@@ -251,11 +288,14 @@ class UnicodeInput:
         async with self.lock:
             started = time.monotonic()
             self.metrics = {}
+            self.stage = "start"
             try:
                 text = args["text"]
                 if not isinstance(text, str) or "\0" in text or len(text.encode("utf-8")) > 131071:
                     raise InputError("Invalid text or UTF-8 payload exceeds 131071 bytes.")
+                self.stage = "window-target"
                 window = await self.target(args)
+                self.stage = "focus-read"
                 field = self.access.find(window["pid"])
                 before = field.snapshot()
                 expected, caret = insertion(before, text)
@@ -264,6 +304,7 @@ class UnicodeInput:
                 method = "set_value"
                 set_supported = field.supports_set_value()
                 if set_supported:
+                    self.stage = "focus-check"
                     await self.unchanged(window, field, before)
                     try:
                         self.metrics["set_value"] = 1
@@ -276,23 +317,30 @@ class UnicodeInput:
                             raise InputError("set_value failed; outcome uncertain; no fallback.") from None
                         accepted = False
                     if accepted:
+                        self.stage = "readback"
                         await self.verify(window, field, expected)
                         if not field.set_caret(caret):
                             raise InputError("Text was written but caret restoration failed; do not retry.")
                     else:
                         # Rejection is safe for fallback ONLY if nothing changed.
+                        self.stage = "focus-check"
                         await self.unchanged(window, field, before)
                         set_supported = False
                 if not set_supported:
                     method = "clipboard"
+                    self.stage = "focus-check"
                     await self.unchanged(window, field, before)
+                    self.stage = "clipboard"
                     await self.clipboard(text)
                     self.metrics["wl-copy"] = 1
+                    self.stage = "focus-check"
                     await self.unchanged(window, field, before)
+                    self.stage = "paste"
                     # No target here: do not refocus over a user who took control.
                     result = await self.tool("press_key", {"key": "ctrl+v"})
                     if not result.get("ok"):
                         raise InputError("Paste dispatch failed; do not retry automatically.")
+                    self.stage = "readback"
                     await self.verify(window, field, expected)
                 data = {"ok": True, "action": "type_text", "method": method,
                         "verified": True, "window_id": window["window_id"],
@@ -312,13 +360,19 @@ class UnicodeInput:
                         "window_id": window["window_id"], "include_screenshot": False}})
                     result["content"].extend(tree.get("content", []))
                 return result
-            except (InputError, dbus.DBusException, OSError, asyncio.TimeoutError):
-                error = sys.exc_info()[1]
-                # D-Bus/OS errors can include sensitive arguments: never echo them.
+            except (InputError, dbus.DBusException, OSError, asyncio.TimeoutError) as error:
                 message = str(error) if isinstance(error, InputError) else (
                     "Input backend unavailable or timed out; inspect field before retrying.")
+                info = {"stage": self.stage,
+                        "elapsed_ms": round((time.monotonic() - started) * 1000)}
+                if not isinstance(error, InputError):
+                    info["error_class"] = type(error).__name__
+                    try:
+                        info["dbus_name"] = error.get_dbus_name()
+                    except Exception:
+                        info["dbus_name"] = None
                 return content({"ok": False, "action": "type_text", "message": message,
-                                "automatic_retry": False})
+                                "automatic_retry": False, "last_error": info})
 
 
 class Proxy:
@@ -347,7 +401,7 @@ class Proxy:
         self.pending[identifier] = future
         try:
             await self.send({"jsonrpc": "2.0", "id": identifier, "method": method, "params": params})
-            response = await asyncio.wait_for(future, 40)
+            response = await asyncio.wait_for(future, UPSTREAM_CALL_TIMEOUT_SEC)
             if "error" in response:
                 raise InputError("Upstream MCP request failed.")
             return response.get("result", {})
