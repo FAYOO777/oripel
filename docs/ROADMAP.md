@@ -2,6 +2,8 @@
 
 本路线按 2026-10-22 的产品决策更新，作为后续开发优先级、AI 探索与暂缓事项的统一记录。开发方式与数据保护约束见 [AGENTS.md](../AGENTS.md)，现有架构、构建命令和开发预览边界见 [README](../README.md)。
 
+新想法的讨论与方案选择遵守 [讨论与协作原则](../AGENTS.md#讨论与协作原则)：借鉴、复用、权衡、低权威。阶段性收敛时在本路线或对应功能文档保留想法、关键疑问及取舍理由；进入开发的事项再明确范围与验收要求。
+
 ## 产品目标
 
 FFF Start 是本地优先的浏览器新标签页扩展（Extension-only），主要支持 Firefox／Zen 与 Chrome／Chromium。正式发布目标为 Firefox 和 Chromium 扩展包；已提供 Firefox 与 Chromium 独立构建脚本及[真实扩展基础冒烟](EXTENSION_E2E.md)，两端正式打包与发布流程仍待补齐。
