@@ -12,9 +12,17 @@ import { Button } from './button';
 import { Input } from './input';
 import { Label } from './label';
 import { Switch } from './switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './select';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}`);
 const MAX_DAY = 31;
+const UNSET = 'unset';
 
 export interface GreetingPickerProps {
   settings: GreetingSettings | undefined;
@@ -193,33 +201,50 @@ function BirthdayDraftFields({
 
   return (
     <div className="flex items-center gap-2">
-      <select
-        id={monthId}
-        aria-label="生日月份"
-        className="h-9 rounded-md border border-input bg-transparent px-2 type-input"
-        value={draft.month}
-        onChange={(event) => changeMonth(event.target.value)}
+      <Select
+        value={draft.month || UNSET}
+        onValueChange={(next) => changeMonth(next === UNSET ? '' : next)}
       >
-        <option value="">未设置</option>
-        {MONTHS.map((month) => (
-          <option key={month} value={month}>
-            {month} 月
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="生日日期"
-        className="h-9 rounded-md border border-input bg-transparent px-2 type-input"
-        value={draft.day}
-        onChange={(event) => changeDay(event.target.value)}
+        <SelectTrigger id={monthId} aria-label="生日月份" className="w-24">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          position="popper"
+          align="start"
+          collisionPadding={8}
+          className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
+        >
+          <SelectItem value={UNSET}>未设置</SelectItem>
+          {MONTHS.map((month) => (
+            <SelectItem key={month} value={month}>
+              {month} 月
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={draft.day || UNSET}
+        onValueChange={(next) => changeDay(next === UNSET ? '' : next)}
       >
-        <option value="">-</option>
-        {Array.from({ length: dayCount }, (_, i) => `${i + 1}`).map((day) => (
-          <option key={day} value={day}>
-            {day} 日
-          </option>
-        ))}
-      </select>
+        <SelectTrigger aria-label="生日日期" className="w-20">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          position="popper"
+          align="start"
+          collisionPadding={8}
+          className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
+        >
+          <SelectItem value={UNSET}>-</SelectItem>
+          {Array.from({ length: dayCount }, (_, i) => String(i + 1)).map(
+            (day) => (
+              <SelectItem key={day} value={day}>
+                {day} 日
+              </SelectItem>
+            ),
+          )}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

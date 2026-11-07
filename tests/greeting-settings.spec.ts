@@ -37,6 +37,21 @@ async function openGreetingSettings(page: Page) {
   ).toBeVisible();
 }
 
+async function chooseBirthday(
+  page: Page,
+  name: '生日月份' | '生日日期',
+  value: string,
+) {
+  await page.getByRole('combobox', { name, exact: true }).click();
+  const text = value
+    ? `${value} ${name === '生日月份' ? '月' : '日'}`
+    : name === '生日月份'
+      ? '未设置'
+      : '-';
+  await page.getByRole('option', { name: text, exact: true }).click();
+  await expect(page.getByRole('listbox')).toBeHidden();
+}
+
 interface SeedPatch {
   [key: string]: unknown;
 }
@@ -854,42 +869,42 @@ test('an unset birthday can be picked step by step, changed and cleared', async 
   const region = page.getByRole('region', { name: '欢迎语', exact: true });
   const month = region.getByLabel('生日月份', { exact: true });
   const day = region.getByLabel('生日日期', { exact: true });
-  expect(await month.inputValue()).toBe('1');
-  expect(await day.inputValue()).toBe('31');
+  await expect(month).toHaveText('1 月');
+  await expect(day).toHaveText('31 日');
 
   // Half-picked month is a draft: nothing is saved yet.
-  await month.selectOption('');
-  expect(await day.inputValue()).toBe('');
+  await chooseBirthday(page, '生日月份', '');
+  await expect(day).toHaveText('-');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
-  await day.selectOption('');
-  await month.selectOption('11');
+  await chooseBirthday(page, '生日日期', '');
+  await chooseBirthday(page, '生日月份', '11');
   await expect(day).toBeVisible();
-  expect(await month.inputValue()).toBe('11');
-  expect(await day.inputValue()).toBe('');
+  await expect(month).toHaveText('11 月');
+  await expect(day).toHaveText('-');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
 
-  await day.selectOption('7');
+  await chooseBirthday(page, '生日日期', '7');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 11, day: 7 });
 
   // Changing the month keeps the day when it still exists in that month.
-  await month.selectOption('3');
+  await chooseBirthday(page, '生日月份', '3');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 3, day: 7 });
 
   // A day that cannot exist in the new month waits as a half-draft.
-  await month.selectOption('');
-  await day.selectOption('31');
-  await month.selectOption('1');
+  await chooseBirthday(page, '生日月份', '');
+  await chooseBirthday(page, '生日日期', '31');
+  await chooseBirthday(page, '生日月份', '1');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 1, day: 31 });
-  await month.selectOption('2');
-  expect(await day.inputValue()).toBe('');
+  await chooseBirthday(page, '生日月份', '2');
+  await expect(day).toHaveText('-');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
-  await day.selectOption('29');
+  await chooseBirthday(page, '生日日期', '29');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 2, day: 29 });
 
   // Explicit clearing resets both sides.
-  await month.selectOption('');
-  expect(await month.inputValue()).toBe('');
-  expect(await day.inputValue()).toBe('');
+  await chooseBirthday(page, '生日月份', '');
+  await expect(month).toHaveText('未设置');
+  await expect(day).toHaveText('-');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
 
   // And the cleared birthday removes the accent for that day.
@@ -903,9 +918,8 @@ test('the birthday accent follows the picker without manual injection', async ({
 }) => {
   await seed(page, { timeOfDayEnabled: false });
   await openGreetingSettings(page);
-  const region = page.getByRole('region', { name: '欢迎语', exact: true });
-  await region.getByLabel('生日月份', { exact: true }).selectOption('11');
-  await region.getByLabel('生日日期', { exact: true }).selectOption('7');
+  await chooseBirthday(page, '生日月份', '11');
+  await chooseBirthday(page, '生日日期', '7');
   await returnHome(page);
   await expect(heading(page)).toHaveText('生日快乐。');
 });
@@ -913,6 +927,94 @@ test('the birthday accent follows the picker without manual injection', async ({
 // ---------------------------------------------------------------------------
 // Layout, fade and accessibility contracts.
 // ---------------------------------------------------------------------------
+
+for (const mode of ['dark', 'light'] as const) {
+  test(`birthday menus use readable ${mode} theme and preserve keyboard focus`, async ({
+    page,
+  }, testInfo) => {
+    await seed(page, { birthday: { month: 1, day: 31 } });
+    await page.evaluate(
+      ({ key, mode }) => {
+        const prefs = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...prefs, themeMode: mode }),
+        );
+      },
+      { key: PREFERENCES_KEY, mode },
+    );
+    await page.reload();
+    await openGreetingSettings(page);
+    const month = page.getByRole('combobox', { name: '生日月份', exact: true });
+    await month.click();
+    const menu = page.getByRole('listbox');
+    await expect(
+      page.getByRole('option', { name: '1 月', exact: true }),
+    ).toHaveAttribute('aria-selected', 'true');
+    const contrast = await menu.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d')!;
+      const lum = (color: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        if (a !== 255) throw new Error('Menu must have an opaque background');
+        const values = [r!, g!, b!].map((v) => {
+          const n = v / 255;
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+        });
+        return values[0]! * 0.2126 + values[1]! * 0.7152 + values[2]! * 0.0722;
+      };
+      const fg = lum(style.color),
+        bg = lum(style.backgroundColor);
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    await menu.screenshot({ path: testInfo.outputPath(`month-${mode}.png`) });
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(month).toBeFocused();
+    const day = page.getByRole('combobox', { name: '生日日期', exact: true });
+    await day.press('ArrowDown');
+    await expect(menu).toBeVisible();
+    await expect(
+      page.getByRole('option', { name: '31 日', exact: true }),
+    ).toBeFocused();
+    await menu.screenshot({ path: testInfo.outputPath(`day-${mode}.png`) });
+    await page.keyboard.press('Home');
+    await expect(
+      page.getByRole('option', { name: '-', exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('option', { name: '1 日', exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(day).toBeFocused();
+    expect((await savedGreeting(page)).birthday).toEqual({ month: 1, day: 1 });
+  });
+}
+
+test('birthday menus stay within a short viewport and scroll to the last day', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await seed(page, { timeOfDayEnabled: false, birthday: { month: 1, day: 1 } });
+  await openGreetingSettings(page);
+  await page.getByRole('combobox', { name: '生日日期', exact: true }).click();
+  const menu = page.getByRole('listbox');
+  await expect(menu).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(7);
+  expect(box.y + box.height).toBeLessThanOrEqual(593);
+  expect(box.height).toBeLessThanOrEqual(257);
+  await page.getByRole('option', { name: '31 日', exact: true }).click();
+  expect((await savedGreeting(page)).birthday).toEqual({ month: 1, day: 31 });
+});
 
 test('closing the greeting keeps the search island at its layout baseline', async ({
   page,
