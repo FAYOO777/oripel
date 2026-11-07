@@ -6,6 +6,7 @@ import {
 } from '../packages/core/src/preferences';
 import { createPreferencesStore } from '../packages/core/src/preferences-storage';
 import { parseThemeMode } from '../packages/core/src/theme';
+import { DEFAULT_GREETING_SETTINGS } from '../packages/core/src/greeting';
 import { enterSettings, returnHome } from './settings-helpers';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
@@ -296,6 +297,9 @@ test('reload, new tabs and cross-tab updates retain the mode without resetting h
   expect(parsePreferences(JSON.stringify(after))).toEqual({
     ...parsePreferences(JSON.stringify(before)),
     themeMode: 'light',
+    greetingSettings: before.greetingSettings ?? {
+      ...DEFAULT_GREETING_SETTINGS,
+    },
   });
   await returnHome(page);
   await expect(page.locator('input[name=q]')).toHaveValue('kept query');

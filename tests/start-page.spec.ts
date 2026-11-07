@@ -8,6 +8,7 @@ import {
 import { expect, test } from '@playwright/test';
 
 import { resolveDestination } from '../packages/core/src/search';
+import { setFixedGreeting } from './greeting-helpers';
 
 test.beforeEach(async ({ page }) => mockSuggestions(page));
 
@@ -16,6 +17,7 @@ test('desktop navigation and bookmark folders are interactive', async ({
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await setFixedGreeting(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '欢迎回来。' })).toBeVisible();
   await expect(
@@ -48,6 +50,7 @@ test('default solid canvas spans the viewport and the fixed island does not shif
       JSON.stringify({ sidebarMode: 'collapsed' }),
     );
   });
+  await setFixedGreeting(page);
   await page.goto('/');
   const island = page.locator('[data-slot=sidebar-inner]');
   const box = await island.boundingBox();

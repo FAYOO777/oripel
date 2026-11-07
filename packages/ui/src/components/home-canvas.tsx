@@ -1,6 +1,7 @@
 import {
   useCallback,
   useLayoutEffect,
+  useRef,
   useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
@@ -12,7 +13,6 @@ import {
   solidForeground,
   type BackgroundSettings,
 } from '@fff/core/background';
-import { DEFAULT_GREETING } from '@fff/core/defaults';
 import { cn } from '../lib/utils';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 
@@ -162,17 +162,25 @@ export function HomeCanvas({
   );
 }
 
-export function HomeGreeting(props: ComponentProps<'h1'>) {
+export function HomeGreeting(
+  props: ComponentProps<'h1'> & { scene?: BackgroundTransition | undefined },
+) {
+  const { scene, ...rest } = props;
+  const previousRef = useRef(props.children);
+  useLayoutEffect(() => {
+    if (previousRef.current !== props.children) {
+      previousRef.current = props.children;
+      scene?.refreshContrast();
+    }
+  }, [props.children, scene]);
   return (
     <h1
-      {...props}
+      {...rest}
       data-home-greeting=""
       className={cn(
         'search-greeting text-center type-display max-sm:text-xl max-sm:leading-[1.4] text-canvas-foreground',
         props.className,
       )}
-    >
-      {DEFAULT_GREETING}
-    </h1>
+    />
   );
 }

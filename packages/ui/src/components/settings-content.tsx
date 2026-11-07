@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
 import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
+import type { GreetingSettings } from '@fff/core/greeting';
 import {
   backgroundSettings,
   type BackgroundUpdate,
@@ -9,6 +10,7 @@ import { HomePreview } from './home-preview';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
 import { LayoutPicker } from './layout-picker';
+import { GreetingPicker } from './greeting-picker';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode } from '@fff/core/theme';
@@ -105,6 +107,7 @@ export function SettingsContent({
   onThemeChange,
   onLayoutChange,
   onOnlineSuggestionsChange,
+  onGreetingChange,
   onReturn,
 }: {
   page: SettingsPage;
@@ -118,6 +121,7 @@ export function SettingsContent({
   onThemeChange: (mode: ThemeMode) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
   onOnlineSuggestionsChange: (enabled: boolean) => void;
+  onGreetingChange: (settings: GreetingSettings) => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -212,6 +216,10 @@ export function SettingsContent({
                       background={backgroundSettings(preferences)}
                       active={visible && page === 'appearance'}
                       onChange={onBackgroundChange}
+                    />
+                    <GreetingPicker
+                      settings={preferences.greetingSettings}
+                      onChange={onGreetingChange}
                     />
                   </div>
                 </ScrollArea>

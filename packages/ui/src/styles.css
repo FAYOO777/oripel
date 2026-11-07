@@ -404,8 +404,22 @@
   transition: opacity var(--motion-greeting) var(--motion-ease);
 }
 
+.greeting-date {
+  /* body typography role (14/22, 400) as shared short info under display. */
+  font-size: 0.875rem;
+  line-height: 1.5715;
+  font-weight: 400;
+  text-align: center;
+  color: var(--canvas-foreground);
+  text-shadow: var(--canvas-text-shadow, none);
+  opacity: 1;
+  transition: opacity var(--motion-greeting) var(--motion-ease);
+}
+
 .search-greeting[data-hidden='true'],
-.search-stage[data-island-view='settings'] > .search-greeting {
+.greeting-date[data-hidden='true'],
+.search-stage[data-island-view='settings'] > .search-greeting,
+.search-stage[data-island-view='settings'] > .greeting-date {
   opacity: 0;
 }
 
@@ -507,6 +521,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .search-greeting,
+  .greeting-date,
   .search-suggestions,
   .search-suggestions[data-open='true'] {
     transition: none;
@@ -637,16 +652,20 @@
       var(--motion-island-half),
     visibility 0s linear var(--motion-island-half);
 }
-.search-stage > .search-greeting {
+.search-stage > .search-greeting,
+.search-stage > .greeting-date {
   transition: opacity var(--motion-greeting) var(--motion-ease)
     var(--motion-island-half);
 }
-.search-stage[data-island-view='settings'] > .search-greeting {
+.search-stage[data-island-view='settings'] > .search-greeting,
+.search-stage[data-island-view='settings'] > .greeting-date {
   transition-delay: 0s;
 }
 /* Query changes remain independent of the mode transition. */
 .search-stage:not(:has(.primary-island[data-morphing='true']))
-  > .search-greeting {
+  > .search-greeting,
+.search-stage:not(:has(.primary-island[data-morphing='true']))
+  > .greeting-date {
   transition-delay: 0s;
 }
 
@@ -1503,7 +1522,8 @@ html[data-theme-reveal]::view-transition-new(root) {
   border-color: transparent;
   box-shadow: none;
 }
-.search-stage[data-island-view='ai'] > .search-greeting {
+.search-stage[data-island-view='ai'] > .search-greeting,
+.search-stage[data-island-view='ai'] > .greeting-date {
   opacity: 0;
   transition-delay: 0s;
 }

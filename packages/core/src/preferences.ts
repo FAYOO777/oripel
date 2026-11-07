@@ -3,6 +3,11 @@ import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
 import { parseThemeMode, type ThemeMode } from './theme';
+import {
+  DEFAULT_GREETING_SETTINGS,
+  parseGreetingSettings,
+  type GreetingSettings,
+} from './greeting';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
@@ -36,6 +41,7 @@ export interface Preferences {
   enabledEngineIds: SearchEngineId[];
   onlineSuggestions: boolean;
   navigation: NavigationPreferences;
+  greetingSettings?: GreetingSettings;
 }
 
 function ids(value: unknown): string[] {
@@ -100,6 +106,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   onlineSuggestions: true,
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
   navigation: parseNavigationPreferences(null),
+  greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
 };
 
 export const LEGACY_PREFERENCES_KEY = 'fff-start:preferences:v1';
@@ -154,6 +161,9 @@ export function parsePreferences(raw: string | null): Preferences {
       engine: enabledEngineIds.includes(record.engine as SearchEngineId)
         ? (record.engine as SearchEngineId)
         : enabledEngineIds[0]!,
+      ...(Object.hasOwn(record, 'greetingSettings')
+        ? { greetingSettings: parseGreetingSettings(record.greetingSettings) }
+        : {}),
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };

@@ -32,6 +32,12 @@ import { useWallpaper } from './hooks/use-wallpaper';
 import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
+import { useDailyGreeting } from './lib/use-daily-greeting';
+
+// An invisible line-keeping character: with the greeting switched off the
+// greeting slot still reserves its line height, so the search island never
+// changes position because of the display toggle.
+const ZERO_WIDTH_SPACE = '​';
 
 export function StartPage({
   bookmarkSource,
@@ -144,6 +150,14 @@ function StartPageContent({
   const [hasQuery, setHasQuery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<SettingsPage>('appearance');
+  // Once-per-day accent quota may only be claimed by a real home page that
+  // actually shows the greeting: home view, idle search, no typed query and
+  // after the transition settles. Every claim entry re-checks the gate.
+  const greeting = useDailyGreeting({
+    settings: preferences.greetingSettings,
+    consumeAccent: true,
+    claimAllowed: mode === 'home' && !busy && !hasQuery,
+  });
   const stage = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
   const presentedMode = useRef<IslandMode>('home');
@@ -298,11 +312,27 @@ function StartPageContent({
                   });
               }}
             >
+              {/* The greeting line is always present: closing the greeting
+                  keeps the search island at its current layout baseline. A
+                  zero-width space keeps the one-line box without any glyph. */}
               <HomeGreeting
+                scene={backgroundScene}
                 data-search-background
                 data-hidden={hasQuery}
-                aria-hidden={hasQuery || mode !== 'home'}
-              />
+                data-greeting-off={greeting.enabled ? undefined : ''}
+                aria-hidden={hasQuery || mode !== 'home' || !greeting.enabled}
+              >
+                {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
+              </HomeGreeting>
+              {greeting.enabled && greeting.showDate && (
+                <p
+                  className="greeting-date"
+                  data-hidden={hasQuery}
+                  aria-hidden={hasQuery || mode !== 'home'}
+                >
+                  {greeting.dateText}
+                </p>
+              )}
               <PrimaryIsland
                 mode={mode}
                 busy={busy}
@@ -368,6 +398,9 @@ function StartPageContent({
                             ...patch,
                           },
                         }))
+                      }
+                      onGreetingChange={(greetingSettings) =>
+                        updatePreferences({ greetingSettings })
                       }
                       onReturn={toggleSettings}
                     />

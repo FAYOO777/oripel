@@ -8,6 +8,7 @@ import {
 import { compactNavigation } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome, primaryIsland } from './settings-helpers';
+import { setFixedGreeting } from './greeting-helpers';
 
 const preview = (page: Page) => page.getByTestId('home-preview');
 const canvas = (page: Page) => preview(page).locator('.home-preview-canvas');
@@ -43,6 +44,7 @@ test.beforeEach(async ({ page }) => {
       },
     },
   );
+  await setFixedGreeting(page);
 });
 
 test('preview reuses the actual desktop geometry, background, type, icons and stored navigation state', async ({

@@ -40,12 +40,17 @@ import {
 } from './search-input-row';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
+import { useDailyGreeting } from '../lib/use-daily-greeting';
 
 // A desktop presentation viewport, scaled as one surface. Never mount StartPage,
 // SearchBox, SidebarProvider, drag controls or another preference store here.
 const WIDTH = 1600;
 const HEIGHT = 900;
 const noop = () => {};
+
+// Keep the greeting line reserved even when the greeting is off (same as the
+// real home page), so the preview island cannot change position either.
+const ZERO_WIDTH_SPACE = '​';
 
 export function HomePreview({
   preferences,
@@ -59,6 +64,13 @@ export function HomePreview({
   backgroundScene?: BackgroundTransition;
 }) {
   const bookmarks = useBookmarks();
+  // The preview never owns the accent quota and never reads the page session:
+  // it just renders the current settings like a second tab opened later.
+  const greeting = useDailyGreeting({
+    settings: preferences.greetingSettings,
+    consumeAccent: false,
+    claimAllowed: false,
+  });
   const id = useId();
   const titleId = `${id}-title`;
   const descriptionId = `${id}-description`;
@@ -253,7 +265,19 @@ export function HomePreview({
                 </div>
                 <div className="home-preview-main">
                   <div className="search-stage space-y-6">
-                    <HomeGreeting className="text-2xl" />
+                    {/* Mirrors the real home: the greeting slot always keeps
+                        its line so toggling the greeting cannot move the
+                        preview island either. */}
+                    <HomeGreeting
+                      scene={backgroundScene}
+                      className="text-2xl"
+                      data-greeting-off={greeting.enabled ? undefined : ''}
+                    >
+                      {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
+                    </HomeGreeting>
+                    {greeting.enabled && greeting.showDate && (
+                      <p className="greeting-date">{greeting.dateText}</p>
+                    )}
                     <SearchSurface>
                       <SearchInputRow>
                         <InputGroupInput
