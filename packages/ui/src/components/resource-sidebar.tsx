@@ -381,7 +381,7 @@ function ResourceNavigation({
                   aria-label="书签文件夹"
                 >
                   <SidebarGroup>
-                    <SidebarGroupLabel className="text-[13px] text-muted-foreground">
+                    <SidebarGroupLabel className="type-label text-muted-foreground">
                       书签
                     </SidebarGroupLabel>
                     <SidebarGroupContent>

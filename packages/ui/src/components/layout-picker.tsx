@@ -33,12 +33,12 @@ export function LayoutPicker({
   const value = parseLayoutPreferences(layout);
   return (
     <section aria-label="布局" className="space-y-5">
-      <h2 className="text-sm font-medium">布局</h2>
+      <h2 className="text-sm font-semibold">布局</h2>
       <div className="space-y-8">
         {GROUPS.map(({ key, title, description }) => (
           <section key={key} aria-label={title} className="space-y-5">
             <div>
-              <h3 className="text-sm font-medium">{title}</h3>
+              <h3 className="text-sm font-semibold">{title}</h3>
               <p className="mt-2 text-sm text-muted-foreground">
                 {description}
               </p>

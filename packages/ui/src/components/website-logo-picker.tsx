@@ -87,7 +87,7 @@ export function WebsiteLogoPicker({
   }
   return (
     <div className="space-y-2">
-      <p className="text-sm">图标</p>
+      <p className="type-label">图标</p>
       <div className="flex items-center gap-3">
         <div
           className="grid size-10 shrink-0 place-items-center"

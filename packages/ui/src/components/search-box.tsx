@@ -427,7 +427,7 @@ export function SearchBox({
               aria-activedescendant={
                 open && selectedId ? optionId(selectedId) : undefined
               }
-              className="h-full pr-2 pl-2 text-base md:text-base"
+              className="h-full pr-2 pl-2"
               type="text"
               name="q"
               aria-label="搜索或输入网址"
@@ -589,13 +589,13 @@ export function SearchBox({
                                 {item.label}
                               </span>
                               {item.detail && (
-                                <span className="block truncate text-xs text-muted-foreground">
+                                <span className="block truncate type-meta text-muted-foreground">
                                   {item.detail}
                                 </span>
                               )}
                             </span>
                             {item.kind === 'search' && (
-                              <span className="text-xs text-muted-foreground">
+                              <span className="type-meta text-muted-foreground">
                                 {engine.name}
                               </span>
                             )}

@@ -168,7 +168,7 @@ export function HomeGreeting(props: ComponentProps<'h1'>) {
       {...props}
       data-home-greeting=""
       className={cn(
-        'search-greeting text-center text-xl tracking-wide text-canvas-foreground sm:text-2xl',
+        'search-greeting text-center type-display max-sm:text-xl max-sm:leading-[1.4] text-canvas-foreground',
         props.className,
       )}
     >

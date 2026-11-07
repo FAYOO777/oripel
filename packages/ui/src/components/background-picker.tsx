@@ -161,7 +161,7 @@ export function BackgroundPicker({
   return (
     <section className="space-y-5" aria-label="画布背景">
       <div>
-        <h2 className="text-sm font-medium">背景</h2>
+        <h2 className="text-sm font-semibold">背景</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           选择壁纸或纯色，两种模式分别保留上次选择。
         </p>
@@ -260,7 +260,7 @@ export function BackgroundPicker({
             loaded &&
             !readError && (
               <div className="space-y-2 py-3">
-                <h3 className="text-sm font-medium">还没有添加壁纸</h3>
+                <h3 className="text-sm font-semibold">还没有添加壁纸</h3>
                 <p className="text-sm text-muted-foreground">
                   上传一张喜欢的图片，打造自己的起始页。
                 </p>
@@ -298,7 +298,7 @@ export function BackgroundPicker({
             ≤100MB。图片仅保存在此浏览器。
           </p>
           {readError && (
-            <div role="status" className="space-y-2 text-sm text-destructive">
+            <div role="status" className="space-y-2 type-body text-destructive">
               <p>{readError}</p>
               <Button
                 variant="outline"
@@ -314,7 +314,7 @@ export function BackgroundPicker({
             wallpapers.some(({ id }) => id === background.wallpaperId) && (
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="text-sm font-medium">壁纸效果</h2>
+                  <h2 className="text-sm font-semibold">壁纸效果</h2>
                   <Button
                     type="button"
                     variant="ghost"
@@ -408,7 +408,7 @@ export function BackgroundPicker({
             ))}
           </ToggleGroup>
           <div className="flex items-end gap-3">
-            <label className="space-y-2 text-sm">
+            <label className="space-y-2 type-label">
               <span className="block">选择颜色</span>
               <Input
                 type="color"
@@ -425,7 +425,7 @@ export function BackgroundPicker({
                 commitColor();
               }}
             >
-              <label htmlFor="background-hex" className="text-sm">
+              <label htmlFor="background-hex" className="type-label">
                 HEX
               </label>
               <Input

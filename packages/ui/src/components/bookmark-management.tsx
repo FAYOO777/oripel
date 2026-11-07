@@ -220,7 +220,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
                 <h2
                   ref={heading}
                   tabIndex={-1}
-                  className="text-base font-medium outline-none"
+                  className="type-section-title outline-none"
                 >
                   浏览器书签
                 </h2>
@@ -233,7 +233,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
             {writable && (
               <div className="mb-4 space-y-3">
                 <div className="space-y-2">
-                  <p className="text-sm">当前添加位置</p>
+                  <p className="type-label">当前添加位置</p>
                   <FolderSelect
                     value={parent}
                     disabled={saving}
@@ -601,7 +601,7 @@ function BookmarkMove({
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
-        <p className="text-sm">目标文件夹</p>
+        <p className="type-label">目标文件夹</p>
         <fieldset disabled={saving}>
           <FolderSelect
             value={target}
@@ -617,7 +617,7 @@ function BookmarkMove({
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-body text-destructive">
           {error}
         </p>
       )}
@@ -730,7 +730,7 @@ function BookmarkForm({
       </DialogHeader>
       <fieldset disabled={saving || missing} className="min-w-0 space-y-5">
         <div className="space-y-2">
-          <label htmlFor={`${id}-name`} className="text-sm">
+          <label htmlFor={`${id}-name`} className="type-label">
             名称
           </label>
           <Input
@@ -742,7 +742,7 @@ function BookmarkForm({
         </div>
         {bookmark && (
           <div className="space-y-2">
-            <label htmlFor={`${id}-url`} className="text-sm">
+            <label htmlFor={`${id}-url`} className="type-label">
               网址
             </label>
             <Input
@@ -766,7 +766,7 @@ function BookmarkForm({
         )}
         {!editor.id && (
           <div className="space-y-2">
-            <p className="text-sm">{bookmark ? '所属文件夹' : '父文件夹'}</p>
+            <p className="type-label">{bookmark ? '所属文件夹' : '父文件夹'}</p>
             <FolderSelect
               value={parent}
               onChange={setParent}
@@ -777,7 +777,7 @@ function BookmarkForm({
         )}
       </fieldset>
       {(error || missing) && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-body text-destructive">
           {error || '该项目已被其他页面删除。'}
         </p>
       )}
@@ -838,7 +838,7 @@ function BookmarkDelete({
         </DialogDescription>
       </DialogHeader>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-body text-destructive">
           {error}
         </p>
       )}

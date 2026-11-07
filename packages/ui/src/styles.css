@@ -6,6 +6,8 @@
 @source './';
 @source '../../../apps/web/src';
 @source '../../../apps/extension/src';
+/* All public roles remain available before every page has migrated to them. */
+@source inline('type-display type-page-title type-section-title type-label type-body type-reading type-input type-meta');
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
@@ -78,8 +80,71 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* Typography v1: complete roles, shared by controls, pages and Portals. */
+@utility type-display {
+  font-size: 1.5rem;
+  line-height: 1.3333333333;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+@utility type-page-title {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+@utility type-section-title {
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+@utility type-label {
+  font-size: 0.875rem;
+  line-height: 1.4285714286;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+@utility type-body {
+  font-size: 0.875rem;
+  line-height: 1.5714285714;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+@utility type-reading {
+  font-size: 1rem;
+  line-height: 1.625;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+@utility type-input {
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: normal;
+
+  &::placeholder {
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+  }
+}
+
+@utility type-meta {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
 :root {
-  --ui-font-weight-body: var(--font-weight-medium);
   --ui-font-weight-title: var(--font-weight-semibold);
   --ui-font-weight-description: var(--font-weight-normal);
   font-synthesis: none;
@@ -221,22 +286,14 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply min-w-80 bg-background font-sans text-foreground;
-    font-weight: var(--ui-font-weight-body);
+    @apply min-w-80 bg-background font-sans text-foreground type-body;
   }
-  :where(p.text-muted-foreground, span.text-muted-foreground, small),
-  :where(div.text-xs.text-muted-foreground),
-  [data-slot='dialog-description'],
-  [data-slot='sheet-description'] {
-    font-weight: var(--ui-font-weight-description);
+  /* Temporary weight compatibility for page headings not migrated in round 1.
+     Sizes/line heights remain at their call sites; explicit roles take priority. */
+  :where(.settings-content, [data-ai-assistant])
+    :where(h1, h2, h3, h4, h5, h6) {
+    font-weight: var(--ui-font-weight-title);
   }
-}
-
-/* Headings share a weight role; the canvas greeting remains body weight. */
-:where(h1, h2, h3, h4, h5, h6):not([data-home-greeting]),
-[data-slot='dialog-title'],
-[data-slot='sheet-title'] {
-  font-weight: var(--ui-font-weight-title);
 }
 
 /* Wallpaper spans the viewport; Sidebar's spacer reserves the desktop canvas. */
@@ -880,7 +937,7 @@
   border-radius: var(--radius-md);
   color: var(--foreground);
   background: var(--popover);
-  font-size: 14px;
+  @apply type-label;
   pointer-events: none;
   cursor: grabbing;
 }

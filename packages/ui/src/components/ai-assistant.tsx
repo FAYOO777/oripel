@@ -1789,7 +1789,7 @@ export function AiAssistant({
                         }
                       >
                         {entry.title && entry.title !== '管理讨论' && (
-                          <h3 className="font-medium">{entry.title}</h3>
+                          <h3 className="font-semibold">{entry.title}</h3>
                         )}
                         {entry.operation && (
                           <p className="text-xs text-muted-foreground">
@@ -1985,7 +1985,7 @@ export function AiAssistant({
                             </Button>
                           )}
                         {item.result && item.result.title !== '管理讨论' && (
-                          <h2 className="font-medium">
+                          <h2 className="font-semibold">
                             {item.draftVersion
                               ? item.result.title.replace(
                                   /^最终计划 v\d+ · /u,
@@ -2042,7 +2042,7 @@ export function AiAssistant({
                                   }
                                   className="space-y-2 border-t pt-3"
                                 >
-                                  <h3 className="font-medium">
+                                  <h3 className="font-semibold">
                                     步骤 {index + 1}：{step.title}
                                   </h3>
                                   {item.result?.kind === 'multi' && (
@@ -2389,7 +2389,7 @@ export function AiAssistant({
               <Button
                 type="button"
                 variant="link"
-                className="min-h-6 h-auto shrink-0 p-0 text-xs text-muted-foreground"
+                className="min-h-6 h-auto shrink-0 p-0 text-muted-foreground"
                 disabled={busy}
                 onClick={openConfig}
               >

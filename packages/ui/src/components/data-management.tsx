@@ -109,7 +109,7 @@ export function DataManagement() {
         aria-labelledby="data-management-title"
       >
         <div>
-          <h2 id="data-management-title" className="text-sm font-medium">
+          <h2 id="data-management-title" className="text-sm font-semibold">
             数据管理
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">

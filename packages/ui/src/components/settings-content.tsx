@@ -175,7 +175,7 @@ export function SettingsContent({
                 <h1
                   id={`settings-title-${item.id}`}
                   tabIndex={-1}
-                  className="text-xl font-medium outline-none"
+                  className="type-page-title outline-none"
                 >
                   {item.label}
                 </h1>

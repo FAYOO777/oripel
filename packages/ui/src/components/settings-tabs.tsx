@@ -91,7 +91,7 @@ export function SettingsTabs({
             <TabsTrigger
               key={tab.id}
               value={tab.id}
-              className="settings-tab-trigger z-10 h-full flex-none shrink-0 rounded-lg border-0 px-3 text-[13px] after:hidden"
+              className="settings-tab-trigger z-10 h-full flex-none shrink-0 rounded-lg border-0 px-2.5 type-label after:hidden"
             >
               {tab.label}
             </TabsTrigger>

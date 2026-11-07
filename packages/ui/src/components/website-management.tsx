@@ -141,7 +141,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                       <h2
                         ref={heading}
                         tabIndex={-1}
-                        className="text-base font-medium outline-none"
+                        className="type-section-title outline-none"
                       >
                         分类管理
                       </h2>
@@ -228,7 +228,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
                     <div>
                       <h2
                         tabIndex={-1}
-                        className="text-base font-medium outline-none"
+                        className="type-section-title outline-none"
                       >
                         网站管理
                       </h2>
@@ -592,7 +592,7 @@ function CategoryRow({
         {String(index + 1).padStart(2, '0')}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium" title={item.name}>
+        <p className="truncate type-label" title={item.name}>
           {item.name}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -741,7 +741,7 @@ function EditorForm({
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
-        <label className="text-sm" htmlFor={`${id}-name`}>
+        <label className="type-label" htmlFor={`${id}-name`}>
           {isSite ? '网站名称' : '分类名称'}
         </label>
         <Input
@@ -755,7 +755,7 @@ function EditorForm({
       {isSite && (
         <>
           <div className="space-y-2">
-            <label className="text-sm" htmlFor={`${id}-url`}>
+            <label className="type-label" htmlFor={`${id}-url`}>
               网站网址
             </label>
             <Input
@@ -771,7 +771,7 @@ function EditorForm({
             />
           </div>
           <div className="space-y-2">
-            <p className="text-sm">所属分类</p>
+            <p className="type-label">所属分类</p>
             <CategorySelect
               label="所属分类"
               value={category}
@@ -792,7 +792,7 @@ function EditorForm({
         </>
       )}
       {(imageError || error) && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-body text-destructive">
           {imageError || error}
         </p>
       )}
@@ -846,7 +846,7 @@ function DeleteConfirmation({
         </DialogDescription>
       </DialogHeader>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="type-body text-destructive">
           {error}
         </p>
       )}
@@ -1016,7 +1016,7 @@ function WebsiteRow({
         <div className="min-w-0 flex-1">
           <a
             href={site.url}
-            className="block truncate text-sm font-medium hover:underline"
+            className="block truncate type-label hover:underline"
           >
             {site.name}
           </a>

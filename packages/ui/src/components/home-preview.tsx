@@ -211,7 +211,7 @@ export function HomePreview({
                         data-axis="y"
                       >
                         <SidebarGroup>
-                          <SidebarGroupLabel className="text-[13px] text-muted-foreground">
+                          <SidebarGroupLabel className="type-label text-muted-foreground">
                             书签
                           </SidebarGroupLabel>
                           <SidebarGroupContent>
@@ -259,7 +259,7 @@ export function HomePreview({
                         <InputGroupInput
                           readOnly
                           tabIndex={-1}
-                          className="h-full pr-2 pl-2 text-base md:text-base"
+                          className="h-full pr-2 pl-2"
                           placeholder="搜索，或输入网址"
                         />
                         <InputGroupAddon>

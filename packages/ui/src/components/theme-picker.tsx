@@ -17,7 +17,7 @@ export function ThemePicker({
   return (
     <section className="space-y-5" aria-label="界面主题">
       <div>
-        <h2 className="text-sm font-medium">主题</h2>
+        <h2 className="text-sm font-semibold">主题</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           选择界面配色，立即生效。
         </p>
