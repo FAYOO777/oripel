@@ -59,7 +59,6 @@ import {
 import { SettingsTabs } from './settings-tabs';
 import { WebsiteIcon } from './website-icon';
 import { ScrollArea } from './scroll-area';
-import { NavigationIslandPreview } from './resource-sidebar';
 import { WebsiteLogoPicker, type LogoDraft } from './website-logo-picker';
 
 type Editor = {
@@ -69,14 +68,24 @@ type Editor = {
 };
 type Change = (nav: NavigationPreferences) => NavigationPreferences;
 
-export function WebsiteManagement({ active }: { active: boolean }) {
+export function WebsiteManagement({
+  active,
+  viewing,
+  onViewing: setViewing,
+  tab,
+  onTabChange: setTab,
+}: {
+  active: boolean;
+  viewing: string;
+  onViewing: (id: string) => void;
+  tab: string;
+  onTabChange: (tab: string) => void;
+}) {
   const [preferences, update] = usePreferences();
   const [saveStatus] = usePreferencePersistence();
   const nav = preferences.navigation;
   const catalog = favoriteCatalog(nav);
   const categories = orderedCategories(nav.categoryOrder, catalog.categories);
-  const [tab, setTab] = useState('categories');
-  const [viewing, setViewing] = useState('');
   const category = categories.some((c) => c.id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
@@ -116,13 +125,6 @@ export function WebsiteManagement({ active }: { active: boolean }) {
         label="网站与分类设置分类"
         value={tab}
         onChange={setTab}
-        aside={
-          <NavigationIslandPreview
-            category={category}
-            onCategory={manageCategory}
-            activeArea="sites"
-          />
-        }
         tabs={[
           {
             id: 'categories',

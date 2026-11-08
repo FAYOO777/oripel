@@ -129,13 +129,15 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 网站 Logo 统一通过 `WebsiteIcon` 呈现：默认 Lucide、单色品牌 SVG 与上传 PNG 共用现有尺寸槽位；数据选择在网站编辑表单内，详情见 [CONTENT-MANAGEMENT.md](CONTENT-MANAGEMENT.md#网站图标)。图标候选复用中性选中状态、可见对勾和独立焦点，不给网站行增加底板或额外动画。
 
-「网站与分类」复用 `SettingsTabs` 的固定侧栏，二级标签位于左侧 35% 管理列，右侧 65% 预览横跨完整内容高度；窄窗口为预览在上、标签与管理内容在下。两个管理面板分别使用共享 `ScrollArea`，分类与网站排序的 `layoutScroll` 挂在实际 Viewport 上，不再嵌套列表滚动条。分类管理左侧提供手柄及键盘排序，右侧预览同步保存后的顺序。
+设置呈现层在管理面板外保留唯一导航岛预览，「网站与分类」复用 `SettingsTabs` 呈现左侧管理内容。二级标签位于左侧 35% 管理列，右侧 65% 预览横跨管理内容高度；窄窗口为预览在上、标签与管理内容在下。两个管理面板分别使用共享 `ScrollArea`，分类与网站排序的 `layoutScroll` 挂在实际 Viewport 上，不再嵌套列表滚动条。分类管理左侧提供手柄及键盘排序，右侧预览同步保存后的顺序。
 
 `resource-sidebar.tsx` 的 `NavigationIslandPreview` 使用首页同一 `ResourceNavigation`，以普通文档流外框承载，不复制导航岛 JSX，也不嵌套首页应用。实际宽度继承 `--navigation-width` 并扣除既有两侧外边距；预览不横向拉伸，面板 ID 与首页隔离。
 
-调用方必须传入 `activeArea`（`sites` 或 `bookmarks`），标明当前管理区域。非当前区域的分区带 `data-preview-muted`，样式只限定在 `.management-navigation-island` 内，仍可悬停、聚焦和滚动。管理预览的分区组通过 `groupRef` 同步保存的 `favoritesPercent`：`defaultLayout` 只决定首次布局，挂载后的保存值须经 `setLayout` 生效。首页分区组不受影响。
+设置层按 `useContentSwitch.displayed` 传入 `activeArea`（`sites` 或 `bookmarks`），标明当前实际显示的管理区域。非当前区域的分区带 `data-preview-muted`，样式只限定在 `.management-navigation-island` 内，仍可悬停、聚焦和滚动。管理预览的分区组通过 `groupRef` 同步保存的 `favoritesPercent`：`defaultLayout` 只决定首次布局，挂载后的保存值须经 `setLayout` 生效。首页分区组不受影响。
 
-非当前区域淡化时，其原有次要文字颜色需要局部补偿，标题和状态说明继续满足字体规范的 4.5:1 目标；不降低验收阈值，也不改变首页的语义色。窄窗口中，网站页与书签页的预览均排在最上方，网站页二级标签位于预览与管理内容之间，两页预览保持相同基线。
+非当前区域使用 `--preview-low-foreground`，局部映射导航文字、辅助文字和单色图标的语义色，不再整区淡化或补偿颜色。正文、辅助文字和状态说明在实际底色上均须满足字体规范的至少 4.5:1 目标；不降低验收阈值，也不改变首页的语义色。窄窗口中，网站页与书签页的预览均排在最上方，网站页二级标签位于预览与管理内容之间，两页预览保持相同基线。
+
+同组页面切换保留实例、分类及滚动，书签文件夹展开继续复用已有偏好；跨组预览交接规则见 [MOTION.md](MOTION.md#同级内容接替的统一实现)，不在此维护独立动效参数。
 
 内部 `previewMode` 允许分类选择、原生内部滚动和局部分区调整；分类选择与左侧网站管理共用一个临时分类 ID，右侧选择会进入网站管理。所有内容直接来自统一偏好，不保存预览副本。为检查新建分类，管理预览也显示空分类；首页仍隐藏空分类。
 

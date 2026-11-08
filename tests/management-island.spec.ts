@@ -97,8 +97,12 @@ async function openPage(page: Page, name: string, key: string) {
 }
 
 async function measure(page: Page, area: Area) {
+  await expect(page.locator(`[data-settings-page="${area}"]`)).toHaveAttribute(
+    'data-active',
+    'true',
+  );
   const island = page.locator(
-    `[data-settings-page="${area}"] .management-navigation-island`,
+    '.settings-management-preview .management-navigation-island',
   );
   await expect(island).toBeVisible();
   return island.evaluate((node) => {
@@ -130,9 +134,11 @@ async function measure(page: Page, area: Area) {
     const tabs = node.querySelector('[role=tablist]');
     const footer = node.querySelector('[data-sidebar=footer]');
     // Management column start: secondary tabs on sites, the scroll region on bookmarks.
-    const column = aside.parentElement!.querySelector<HTMLElement>(
-      '.settings-subnav, .settings-controls-scroll',
-    );
+    const column = aside
+      .closest('.settings-content')!
+      .querySelector<HTMLElement>(
+        '[data-settings-page][data-active=true] :is(.settings-subnav, .settings-controls-scroll)',
+      );
     return {
       island: box(node),
       aside: box(aside),
@@ -171,8 +177,12 @@ const ratio = (snapshot: Measured) =>
   snapshot.sites.height / (snapshot.sites.height + snapshot.bookmarks.height);
 
 async function emphasis(page: Page, area: Area) {
+  await expect(page.locator(`[data-settings-page="${area}"]`)).toHaveAttribute(
+    'data-active',
+    'true',
+  );
   return page
-    .locator(`[data-settings-page="${area}"] .management-navigation-island`)
+    .locator('.settings-management-preview .management-navigation-island')
     .evaluate((node) => {
       const opacity = (el: Element | null | undefined) =>
         el ? Number(getComputedStyle(el).opacity) : null;
@@ -188,7 +198,7 @@ async function emphasis(page: Page, area: Area) {
         ctx.fillStyle = css;
         ctx.fillRect(0, 0, 1, 1);
         const d = ctx.getImageData(0, 0, 1, 1).data;
-        return [d[0]!, d[1]!, d[2]!];
+        return [d[0]!, d[1]!, d[2]!, d[3]! / 255];
       };
       const luminance = (c: number[]) => {
         const [r, g, b] = c.map((v) => {
@@ -215,11 +225,20 @@ async function emphasis(page: Page, area: Area) {
       };
       const ratio = (el: Element | null | undefined) => {
         if (!el) return null;
-        const alpha = effective(el);
-        const text = rgb(getComputedStyle(el).color).map(
-          (c, i) => alpha * c + (1 - alpha) * background[i]!,
-        );
-        return Number(contrast(text, background).toFixed(2));
+        const layers: Element[] = [];
+        for (let n: Element | null = el; n && n !== node; n = n.parentElement)
+          layers.unshift(n);
+        let backing = background.slice(0, 3);
+        for (const layer of layers) {
+          const fill = rgb(getComputedStyle(layer).backgroundColor);
+          backing = backing.map(
+            (c, i) => fill[3]! * fill[i]! + (1 - fill[3]!) * c,
+          );
+        }
+        const color = rgb(getComputedStyle(el).color);
+        const alpha = effective(el) * color[3]!;
+        const text = backing.map((c, i) => alpha * color[i]! + (1 - alpha) * c);
+        return contrast(text, backing);
       };
       // First leaf text in each panel: a site name on sites, a folder name on bookmarks.
       const leaf = (panel: Element | undefined) =>
@@ -242,6 +261,17 @@ async function emphasis(page: Page, area: Area) {
         ariaHidden: panels.map((panel) => panel.getAttribute('aria-hidden')),
         pointerEvents: panels.map(
           (panel) => getComputedStyle(panel).pointerEvents,
+        ),
+        textContrasts: panels.flatMap((panel) =>
+          [...panel.querySelectorAll('*')]
+            .filter(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                [...el.childNodes].some(
+                  (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+                ),
+            )
+            .map((el) => ({ text: el.textContent, ratio: ratio(el) })),
         ),
         contrast: {
           sitesText: ratio(leaf(panels[0])),
@@ -366,7 +396,7 @@ test.describe('management previews', () => {
     );
     await openPage(page, '网站与分类', 'sites');
     const island = page.locator(
-      '[data-settings-page="sites"] .management-navigation-island',
+      '.settings-management-preview .management-navigation-island',
     );
     await expect
       .poll(() => island.evaluate((n) => n.getBoundingClientRect().width))
@@ -393,12 +423,12 @@ for (const theme of ['dark', 'light'] as const) {
     await openPage(page, '网站与分类', 'sites');
     const sitesPage = await emphasis(page, 'sites');
     await page
-      .locator('[data-settings-page="sites"]')
+      .locator('.settings-content')
       .screenshot({ path: `${output}/sites-${theme}.png` });
     await openPage(page, '书签', 'bookmarks');
     const bookmarksPage = await emphasis(page, 'bookmarks');
     await page
-      .locator('[data-settings-page="bookmarks"]')
+      .locator('.settings-content')
       .screenshot({ path: `${output}/bookmarks-${theme}.png` });
 
     for (const state of [sitesPage, bookmarksPage]) {
@@ -412,22 +442,40 @@ for (const theme of ['dark', 'light'] as const) {
       expect(state.pointerEvents).toEqual(['auto', 'auto']);
     }
     expect(sitesPage.sites).toBe(1);
-    expect(sitesPage.bookmarks).toBeCloseTo(0.8, 2);
+    expect(sitesPage.bookmarks).toBe(1);
     expect(sitesPage.muted).toEqual([false, true]);
-    expect(bookmarksPage.sites).toBeCloseTo(0.8, 2);
+    expect(bookmarksPage.sites).toBe(1);
     expect(bookmarksPage.bookmarks).toBe(1);
     expect(bookmarksPage.muted).toEqual([true, false]);
     // Both primary and secondary text follow the shared 4.5:1 target.
     for (const state of [sitesPage, bookmarksPage]) {
+      for (const text of state.textContrasts)
+        expect(text.ratio, text.text ?? '').toBeGreaterThanOrEqual(4.5);
       expect(state.contrast.sitesText).toBeGreaterThanOrEqual(4.5);
       expect(state.contrast.bookmarksText).toBeGreaterThanOrEqual(4.5);
       expect(state.contrast.bookmarksStatus).toBeGreaterThanOrEqual(4.5);
     }
     expect(sitesPage.contrast.bookmarksLabel).toBeGreaterThanOrEqual(4.5);
     expect(bookmarksPage.contrast.bookmarksLabel).toBeGreaterThanOrEqual(4.5);
+    // Hover does not restore emphasis; measure actual hover backing colors as well.
+    await page
+      .locator(
+        '.management-navigation-island [data-preview-muted] [data-sidebar=menu-button]',
+      )
+      .first()
+      .hover();
+    const hovered = await emphasis(page, 'bookmarks');
+    for (const text of hovered.textContrasts)
+      expect(text.ratio, text.text ?? '').toBeGreaterThanOrEqual(4.5);
+    expect(
+      bookmarksPage.contrast.sitesText! / sitesPage.contrast.sitesText!,
+    ).toBeLessThan(0.5);
+    expect(
+      sitesPage.contrast.bookmarksText! / bookmarksPage.contrast.bookmarksText!,
+    ).toBeLessThan(0.5);
     await writeFile(
       `${output}/emphasis-${theme}.json`,
-      JSON.stringify({ sitesPage, bookmarksPage }, null, 2),
+      JSON.stringify({ sitesPage, bookmarksPage, hovered }, null, 2),
     );
   });
 }
@@ -465,7 +513,7 @@ test('preview categories, folder linkage and partition scrolling keep working ar
   await enterSettings(page);
   await openPage(page, '网站与分类', 'sites');
   const sitesIsland = page.locator(
-    '[data-settings-page="sites"] .management-navigation-island',
+    '.settings-management-preview .management-navigation-island',
   );
   const frame = await sitesIsland.boundingBox();
   await sitesIsland.getByRole('tab', { name: '工作', exact: true }).click();
@@ -503,7 +551,7 @@ test('preview categories, folder linkage and partition scrolling keep working ar
 
   await openPage(page, '书签', 'bookmarks');
   const bookmarksIsland = page.locator(
-    '[data-settings-page="bookmarks"] .management-navigation-island',
+    '.settings-management-preview .management-navigation-island',
   );
   await bookmarksIsland.getByRole('tab', { name: '工作', exact: true }).click();
   await bookmarksIsland
@@ -532,11 +580,13 @@ test('secondary tabs leave the preview still, reduced motion removes its motion,
   await enterSettings(page);
   await openPage(page, '网站与分类', 'sites');
   const section = page.locator('[data-settings-page="sites"]');
-  const aside = section.locator('.management-preview');
+  const aside = page.locator(
+    '.settings-management-preview .management-preview',
+  );
   const start = await aside.boundingBox();
   await page.evaluate(() => {
     const node = document.querySelector<HTMLElement>(
-      '[data-settings-page="sites"] .management-preview',
+      '.settings-management-preview .management-preview',
     )!;
     const frames: number[][] = [];
     let running = true;
@@ -607,8 +657,8 @@ test('secondary tabs leave the preview still, reduced motion removes its motion,
     ] as const) {
       await openPage(page, name, area);
       const section = page.locator(`[data-settings-page="${area}"]`);
-      const preview = (await section
-        .locator('.management-preview')
+      const preview = (await page
+        .locator('.settings-management-preview .management-preview')
         .boundingBox())!;
       const controls = (await section
         .locator('.settings-subnav, .settings-controls-scroll')
@@ -621,7 +671,9 @@ test('secondary tabs leave the preview still, reduced motion removes its motion,
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
       islands.push(
-        (await section.locator('.management-navigation-island').boundingBox())!,
+        (await page
+          .locator('.settings-management-preview .management-navigation-island')
+          .boundingBox())!,
       );
     }
     for (const part of ['x', 'y', 'width', 'height'] as const)

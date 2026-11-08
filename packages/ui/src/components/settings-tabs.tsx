@@ -10,13 +10,11 @@ export function SettingsTabs({
   value,
   onChange,
   tabs,
-  aside,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   tabs: { id: string; label: string; content: ReactNode }[];
-  aside?: ReactNode;
 }) {
   const content = useContentSwitch(value);
   const list = useScrollEdges<HTMLDivElement>('x');
@@ -73,10 +71,7 @@ export function SettingsTabs({
   useLayoutEffect(() => () => animation.current?.cancel(), []);
   return (
     <Tabs value={value} onValueChange={onChange} className="settings-section">
-      {/* Secondary tabs belong to the management column, so an aside keeps the full content height. */}
-      <div
-        className={`settings-subpanels ${aside ? 'settings-appearance' : ''}`}
-      >
+      <div className="settings-subpanels">
         <div className="settings-subnav">
           <TabsList
             ref={list}
@@ -128,7 +123,6 @@ export function SettingsTabs({
             </TabsContent>
           ))}
         </div>
-        {aside}
       </div>
     </Tabs>
   );

@@ -88,6 +88,7 @@ test('management uses a persistent real island, bidirectional selection and safe
       .querySelector('.settings-panels-body')!
       .getBoundingClientRect();
     const right = node
+      .closest('.settings-content')!
       .querySelector('.management-preview')!
       .getBoundingClientRect();
     return {

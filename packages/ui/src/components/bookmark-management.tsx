@@ -34,7 +34,6 @@ import { usePreferences } from '../lib/use-preferences';
 import { BookmarkStatus } from './bookmark-status';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkDragTree } from './bookmark-drag-tree';
-import { NavigationIslandPreview } from './resource-sidebar';
 import { SidebarMenu } from './sidebar';
 import { ScrollArea } from './scroll-area';
 import { Button } from './button';
@@ -68,11 +67,17 @@ type Editor = {
   scope: string;
 };
 
-export function BookmarkManagement({ active }: { active: boolean }) {
+export function BookmarkManagement({
+  active,
+  location,
+  onLocation: setLocation,
+}: {
+  active: boolean;
+  location: string;
+  onLocation: (id: string) => void;
+}) {
   const bookmarks = useBookmarks();
   const [preferences, update] = usePreferences();
-  const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -209,7 +214,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
   }
   return (
     <div className="website-management bookmark-management">
-      <div className="settings-appearance">
+      <div className="flex min-h-0 flex-1 flex-col">
         <ScrollArea
           className="settings-controls-scroll"
           viewportProps={{ role: 'region', 'aria-label': '书签管理内容' }}
@@ -358,12 +363,6 @@ export function BookmarkManagement({ active }: { active: boolean }) {
             </BookmarkDragTree>
           </div>
         </ScrollArea>
-        <NavigationIslandPreview
-          category={category}
-          onCategory={setCategory}
-          onBookmarkFolder={setLocation}
-          activeArea="bookmarks"
-        />
       </div>
       <div role="status" aria-live="polite" className="management-notice">
         {notice}

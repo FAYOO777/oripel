@@ -207,7 +207,7 @@ for (const viewport of [
     });
     await selectPage(page, '网站与分类');
     const sitePreview = page
-      .locator('[data-settings-page="sites"]')
+      .locator('.settings-management-preview')
       .getByRole('complementary', { name: '导航岛预览', exact: true });
     const sites = await check(sitePreview, '导航岛预览', captions.sites);
     expect(sites.title).toEqual(appearance.title);
@@ -231,7 +231,7 @@ for (const viewport of [
     });
     await selectPage(page, '书签');
     const bookPreview = page
-      .locator('[data-settings-page="bookmarks"]')
+      .locator('.settings-management-preview')
       .getByRole('complementary', { name: '导航岛预览', exact: true });
     const bookmarks = await check(
       bookPreview,

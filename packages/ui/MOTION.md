@@ -66,6 +66,8 @@
 - 由 hook 根据 `displayed` 查找实际节点，不能把所有动画永久绑定到首次显示的面板。动画完成回调必须验证仍然属于当前动画，中断或卸载时取消旧动画。
 - 面板 `data-content-id` 使用稳定业务 ID，`data-active` 表示显示面板，容器 `data-content-phase` 表示阶段，便于统一回归及运行时诊断。
 - 隐藏面板和退出中的交互必须 inert；旧内容在退出阶段仍可见，但不能继续操作。退出、进入不重建实时预览，不重置表单、列表滚动或偏好。
+- 同组预览稳定：外观 ↔ 欢迎语共用 HomePreview，网站与分类 ↔ 书签共用 NavigationIslandPreview。只交接标题与左侧内容，预览脱离面板动画祖先，组内保持实际视觉透明度、DOM、几何与内部状态；管理区域强调在 displayed 页交接时更新，不跟随目标或悬停。
+- 跨组预览交接：个性化 ↔ 内容管理，以及进入或离开常规时，旧预览随旧内容淡出，新预览随新内容淡入。两组都跟随同一个 useContentSwitch 的实际动画时长、曲线、document timeline 与 startTime；反向从当前透明度续接，不增加计时器或第二个切换状态机。隐藏后保留实例，退出及隐藏期间沿用 inert 保护，reduced-motion 立即收敛。
 - 同一页面内修改设置值、背景或数据不得重启标签转场。页面大小变化不能动画到错误面板，不能新增根文档滚动条。
 
 网站分类的单承载层实现具有方向、滚动复位及中点替换要求，保留其现有实现；与设置共享时间参数和“先退后进”的语义，不为形式统一而替换成多面板结构。
@@ -104,6 +106,8 @@ pnpm exec playwright show-report playwright-report/motion
 
 1. `expectContentHandoff` / `observeContentMotion`：暂停真实应用创建的面板动画，定位退出与进入中点。验证 effect 的实际目标就是显示面板、opacity 约 0.5、阶段／时长／曲线正确、一次只显示一个面板，完成后释放动画。可手动推进中断、反向、数据更新与 reduced-motion，不依赖固定睡眠。
 2. `recordContentHandoff`：不拦截或暂停动画，以 rAF 记录自然运行过程。验证退出与进入都实际经过中间透明度，而不是只验证“动画对象存在”或最终内容正确。日志附在 Playwright 测试结果中。
+
+`tests/settings-preview-handoff.spec.ts` 补充两组稳定性、跨组／常规交接及快速改选，使用自然 rAF 采样并累乘所有预览祖先的 opacity；不能仅凭内部 opacity=1 或 DOM 未重建认定视觉稳定。
 
 真实指针使用 Locator.click，键盘使用 focus / press。Radix TabsTrigger 的鼠标激活依赖 mousedown，单独调用 HTMLElement.click() 不能证明标签切换发生。所有用例必须同时核对目标选中状态、显示面板 ID 和真实中间态，避免空跑通过。
 

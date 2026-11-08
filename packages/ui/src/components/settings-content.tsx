@@ -20,6 +20,7 @@ import {
   type BackgroundUpdate,
 } from '@fff/core/background';
 import { HomePreview } from './home-preview';
+import { NavigationIslandPreview } from './resource-sidebar';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
 import { LayoutPicker } from './layout-picker';
@@ -112,6 +113,61 @@ export function SettingsNavigation({
   );
 }
 
+// A shared surface follows the displayed panel's animation, never a separate clock.
+function previewGroup(page: SettingsPage) {
+  return page === 'appearance' || page === 'greeting'
+    ? 'personal'
+    : page === 'sites' || page === 'bookmarks'
+      ? 'management'
+      : null;
+}
+
+function usePreviewHandoff(
+  group: 'personal' | 'management',
+  page: SettingsPage,
+  content: ReturnType<typeof useContentSwitch<SettingsPage>>,
+) {
+  const { phase, getAnimation } = content;
+  const displayed = previewGroup(content.displayed) === group;
+  const target = previewGroup(page) === group;
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previewAnimation = useRef<Animation | null>(null);
+  const previewWasVisible = useRef(displayed);
+  useLayoutEffect(() => {
+    const node = previewRef.current;
+    if (!node) return;
+    const from = previewAnimation.current
+      ? Number(getComputedStyle(node).opacity)
+      : previewWasVisible.current
+        ? 1
+        : 0;
+    previewAnimation.current?.cancel();
+    previewAnimation.current = null;
+    previewWasVisible.current = displayed;
+    const primary = getAnimation();
+    const to = displayed && !(phase === 'exiting' && !target) ? 1 : 0;
+    node.style.opacity = String(to);
+    if (!displayed || !primary?.effect || from === to) return;
+    const follower = node.animate(
+      [{ opacity: from }, { opacity: to }],
+      primary.effect.getTiming(),
+    );
+    previewAnimation.current = follower;
+    // Both effects use the primary panel's document timeline and start time.
+    // Reading the current pose before cancellation also preserves reversals.
+    Promise.all([primary.ready, follower.ready])
+      .then(() => {
+        if (previewAnimation.current === follower && primary.startTime !== null)
+          follower.startTime = primary.startTime;
+      })
+      .catch(() => {
+        /* A newer page transition cancelled this pair. */
+      });
+  }, [page, content.displayed, target, displayed, phase, getAnimation]);
+  useLayoutEffect(() => () => previewAnimation.current?.cancel(), []);
+  return previewRef;
+}
+
 export function SettingsContent({
   page,
   active,
@@ -143,7 +199,6 @@ export function SettingsContent({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const content = useContentSwitch(page);
-  const { getAnimation: getContentAnimation } = content;
   const [generalVisited, setGeneralVisited] = useState(false);
   if (page === 'general' && !generalVisited) setGeneralVisited(true);
   const [sitesVisited, setSitesVisited] = useState(false);
@@ -154,51 +209,17 @@ export function SettingsContent({
   const personalPage = page === 'appearance' || page === 'greeting';
   const personalDisplayed =
     content.displayed === 'appearance' || content.displayed === 'greeting';
-  const previewRef = useRef<HTMLDivElement>(null);
-  const previewAnimation = useRef<Animation | null>(null);
-  const previewWasVisible = useRef(personalDisplayed);
-  useLayoutEffect(() => {
-    const node = previewRef.current;
-    if (!node) return;
-    const from = previewAnimation.current
-      ? Number(getComputedStyle(node).opacity)
-      : previewWasVisible.current
-        ? 1
-        : 0;
-    previewAnimation.current?.cancel();
-    previewAnimation.current = null;
-    previewWasVisible.current = personalDisplayed;
-    const primary = getContentAnimation();
-    const to =
-      personalDisplayed && !(content.phase === 'exiting' && !personalPage)
-        ? 1
-        : 0;
-    node.style.opacity = String(to);
-    if (!personalDisplayed || !primary?.effect || from === to) return;
-    const follower = node.animate(
-      [{ opacity: from }, { opacity: to }],
-      primary.effect.getTiming(),
-    );
-    previewAnimation.current = follower;
-    // Both effects use the primary panel's document timeline and start time.
-    // Reading the current pose before cancellation also preserves reversals.
-    Promise.all([primary.ready, follower.ready])
-      .then(() => {
-        if (previewAnimation.current === follower && primary.startTime !== null)
-          follower.startTime = primary.startTime;
-      })
-      .catch(() => {
-        /* A newer page transition cancelled this pair. */
-      });
-  }, [
-    page,
-    personalPage,
-    personalDisplayed,
-    content.displayed,
-    content.phase,
-    getContentAnimation,
-  ]);
-  useLayoutEffect(() => () => previewAnimation.current?.cancel(), []);
+  const managementPage = page === 'sites' || page === 'bookmarks';
+  const managementDisplayed =
+    content.displayed === 'sites' || content.displayed === 'bookmarks';
+  const previewRef = usePreviewHandoff('personal', page, content);
+  const managementPreviewRef = usePreviewHandoff('management', page, content);
+  const [managementVisited, setManagementVisited] = useState(false);
+  if (visible && managementPage && !managementVisited)
+    setManagementVisited(true);
+  const [managementCategory, setManagementCategory] = useState('');
+  const [managementTab, setManagementTab] = useState('categories');
+  const [bookmarkLocation, setBookmarkLocation] = useState('');
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
   useEffect(() => {
     if (active && content.displayed === page && content.phase === 'idle')
@@ -262,7 +283,9 @@ export function SettingsContent({
               className={
                 item.id === 'appearance' || item.id === 'greeting'
                   ? 'settings-page-body settings-appearance settings-personalization-controls'
-                  : 'settings-page-body'
+                  : item.id === 'sites' || item.id === 'bookmarks'
+                    ? 'settings-page-body settings-appearance settings-management-controls'
+                    : 'settings-page-body'
               }
             >
               {item.id === 'appearance' || item.id === 'greeting' ? (
@@ -312,6 +335,10 @@ export function SettingsContent({
                     }
                   >
                     <WebsiteManagement
+                      viewing={managementCategory}
+                      onViewing={setManagementCategory}
+                      tab={managementTab}
+                      onTabChange={setManagementTab}
                       active={
                         active &&
                         page === 'sites' &&
@@ -331,6 +358,8 @@ export function SettingsContent({
                     }
                   >
                     <BookmarkManagement
+                      location={bookmarkLocation}
+                      onLocation={setBookmarkLocation}
                       active={
                         active &&
                         page === 'bookmarks' &&
@@ -378,7 +407,7 @@ export function SettingsContent({
         ))}
       <div
         ref={previewRef}
-        className="settings-appearance settings-personalization-preview"
+        className="settings-appearance settings-shared-preview settings-personalization-preview"
         data-visible={personalDisplayed}
         aria-hidden={!personalPage || !personalDisplayed || undefined}
         inert={
@@ -394,6 +423,31 @@ export function SettingsContent({
           />
         ) : (
           <aside className="settings-preview" aria-label="首页预览" />
+        )}
+      </div>
+      <div
+        ref={managementPreviewRef}
+        className="settings-appearance settings-shared-preview settings-management-preview"
+        data-visible={managementDisplayed}
+        aria-hidden={!managementPage || !managementDisplayed || undefined}
+        inert={
+          !managementPage || !managementDisplayed || content.phase === 'exiting'
+        }
+      >
+        {managementVisited && (
+          <NavigationIslandPreview
+            category={managementCategory}
+            onCategory={(id) => {
+              setManagementCategory(id);
+              if (content.displayed === 'sites') setManagementTab('websites');
+            }}
+            {...(content.displayed === 'bookmarks'
+              ? { onBookmarkFolder: setBookmarkLocation }
+              : {})}
+            activeArea={
+              content.displayed === 'bookmarks' ? 'bookmarks' : 'sites'
+            }
+          />
         )}
       </div>
     </div>
