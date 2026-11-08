@@ -362,6 +362,7 @@ export function BookmarkManagement({ active }: { active: boolean }) {
           category={category}
           onCategory={setCategory}
           onBookmarkFolder={setLocation}
+          activeArea="bookmarks"
         />
       </div>
       <div role="status" aria-live="polite" className="management-notice">

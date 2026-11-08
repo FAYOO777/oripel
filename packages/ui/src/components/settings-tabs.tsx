@@ -73,34 +73,35 @@ export function SettingsTabs({
   useLayoutEffect(() => () => animation.current?.cancel(), []);
   return (
     <Tabs value={value} onValueChange={onChange} className="settings-section">
-      <div className="settings-subnav">
-        <TabsList
-          ref={list}
-          variant="line"
-          aria-label={label}
-          className="settings-tab-list nav-scroll relative max-w-full justify-start gap-1 overflow-x-auto overflow-y-hidden p-0"
-          data-axis="x"
-        >
-          <span
-            ref={pill}
-            aria-hidden="true"
-            data-settings-indicator=""
-            className="pointer-events-none absolute inset-y-0 left-0 rounded-lg bg-sidebar-accent"
-          />
-          {tabs.map((tab) => (
-            <TabsTrigger
-              key={tab.id}
-              value={tab.id}
-              className="settings-tab-trigger z-10 h-full flex-none shrink-0 rounded-lg border-0 px-2.5 type-label after:hidden"
-            >
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </div>
+      {/* Secondary tabs belong to the management column, so an aside keeps the full content height. */}
       <div
         className={`settings-subpanels ${aside ? 'settings-appearance' : ''}`}
       >
+        <div className="settings-subnav">
+          <TabsList
+            ref={list}
+            variant="line"
+            aria-label={label}
+            className="settings-tab-list nav-scroll relative max-w-full justify-start gap-1 overflow-x-auto overflow-y-hidden p-0"
+            data-axis="x"
+          >
+            <span
+              ref={pill}
+              aria-hidden="true"
+              data-settings-indicator=""
+              className="pointer-events-none absolute inset-y-0 left-0 rounded-lg bg-sidebar-accent"
+            />
+            {tabs.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                className="settings-tab-trigger z-10 h-full flex-none shrink-0 rounded-lg border-0 px-2.5 type-label after:hidden"
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
         <div
           className="settings-panels-body"
           data-content-phase={content.phase}

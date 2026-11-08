@@ -798,8 +798,26 @@
 }
 .settings-subpanels {
   position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+}
+.settings-subpanels:not(.settings-appearance) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Secondary tabs share the management column; the preview spans the full height. */
+.settings-subpanels > .settings-subnav {
+  grid-column: 1;
+  grid-row: 1;
+}
+.settings-subpanels > .settings-panels-body {
+  grid-column: 1;
+  grid-row: 2;
+}
+.settings-subpanels > .management-preview {
+  grid-column: 2;
+  grid-row: 1 / -1;
 }
 .settings-panels-body {
   position: relative;
@@ -1057,6 +1075,19 @@
   background: var(--sidebar);
   color: var(--sidebar-foreground);
 }
+/* The inactive management area is only lighter; it stays hoverable and focusable. */
+.management-navigation-island [data-preview-muted] {
+  opacity: 0.8;
+}
+/* Compensate secondary text before compositing the whole area: an already
+   muted label/status must remain readable when its surrounding area fades. */
+.management-navigation-island [data-preview-muted] .text-muted-foreground {
+  color: color-mix(
+    in srgb,
+    var(--muted-foreground) 60%,
+    var(--sidebar-foreground)
+  );
+}
 .settings-controls-scroll {
   flex: 1;
   min-height: 0;
@@ -1195,6 +1226,21 @@
     grid-row: 1;
     height: clamp(300px, 42svh, 420px);
     padding: 16px 20px;
+  }
+  .settings-subpanels.settings-appearance {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .settings-subpanels > .settings-subnav {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .settings-subpanels > .management-preview {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .settings-subpanels > .settings-panels-body {
+    grid-column: 1;
+    grid-row: 3;
   }
 }
 @media (max-width: 767px) {

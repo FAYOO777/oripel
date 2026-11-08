@@ -120,6 +120,7 @@ export function WebsiteManagement({ active }: { active: boolean }) {
           <NavigationIslandPreview
             category={category}
             onCategory={manageCategory}
+            activeArea="sites"
           />
         }
         tabs={[

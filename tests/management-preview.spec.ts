@@ -81,16 +81,19 @@ test('management uses a persistent real island, bidirectional selection and safe
   const frame = preview(page).locator('.management-navigation-island');
   await expect(frame).toBeVisible();
   const geometry = await manager(page).evaluate((node) => {
-    const left = node
+    const column = node
+      .querySelector('.settings-subnav')!
+      .getBoundingClientRect();
+    const body = node
       .querySelector('.settings-panels-body')!
       .getBoundingClientRect();
     const right = node
       .querySelector('.management-preview')!
       .getBoundingClientRect();
     return {
-      ratio: left.width / (left.width + right.width),
-      aligned: left.top === right.top,
-      left: left.right,
+      ratio: body.width / (body.width + right.width),
+      aligned: column.top === right.top,
+      left: body.right,
       right: right.left,
     };
   });

@@ -17,6 +17,7 @@ import {
 } from '@fff/core/navigation';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
 import { Settings2 } from 'lucide-react';
+import { useGroupRef } from 'react-resizable-panels';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
 import {
@@ -214,6 +215,9 @@ function FavoritePanels({
   );
 }
 
+// The management page's own area in its preview; the other area is only lightened.
+export type ManagementArea = 'sites' | 'bookmarks';
+
 function ResourceNavigation({
   navigationRef,
   footer,
@@ -225,6 +229,7 @@ function ResourceNavigation({
   onViewing,
   onManageSites,
   previewMode = false,
+  previewArea,
   onBookmarkFolder,
 }: {
   navigationRef: Ref<HTMLDivElement>;
@@ -237,6 +242,7 @@ function ResourceNavigation({
   onViewing: (value: string) => void;
   onManageSites: () => void;
   previewMode?: boolean;
+  previewArea?: ManagementArea;
   onBookmarkFolder?: (id: string) => void;
 }) {
   const { setOpenMobile } = useSidebar();
@@ -263,6 +269,16 @@ function ResourceNavigation({
   const instanceId = useId();
   const favoritesId = previewMode ? `${instanceId}-favorites` : 'favorites';
   const bookmarksId = previewMode ? `${instanceId}-bookmarks` : 'bookmarks';
+  const percent = navigation.favoritesPercent ?? 60;
+  const split = useGroupRef();
+  useLayoutEffect(() => {
+    // defaultLayout only seeds the first layout; a mounted preview follows later saved splits.
+    if (previewMode)
+      split.current?.setLayout({
+        [favoritesId]: percent,
+        [bookmarksId]: 100 - percent,
+      });
+  }, [split, previewMode, favoritesId, bookmarksId, percent]);
 
   return (
     <>
@@ -310,11 +326,12 @@ function ResourceNavigation({
               />
             )}
             <ResizablePanelGroup
+              groupRef={split}
               orientation="vertical"
               className="min-h-0 flex-1"
               defaultLayout={{
-                [favoritesId]: navigation.favoritesPercent ?? 60,
-                [bookmarksId]: 100 - (navigation.favoritesPercent ?? 60),
+                [favoritesId]: percent,
+                [bookmarksId]: 100 - percent,
               }}
               onLayoutChanged={(layout, meta) => {
                 if (!previewMode && meta.isUserInteraction)
@@ -336,6 +353,9 @@ function ResourceNavigation({
                 id={favoritesId}
                 defaultSize="60%"
                 minSize={previewMode ? 60 : 120}
+                data-preview-muted={
+                  previewMode && previewArea === 'bookmarks' ? '' : undefined
+                }
               >
                 {categories.length ? (
                   <FavoritePanels
@@ -373,6 +393,9 @@ function ResourceNavigation({
                 id={bookmarksId}
                 defaultSize="40%"
                 minSize={previewMode ? 80 : 140}
+                data-preview-muted={
+                  previewMode && previewArea === 'sites' ? '' : undefined
+                }
               >
                 <section
                   ref={bookmarksRef}
@@ -452,10 +475,12 @@ export function NavigationIslandPreview({
   category,
   onCategory,
   onBookmarkFolder,
+  activeArea,
 }: {
   category: string;
   onCategory: (id: string) => void;
   onBookmarkFolder?: (id: string) => void;
+  activeArea: ManagementArea;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -473,6 +498,7 @@ export function NavigationIslandPreview({
       <div className="management-navigation-island" data-slot="sidebar-inner">
         <ResourceNavigation
           previewMode
+          previewArea={activeArea}
           {...(onBookmarkFolder ? { onBookmarkFolder } : {})}
           navigationRef={navigationRef}
           settings={false}

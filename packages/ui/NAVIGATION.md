@@ -26,7 +26,9 @@ CategoryTabs 在现有胶囊 TabsTrigger 上使用指针事件排序：移动不
 
 ## 分区和滚动
 
-分类栏位于 Resizable Group 之外。60%／40% 只分配两个内容区，品牌、分类栏和固定设置按钮不参与计算；保留网站 120px、书签 140px 的最小高度。采用库提供的 onLayoutChanged 和 isUserInteraction，只在用户完成鼠标／键盘调整后保存 requestedLayout；临时尺寸约束和初次挂载不覆盖用户比例。极端请求限制在 1%–99%，实际显示仍受像素最小高度约束。
+分类栏位于 Resizable Group 之外。60%／40% 只分配两个内容区，品牌、分类栏和固定设置按钮不参与计算；保留网站 120px、书签 140px 的最小高度。管理页的导航岛预览是独立分区组，按同一 `favoritesPercent` 初始化，挂载后的保存值变化也经 `setLayout` 同步；首页分区规则不变。采用库提供的 onLayoutChanged 和 isUserInteraction，只在用户完成鼠标／键盘调整后保存 requestedLayout；临时尺寸约束和初次挂载不覆盖用户比例。极端请求限制在 1%–99%，实际显示仍受像素最小高度约束。
+
+待复核：真实首页在另一标签调整分区后，已打开首页的实际几何是否即时跟随。此项与本轮已验证的管理预览同步分开记录，暂不扩展修改首页的分区状态机。
 
 useScrollEdges 观察真实 scrollTop／scrollLeft、scrollHeight／scrollWidth、clientHeight／clientWidth，更新 data-before／data-after。ResizeObserver 监听视口和子内容，MutationObserver 处理内容节点变化；字体、文件夹和窗口尺寸变化都会重新计算。CSS mask-image 仅施加在网站列表、书签滚动区和分类栏上，12px 轻微渐隐随真实溢出状态切换；无溢出时 mask 为 none。
 
