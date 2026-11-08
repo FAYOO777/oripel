@@ -1,5 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Bookmark, Globe, Palette, SlidersHorizontal } from 'lucide-react';
+import {
+  Bookmark,
+  Globe,
+  Palette,
+  SlidersHorizontal,
+  MessageSquare,
+} from 'lucide-react';
 import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
 import type { GreetingSettings } from '@fff/core/greeting';
 import {
@@ -42,12 +48,16 @@ import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';
 
-export type SettingsPage = 'appearance' | 'sites' | 'bookmarks' | 'general';
+export type SettingsPage =
+  'appearance' | 'greeting' | 'sites' | 'bookmarks' | 'general';
 
 const sections = [
   {
     label: '个性化',
-    items: [{ id: 'appearance', label: '外观', icon: Palette }],
+    items: [
+      { id: 'appearance', label: '外观', icon: Palette },
+      { id: 'greeting', label: '欢迎语', icon: MessageSquare },
+    ],
   },
   {
     label: '内容管理',
@@ -133,8 +143,10 @@ export function SettingsContent({
   const [previewVisited, setPreviewVisited] = useState(false);
   if (page === 'sites' && !sitesVisited) setSitesVisited(true);
   if (page === 'bookmarks' && !bookmarksVisited) setBookmarksVisited(true);
-  if (visible && page === 'appearance' && !previewVisited)
-    setPreviewVisited(true);
+  const personalPage = page === 'appearance' || page === 'greeting';
+  const personalDisplayed =
+    content.displayed === 'appearance' || content.displayed === 'greeting';
+  if (visible && personalPage && !previewVisited) setPreviewVisited(true);
   useEffect(() => {
     if (active && content.displayed === page && content.phase === 'idle')
       ref.current
@@ -193,120 +205,143 @@ export function SettingsContent({
                 返回首页
               </Button>
             </header>
-            {item.id === 'appearance' ? (
-              <div className="settings-appearance">
+            <div
+              className={
+                item.id === 'appearance' || item.id === 'greeting'
+                  ? 'settings-page-body settings-appearance settings-personalization-controls'
+                  : 'settings-page-body'
+              }
+            >
+              {item.id === 'appearance' || item.id === 'greeting' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
                   viewportProps={{
                     className: 'settings-appearance-controls',
                     role: 'region',
-                    'aria-label': '外观设置内容',
+                    'aria-label':
+                      item.id === 'appearance'
+                        ? '外观设置内容'
+                        : '欢迎语设置内容',
                   }}
                 >
                   <div className="space-y-10">
-                    <ThemePicker
-                      mode={preferences.themeMode}
-                      onChange={onThemeChange}
-                    />
-                    <LayoutPicker
-                      layout={preferences.layout}
-                      onChange={onLayoutChange}
-                    />
-                    <BackgroundPicker
-                      background={backgroundSettings(preferences)}
-                      active={visible && page === 'appearance'}
-                      onChange={onBackgroundChange}
-                    />
-                    <GreetingPicker
-                      settings={preferences.greetingSettings}
-                      onChange={onGreetingChange}
-                    />
+                    {item.id === 'appearance' ? (
+                      <>
+                        <ThemePicker
+                          mode={preferences.themeMode}
+                          onChange={onThemeChange}
+                        />
+                        <LayoutPicker
+                          layout={preferences.layout}
+                          onChange={onLayoutChange}
+                        />
+                        <BackgroundPicker
+                          background={backgroundSettings(preferences)}
+                          active={visible && page === 'appearance'}
+                          onChange={onBackgroundChange}
+                        />
+                      </>
+                    ) : (
+                      <GreetingPicker
+                        settings={preferences.greetingSettings}
+                        onChange={onGreetingChange}
+                      />
+                    )}
                   </div>
                 </ScrollArea>
-                {previewVisited ? (
-                  <HomePreview
-                    preferences={preferences}
-                    category={previewCategory}
-                    wallpaperUrl={wallpaperUrl}
-                    {...(backgroundScene ? { backgroundScene } : {})}
-                  />
-                ) : (
-                  <aside className="settings-preview" aria-label="首页预览" />
-                )}
-              </div>
-            ) : item.id === 'sites' ? (
-              sitesVisited && (
-                <Suspense
-                  fallback={
-                    <div className="settings-page-scroll text-sm text-muted-foreground">
-                      正在打开管理页面…
-                    </div>
-                  }
-                >
-                  <WebsiteManagement
-                    active={
-                      active &&
-                      page === 'sites' &&
-                      content.displayed === 'sites' &&
-                      content.phase === 'idle'
+              ) : item.id === 'sites' ? (
+                sitesVisited && (
+                  <Suspense
+                    fallback={
+                      <div className="settings-page-scroll text-sm text-muted-foreground">
+                        正在打开管理页面…
+                      </div>
                     }
-                  />
-                </Suspense>
-              )
-            ) : item.id === 'bookmarks' ? (
-              bookmarksVisited && (
-                <Suspense
-                  fallback={
-                    <p className="p-8 text-sm text-muted-foreground">
-                      正在加载书签管理…
-                    </p>
-                  }
-                >
-                  <BookmarkManagement
-                    active={
-                      active &&
-                      page === 'bookmarks' &&
-                      content.displayed === 'bookmarks' &&
-                      content.phase === 'idle'
-                    }
-                  />
-                </Suspense>
-              )
-            ) : (
-              generalVisited && (
-                <Suspense
-                  fallback={
-                    <p className="p-8 text-sm text-muted-foreground">
-                      正在打开数据管理…
-                    </p>
-                  }
-                >
-                  <section
-                    className="flex items-start justify-between gap-6 px-6 pt-6 md:px-8 md:pt-8"
-                    aria-label="搜索设置"
                   >
-                    <div className="space-y-2">
-                      <Label htmlFor="online-suggestions">在线搜索建议</Label>
-                      <p
-                        id="online-suggestions-description"
-                        className="text-sm leading-6 text-muted-foreground"
-                      >
-                        开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。
-                      </p>
-                    </div>
-                    <Switch
-                      id="online-suggestions"
-                      aria-describedby="online-suggestions-description"
-                      checked={preferences.onlineSuggestions}
-                      onCheckedChange={onOnlineSuggestionsChange}
+                    <WebsiteManagement
+                      active={
+                        active &&
+                        page === 'sites' &&
+                        content.displayed === 'sites' &&
+                        content.phase === 'idle'
+                      }
                     />
-                  </section>
-                  <DataManagement />
-                </Suspense>
-              )
-            )}
+                  </Suspense>
+                )
+              ) : item.id === 'bookmarks' ? (
+                bookmarksVisited && (
+                  <Suspense
+                    fallback={
+                      <p className="p-8 text-sm text-muted-foreground">
+                        正在加载书签管理…
+                      </p>
+                    }
+                  >
+                    <BookmarkManagement
+                      active={
+                        active &&
+                        page === 'bookmarks' &&
+                        content.displayed === 'bookmarks' &&
+                        content.phase === 'idle'
+                      }
+                    />
+                  </Suspense>
+                )
+              ) : (
+                generalVisited && (
+                  <Suspense
+                    fallback={
+                      <p className="p-8 text-sm text-muted-foreground">
+                        正在打开数据管理…
+                      </p>
+                    }
+                  >
+                    <section
+                      className="flex items-start justify-between gap-6 px-6 pt-6 md:px-8 md:pt-8"
+                      aria-label="搜索设置"
+                    >
+                      <div className="space-y-2">
+                        <Label htmlFor="online-suggestions">在线搜索建议</Label>
+                        <p
+                          id="online-suggestions-description"
+                          className="text-sm leading-6 text-muted-foreground"
+                        >
+                          开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。
+                        </p>
+                      </div>
+                      <Switch
+                        id="online-suggestions"
+                        aria-describedby="online-suggestions-description"
+                        checked={preferences.onlineSuggestions}
+                        onCheckedChange={onOnlineSuggestionsChange}
+                      />
+                    </section>
+                    <DataManagement />
+                  </Suspense>
+                )
+              )}
+            </div>
           </section>
         ))}
+      <div
+        className="settings-appearance settings-personalization-preview"
+        data-visible={personalDisplayed}
+        aria-hidden={!personalPage || !personalDisplayed || undefined}
+        inert={
+          !personalPage || !personalDisplayed || content.phase === 'exiting'
+        }
+      >
+        {previewVisited ? (
+          <HomePreview
+            preferences={preferences}
+            category={previewCategory}
+            wallpaperUrl={wallpaperUrl}
+            {...(backgroundScene ? { backgroundScene } : {})}
+          />
+        ) : (
+          <aside className="settings-preview" aria-label="首页预览" />
+        )}
+      </div>
     </div>
   );
 }

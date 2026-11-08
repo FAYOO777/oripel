@@ -475,7 +475,7 @@ for (const viewport of [
     const section = page.locator('#settings-page-appearance');
     const columns = section.locator('.settings-appearance');
     const left = columns.locator('.settings-controls-scroll');
-    const right = section.getByRole('complementary', {
+    const right = page.getByRole('complementary', {
       name: '首页预览',
       exact: true,
     });

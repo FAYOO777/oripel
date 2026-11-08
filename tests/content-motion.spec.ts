@@ -17,14 +17,16 @@ test.beforeEach(async ({ page }) => {
 });
 
 // Appearance is one scrolling page now. Exercise the same handoff contract on
-// three real primary pages; website/category secondary tabs are covered below.
+// four representative primary pages; website/category secondary tabs are covered below.
 const transitionPages = {
   appearance: '外观',
+  greeting: '欢迎语',
   sites: '网站与分类',
   general: '常规',
 };
 const settingsPages = {
   appearance: '外观',
+  greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
   general: '常规',

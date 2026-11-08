@@ -311,7 +311,7 @@ export function HomePreview({
           </AspectRatio>
         </div>
         <p id={descriptionId} className="preview-description mt-3">
-          外观实时同步 · 不可操作
+          设置实时同步 · 不可操作
         </p>
       </div>
     </aside>

@@ -6,7 +6,7 @@
 
 - `packages/core/src/greeting.ts`：偏好解析、每日文案选择、时段／生日／元旦检测、文案组合与验证。
 - `packages/ui/src/lib/use-daily-greeting.ts`：每日运行状态、跨标签同步、点缀消费与页面级刷新保持。
-- `packages/ui/src/components/greeting-picker.tsx`：外观设置中的欢迎语编辑。
+- `packages/ui/src/components/greeting-picker.tsx`：「个性化 → 欢迎语」一级设置页中的欢迎语编辑，与外观页复用稳定的首页预览。
 - `packages/ui/src/components/home-canvas.tsx`、`start-page.tsx`、`home-preview.tsx`：首页与预览的文案及日期渲染。
 - `tests/greeting-settings.spec.ts`：功能与边界回归。
 
@@ -78,3 +78,9 @@
 后台可见性、同时开标签、刷新恢复、时区变化、闰日生日、无效草稿、未知字段保留等实现边界由开发会话统一制定一致策略并测试；遇到真正影响产品方向的冲突再交回讨论，不把低影响技术选择逐项变成用户选择题。
 
 固定欢迎语的历史实验见 [评估任务](../../docs/archive/opencode-evaluation-2026-10-20/tasks.md#t4-原始任务) 与 [归档说明](../../docs/archive/opencode-evaluation-2026-10-20/README.md)。实验未合入正式产品，不作为动态欢迎语已实现或已验收的证据。
+
+## 设置页面拆分（2026-11-08）
+
+整组 GreetingPicker 从外观移到一级「欢迎语」，仍使用原有回调、校验、草稿、自动保存与跨标签同步通道；不复制业务逻辑。外观保留主题、背景／壁纸及导航岛／搜索岛宽度，不拆布局或个人资料页面。两页共享同一个持续挂载的 HomePreview，预览不消费每日点缀；标题焦点、导航 aria-controls、隐藏面板 inert 和内容切换沿用现有机制。
+
+生日月／日继续使用共享 Select，保留深浅主题展开态、键盘／滚动、焦点返回及未完成选择的草稿行为。「显示日期」及其偏好字段本轮完整保留，仍是 [路线图](../../docs/ROADMAP.md#设置与欢迎语首版待体验) 中的后续删除候选，本次拆分不代表决定实施删除。

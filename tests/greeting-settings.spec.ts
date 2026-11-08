@@ -10,7 +10,8 @@ import {
   resolveGreeting,
 } from '../packages/core/src/greeting';
 import { createPreferencesStore } from '../packages/core/src/preferences-storage';
-import { enterSettings, returnHome } from './settings-helpers';
+import { returnHome } from './settings-helpers';
+import { greetingControls, openGreetingSettings } from './greeting-helpers';
 
 // Deterministic runner zone: day-key and accent boundaries are compared with
 // device-local dates (Asia/Shanghai), matching the documented contract.
@@ -26,16 +27,6 @@ const homeDate = (page: Page) =>
 const searchInput = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
 const DAILY_TEXT = /^(欢迎回来。|今天想做点什么？|新的一页。)$/;
-
-async function openGreetingSettings(page: Page) {
-  await enterSettings(page);
-  await page
-    .getByRole('region', { name: '欢迎语', exact: true })
-    .scrollIntoViewIfNeeded();
-  await expect(
-    page.getByRole('region', { name: '欢迎语', exact: true }),
-  ).toBeVisible();
-}
 
 async function chooseBirthday(
   page: Page,
@@ -866,7 +857,7 @@ test('an unset birthday can be picked step by step, changed and cleared', async 
     birthday: { month: 1, day: 31 },
   });
   await openGreetingSettings(page);
-  const region = page.getByRole('region', { name: '欢迎语', exact: true });
+  const region = greetingControls(page);
   const month = region.getByLabel('生日月份', { exact: true });
   const day = region.getByLabel('生日日期', { exact: true });
   await expect(month).toHaveText('1 月');

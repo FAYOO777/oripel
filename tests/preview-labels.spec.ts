@@ -8,7 +8,7 @@ import {
 import { waitForSettings } from './settings-helpers';
 
 const captions = {
-  appearance: '外观实时同步 · 不可操作',
+  appearance: '设置实时同步 · 不可操作',
   sites: '可切换分类 · 其他入口仅展示',
   bookmarks: '可切换分类、展开文件夹 · 其他入口仅展示',
 };
