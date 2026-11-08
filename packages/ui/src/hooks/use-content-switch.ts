@@ -23,6 +23,9 @@ export function useContentSwitch<T extends string>(target: T) {
     return callback;
   }, []);
   const animation = useRef<{ id: T; value: Animation } | null>(null);
+  // Stable shared surfaces can follow this animation's timing and timeline
+  // without owning a second transition state machine.
+  const getAnimation = useCallback(() => animation.current?.value ?? null, []);
   const [state, setState] = useState({
     active: target,
     target,
@@ -62,5 +65,10 @@ export function useContentSwitch<T extends string>(target: T) {
     };
   }, [state, reduce]);
   useLayoutEffect(() => () => animation.current?.value.cancel(), []);
-  return { panelRef, displayed: state.active, phase: state.phase };
+  return {
+    panelRef,
+    displayed: state.active,
+    phase: state.phase,
+    getAnimation,
+  };
 }

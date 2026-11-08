@@ -44,6 +44,92 @@ async function primaryTrigger(page: Page, label: string) {
 }
 const pageRoot = (page: Page) => page.locator('.settings-content');
 
+for (const [from, to] of [
+  ['appearance', 'sites'],
+  ['sites', 'greeting'],
+  ['greeting', 'bookmarks'],
+  ['general', 'appearance'],
+  ['appearance', 'greeting'],
+] as const) {
+  test(`shared preview opacity follows ${from} → ${to} without remounting`, async ({
+    page,
+  }, info) => {
+    await (await primaryTrigger(page, settingsPages[from])).click();
+    await settle(page, from);
+    const original = await page.getByTestId('home-preview').elementHandle();
+    const trigger = await primaryTrigger(page, settingsPages[to]);
+    const frames = await recordContentHandoff(
+      pageRoot(page),
+      '.settings-page',
+      () => trigger.click(),
+      '.settings-personalization-preview',
+    );
+    const bothPersonal =
+      ['appearance', 'greeting'].includes(from) &&
+      ['appearance', 'greeting'].includes(to);
+    const visible = frames.filter((frame) => frame.companionVisible);
+    expect(visible.length).toBeGreaterThan(2);
+    for (const frame of visible) {
+      expect(frame.companionOpacity).not.toBeNull();
+      if (bothPersonal) expect(frame.companionOpacity).toBe(1);
+      else
+        expect(Math.abs(frame.companionOpacity! - frame.opacity)).toBeLessThan(
+          0.03,
+        );
+    }
+    if (!bothPersonal)
+      expect(
+        visible.some(
+          (frame) =>
+            frame.companionOpacity! > 0.05 && frame.companionOpacity! < 0.95,
+        ),
+      ).toBe(true);
+    expect(
+      await page
+        .getByTestId('home-preview')
+        .evaluate((node, old) => node === old, original),
+    ).toBe(true);
+    expect(
+      await page
+        .locator('.settings-personalization-preview')
+        .evaluate((node) => node.getAnimations().length),
+    ).toBe(0);
+    await info.attach('preview and panel natural frames', {
+      body: JSON.stringify(frames),
+      contentType: 'application/json',
+    });
+  });
+}
+
+test('shared preview follows a rapid reversal and reduced motion without a second clock', async ({
+  page,
+}) => {
+  const preview = page.locator('.settings-personalization-preview');
+  const original = await page.getByTestId('home-preview').elementHandle();
+  await (await primaryTrigger(page, '网站与分类')).click();
+  await expect
+    .poll(() =>
+      preview.evaluate((node) => Number(getComputedStyle(node).opacity)),
+    )
+    .toBeLessThan(0.95);
+  await (await primaryTrigger(page, '欢迎语')).click();
+  await settle(page, 'greeting');
+  await expect(preview).toHaveCSS('opacity', '1');
+  await (await primaryTrigger(page, '常规')).click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await settle(page, 'general');
+  await expect(preview).toBeHidden();
+  await (await primaryTrigger(page, '外观')).click();
+  await settle(page, 'appearance');
+  await expect(preview).toHaveCSS('opacity', '1');
+  expect(await preview.evaluate((node) => node.getAnimations().length)).toBe(0);
+  expect(
+    await page
+      .getByTestId('home-preview')
+      .evaluate((node, old) => node === old, original),
+  ).toBe(true);
+});
+
 async function settle(page: Page, id: string) {
   const root = pageRoot(page);
   await expect(root).toHaveAttribute('data-content-phase', 'idle');

@@ -82,37 +82,52 @@ export async function recordContentHandoff(
   root: Locator,
   panels: string,
   activate: () => Promise<void>,
+  companion?: string,
 ) {
-  const recording = root.evaluate(async (root, panels) => {
-    const frames = [];
-    const begin = performance.now();
-    let started = false;
-    do {
-      await new Promise(requestAnimationFrame);
-      const phase = (root as HTMLElement).dataset.contentPhase;
-      const active = root.querySelector<HTMLElement>(
-        `${panels}[data-active=true]`,
+  const recording = root.evaluate(
+    async (root, { panels, companion }) => {
+      const frames = [];
+      const begin = performance.now();
+      let started = false;
+      do {
+        await new Promise(requestAnimationFrame);
+        const phase = (root as HTMLElement).dataset.contentPhase;
+        const active = root.querySelector<HTMLElement>(
+          `${panels}[data-active=true]`,
+        );
+        const nodes = [...root.querySelectorAll<HTMLElement>(panels)];
+        const shared = companion
+          ? root.querySelector<HTMLElement>(companion)
+          : null;
+        const sharedStyle = shared ? getComputedStyle(shared) : null;
+        started ||= phase !== 'idle';
+        frames.push({
+          at: performance.now() - begin,
+          phase,
+          active: active?.dataset.contentId,
+          opacity: active ? Number(getComputedStyle(active).opacity) : 0,
+          companionOpacity: sharedStyle ? Number(sharedStyle.opacity) : null,
+          companionVisible: sharedStyle
+            ? sharedStyle.display !== 'none' &&
+              sharedStyle.visibility !== 'hidden'
+            : false,
+          visible: nodes.filter(
+            (node) =>
+              getComputedStyle(node).visibility === 'visible' &&
+              Number(getComputedStyle(node).opacity) > 0.001,
+          ).length,
+          overflow:
+            document.documentElement.scrollWidth > innerWidth ||
+            document.documentElement.scrollHeight > innerHeight,
+        });
+        if (started && phase === 'idle') return frames;
+      } while (performance.now() - begin < 5000);
+      throw new Error(
+        'No complete content transition observed after activation',
       );
-      const nodes = [...root.querySelectorAll<HTMLElement>(panels)];
-      started ||= phase !== 'idle';
-      frames.push({
-        at: performance.now() - begin,
-        phase,
-        active: active?.dataset.contentId,
-        opacity: active ? Number(getComputedStyle(active).opacity) : 0,
-        visible: nodes.filter(
-          (node) =>
-            getComputedStyle(node).visibility === 'visible' &&
-            Number(getComputedStyle(node).opacity) > 0.001,
-        ).length,
-        overflow:
-          document.documentElement.scrollWidth > innerWidth ||
-          document.documentElement.scrollHeight > innerHeight,
-      });
-      if (started && phase === 'idle') return frames;
-    } while (performance.now() - begin < 5000);
-    throw new Error('No complete content transition observed after activation');
-  }, panels);
+    },
+    { panels, companion },
+  );
   const [, frames] = await Promise.all([activate(), recording]);
   return frames;
 }

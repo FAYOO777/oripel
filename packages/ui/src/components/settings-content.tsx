@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Bookmark,
   Globe,
@@ -136,6 +143,7 @@ export function SettingsContent({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const content = useContentSwitch(page);
+  const { getAnimation: getContentAnimation } = content;
   const [generalVisited, setGeneralVisited] = useState(false);
   if (page === 'general' && !generalVisited) setGeneralVisited(true);
   const [sitesVisited, setSitesVisited] = useState(false);
@@ -146,6 +154,51 @@ export function SettingsContent({
   const personalPage = page === 'appearance' || page === 'greeting';
   const personalDisplayed =
     content.displayed === 'appearance' || content.displayed === 'greeting';
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previewAnimation = useRef<Animation | null>(null);
+  const previewWasVisible = useRef(personalDisplayed);
+  useLayoutEffect(() => {
+    const node = previewRef.current;
+    if (!node) return;
+    const from = previewAnimation.current
+      ? Number(getComputedStyle(node).opacity)
+      : previewWasVisible.current
+        ? 1
+        : 0;
+    previewAnimation.current?.cancel();
+    previewAnimation.current = null;
+    previewWasVisible.current = personalDisplayed;
+    const primary = getContentAnimation();
+    const to =
+      personalDisplayed && !(content.phase === 'exiting' && !personalPage)
+        ? 1
+        : 0;
+    node.style.opacity = String(to);
+    if (!personalDisplayed || !primary?.effect || from === to) return;
+    const follower = node.animate(
+      [{ opacity: from }, { opacity: to }],
+      primary.effect.getTiming(),
+    );
+    previewAnimation.current = follower;
+    // Both effects use the primary panel's document timeline and start time.
+    // Reading the current pose before cancellation also preserves reversals.
+    Promise.all([primary.ready, follower.ready])
+      .then(() => {
+        if (previewAnimation.current === follower && primary.startTime !== null)
+          follower.startTime = primary.startTime;
+      })
+      .catch(() => {
+        /* A newer page transition cancelled this pair. */
+      });
+  }, [
+    page,
+    personalPage,
+    personalDisplayed,
+    content.displayed,
+    content.phase,
+    getContentAnimation,
+  ]);
+  useLayoutEffect(() => () => previewAnimation.current?.cancel(), []);
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
   useEffect(() => {
     if (active && content.displayed === page && content.phase === 'idle')
@@ -324,6 +377,7 @@ export function SettingsContent({
           </section>
         ))}
       <div
+        ref={previewRef}
         className="settings-appearance settings-personalization-preview"
         data-visible={personalDisplayed}
         aria-hidden={!personalPage || !personalDisplayed || undefined}
