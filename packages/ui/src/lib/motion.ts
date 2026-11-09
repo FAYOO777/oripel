@@ -31,3 +31,25 @@ export function motionBlur(node: Element) {
     getComputedStyle(node).getPropertyValue('--motion-blur'),
   );
 }
+
+// Follow a content panel without replacing its completion callback or clock.
+export function animateWithContent(
+  node: Element,
+  frames: Keyframe[],
+  primary: Animation,
+) {
+  const follower = node.animate(frames, primary.effect!.getTiming());
+  Promise.all([primary.ready, follower.ready])
+    .then(() => {
+      if (
+        primary.playState !== 'idle' &&
+        follower.playState !== 'idle' &&
+        primary.startTime !== null
+      )
+        follower.startTime = primary.startTime;
+    })
+    .catch(() => {
+      /* A newer content transition cancelled this pair. */
+    });
+  return follower;
+}

@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from 'react';
 import {
   Bookmark,
@@ -36,6 +37,7 @@ import {
   SidebarMenuItem,
   SidebarTrigger,
 } from './sidebar';
+import { animateWithContent } from '../lib/motion';
 import { useContentSwitch } from '../hooks/use-content-switch';
 const DataManagement = lazy(() =>
   import('./data-management').then((module) => ({
@@ -168,6 +170,72 @@ function usePreviewHandoff(
   return previewRef;
 }
 
+// Only bookkeeping for followers of the existing column animation. Page IDs
+// and phases continue to come exclusively from useContentSwitch.
+function useManagementPreviewMotion(
+  page: SettingsPage,
+  content: ReturnType<typeof useContentSwitch<SettingsPage>>,
+  previewRef: RefObject<HTMLDivElement | null>,
+) {
+  const animations = useRef<Animation[]>([]);
+  const { displayed, phase, getAnimation } = content;
+  useLayoutEffect(() => {
+    const island = previewRef.current?.querySelector<HTMLElement>(
+      '.management-navigation-island',
+    );
+    const caption = previewRef.current?.querySelector<HTMLElement>(
+      '[data-management-caption]',
+    );
+    if (!island || !caption) return;
+    // Read the rendered pose before cancelling, including an interrupted entry.
+    const fromOpacity = getComputedStyle(caption).opacity;
+    const fromWeight = getComputedStyle(island).getPropertyValue(
+      '--preview-bookmarks-weight',
+    );
+    const continuing = animations.current.length > 0;
+    animations.current.forEach((animation) => animation.cancel());
+    animations.current = [];
+    const primary = getAnimation();
+    const managementDisplayed = previewGroup(displayed) === 'management';
+    const within = managementDisplayed && previewGroup(page) === 'management';
+    const exiting = phase === 'exiting';
+    const follow =
+      primary?.effect &&
+      phase !== 'idle' &&
+      managementDisplayed &&
+      ((within && exiting) || continuing);
+    const opacity = follow && within && exiting ? '0' : '1';
+    const weight =
+      follow && within && exiting
+        ? '0.5'
+        : displayed === 'bookmarks'
+          ? '1'
+          : '0';
+    caption.style.opacity = opacity;
+    island.style.setProperty('--preview-bookmarks-weight', weight);
+    if (!follow) return;
+    animations.current = [
+      animateWithContent(
+        caption,
+        [{ opacity: fromOpacity }, { opacity }],
+        primary,
+      ),
+      animateWithContent(
+        island,
+        [
+          { '--preview-bookmarks-weight': fromWeight },
+          { '--preview-bookmarks-weight': weight },
+        ],
+        primary,
+      ),
+    ];
+  }, [page, displayed, phase, getAnimation, previewRef]);
+  useLayoutEffect(
+    () => () => animations.current.forEach((animation) => animation.cancel()),
+    [],
+  );
+}
+
 export function SettingsContent({
   page,
   active,
@@ -214,6 +282,7 @@ export function SettingsContent({
     content.displayed === 'sites' || content.displayed === 'bookmarks';
   const previewRef = usePreviewHandoff('personal', page, content);
   const managementPreviewRef = usePreviewHandoff('management', page, content);
+  useManagementPreviewMotion(page, content, managementPreviewRef);
   const [managementVisited, setManagementVisited] = useState(false);
   if (visible && managementPage && !managementVisited)
     setManagementVisited(true);

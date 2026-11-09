@@ -39,6 +39,13 @@
   initial-value: 540px;
 }
 
+/* A numeric weight keeps theme colors live throughout a content handoff. */
+@property --preview-bookmarks-weight {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* shadcn/ui neutral tokens; application layout and InputGroup adaptation below. */
 @theme inline {
   --font-sans:
@@ -1052,7 +1059,8 @@
   font-weight: var(--ui-font-weight-title);
   text-align: center;
 }
-.preview-description {
+.preview-description,
+.management-preview-description {
   flex: none;
   max-width: 100%;
   color: var(--muted-foreground);
@@ -1061,6 +1069,13 @@
   font-weight: var(--ui-font-weight-description);
   text-align: center;
   overflow-wrap: break-word;
+}
+.management-preview-description {
+  display: grid;
+}
+.management-preview-description > * {
+  grid-area: 1 / 1;
+  align-self: start;
 }
 .management-preview {
   display: flex;
@@ -1072,6 +1087,9 @@
   padding: 24px 32px 32px 0;
 }
 .management-navigation-island {
+  --preview-primary: var(--sidebar-foreground);
+  --preview-secondary: var(--muted-foreground);
+  --preview-hover: var(--sidebar-accent-foreground);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1083,18 +1101,50 @@
   background: var(--sidebar);
   color: var(--sidebar-foreground);
 }
-/* Low emphasis is a foreground role, not a disabled or translucent region.
-   Keep hover/focus backgrounds and all chrome unchanged. */
-.management-navigation-island [data-preview-muted] {
-  --sidebar-foreground: var(--preview-low-foreground);
-  --sidebar-accent-foreground: var(--preview-low-foreground);
-  --muted-foreground: var(--preview-low-foreground);
-  color: var(--preview-low-foreground);
+/* Mix only foreground roles. Chrome and hover backgrounds never fade. */
+.management-navigation-island[data-management-area='bookmarks'] {
+  --preview-bookmarks-weight: 1;
+}
+.management-navigation-island [data-preview-area='sites'] {
+  --preview-area-weight: calc((1 - var(--preview-bookmarks-weight)) * 100%);
+}
+.management-navigation-island [data-preview-area='bookmarks'] {
+  --preview-area-weight: calc(var(--preview-bookmarks-weight) * 100%);
+}
+.management-navigation-island [data-preview-area] {
+  --sidebar-foreground: color-mix(
+    in srgb,
+    var(--preview-low-foreground),
+    var(--preview-primary) var(--preview-area-weight)
+  );
+  --sidebar-accent-foreground: color-mix(
+    in srgb,
+    var(--preview-low-foreground),
+    var(--preview-hover) var(--preview-area-weight)
+  );
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--preview-low-foreground),
+    var(--preview-secondary) var(--preview-area-weight)
+  );
+  color: var(--sidebar-foreground);
+}
+/* Preserve the original 85% bookmark link endpoint without multiplying the
+   low-emphasis endpoint by another alpha (including on hover). */
+.management-navigation-island
+  [data-preview-area]
+  [class~='text-sidebar-foreground/85'] {
+  color: color-mix(
+    in srgb,
+    var(--preview-low-foreground),
+    color-mix(in srgb, var(--preview-primary) 85%, transparent)
+      var(--preview-area-weight)
+  );
 }
 .management-navigation-island
-  [data-preview-muted]
-  :is([data-sidebar='menu-button'], [data-sidebar='menu-sub-button']) {
-  color: var(--preview-low-foreground);
+  [data-preview-area]
+  [class~='text-sidebar-foreground/85']:is(:hover, :active) {
+  color: var(--sidebar-accent-foreground);
 }
 .settings-controls-scroll {
   flex: 1;

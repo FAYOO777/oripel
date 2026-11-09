@@ -353,6 +353,7 @@ function ResourceNavigation({
                 id={favoritesId}
                 defaultSize="60%"
                 minSize={previewMode ? 60 : 120}
+                data-preview-area={previewMode ? 'sites' : undefined}
                 data-preview-muted={
                   previewMode && previewArea === 'bookmarks' ? '' : undefined
                 }
@@ -393,6 +394,7 @@ function ResourceNavigation({
                 id={bookmarksId}
                 defaultSize="40%"
                 minSize={previewMode ? 80 : 140}
+                data-preview-area={previewMode ? 'bookmarks' : undefined}
                 data-preview-muted={
                   previewMode && previewArea === 'sites' ? '' : undefined
                 }
@@ -470,6 +472,11 @@ function ResourceNavigation({
   );
 }
 
+const managementDescriptions = {
+  sites: '可切换分类 · 其他入口仅展示',
+  bookmarks: '可切换分类、展开文件夹 · 其他入口仅展示',
+};
+
 // Same navigation tree as home, in a normal-flow frame rather than a fixed Sidebar.
 export function NavigationIslandPreview({
   category,
@@ -495,7 +502,11 @@ export function NavigationIslandPreview({
       <h2 id={titleId} className="preview-title">
         导航岛预览
       </h2>
-      <div className="management-navigation-island" data-slot="sidebar-inner">
+      <div
+        className="management-navigation-island"
+        data-slot="sidebar-inner"
+        data-management-area={activeArea}
+      >
         <ResourceNavigation
           previewMode
           previewArea={activeArea}
@@ -518,11 +529,21 @@ export function NavigationIslandPreview({
           }
         />
       </div>
-      <p id={descriptionId} className="preview-description">
-        {onBookmarkFolder
-          ? '可切换分类、展开文件夹 · 其他入口仅展示'
-          : '可切换分类 · 其他入口仅展示'}
-      </p>
+      <div className="management-preview-description">
+        {/* Both intrinsic text sizes reserve space; only the live p is described. */}
+        {Object.entries(managementDescriptions).map(([area, description]) => (
+          <span key={area} aria-hidden="true" className="invisible">
+            {description}
+          </span>
+        ))}
+        <p
+          id={descriptionId}
+          className="preview-description"
+          data-management-caption=""
+        >
+          {managementDescriptions[activeArea]}
+        </p>
+      </div>
     </aside>
   );
 }
