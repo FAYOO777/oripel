@@ -336,6 +336,7 @@ export function SettingsContent({
       className="settings-content"
       data-content-phase={content.phase}
     >
+      <div className="settings-header-divider" aria-hidden="true" />
       {sections
         .flatMap<{ id: SettingsPage; label: string }>(
           (section) => section.items,

@@ -78,6 +78,22 @@ async function record(page: Page, action: () => Promise<unknown>) {
       const panel = root.querySelector<HTMLElement>(
         '.settings-page[data-active=true]',
       )!;
+      const divider = root.querySelector<HTMLElement>(
+        '.settings-header-divider',
+      )!;
+      const rect = divider.getBoundingClientRect();
+      const dividerStyle = getComputedStyle(divider);
+      const boundary = {
+        opacity: effective(divider),
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        color: dividerStyle.borderBottomColor,
+        style: dividerStyle.borderBottomStyle,
+        border: dividerStyle.borderBottomWidth,
+      };
+      const titleOpacity = effective(panel.querySelector('h1')!);
+      const bodyOpacity = effective(
+        panel.querySelector('.settings-page-body')!,
+      );
       const surfaces = ['personalization', 'management'].map((group) => {
         const wrapper = root.querySelector<HTMLElement>(
           `.settings-${group}-preview`,
@@ -97,6 +113,9 @@ async function record(page: Page, action: () => Promise<unknown>) {
       started ||= phase !== 'idle';
       frames.push({
         phase,
+        boundary,
+        titleOpacity,
+        bodyOpacity,
         id: panel.dataset.settingsPage,
         panelOpacity: effective(panel),
         surfaces,
@@ -113,6 +132,12 @@ test('same groups stay visually stable; cross groups and general follow actual p
   page,
 }, info) => {
   await fixture(page);
+  await expect(page.locator('.settings-header-divider')).toHaveCount(1);
+  const boundary = await page.locator('.settings-header-divider').boundingBox();
+  await expect(page.locator('.settings-page-header').first()).toHaveCSS(
+    'border-bottom-width',
+    '0px',
+  );
   const home = await page.getByTestId('home-preview').elementHandle();
   const records = [];
   let from: Id = 'appearance';
@@ -130,6 +155,14 @@ test('same groups stay visually stable; cross groups and general follow actual p
     const frames = await record(page, () => nav(page, to).click());
     await settle(page, to);
     records.push({ from, to, frames });
+    for (const frame of frames) {
+      expect(frame.boundary.opacity).toBe(1);
+      expect(frame.boundary.rect).toEqual(boundary);
+      expect(frame.boundary.style).toBe('solid');
+      expect(frame.boundary.color).toBe(frames[0]!.boundary.color);
+      expect(frame.titleOpacity).toBeCloseTo(frame.panelOpacity, 6);
+      expect(frame.bodyOpacity).toBeCloseTo(frame.panelOpacity, 6);
+    }
     for (const phase of ['exiting', 'entering']) {
       const middle = frames.filter(
         (f) =>
@@ -235,6 +268,7 @@ test('rapid reversals and retargeting settle at the final page; reduced motion c
   page,
 }, info) => {
   await fixture(page);
+  const boundary = await page.locator('.settings-header-divider').boundingBox();
   const records = [];
   for (const sequence of [
     ['sites', 'appearance'],
@@ -247,6 +281,10 @@ test('rapid reversals and retargeting settle at the final page; reduced motion c
         await page.evaluate(() => new Promise(requestAnimationFrame));
       }
     });
+    for (const frame of frames) {
+      expect(frame.boundary.opacity).toBe(1);
+      expect(frame.boundary.rect).toEqual(boundary);
+    }
     const last = sequence.at(-1)!;
     await settle(page, last);
     records.push({ sequence, frames });
@@ -267,6 +305,17 @@ test('rapid reversals and retargeting settle at the final page; reduced motion c
   ] as Id[]) {
     await nav(page, id).click();
     await settle(page, id);
+    expect(
+      await page.locator('.settings-header-divider').boundingBox(),
+    ).toEqual(boundary);
+    expect(
+      await page.locator('.settings-header-divider').evaluate((node) => {
+        let opacity = 1;
+        for (let n: Element | null = node; n; n = n.parentElement)
+          opacity *= Number(getComputedStyle(n).opacity);
+        return opacity;
+      }),
+    ).toBe(1);
     expect(
       await root(page).evaluate(
         (n) =>
@@ -313,5 +362,82 @@ test('narrow layouts keep both shared previews still through group switches', as
   await writeFile(
     info.outputPath('narrow-frames.json'),
     JSON.stringify(records, null, 2),
+  );
+});
+
+test('shared header divider follows wrapped narrow titles and enlarged text', async ({
+  page,
+}, info) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 390, height: 960 });
+  await page.addStyleTag({ content: 'html { font-size: 24px; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const measure = () =>
+    root(page).evaluate((root) => {
+      const box = (n: Element) => {
+        const r = n.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      };
+      const divider = root.querySelector<HTMLElement>(
+        '.settings-header-divider',
+      )!;
+      const header = root.querySelector<HTMLElement>(
+        '.settings-page[data-active=true] .settings-page-header',
+      )!;
+      const title = header.querySelector('h1')!;
+      let opacity = 1;
+      for (let n: Element | null = divider; n; n = n.parentElement)
+        opacity *= Number(getComputedStyle(n).opacity);
+      return {
+        root: box(root),
+        headers: [...root.querySelectorAll('.settings-page-header')].map(
+          (n) => ({
+            box: box(n),
+            border: getComputedStyle(n).borderBottomWidth,
+          }),
+        ),
+        body: box(
+          root.querySelector(
+            '[data-settings-page=appearance] .settings-page-body',
+          )!,
+        ),
+        divider: box(divider),
+        opacity,
+        color: getComputedStyle(divider).borderBottomColor,
+        header: box(header),
+        title: box(title),
+        lineHeight: parseFloat(getComputedStyle(title).lineHeight),
+      };
+    });
+  const initial = await measure();
+  await writeFile(
+    info.outputPath('narrow-geometry.json'),
+    JSON.stringify(initial, null, 2),
+  );
+  const nav = page.getByRole('navigation', { name: '设置导航', exact: true });
+  await page.getByRole('button', { name: '打开设置导航', exact: true }).click();
+  await nav.getByRole('button', { name: '网站与分类', exact: true }).click();
+  await settle(page, 'sites');
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  const wrapped = await measure();
+  expect(wrapped.title.height).toBeGreaterThan(wrapped.lineHeight);
+  expect(wrapped.divider).toEqual(initial.divider);
+  for (const state of [initial, wrapped]) {
+    expect(state.opacity).toBe(1);
+    expect(state.divider.x).toBe(state.header.x);
+    expect(state.divider.width).toBe(state.header.width);
+    expect(state.divider.y + state.divider.height).toBe(
+      state.header.y + state.header.height,
+    );
+    for (const header of state.headers) expect(header.border).toBe('0px');
+  }
+  await page
+    .locator('.settings-page[data-active=true] .settings-page-header')
+    .screenshot({ path: info.outputPath('wrapped-header.png') });
+  await writeFile(
+    info.outputPath('wrapped-geometry.json'),
+    JSON.stringify(wrapped, null, 2),
   );
 });

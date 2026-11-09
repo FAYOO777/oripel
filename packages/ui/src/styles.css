@@ -728,6 +728,7 @@
 }
 .settings-content {
   --management-notice-height: 32px;
+  --settings-header-divider-width: 1px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -782,14 +783,26 @@
   opacity: 1;
   visibility: visible;
 }
+/* The boundary belongs to the shared intrinsic header track, outside fading pages. */
+.settings-header-divider {
+  grid-area: 1 / 1;
+  align-self: end;
+  height: var(--settings-header-divider-width);
+  border-bottom: var(--settings-header-divider-width) solid var(--border);
+  pointer-events: none;
+}
 .settings-page-header {
+  --settings-header-padding: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex: none;
-  padding: 28px 32px;
-  border-bottom: 1px solid var(--border);
+  padding: var(--settings-header-padding) 32px;
+  /* Preserve the former border's occupied space without painting per-page lines. */
+  padding-bottom: calc(
+    var(--settings-header-padding) + var(--settings-header-divider-width)
+  );
 }
 .settings-appearance {
   display: grid;
@@ -1294,7 +1307,8 @@
     left: 8px;
   }
   .settings-page-header {
-    padding: 18px 16px;
+    --settings-header-padding: 18px;
+    padding-inline: 16px;
   }
   .settings-subnav {
     padding: 16px 20px 0;
