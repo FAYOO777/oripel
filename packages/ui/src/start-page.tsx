@@ -324,15 +324,6 @@ function StartPageContent({
               >
                 {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
               </HomeGreeting>
-              {greeting.enabled && greeting.showDate && (
-                <p
-                  className="greeting-date"
-                  data-hidden={hasQuery}
-                  aria-hidden={hasQuery || mode !== 'home'}
-                >
-                  {greeting.dateText}
-                </p>
-              )}
               <PrimaryIsland
                 mode={mode}
                 busy={busy}

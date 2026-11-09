@@ -6,6 +6,7 @@ export interface GreetingSettings {
   enabled: boolean;
   mode: GreetingMode;
   customText: string;
+  /** Legacy v2 field: round-tripped for compatibility; never rendered. */
   showDate: boolean;
   nickname: string;
   timeOfDayEnabled: boolean;
@@ -298,7 +299,6 @@ export function findAccentCandidate(
 
 export interface ResolvedGreeting {
   text: string;
-  showDate: boolean;
   enabled: boolean;
 }
 
@@ -351,7 +351,7 @@ export function resolveGreeting(
 
   if (!settings.enabled) {
     return {
-      greeting: { text: '', showDate: settings.showDate, enabled: false },
+      greeting: { text: '', enabled: false },
       state: carryState(
         previous?.date === today ? previous.accentShown : false,
       ),
@@ -363,7 +363,6 @@ export function resolveGreeting(
     return {
       greeting: {
         text: settings.customText || DEFAULT_GREETING,
-        showDate: settings.showDate,
         enabled: true,
       },
       state: carryState(
@@ -379,7 +378,7 @@ export function resolveGreeting(
   if (accent && !quotaUsed && options.consumeAccent) {
     const text = composeText(accent.text, settings.nickname, true);
     return {
-      greeting: { text, showDate: settings.showDate, enabled: true },
+      greeting: { text, enabled: true },
       state: {
         date: today,
         dailyIndex,
@@ -394,22 +393,9 @@ export function resolveGreeting(
   return {
     greeting: {
       text: composeText(base, settings.nickname, false),
-      showDate: settings.showDate,
       enabled: true,
     },
     state: carryState(quotaUsed),
     consumedAccent: false,
   };
-}
-
-export function formatGreetingDate(date: Date): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: 'long',
-      day: 'numeric',
-      weekday: 'long',
-    }).format(date);
-  } catch {
-    return `${date.getMonth() + 1}月${date.getDate()}日`;
-  }
 }

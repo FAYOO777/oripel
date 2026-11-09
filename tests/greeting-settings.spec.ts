@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import {
   DEFAULT_PREFERENCES,
@@ -75,6 +76,7 @@ async function seed(
       key: PREFERENCES_KEY,
       defaults: {
         ...DEFAULT_PREFERENCES,
+        onlineSuggestions: false,
         greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
       },
       greetingPatch: { ...greetingPatch },
@@ -224,6 +226,7 @@ test('unknown greeting fields survive a real preference read-modify-write', () =
         schemaVersion: 2,
         greetingSettings: {
           ...DEFAULT_GREETING_SETTINGS,
+          showDate: true,
           future: { keep: true },
           birthday: { month: 2, day: 29, future: { keep: true } },
         },
@@ -238,6 +241,9 @@ test('unknown greeting fields survive a real preference read-modify-write', () =
   }));
   store.getSnapshot();
   expect(store.update({ themeMode: 'light' })).toBe(true);
+  expect(JSON.parse(map.get(PREFERENCES_KEY)!).greetingSettings.showDate).toBe(
+    true,
+  );
   expect(JSON.parse(map.get(PREFERENCES_KEY)!).greetingSettings.future).toEqual(
     { keep: true },
   );
@@ -266,10 +272,12 @@ test('morning accent claims once, its own page keeps it on refresh, later tabs s
   page,
   context,
 }) => {
-  await seed(page);
+  await seed(page, { showDate: true });
   await expect(heading(page)).toHaveText('早上好。');
   expect((await savedRuntime(page))?.accentShown).toBe(true);
 
+  await expect(homeDate(page)).toHaveCount(0);
+  expect((await savedGreeting(page)).showDate).toBe(true);
   await page.reload();
   await expect(heading(page)).toHaveText('早上好。');
 
@@ -1010,7 +1018,7 @@ test('birthday menus stay within a short viewport and scroll to the last day', a
 test('closing the greeting keeps the search island at its layout baseline', async ({
   page,
 }) => {
-  await seed(page, { mode: 'custom' });
+  await seed(page, { mode: 'custom', showDate: true });
   const before = await searchInput(page).boundingBox();
   await openGreetingSettings(page);
   await page.getByRole('switch', { name: '显示欢迎语', exact: true }).click();
@@ -1018,25 +1026,102 @@ test('closing the greeting keeps the search island at its layout baseline', asyn
   const after = await searchInput(page).boundingBox();
   expect(after!.y).toBeCloseTo(before!.y, 1);
   expect(after!.x).toBeCloseTo(before!.x, 1);
-  // The greeting slot still exists but shows no glyph, and the date goes too.
+  // The greeting slot still exists but shows no glyph; no date slot remains.
   expect(await heading(page).textContent()).toBe('​');
   await expect(homeDate(page)).toHaveCount(0);
+  await openGreetingSettings(page);
+  await page.getByRole('switch', { name: '显示欢迎语', exact: true }).click();
+  await returnHome(page);
+  expect(await searchInput(page).boundingBox()).toEqual(before);
+  await expect(heading(page)).toHaveText(DEFAULT_GREETING_SETTINGS.customText);
+  expect((await savedGreeting(page)).showDate).toBe(true);
 });
 
-test('date display appears under the greeting and fades with the query', async ({
+test('legacy showDate remains compatible without date UI, spacing or query fade regressions', async ({
   page,
-}) => {
-  await seed(page, { showDate: true });
-  await expect(homeDate(page)).toBeVisible();
-  const dateText = await homeDate(page).textContent();
-  expect(dateText).toMatch(/11月/);
-  expect(dateText).toMatch(/7/);
-  await searchInput(page).fill('查询');
-  await expect(homeDate(page)).toHaveCSS('opacity', '0');
+}, info) => {
+  await seed(page, {
+    showDate: true,
+    mode: 'custom',
+    customText: '旧偏好欢迎语。',
+    future: { keep: true },
+  });
+  await expect(heading(page)).toHaveText('旧偏好欢迎语。');
+  await expect(homeDate(page)).toHaveCount(0);
+  const homeSlot = await heading(page).evaluate((el) => {
+    const node = el as HTMLElement;
+    const next = node.nextElementSibling as HTMLElement;
+    return {
+      children: node.parentElement!.children.length,
+      gap: next.offsetTop - (node.offsetTop + node.offsetHeight),
+    };
+  });
+  expect(homeSlot).toEqual({ children: 2, gap: 24 });
+  const before = await searchInput(page).boundingBox();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const fading = page.evaluate(async () => {
+    const node = document.querySelector<HTMLElement>(
+      '[data-search-background] > [data-home-greeting]',
+    )!;
+    const frames: number[] = [];
+    const begin = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const opacity = Number(getComputedStyle(node).opacity);
+      frames.push(opacity);
+      if (opacity === 0) return frames;
+    } while (performance.now() - begin < 2000);
+    throw Error('Greeting did not finish fading');
+  });
+  const [, fadeFrames] = await Promise.all([
+    searchInput(page).fill('查询'),
+    fading,
+  ]);
+  await writeFile(
+    info.outputPath('greeting-fade.json'),
+    JSON.stringify(fadeFrames),
+  );
+  expect(fadeFrames.some((opacity) => opacity > 0.1 && opacity < 0.9)).toBe(
+    true,
+  );
   await expect(heading(page)).toHaveCSS('opacity', '0');
+  await expect(homeDate(page)).toHaveCount(0);
   await searchInput(page).fill('');
-  await expect(homeDate(page)).toHaveCSS('opacity', '1');
   await expect(heading(page)).toHaveCSS('opacity', '1');
+  expect(await searchInput(page).boundingBox()).toEqual(before);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openGreetingSettings(page);
+  await expect(
+    page.getByRole('switch', { name: '显示日期', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText('在欢迎语下方显示本地月日与星期。', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('.home-preview-canvas .greeting-date')).toHaveCount(
+    0,
+  );
+  const previewSlot = await preview(page).evaluate((el) => {
+    const node = el as HTMLElement;
+    const next = node.nextElementSibling as HTMLElement;
+    return {
+      children: node.parentElement!.children.length,
+      gap: next.offsetTop - (node.offsetTop + node.offsetHeight),
+    };
+  });
+  expect(previewSlot).toEqual(homeSlot);
+  await page.getByLabel('昵称（可选）', { exact: true }).fill('小鱼');
+  expect(await savedGreeting(page)).toMatchObject({
+    showDate: true,
+    future: { keep: true },
+    nickname: '小鱼',
+  });
+  await returnHome(page);
+  await page.reload();
+  await expect(heading(page)).toHaveText('旧偏好欢迎语。');
+  await expect(homeDate(page)).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath('home-with-legacy-date-enabled.png'),
+  });
 });
 
 test('settings preview mirrors home display semantics without consuming', async ({
@@ -1053,7 +1138,7 @@ test('settings preview mirrors home display semantics without consuming', async 
   await expect(heading(page)).toHaveText('早上好。');
 });
 
-test('long custom text, nickname and date stay readable in a narrow window', async ({
+test('long custom text and nickname stay readable without a date row in a narrow window', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1070,10 +1155,9 @@ test('long custom text, nickname and date stay readable in a narrow window', asy
   expect(size.width).toBeLessThanOrEqual(size.viewport);
   const greetingBox = (await heading(page).boundingBox())!;
   expect(greetingBox.height).toBeGreaterThan(32); // wraps, not clipped
-  const dateBox = (await homeDate(page).boundingBox())!;
-  expect(dateBox.y).toBeGreaterThan(greetingBox.y + greetingBox.height - 1);
+  await expect(homeDate(page)).toHaveCount(0);
   const inputBox = (await searchInput(page).boundingBox())!;
-  expect(inputBox.y).toBeGreaterThan(dateBox.y);
+  expect(inputBox.y).toBeGreaterThan(greetingBox.y + greetingBox.height);
   await searchInput(page).scrollIntoViewIfNeeded();
   const rebound = (await searchInput(page).boundingBox())!;
   expect(rebound.y + rebound.height).toBeLessThanOrEqual(844);

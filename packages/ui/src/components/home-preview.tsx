@@ -275,9 +275,6 @@ export function HomePreview({
                     >
                       {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
                     </HomeGreeting>
-                    {greeting.enabled && greeting.showDate && (
-                      <p className="greeting-date">{greeting.dateText}</p>
-                    )}
                     <SearchSurface>
                       <SearchInputRow>
                         <InputGroupInput

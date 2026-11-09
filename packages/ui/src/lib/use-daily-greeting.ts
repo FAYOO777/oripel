@@ -4,7 +4,6 @@ import {
   isoDateString,
   parseGreetingState,
   resolveGreeting,
-  formatGreetingDate,
 } from '@fff/core/greeting';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -28,9 +27,7 @@ export interface UseDailyGreetingOptions {
 
 export interface DailyGreetingResult {
   text: string;
-  dateText: string;
   enabled: boolean;
-  showDate: boolean;
 }
 
 declare global {
@@ -138,7 +135,7 @@ function clearSession(date: string) {
 /**
  * Which settings actually shape the rendered text. A page keeps its own
  * displayed text only while these stay unchanged: once the user (or another
- * tab) edits mode, custom text, nickname, date or accent toggles, the page
+ * tab) edits mode, custom text, nickname or accent toggles, the page
  * recomputes from the current settings instead of replaying stale text.
  */
 function displayFingerprint(settings: GreetingSettings): string {
@@ -147,6 +144,8 @@ function displayFingerprint(settings: GreetingSettings): string {
     settings.mode,
     settings.customText,
     settings.nickname,
+    // Retain the legacy session fingerprint slot so an upgraded page can
+    // resume its same-day accent. This field has no presentation effect.
     settings.showDate,
     settings.timeOfDayEnabled,
     settings.birthday,
@@ -209,9 +208,7 @@ export function useDailyGreeting(
       if (session && session.key === displayFingerprint(settings)) {
         return {
           text: session.text,
-          dateText: settings.showDate ? formatGreetingDate(now) : '',
           enabled: settings.enabled,
-          showDate: settings.showDate,
         };
       }
     }
@@ -221,9 +218,7 @@ export function useDailyGreeting(
     pageStateRef.current = state;
     return {
       text: greeting.text,
-      dateText: settings.showDate ? formatGreetingDate(now) : '',
       enabled: settings.enabled,
-      showDate: settings.showDate,
     };
   });
 
@@ -231,23 +226,15 @@ export function useDailyGreeting(
     (text: string) => {
       // Bail out when nothing visibly changed so repeated syncs stay cheap.
       setResult((previous) => {
-        const dateText = settings.showDate ? formatGreetingDate(now) : '';
-        if (
-          previous.text === text &&
-          previous.dateText === dateText &&
-          previous.enabled === settings.enabled &&
-          previous.showDate === settings.showDate
-        )
+        if (previous.text === text && previous.enabled === settings.enabled)
           return previous;
         return {
           text,
-          dateText,
           enabled: settings.enabled,
-          showDate: settings.showDate,
         };
       });
     },
-    [settings, now],
+    [settings],
   );
 
   /**

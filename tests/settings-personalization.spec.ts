@@ -205,7 +205,7 @@ for (const [width, reduce] of [
     ).toBeChecked();
     await expect(
       page.getByRole('switch', { name: '显示日期', exact: true }),
-    ).toHaveCount(1);
+    ).toHaveCount(0);
     await expect(page.locator('#settings-page-appearance')).toHaveAttribute(
       'inert',
       '',

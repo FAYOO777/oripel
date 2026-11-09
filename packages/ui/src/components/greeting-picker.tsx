@@ -257,7 +257,6 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
   const modeCustomId = useId();
   const customId = useId();
   const nicknameId = useId();
-  const dateId = useId();
   const timeOfDayId = useId();
   const newYearId = useId();
   const birthdayMonthId = useId();
@@ -270,16 +269,14 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
     <section className="space-y-6" aria-label="欢迎语">
       <div className="space-y-2">
         <h2 className="type-section-title">欢迎语</h2>
-        <p className="type-body text-muted-foreground">
-          自定义首页问候与日期显示。
-        </p>
+        <p className="type-body text-muted-foreground">自定义首页问候。</p>
       </div>
 
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <Label htmlFor={enabledId}>显示欢迎语</Label>
           <p className="type-body text-muted-foreground">
-            关闭后日期一并隐藏，搜索岛布局保持不变。
+            关闭后保留欢迎语占位，搜索岛布局保持不变。
           </p>
         </div>
         <Switch
@@ -415,20 +412,6 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                 }
               />
             </div>
-          </div>
-
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <Label htmlFor={dateId}>显示日期</Label>
-              <p className="type-body text-muted-foreground">
-                在欢迎语下方显示本地月日与星期。
-              </p>
-            </div>
-            <Switch
-              id={dateId}
-              checked={value.showDate}
-              onCheckedChange={(checked) => update({ showDate: checked })}
-            />
           </div>
         </>
       )}
