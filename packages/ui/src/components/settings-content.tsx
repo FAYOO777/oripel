@@ -177,7 +177,10 @@ function useManagementPreviewMotion(
   content: ReturnType<typeof useContentSwitch<SettingsPage>>,
   previewRef: RefObject<HTMLDivElement | null>,
 ) {
-  const animations = useRef<Animation[]>([]);
+  const animations = useRef<{
+    caption: Animation | null;
+    emphasis: { value: Animation; target: SettingsPage } | null;
+  }>({ caption: null, emphasis: null });
   const { displayed, phase, getAnimation } = content;
   useLayoutEffect(() => {
     const island = previewRef.current?.querySelector<HTMLElement>(
@@ -187,51 +190,82 @@ function useManagementPreviewMotion(
       '[data-management-caption]',
     );
     if (!island || !caption) return;
-    // Read the rendered pose before cancelling, including an interrupted entry.
+    const local = animations.current;
     const fromOpacity = getComputedStyle(caption).opacity;
     const fromWeight = getComputedStyle(island).getPropertyValue(
       '--preview-bookmarks-weight',
     );
-    const continuing = animations.current.length > 0;
-    animations.current.forEach((animation) => animation.cancel());
-    animations.current = [];
     const primary = getAnimation();
     const managementDisplayed = previewGroup(displayed) === 'management';
     const within = managementDisplayed && previewGroup(page) === 'management';
     const exiting = phase === 'exiting';
-    const follow =
-      primary?.effect &&
-      phase !== 'idle' &&
-      managementDisplayed &&
-      ((within && exiting) || continuing);
-    const opacity = follow && within && exiting ? '0' : '1';
-    const weight =
-      follow && within && exiting
-        ? '0.5'
-        : displayed === 'bookmarks'
-          ? '1'
-          : '0';
+    const reset = () => {
+      local.caption?.cancel();
+      local.emphasis?.value.cancel();
+      local.caption = null;
+      local.emphasis = null;
+      caption.style.opacity = '1';
+      island.style.setProperty(
+        '--preview-bookmarks-weight',
+        displayed === 'bookmarks' ? '1' : '0',
+      );
+    };
+    if (!managementDisplayed || phase === 'idle' || !primary?.effect) {
+      reset();
+      return;
+    }
+    if (!within) {
+      // The outer preview now owns the exit. Hold the local pose instead of
+      // brightening the caption or restoring a color endpoint underneath it.
+      local.caption?.cancel();
+      local.emphasis?.value.cancel();
+      caption.style.opacity = fromOpacity;
+      island.style.setProperty('--preview-bookmarks-weight', fromWeight);
+      // Retain cancelled handles until hidden/reset so an immediate return can
+      // resume this held pose rather than treating it as a fresh group entry.
+      return;
+    }
+    if (!exiting && !local.caption) {
+      reset(); // First entry from another group: only the outer preview fades.
+      return;
+    }
+    local.caption?.cancel();
+    const opacity = exiting ? '0' : '1';
     caption.style.opacity = opacity;
-    island.style.setProperty('--preview-bookmarks-weight', weight);
-    if (!follow) return;
-    animations.current = [
-      animateWithContent(
-        caption,
-        [{ opacity: fromOpacity }, { opacity }],
-        primary,
-      ),
-      animateWithContent(
-        island,
-        [
-          { '--preview-bookmarks-weight': fromWeight },
-          { '--preview-bookmarks-weight': weight },
-        ],
-        primary,
-      ),
-    ];
+    local.caption = animateWithContent(
+      caption,
+      [{ opacity: fromOpacity }, { opacity }],
+      primary,
+    );
+    if (
+      !local.emphasis ||
+      local.emphasis.target !== page ||
+      local.emphasis.value.playState === 'idle'
+    ) {
+      local.emphasis?.value.cancel();
+      const weight = page === 'bookmarks' ? '1' : '0';
+      island.style.setProperty('--preview-bookmarks-weight', weight);
+      // One curve spans exit + entry. Keep it at the content handoff; only a
+      // new target (or return from an outer exit) starts from the rendered pose.
+      local.emphasis = {
+        target: page,
+        value: animateWithContent(
+          island,
+          [
+            { '--preview-bookmarks-weight': fromWeight },
+            { '--preview-bookmarks-weight': weight },
+          ],
+          primary,
+          exiting ? 2 : 1,
+        ),
+      };
+    }
   }, [page, displayed, phase, getAnimation, previewRef]);
   useLayoutEffect(
-    () => () => animations.current.forEach((animation) => animation.cancel()),
+    () => () => {
+      animations.current.caption?.cancel();
+      animations.current.emphasis?.value.cancel();
+    },
     [],
   );
 }

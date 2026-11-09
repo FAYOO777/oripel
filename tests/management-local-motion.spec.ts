@@ -6,6 +6,7 @@ import {
 } from '../packages/core/src/preferences';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { enterSettings } from './settings-helpers';
+import { parseMotionDuration } from '../packages/ui/src/lib/motion';
 import { observeContentMotion } from './content-motion-helpers';
 
 type Area = 'sites' | 'bookmarks';
@@ -37,6 +38,9 @@ async function settle(page: Page, area: Area) {
   );
 }
 interface Snapshot {
+  at: number;
+  weightAnimationId: string | null;
+  weightDuration: number;
   phase: string | undefined;
   displayed: string | undefined;
   caption: string | null;
@@ -53,6 +57,7 @@ declare global {
   interface Window {
     localPreviewSample: () => Snapshot;
     localPreviewAnimations: number;
+    localPreviewPhaseClock?: { primary: Animation; weightOffset: number };
   }
 }
 async function fixture(
@@ -83,7 +88,12 @@ async function fixture(
         this.matches('[data-management-caption], .management-navigation-island')
       )
         window.localPreviewAnimations++;
-      return original.apply(this, args);
+      const animation = original.apply(this, args);
+      if (
+        this.matches('[data-management-caption], .management-navigation-island')
+      )
+        animation.id = `local-${window.localPreviewAnimations}`;
+      return animation;
     };
   });
   await page.goto('/');
@@ -175,7 +185,13 @@ async function fixture(
             ),
         ),
       );
+      const weightAnimation = island.getAnimations()[0];
       return {
+        at: Number(document.timeline.currentTime),
+        weightAnimationId: weightAnimation?.id ?? null,
+        weightDuration: weightAnimation
+          ? Number(weightAnimation.effect!.getTiming().duration)
+          : 0,
         phase: root.dataset.contentPhase,
         displayed: panel.dataset.settingsPage,
         caption: caption.textContent,
@@ -260,10 +276,31 @@ for (const theme of ['dark', 'light'] as const) {
             f.captionOpacity < 0.9,
         );
         expect(middle.length, phase).toBeGreaterThan(0);
-        expect(middle.some((f) => f.weight > 0.01 && f.weight < 0.99)).toBe(
-          true,
-        );
       }
+      // Emphasis is now a single full-span curve, not one fade per phase.
+      expect(frames.some((f) => f.weight > 0.01 && f.weight < 0.99)).toBe(true);
+      expect(frames.at(-1)!.weight).toBe(to === 'bookmarks' ? 1 : 0);
+      const duration = parseMotionDuration(
+        await root(page).evaluate((n) =>
+          getComputedStyle(n).getPropertyValue('--motion-content'),
+        ),
+      );
+      const active = frames.filter((f) => f.weightAnimationId !== null);
+      expect(new Set(active.map((f) => f.weightAnimationId)).size).toBe(1);
+      for (const f of active) expect(f.weightDuration).toBe(duration);
+      // A full-span curve must keep moving through the content handoff,
+      // faster than its mean speed in the central 35–65% range.
+      const centralSteps = frames
+        .slice(1)
+        .map((f, i) => ({ from: frames[i]!, to: f }))
+        .filter(({ from, to }) =>
+          [from.weight, to.weight].every((w) => w > 0.35 && w < 0.65),
+        );
+      expect(centralSteps.length).toBeGreaterThan(1);
+      for (const { from, to } of centralSteps)
+        expect(
+          Math.abs(to.weight - from.weight) / (to.at - from.at),
+        ).toBeGreaterThan(1 / duration);
       const colorValues = new Set(frames.map((f) => JSON.stringify(f.colors)));
       expect(colorValues.size).toBeGreaterThan(4);
       expect(await island.evaluate((n, old) => n === old, original)).toBe(true);
@@ -284,7 +321,7 @@ test('rapid reversals resume current caption and color poses, then reduced motio
   await fixture(page, 'system');
   const probe = await observeContentMotion(
     root(page),
-    `.settings-page, ${localSelector}`,
+    `.settings-page, .settings-shared-preview, ${localSelector}`,
   );
   const pose = async (progress: number) => {
     await page.evaluate(async (progress) => {
@@ -292,23 +329,52 @@ test('rapid reversals resume current caption and color poses, then reduced motio
         (a) => a.playState !== 'idle' && a.playState !== 'finished',
       );
       await Promise.all(animations.map((a) => a.ready));
+      const primary = animations.find((a) =>
+        ((a.effect as KeyframeEffect).target as Element).matches(
+          '.settings-page',
+        ),
+      )!;
+      const weight = animations.find((a) =>
+        ((a.effect as KeyframeEffect).target as Element).matches(
+          '.management-navigation-island',
+        ),
+      );
+      const clock = window.localPreviewPhaseClock;
+      if (clock?.primary !== primary)
+        window.localPreviewPhaseClock = {
+          primary,
+          weightOffset:
+            Number(weight?.currentTime ?? 0) - Number(primary.currentTime ?? 0),
+        };
+      const time = Number(primary.effect!.getTiming().duration) * progress;
       for (const a of animations) {
         a.pause();
-        a.currentTime = Number(a.effect!.getTiming().duration) * progress;
+        a.currentTime =
+          a === weight
+            ? window.localPreviewPhaseClock!.weightOffset + time
+            : time;
       }
       await new Promise(requestAnimationFrame);
     }, progress);
     return sample(page);
   };
-  const finish = async () =>
-    page.evaluate(() => {
+  const finish = async () => {
+    await pose(1);
+    await page.evaluate(() => {
+      // Complete the phase, not the full-span emphasis animation.
       const animations = window.contentMotionProbe!.animations.filter(
         (a) => a.playState !== 'idle',
       );
-      // Finish followers before their primary, preserving the real onfinish owner.
-      for (const a of [...animations].reverse())
-        if (a.playState !== 'finished') a.finish();
+      for (const a of [...animations].reverse()) {
+        const target = (a.effect as KeyframeEffect).target as Element;
+        if (
+          !target.matches('.management-navigation-island') &&
+          a.playState !== 'finished'
+        )
+          a.finish();
+      }
     });
+  };
   const records = [];
   await activate(page, 'bookmarks');
   const before = await pose(0.5);
@@ -330,6 +396,27 @@ test('rapid reversals resume current caption and color poses, then reduced motio
   records.push({ before, changedTheme, reversed });
   await finish();
   await settle(page, 'sites');
+  await activate(page, 'bookmarks');
+  const beforeLeaving = await pose(0.5);
+  await page
+    .getByRole('navigation', { name: '设置导航', exact: true })
+    .getByRole('button', { name: '外观', exact: true })
+    .click();
+  const leaving = await pose(0.5);
+  expect(leaving.weight).toBeCloseTo(beforeLeaving.weight, 4);
+  expect(leaving.captionOpacity).toBeCloseTo(
+    beforeLeaving.captionOpacity * 0.5,
+    4,
+  );
+  await activate(page, 'sites');
+  const returning = await pose(0);
+  expect(returning.captionOpacity).toBeCloseTo(leaving.captionOpacity, 4);
+  expect(returning.weight).toBeCloseTo(leaving.weight, 4);
+  records.push({ beforeLeaving, leaving, returning });
+  await finish();
+  await settle(page, 'sites');
+  expect((await sample(page)).weight).toBe(0);
+  expect((await sample(page)).captionOpacity).toBe(1);
   await activate(page, 'bookmarks');
   await pose(0.5);
   await finish();
@@ -452,4 +539,146 @@ test('system theme, saved dimensions, scrolling and folders never start local ha
     JSON.stringify(records, null, 2),
   );
   await other.close();
+});
+
+test('leaving management during exit or entry never brightens the old caption or resets emphasis', async ({
+  page,
+}, info) => {
+  await fixture(page);
+  const original = await page
+    .locator('.management-navigation-island')
+    .elementHandle();
+  const cases = [
+    {
+      from: 'sites',
+      to: 'bookmarks',
+      phase: 'exiting',
+      destination: 'appearance',
+    },
+    {
+      from: 'bookmarks',
+      to: 'sites',
+      phase: 'exiting',
+      destination: 'general',
+    },
+    {
+      from: 'sites',
+      to: 'bookmarks',
+      phase: 'entering',
+      destination: 'general',
+    },
+    {
+      from: 'bookmarks',
+      to: 'sites',
+      phase: 'entering',
+      destination: 'appearance',
+    },
+  ] as const;
+  const records = [];
+  for (const scenario of cases) {
+    await activate(page, scenario.from);
+    await settle(page, scenario.from);
+    const result = await page.evaluate(async ({ to, phase, destination }) => {
+      const nav = document.querySelector('nav[aria-label="设置导航"]')!;
+      const names = {
+        sites: '网站与分类',
+        bookmarks: '书签',
+        appearance: '外观',
+        general: '常规',
+      };
+      const click = (id: keyof typeof names) =>
+        [...nav.querySelectorAll('button')]
+          .find((n) => n.textContent?.trim() === names[id])!
+          .click();
+      // Canvas contrast reads are intentionally kept out of this timing probe.
+      const root = document.querySelector<HTMLElement>('.settings-content')!;
+      const island = root.querySelector<HTMLElement>(
+        '.management-navigation-island',
+      )!;
+      const caption = root.querySelector<HTMLElement>(
+        '[data-management-caption]',
+      )!;
+      const effective = (node: Element) => {
+        let value = 1;
+        for (let n: Element | null = node; n; n = n.parentElement) {
+          const style = getComputedStyle(n);
+          if (style.display === 'none' || style.visibility === 'hidden')
+            return 0;
+          value *= Number(style.opacity);
+        }
+        return value;
+      };
+      const read = () => {
+        const box = island.getBoundingClientRect();
+        return {
+          at: Number(document.timeline.currentTime),
+          phase: root.dataset.contentPhase,
+          displayed: root.querySelector<HTMLElement>(
+            '.settings-page[data-active=true]',
+          )!.dataset.settingsPage,
+          caption: caption.textContent,
+          captionOpacity: effective(caption),
+          islandOpacity: effective(island),
+          weight: Number(
+            getComputedStyle(island).getPropertyValue(
+              '--preview-bookmarks-weight',
+            ),
+          ),
+          rect: [box.x, box.y, box.width, box.height],
+        };
+      };
+      const frames: ReturnType<typeof read>[] = [];
+      let redirectedAt = -1;
+      const begin = performance.now();
+      click(to);
+      do {
+        await new Promise(requestAnimationFrame);
+        const f = read();
+        frames.push(f);
+        if (
+          redirectedAt < 0 &&
+          f.phase === phase &&
+          f.captionOpacity > 0.01 &&
+          f.captionOpacity < (phase === 'exiting' ? 0.1 : 0.5)
+        ) {
+          redirectedAt = frames.length - 1;
+          click(destination);
+        }
+        if (redirectedAt >= 0 && f.phase === 'idle')
+          return { redirectedAt, frames, completed: true };
+      } while (performance.now() - begin < 5000);
+      return { redirectedAt, frames, completed: false };
+    }, scenario);
+    records.push({ scenario, ...result });
+    await writeFile(
+      info.outputPath('cross-group-interruptions.json'),
+      JSON.stringify(records, null, 2),
+    );
+    expect(result.completed).toBe(true);
+    expect(result.redirectedAt).toBeGreaterThanOrEqual(0);
+    const before = result.frames[result.redirectedAt]!;
+    const visible = result.frames
+      .slice(result.redirectedAt + 1)
+      .filter((f) => f.islandOpacity > 0);
+    expect(visible.length).toBeGreaterThan(2);
+    let previous = before.captionOpacity;
+    for (const f of visible) {
+      // Only allow CSSOM serialization noise, not a perceptible opacity rebound.
+      expect(f.captionOpacity).toBeLessThanOrEqual(previous + 0.000001);
+      expect(f.caption).toBe(before.caption);
+      expect(f.rect).toEqual(before.rect);
+      expect(f.weight).toBe(visible[0]!.weight);
+      previous = f.captionOpacity;
+    }
+    expect(visible[0]!.weight).toBeGreaterThan(0);
+    expect(visible[0]!.weight).toBeLessThan(1);
+    await expect(
+      page.locator(`[data-settings-page=${scenario.destination}]`),
+    ).toHaveAttribute('data-active', 'true');
+    expect(
+      await page
+        .locator('.management-navigation-island')
+        .evaluate((n, old) => n === old, original),
+    ).toBe(true);
+  }
 });

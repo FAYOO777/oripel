@@ -37,8 +37,13 @@ export function animateWithContent(
   node: Element,
   frames: Keyframe[],
   primary: Animation,
+  durationScale: 1 | 2 = 1,
 ) {
-  const follower = node.animate(frames, primary.effect!.getTiming());
+  const timing = primary.effect!.getTiming();
+  const follower = node.animate(frames, {
+    ...timing,
+    duration: Number(timing.duration) * durationScale,
+  });
   Promise.all([primary.ready, follower.ready])
     .then(() => {
       if (
