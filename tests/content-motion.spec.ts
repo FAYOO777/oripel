@@ -19,13 +19,13 @@ test.beforeEach(async ({ page }) => {
 // Appearance is one scrolling page now. Exercise the same handoff contract on
 // four representative primary pages; website/category secondary tabs are covered below.
 const transitionPages = {
-  appearance: '外观',
+  appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
   general: '常规',
 };
 const settingsPages = {
-  appearance: '外观',
+  appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
@@ -119,7 +119,7 @@ test('shared preview follows a rapid reversal and reduced motion without a secon
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await settle(page, 'general');
   await expect(preview).toBeHidden();
-  await (await primaryTrigger(page, '外观')).click();
+  await (await primaryTrigger(page, '主题与布局')).click();
   await settle(page, 'appearance');
   await expect(preview).toHaveCSS('opacity', '1');
   expect(await preview.evaluate((node) => node.getAnimations().length)).toBe(0);
@@ -278,7 +278,7 @@ test('wallpaper preference updates and resizing do not restart the incoming pane
   await settle(page, 'sites');
   const probe = await observeContentMotion(root, '.settings-page');
   try {
-    await (await primaryTrigger(page, '外观')).click();
+    await (await primaryTrigger(page, '主题与布局')).click();
     await probe.sample(0, 0.5);
     await probe.finish(0);
     await probe.sample(1, 0.5);

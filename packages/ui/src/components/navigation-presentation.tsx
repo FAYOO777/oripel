@@ -1,3 +1,4 @@
+import { DEFAULT_WORDMARK } from '@fff/core/identity';
 import type { ComponentProps } from 'react';
 import type { FavoriteWebsite } from '@fff/core/navigation';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
@@ -5,14 +6,26 @@ import { WebsiteIcon } from './website-icon';
 import { TabsTrigger } from './tabs';
 import { cn } from '../lib/utils';
 
-export function BrandWordmark({ readOnly = false }: { readOnly?: boolean }) {
-  const className =
-    'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring';
+export function BrandWordmark({
+  readOnly = false,
+  text = '',
+}: {
+  readOnly?: boolean;
+  text?: string | undefined;
+}) {
+  const custom = text.trim();
+  const label = custom || DEFAULT_WORDMARK;
+  const className = cn(
+    'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring',
+    custom && 'brand-wordmark-custom',
+  );
   return readOnly ? (
-    <span className={className}>Start</span>
+    <span className={className} title={label}>
+      {label}
+    </span>
   ) : (
-    <a href="/" className={className}>
-      Start
+    <a href="/" className={className} title={label}>
+      {label}
     </a>
   );
 }

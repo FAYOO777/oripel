@@ -175,7 +175,10 @@ export function HomePreview({
                   data-preview-navigation=""
                 >
                   <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
-                    <BrandWordmark readOnly />
+                    <BrandWordmark
+                      readOnly
+                      text={preferences.identity?.wordmark}
+                    />
                   </SidebarHeader>
                   <Tabs value={selected} className="min-h-0 flex-1 gap-1">
                     {categories.length > 0 && (

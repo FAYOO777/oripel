@@ -334,7 +334,7 @@ test('appearance sections, primary settings pages and round trips retain one pre
     );
     expect(await preview(page).boundingBox()).toEqual(bounds);
   }
-  for (const name of ['网站与分类', '书签', '常规', '外观'])
+  for (const name of ['网站与分类', '书签', '常规', '主题与布局'])
     await navigation(page).getByRole('button', { name, exact: true }).click();
   expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
     true,
@@ -365,7 +365,7 @@ test('editing a website in the real manager updates the retained preview and the
     .fill('Updated preview website');
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await navigation(page)
-    .getByRole('button', { name: '外观', exact: true })
+    .getByRole('button', { name: '主题与布局', exact: true })
     .click();
   await expect(preview(page).locator('[data-preview-sites]')).toContainText(
     'Updated preview website',

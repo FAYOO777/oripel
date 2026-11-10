@@ -33,7 +33,7 @@ async function openDrawer(page: Page, settings = false) {
 async function selectPage(page: Page, name: string) {
   await openDrawer(page, true);
   const section = ['主题', '布局', '壁纸'].includes(name)
-    ? '外观'
+    ? '主题与布局'
     : name === '网站管理'
       ? '网站与分类'
       : name;
@@ -41,7 +41,7 @@ async function selectPage(page: Page, name: string) {
     .getByRole('navigation', { name: '设置导航' })
     .getByRole('button', { name: section, exact: true })
     .click();
-  if (section === '外观')
+  if (section === '主题与布局')
     await page
       .getByRole('region', {
         name:
@@ -308,7 +308,10 @@ test('target height follows viewport resizes, and genuinely long controls still 
       .toBe(viewport.height - 16);
   }
   for (const [name, selector] of [
-    ['壁纸', '[data-slot=scroll-area-viewport][aria-label="外观设置内容"]'],
+    [
+      '壁纸',
+      '[data-slot=scroll-area-viewport][aria-label="主题与布局设置内容"]',
+    ],
     ['网站管理', '[data-slot=scroll-area-viewport][aria-label="网站管理内容"]'],
     ['书签', '[data-slot=scroll-area-viewport][aria-label="书签管理内容"]'],
   ]) {

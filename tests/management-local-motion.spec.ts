@@ -400,7 +400,7 @@ test('rapid reversals resume current caption and color poses, then reduced motio
   const beforeLeaving = await pose(0.5);
   await page
     .getByRole('navigation', { name: '设置导航', exact: true })
-    .getByRole('button', { name: '外观', exact: true })
+    .getByRole('button', { name: '主题与布局', exact: true })
     .click();
   const leaving = await pose(0.5);
   expect(leaving.weight).toBeCloseTo(beforeLeaving.weight, 4);
@@ -523,7 +523,7 @@ test('system theme, saved dimensions, scrolling and folders never start local ha
   // Leaving and re-entering a preview group uses the outer handoff only.
   await page
     .getByRole('navigation', { name: '设置导航', exact: true })
-    .getByRole('button', { name: '外观', exact: true })
+    .getByRole('button', { name: '主题与布局', exact: true })
     .click();
   await expect(page.locator('#settings-title-appearance')).toBeFocused();
   await page
@@ -583,7 +583,7 @@ test('leaving management during exit or entry never brightens the old caption or
       const names = {
         sites: '网站与分类',
         bookmarks: '书签',
-        appearance: '外观',
+        appearance: '主题与布局',
         general: '常规',
       };
       const click = (id: keyof typeof names) =>

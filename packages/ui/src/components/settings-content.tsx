@@ -11,6 +11,7 @@ import {
   Bookmark,
   Globe,
   Palette,
+  Type,
   SlidersHorizontal,
   MessageSquare,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import {
   backgroundSettings,
   type BackgroundUpdate,
 } from '@fff/core/background';
+import { IdentityPicker } from './identity-picker';
 import { HomePreview } from './home-preview';
 import { NavigationIslandPreview } from './resource-sidebar';
 import { BackgroundPicker } from './background-picker';
@@ -59,13 +61,14 @@ import { Label } from './label';
 import { Switch } from './switch';
 
 export type SettingsPage =
-  'appearance' | 'greeting' | 'sites' | 'bookmarks' | 'general';
+  'appearance' | 'identity' | 'greeting' | 'sites' | 'bookmarks' | 'general';
 
 const sections = [
   {
     label: '个性化',
     items: [
-      { id: 'appearance', label: '外观', icon: Palette },
+      { id: 'appearance', label: '主题与布局', icon: Palette },
+      { id: 'identity', label: '名称与图标', icon: Type },
       { id: 'greeting', label: '欢迎语', icon: MessageSquare },
     ],
   },
@@ -117,7 +120,7 @@ export function SettingsNavigation({
 
 // A shared surface follows the displayed panel's animation, never a separate clock.
 function previewGroup(page: SettingsPage) {
-  return page === 'appearance' || page === 'greeting'
+  return page === 'appearance' || page === 'identity' || page === 'greeting'
     ? 'personal'
     : page === 'sites' || page === 'bookmarks'
       ? 'management'
@@ -308,9 +311,9 @@ export function SettingsContent({
   const [previewVisited, setPreviewVisited] = useState(false);
   if (page === 'sites' && !sitesVisited) setSitesVisited(true);
   if (page === 'bookmarks' && !bookmarksVisited) setBookmarksVisited(true);
-  const personalPage = page === 'appearance' || page === 'greeting';
-  const personalDisplayed =
-    content.displayed === 'appearance' || content.displayed === 'greeting';
+  const personalPage =
+    page === 'appearance' || page === 'identity' || page === 'greeting';
+  const personalDisplayed = previewGroup(content.displayed) === 'personal';
   const managementPage = page === 'sites' || page === 'bookmarks';
   const managementDisplayed =
     content.displayed === 'sites' || content.displayed === 'bookmarks';
@@ -385,14 +388,14 @@ export function SettingsContent({
             </header>
             <div
               className={
-                item.id === 'appearance' || item.id === 'greeting'
+                previewGroup(item.id) === 'personal'
                   ? 'settings-page-body settings-appearance settings-personalization-controls'
                   : item.id === 'sites' || item.id === 'bookmarks'
                     ? 'settings-page-body settings-appearance settings-management-controls'
                     : 'settings-page-body'
               }
             >
-              {item.id === 'appearance' || item.id === 'greeting' ? (
+              {previewGroup(item.id) === 'personal' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
                   viewportProps={{
@@ -400,8 +403,10 @@ export function SettingsContent({
                     role: 'region',
                     'aria-label':
                       item.id === 'appearance'
-                        ? '外观设置内容'
-                        : '欢迎语设置内容',
+                        ? '主题与布局设置内容'
+                        : item.id === 'identity'
+                          ? '名称与图标设置内容'
+                          : '欢迎语设置内容',
                   }}
                 >
                   <div className="space-y-10">
@@ -421,6 +426,8 @@ export function SettingsContent({
                           onChange={onBackgroundChange}
                         />
                       </>
+                    ) : item.id === 'identity' ? (
+                      <IdentityPicker />
                     ) : (
                       <GreetingPicker
                         settings={preferences.greetingSettings}

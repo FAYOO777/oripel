@@ -260,7 +260,7 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
     preview.locator('[data-website-logo="brand:github"]'),
   ).toBeVisible();
   await expect(preview).toHaveAttribute('data-test-instance', 'stable');
-  await section(page, '外观');
+  await section(page, '主题与布局');
   await expect(
     page.locator('.home-preview-navigation [data-website-logo="brand:github"]'),
   ).toBeVisible();
@@ -383,7 +383,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
       '.management-navigation-island [data-website-logo^="upload:"]',
     ),
   ).toBeVisible();
-  await section(page, '外观');
+  await section(page, '主题与布局');
   await expect(
     page.locator('.home-preview-navigation [data-website-logo^="upload:"]'),
   ).toBeVisible();

@@ -606,7 +606,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page
         .getByRole('region', { name, exact: true })
         .scrollIntoViewIfNeeded();
-    for (const name of ['常规', '外观'])
+    for (const name of ['常规', '主题与布局'])
       await page
         .getByRole('navigation', { name: '设置导航' })
         .getByRole('button', { name, exact: true })
@@ -616,7 +616,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       'idle',
     );
     await expect(
-      page.getByRole('region', { name: '外观设置内容', exact: true }),
+      page.getByRole('region', { name: '主题与布局设置内容', exact: true }),
     ).toBeVisible();
     await expectTheme(page, 'light', 'light');
     await expect(

@@ -172,7 +172,7 @@ test('settings contents exit before entry, settle on the latest target and retai
     to: 'general',
   });
   await page.getByRole('button', { name: '书签', exact: true }).click();
-  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await page.getByRole('button', { name: '主题与布局', exact: true }).click();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
     'idle',

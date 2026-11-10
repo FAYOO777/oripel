@@ -10,6 +10,7 @@ type Entry = {
 const resources = new Map<string, Entry>();
 
 function subscribe(id: string, listener: () => void) {
+  if (!id) return () => {};
   let entry = resources.get(id);
   if (!entry) {
     const current: Entry = {

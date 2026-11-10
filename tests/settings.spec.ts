@@ -107,10 +107,10 @@ test('settings navigation only crossfades inner pages and remembers the current 
   await page.goto('/');
   await enterSettings(page);
   await expect(
-    page.getByRole('heading', { name: '外观', exact: true }),
+    page.getByRole('heading', { name: '主题与布局', exact: true }),
   ).toBeVisible();
   const bounds = await primaryIsland(page).boundingBox();
-  for (const name of ['网站与分类', '书签', '常规', '外观']) {
+  for (const name of ['网站与分类', '书签', '常规', '主题与布局']) {
     await navigation(page).getByRole('button', { name, exact: true }).click();
     await expect(
       navigation(page).getByRole('button', { name, exact: true }),
@@ -134,7 +134,7 @@ test('settings navigation only crossfades inner pages and remembers the current 
   await page.reload();
   await enterSettings(page);
   await expect(
-    page.getByRole('heading', { name: '外观', exact: true }),
+    page.getByRole('heading', { name: '主题与布局', exact: true }),
   ).toBeVisible();
   expect(await page.getByRole('checkbox').count()).toBe(0);
 });

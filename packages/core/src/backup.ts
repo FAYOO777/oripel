@@ -1,3 +1,4 @@
+import { FAVICON_SIZES, parseIdentitySettings } from './identity';
 import { favoriteCatalog } from './favorite-catalog';
 import { PREFERENCES_KEY, type Preferences } from './preferences';
 import type { PreferenceSaveStatus } from './preferences-storage';
@@ -275,8 +276,11 @@ async function validateContents(
 ): Promise<BackupSummary> {
   const preferencesBlob = files.get('preferences.json')!,
     settingsBlob = files.get('settings.json')!;
+  const preferences = safeJson(
+    new Uint8Array(await preferencesBlob.arrayBuffer()),
+  );
   const counts = validatePreferences(
-    safeJson(new Uint8Array(await preferencesBlob.arrayBuffer())),
+    preferences,
     new Set(manifest.wallpapers.map((w) => w.id)),
     new Set(manifest.logos.map((l) => l.id)),
   );
@@ -305,6 +309,16 @@ async function validateContents(
         await imageSize(files.get(l.image.path)!, 'logo', signal),
       );
   }
+  const favicon = parseIdentitySettings(record(preferences).identity).favicon;
+  if (favicon)
+    for (const size of FAVICON_SIZES) {
+      const logo = manifest.logos.find((logo) => logo.id === favicon[size])!;
+      const actual = decoded.get(`logo:${logo.image.path}`)!;
+      requireValue(
+        actual.width === size && actual.height === size,
+        `标签页图标 ${size}×${size} 的实际尺寸不符。`,
+      );
+    }
   const resourceBytes = [...fileMap(manifest).values()]
     .filter((f) => f.path.startsWith('assets/'))
     .reduce((sum, f) => sum + f.size, 0);

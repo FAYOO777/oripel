@@ -41,7 +41,7 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
   await expect
     .poll(() => view.evaluate((node) => node.scrollTop))
     .toBeGreaterThan(0);
-  await page.getByRole('heading', { name: '外观', exact: true }).focus();
+  await page.getByRole('heading', { name: '主题与布局', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(view).toBeFocused();
   await page.keyboard.press('Home');

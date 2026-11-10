@@ -25,7 +25,9 @@
     "./ai-context": "./src/ai-context.ts",
     "./ai-multi": "./src/ai-multi.ts",
     "./ai-discussion": "./src/ai-discussion.ts",
-    "./ai-plan": "./src/ai-plan.ts"
+    "./ai-plan": "./src/ai-plan.ts",
+    "./identity": "./src/identity.ts",
+    "./favicon": "./src/favicon.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

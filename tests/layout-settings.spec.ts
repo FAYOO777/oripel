@@ -138,7 +138,7 @@ test('search width changes preview / homepage without moving expanded settings',
   await expect(
     page
       .getByRole('navigation', { name: '设置导航' })
-      .getByRole('button', { name: '外观', exact: true }),
+      .getByRole('button', { name: '主题与布局', exact: true }),
   ).toHaveAttribute('aria-current', 'page');
   await expect(
     page.getByRole('region', { name: '布局', exact: true }),

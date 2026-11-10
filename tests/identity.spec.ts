@@ -1,0 +1,723 @@
+import { test, expect, type Page } from '@playwright/test';
+import {
+  DEFAULT_PREFERENCES,
+  PREFERENCES_KEY,
+  parsePreferences,
+} from '../packages/core/src/preferences';
+import {
+  parseIdentitySettings,
+  validateIdentityText,
+} from '../packages/core/src/identity';
+import { enterSettings } from './settings-helpers';
+import { recordContentHandoff } from './content-motion-helpers';
+
+const controls = (page: Page) => page.locator('#settings-page-identity');
+async function select(page: Page, name: string, id: string) {
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  if (!(await page.getByRole('navigation', { name: '设置导航' }).isVisible()))
+    await page
+      .getByRole('button', { name: '打开设置导航', exact: true })
+      .click();
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name, exact: true })
+    .click();
+  await expect(page.locator(`#settings-title-${id}`)).toBeFocused();
+  await expect(page.locator('.settings-content')).toHaveAttribute(
+    'data-content-phase',
+    'idle',
+  );
+}
+async function seed(page: Page) {
+  await page.addInitScript(
+    ({ key, value }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(key, JSON.stringify(value));
+    },
+    {
+      key: PREFERENCES_KEY,
+      value: {
+        ...DEFAULT_PREFERENCES,
+        schemaVersion: 2,
+        onlineSuggestions: false,
+        futureIdentity: { preserve: true },
+      },
+    },
+  );
+  await page.goto('/');
+}
+async function open(page: Page) {
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+}
+async function read(page: Page) {
+  return page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+}
+
+// Canvas-created fixtures have real decodable pixel data; each ICO size has a
+// different color so the test catches a largest-frame-only implementation.
+async function fixtures(page: Page) {
+  return page.evaluate(async () => {
+    const png = async (size: number, color: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      canvas.getContext('2d')!.fillStyle = color;
+      canvas.getContext('2d')!.fillRect(0, 0, size, size);
+      return new Uint8Array(
+        await (
+          await new Promise<Blob>((r) =>
+            canvas.toBlob((b) => r(b!), 'image/png'),
+          )
+        ).arrayBuffer(),
+      );
+    };
+    const parts = await Promise.all([
+      png(16, 'red'),
+      png(32, 'lime'),
+      png(48, 'blue'),
+    ]);
+    const ico = (frames: Uint8Array[], sizes: number[]) => {
+      const out = new Uint8Array(
+        6 + frames.length * 16 + frames.reduce((sum, p) => sum + p.length, 0),
+      );
+      const view = new DataView(out.buffer);
+      view.setUint16(2, 1, true);
+      view.setUint16(4, frames.length, true);
+      let start = 6 + frames.length * 16;
+      frames.forEach((frame, i) => {
+        const offset = 6 + i * 16;
+        out[offset] = out[offset + 1] = sizes[i]!;
+        view.setUint16(offset + 4, 1, true);
+        view.setUint16(offset + 6, 32, true);
+        view.setUint32(offset + 8, frame.length, true);
+        view.setUint32(offset + 12, start, true);
+        out.set(frame, start);
+        start += frame.length;
+      });
+      return [...out];
+    };
+    const dib = (size: number) => {
+      const bytes = new Uint8Array(
+          40 + size * size * 4 + Math.ceil(size / 32) * 4 * size,
+        ),
+        v = new DataView(bytes.buffer);
+      v.setUint32(0, 40, true);
+      v.setInt32(4, size, true);
+      v.setInt32(8, size * 2, true);
+      v.setUint16(12, 1, true);
+      v.setUint16(14, 32, true);
+      for (let i = 40; i < 40 + size * size * 4; i += 4) {
+        bytes[i] = 255;
+        bytes[i + 3] = 255;
+      }
+      return bytes;
+    };
+    return {
+      png: [...(await png(128, 'purple'))],
+      ico: ico(parts, [16, 32, 48]),
+      missing: ico(parts.slice(0, 2), [16, 32]),
+      broken: ico([parts[0]!, parts[1]!, new Uint8Array(40)], [16, 32, 48]),
+      dib: ico([16, 32, 48].map(dib), [16, 32, 48]),
+      wrongSize: ico(parts, [16, 32, 64]),
+    };
+  });
+}
+const svg =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><clipPath id="c"><circle cx="32" cy="32" r="30"/></clipPath></defs><rect width="64" height="64" fill="url(#g)" clip-path="url(#c)"/></svg>';
+async function upload(
+  page: Page,
+  data: number[] | string,
+  name: string,
+  mimeType: string,
+) {
+  await controls(page)
+    .getByLabel('上传标签页图标')
+    .setInputFiles({
+      name,
+      mimeType,
+      buffer: typeof data === 'string' ? Buffer.from(data) : Buffer.from(data),
+    });
+  await expect(controls(page).getByRole('status')).toBeEmpty();
+}
+
+test('old preferences, nested unknown fields, Unicode limits remain compatible', () => {
+  expect(parseIdentitySettings(parsePreferences(null).identity)).toEqual({
+    tabTitle: '',
+    wordmark: '',
+    favicon: null,
+  });
+  const parsed = parsePreferences(
+    JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      future: 42,
+      identity: { tabTitle: '中文😀', wordmark: '', favicon: null, future: 7 },
+    }),
+  );
+  expect(parsed).toMatchObject({
+    future: 42,
+    identity: { future: 7, tabTitle: '中文😀' },
+  });
+  expect(validateIdentityText('😀'.repeat(60), 60).valid).toBe(true);
+  expect(validateIdentityText('😀'.repeat(61), 60).valid).toBe(false);
+});
+
+test('navigation, independent text drafts, simulated IME, persistence and shared wordmark', async ({
+  page,
+  context,
+}, info) => {
+  await seed(page);
+  await open(page);
+  const title = controls(page).getByRole('textbox', {
+      name: '标签页名称',
+      exact: true,
+    }),
+    wordmark = controls(page).getByRole('textbox', {
+      name: '导航岛顶部文字',
+      exact: true,
+    });
+  await title.fill('我的标签 😀');
+  await expect(page).toHaveTitle('我的标签 😀');
+  expect((await read(page)).identity.wordmark).toBe('');
+  await wordmark.fill('很长的导航文字'.repeat(3));
+  await expect(page.locator('.home-preview-canvas .brand-wordmark')).toHaveText(
+    '很长的导航文字'.repeat(3),
+  );
+  const brand = page.locator('.home-preview-canvas .brand-wordmark');
+  expect(
+    await brand.evaluate((el) => ({
+      height: getComputedStyle(el).height,
+      overflow: getComputedStyle(el).textOverflow,
+      font: getComputedStyle(el).fontFamily,
+    })),
+  ).toMatchObject({ height: '32px', overflow: 'ellipsis' });
+  await expect(brand).toHaveAttribute('title', '很长的导航文字'.repeat(3));
+  await title.focus();
+  await title.evaluate((el) =>
+    el.dispatchEvent(
+      new CompositionEvent('compositionstart', { data: '', bubbles: true }),
+    ),
+  );
+  await title.evaluate((el) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(el, '正在组合');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page).toHaveTitle('我的标签 😀');
+  await title.evaluate((el) =>
+    el.dispatchEvent(
+      new CompositionEvent('compositionend', {
+        data: '正在组合',
+        bubbles: true,
+      }),
+    ),
+  );
+  await expect(page).toHaveTitle('正在组合');
+  await title.fill('😀'.repeat(61));
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(page).toHaveTitle('正在组合');
+  await controls(page)
+    .locator('section[aria-label="标签页名称"]')
+    .getByRole('button', { name: '恢复默认' })
+    .click();
+  await expect(title).toHaveValue('');
+  await expect(page).toHaveTitle('FFF Start');
+  await title.fill('跨标签同步');
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other).toHaveTitle('跨标签同步');
+  await wordmark.fill('导航中文');
+  await expect(other.locator('.brand-wordmark').first()).toHaveText('导航中文');
+  await title.fill('');
+  await expect(other).toHaveTitle('FFF Start');
+  await page.reload();
+  await expect(page).toHaveTitle('FFF Start');
+  await open(page);
+  await expect(wordmark).toHaveValue('导航中文');
+  await select(page, '网站与分类', 'sites');
+  await expect(
+    page.locator('.management-navigation-island .brand-wordmark'),
+  ).toHaveText('导航中文');
+  await select(page, '名称与图标', 'identity');
+  await controls(page)
+    .locator('section[aria-label="导航岛顶部文字"]')
+    .getByRole('button', { name: '恢复默认' })
+    .click();
+  await expect(brand).toHaveText('Start');
+  await expect(brand).not.toHaveClass(/brand-wordmark-custom/);
+  expect((await read(page)).futureIdentity).toEqual({ preserve: true });
+  await page.screenshot({ path: info.outputPath('identity-page.png') });
+});
+
+test('personalization group keeps preview, divider and natural opacity through all new boundaries', async ({
+  page,
+}, info) => {
+  await seed(page);
+  await enterSettings(page);
+  const preview = page.getByTestId('home-preview'),
+    original = await preview.elementHandle();
+  for (const [name, id] of [
+    ['名称与图标', 'identity'],
+    ['欢迎语', 'greeting'],
+    ['主题与布局', 'appearance'],
+    ['名称与图标', 'identity'],
+  ] as const) {
+    const frames = await recordContentHandoff(
+      page.locator('.settings-content'),
+      '.settings-page',
+      () =>
+        page
+          .getByRole('navigation', { name: '设置导航' })
+          .getByRole('button', { name, exact: true })
+          .click(),
+      '.settings-personalization-preview',
+    );
+    const visible = frames.filter((f) => f.companionVisible);
+    expect(visible.length).toBeGreaterThan(2);
+    expect(visible.every((f) => f.companionOpacity === 1)).toBe(true);
+    expect(await preview.evaluate((node, old) => node === old, original)).toBe(
+      true,
+    );
+    await expect(page.locator(`#settings-title-${id}`)).toBeFocused();
+    await info.attach(id, {
+      body: JSON.stringify(frames),
+      contentType: 'application/json',
+    });
+  }
+  await expect(page.locator('.settings-header-divider')).toHaveCount(1);
+  await expect(page.locator('#settings-page-appearance')).toHaveAttribute(
+    'inert',
+    '',
+  );
+  await select(page, '常规', 'general');
+  await select(page, '名称与图标', 'identity');
+  expect(await preview.evaluate((node, old) => node === old, original)).toBe(
+    true,
+  );
+});
+
+test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab favicon', async ({
+  page,
+  context,
+}, info) => {
+  await seed(page);
+  await open(page);
+  const data = await fixtures(page);
+  await upload(page, data.png, 'picture.png', 'image/png');
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+  const original = (await read(page)).identity.favicon;
+  await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.locator('head link[rel=icon]')).toHaveCount(3);
+  for (const [content, name, mime, message] of [
+    [
+      svg.replace('<defs>', '<image href="https://example.org/a.png"/><defs>'),
+      'external.svg',
+      'image/svg+xml',
+      'image',
+    ],
+    [
+      svg.replace('<defs>', '<script>alert(1)</script><defs>'),
+      'script.svg',
+      'image/svg+xml',
+      'script',
+    ],
+    [
+      svg.replace('<defs>', '<g onclick="a()"/><defs>'),
+      'event.svg',
+      'image/svg+xml',
+      '事件',
+    ],
+    [svg.replace('64 64', '64 32'), 'rectangle.svg', 'image/svg+xml', '正方形'],
+    [data.missing, 'missing.ico', 'image/x-icon', '48×48'],
+    [data.broken, 'broken.ico', 'image/x-icon', '48×48'],
+    [data.wrongSize, 'wrong.ico', 'image/x-icon', '64×64'],
+    [data.png.slice(0, 50), 'truncated.png', 'image/png', '不完整'],
+    ['not an image', 'fake.png', 'image/png', 'SVG XML'],
+  ] as const) {
+    await upload(
+      page,
+      typeof content === 'string' ? content : [...content],
+      name,
+      mime,
+    );
+    await expect(controls(page).getByRole('alert')).toContainText(message);
+    expect((await read(page)).identity.favicon).toEqual(original);
+  }
+  await upload(page, svg, 'gradient.svg', 'image/svg+xml');
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+  await upload(page, data.dib, 'dib.ico', 'image/x-icon');
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+  await upload(page, data.ico, 'colors.ico', 'image/x-icon');
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+  const colors = await page.evaluate(async () => {
+    const modulePath = '/@fs/root/fff-start/packages/core/src/';
+    const { db } = await import(modulePath + 'storage.ts');
+    const p = JSON.parse(localStorage.getItem('fff-start:preferences:v2')!);
+    const result = [];
+    for (const size of [16, 32, 48]) {
+      const { blob } = await db.websiteIcons.get(p.identity.favicon[size]);
+      const image = await createImageBitmap(blob),
+        c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d')!.drawImage(image, 0, 0);
+      result.push([...c.getContext('2d')!.getImageData(0, 0, 1, 1).data]);
+      image.close();
+    }
+    return result;
+  });
+  expect(colors).toEqual([
+    [255, 0, 0, 255],
+    [0, 255, 0, 255],
+    [0, 0, 255, 255],
+  ]);
+  await expect(other.locator('head link[rel=icon]')).toHaveCount(3);
+  await page.reload();
+  await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
+  await open(page);
+  const backup = await page.evaluate(async () => {
+    const core = '/@fs/root/fff-start/packages/core/src/';
+    const { exportBackup, inspectBackup } = await import(core + 'backup.ts');
+    const { parsePreferences } = await import(core + 'preferences.ts');
+    const raw = localStorage.getItem('fff-start:preferences:v2');
+    const state = () => ({
+      preferences: parsePreferences(raw),
+      status: {
+        state: 'saved',
+        hasUnsavedChanges: false,
+        readError: null,
+        writeError: null,
+        protectionError: null,
+      },
+    });
+    const result = await exportBackup(state);
+    const summary = await inspectBackup(result.blob);
+    return {
+      summary,
+      unchanged: raw === localStorage.getItem('fff-start:preferences:v2'),
+      bytes: [...new Uint8Array(await result.blob.arrayBuffer())],
+    };
+  });
+  expect(backup.unchanged).toBe(true);
+  expect(backup.summary.logos).toBe(12);
+  await info.attach('identity.fffbackup', {
+    body: Buffer.from(backup.bytes),
+    contentType: 'application/zip',
+  });
+  await controls(page)
+    .locator('section[aria-label="标签页图标"]')
+    .getByRole('button', { name: '恢复默认' })
+    .click();
+  for (const tab of [page, other]) {
+    await expect(tab.locator('head link[rel=icon]')).toHaveCount(1);
+    await expect(tab.locator('head link[rel=icon]')).not.toHaveAttribute(
+      'href',
+      /^blob:/,
+    );
+  }
+  await page.reload();
+  await expect(page.locator('head link[rel=icon]')).toHaveCount(1);
+});
+
+test('superseded upload and restore cannot publish late frames; save failure retains retryable resources', async ({
+  page,
+}) => {
+  await seed(page);
+  await open(page);
+  const data = await fixtures(page);
+  // Delay the first decode while preserving real decoder behavior.
+  await page.evaluate(() => {
+    const original = HTMLImageElement.prototype.decode;
+    let first = true;
+    HTMLImageElement.prototype.decode = async function () {
+      if (first) {
+        first = false;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return original.call(this);
+    };
+  });
+  const file = controls(page).getByLabel('上传标签页图标');
+  await file.setInputFiles({
+    name: 'first.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(svg),
+  });
+  await upload(page, data.png, 'last.png', 'image/png');
+  const selected = (await read(page)).identity.favicon;
+  await page.waitForTimeout(650);
+  expect((await read(page)).identity.favicon).toEqual(selected);
+  await page.evaluate(() => {
+    const original = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function () {
+      await new Promise((r) => setTimeout(r, 300));
+      return original.call(this);
+    };
+  });
+  await file.setInputFiles({
+    name: 'slow.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(svg),
+  });
+  await controls(page)
+    .locator('section[aria-label="标签页图标"]')
+    .getByRole('button', { name: '恢复默认' })
+    .click();
+  await page.waitForTimeout(500);
+  expect((await read(page)).identity.favicon).toBeNull();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'fff-start:preferences:v2')
+        throw new DOMException('test quota', 'QuotaExceededError');
+      original.call(this, key, value);
+    };
+  });
+  await upload(page, data.png, 'quota.png', 'image/png');
+  await expect(
+    page.getByText(/偏好.*未保存|无法保存|保存失败|空间不足/).first(),
+  ).toBeVisible();
+  expect((await read(page)).identity.favicon).toBeNull();
+  await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
+});
+
+test('resource boundaries, transparent SVG pixels and strict backup references', async ({
+  page,
+}) => {
+  await seed(page);
+  const data = await fixtures(page);
+  const results = await page.evaluate(
+    async ({ data, svg }) => {
+      const base = '/@fs/root/fff-start/packages/core/src/';
+      const { prepareFavicon } = await import(base + 'favicon.ts');
+      const { parsePreferences } = await import(base + 'preferences.ts');
+      const { DEFAULT_SAVE_STATUS } = await import(
+        base + 'preferences-storage.ts'
+      );
+      const { exportBackup, inspectBackup } = await import(base + 'backup.ts');
+      const { openZip, packZip, jsonBlob, digest } = await import(
+        base + 'backup-zip.ts'
+      );
+      const failures: string[] = [];
+      const bad = async (blob: Blob) => {
+        try {
+          await prepareFavicon(
+            new File([blob], 'misleading.png', { type: 'image/png' }),
+          );
+          failures.push('ACCEPTED');
+        } catch (error) {
+          failures.push((error as Error).message);
+        }
+      };
+      await bad(new Blob([new Uint8Array(1024 * 1024 + 1)]));
+      const canvas = document.createElement('canvas');
+      for (const [w, h] of [
+        [32, 32],
+        [64, 128],
+      ]) {
+        canvas.width = w!;
+        canvas.height = h!;
+        await bad(
+          await new Promise<Blob>((r) =>
+            canvas.toBlob((b) => r(b!), 'image/png'),
+          ),
+        );
+      }
+      const huge = new Uint8Array(data.png),
+        v = new DataView(huge.buffer);
+      v.setUint32(16, 100000);
+      v.setUint32(20, 100000);
+      await bad(new Blob([huge]));
+      await bad(
+        new Blob([
+          svg.replace('<defs>', '<animate attributeName="opacity"/><defs>'),
+        ]),
+      );
+      await bad(
+        new Blob([
+          svg.replace('<defs>', '<text x="0" y="20">字体依赖</text><defs>'),
+        ]),
+      );
+      await bad(
+        new Blob([svg.replace('url(#g)', 'url(https://example.org/g)')]),
+      );
+      await prepareFavicon(
+        new File(
+          [svg.replace('viewBox=', 'width="64" height="64px" viewBox=')],
+          'units.svg',
+        ),
+      );
+      await bad(new Blob([svg.replace('0 0 64 64', '0,,0 64 64')]));
+      await bad(
+        new Blob([
+          svg.replace('viewBox=', 'width="1e999" height="1e999" viewBox='),
+        ]),
+      );
+      const frames = await prepareFavicon(
+        new File([svg], 'test.svg', { type: 'image/svg+xml' }),
+      );
+      const bitmap = await createImageBitmap(frames[16]);
+      canvas.width = canvas.height = 16;
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const alpha = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[3];
+      const saved = localStorage.getItem('fff-start:preferences:v2');
+      const backup = await exportBackup(() => ({
+        preferences: parsePreferences(saved),
+        status: DEFAULT_SAVE_STATUS,
+      }));
+      const archive = await openZip(backup.blob);
+      const map = new Map<string, Blob>();
+      for (const name of archive.entries.keys())
+        map.set(
+          name,
+          await archive.read(
+            name,
+            name.endsWith('.json') ? 'application/json' : 'image/png',
+          ),
+        );
+      const manifest = JSON.parse(await map.get('manifest.json')!.text());
+      const preference = JSON.parse(await map.get('preferences.json')!.text());
+      preference.identity = {
+        tabTitle: '备份标题',
+        wordmark: '导航',
+        favicon: { 16: 'missing', 32: 'missing', 48: 'missing' },
+      };
+      const p = jsonBlob(preference);
+      map.set('preferences.json', p);
+      manifest.documents.preferences = {
+        ...manifest.documents.preferences,
+        size: p.size,
+        sha256: await digest(p),
+      };
+      map.set('manifest.json', jsonBlob(manifest));
+      let referenceError = '';
+      try {
+        await inspectBackup(await packZip(map));
+      } catch (error) {
+        referenceError = (error as Error).message;
+      }
+      // Build an internally consistent archive with a resolvable but wrong-sized
+      // favicon. All hashes match; only the semantic dimension check can reject it.
+      const image = frames[32],
+        sha256 = await digest(image),
+        path = `assets/${sha256}.bin`;
+      map.set(path, image);
+      manifest.logos = [
+        {
+          id: 'wrong-size',
+          image: { path, sha256, size: image.size, mime: 'image/png' },
+        },
+      ];
+      preference.identity.favicon = {
+        16: 'wrong-size',
+        32: 'wrong-size',
+        48: 'wrong-size',
+      };
+      const changed = jsonBlob(preference);
+      map.set('preferences.json', changed);
+      manifest.documents.preferences = {
+        ...manifest.documents.preferences,
+        size: changed.size,
+        sha256: await digest(changed),
+      };
+      map.set('manifest.json', jsonBlob(manifest));
+      let dimensionError = '';
+      try {
+        await inspectBackup(await packZip(map));
+      } catch (error) {
+        dimensionError = (error as Error).message;
+      }
+      return {
+        failures,
+        alpha,
+        referenceError,
+        dimensionError,
+        unchanged: saved === localStorage.getItem('fff-start:preferences:v2'),
+      };
+    },
+    { data, svg },
+  );
+  expect(results.failures).toHaveLength(9);
+  expect(results.failures.every((error) => error !== 'ACCEPTED')).toBe(true);
+  expect(results.failures[0]).toContain('1 MB');
+  expect(results.failures[1]).toContain('64×64');
+  expect(results.failures[2]).toContain('正方形');
+  expect(results.failures[3]).toContain('尺寸过大');
+  expect(results.alpha).toBe(0);
+  expect(results.referenceError).toContain('资源缺失');
+  expect(results.dimensionError).toContain('实际尺寸不符');
+  expect(results.unchanged).toBe(true);
+});
+
+test('decoder timeout releases temporary URL and reports failure', async ({
+  page,
+}) => {
+  await seed(page);
+  const data = await fixtures(page);
+  const result = await page.evaluate(async (png) => {
+    const base = '/@fs/root/fff-start/packages/core/src/';
+    const { prepareFavicon } = await import(base + 'favicon.ts');
+    const original = HTMLImageElement.prototype.decode;
+    const revoke = URL.revokeObjectURL;
+    let released = 0;
+    HTMLImageElement.prototype.decode = () => new Promise(() => {});
+    URL.revokeObjectURL = (url) => {
+      released++;
+      revoke(url);
+    };
+    const start = performance.now();
+    let error = '';
+    try {
+      await prepareFavicon(new File([new Uint8Array(png)], 'timeout.png'));
+    } catch (failure) {
+      error = (failure as Error).message;
+    } finally {
+      HTMLImageElement.prototype.decode = original;
+      URL.revokeObjectURL = revoke;
+    }
+    return { error, released, elapsed: performance.now() - start };
+  }, data.png);
+  expect(result.error).toContain('超时');
+  expect(result.released).toBeGreaterThan(0);
+  expect(result.elapsed).toBeLessThan(6500);
+});
+
+test('narrow personalization page retains independent scrolling and one shared preview', async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page);
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+  await expect(page.getByTestId('home-preview')).toBeVisible();
+  const field = controls(page).getByRole('textbox', {
+    name: '导航岛顶部文字',
+    exact: true,
+  });
+  await field.fill('宽窄窗口都保留单行文字');
+  expect(
+    await controls(page).evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+  ).toBe(true);
+  await expect(page.locator('.home-preview-canvas .brand-wordmark')).toHaveText(
+    '宽窄窗口都保留单行文字',
+  );
+  const viewport = controls(page).getByRole('region', {
+    name: '名称与图标设置内容',
+  });
+  expect(
+    await viewport.evaluate((el) => el.scrollHeight > el.clientHeight),
+  ).toBe(true);
+  await page.screenshot({ path: info.outputPath('identity-narrow.png') });
+});

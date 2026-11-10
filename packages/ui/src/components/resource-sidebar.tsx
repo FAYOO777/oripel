@@ -283,7 +283,10 @@ function ResourceNavigation({
   return (
     <>
       <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
-        <BrandWordmark readOnly={previewMode} />
+        <BrandWordmark
+          readOnly={previewMode}
+          text={preferences.identity?.wordmark}
+        />
         {!previewMode && (
           <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
         )}

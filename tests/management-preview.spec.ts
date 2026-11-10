@@ -264,7 +264,7 @@ test('management uses a persistent real island, bidirectional selection and safe
       .first(),
   ).toHaveText('Notion');
 
-  await selectPage(page, '外观');
+  await selectPage(page, '主题与布局');
   await page.getByRole('radio', { name: '浅色', exact: true }).click();
   await selectPage(page, '网站与分类');
   await expect(frame).toHaveAttribute('data-test-instance', 'original');

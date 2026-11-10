@@ -263,7 +263,7 @@ for (const viewport of [
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await selectPage(page, '外观');
+    await selectPage(page, '主题与布局');
     expect(await homeInstance!.evaluate((node) => node.isConnected)).toBe(true);
     await selectPage(page, '网站与分类');
     expect(await siteInstance!.evaluate((node) => node.isConnected)).toBe(true);

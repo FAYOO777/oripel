@@ -548,7 +548,7 @@ export async function smoke(driver, output, record) {
   // Exercise a real UI preference write, distinct from business data snapshots.
   await click('设置');
   await mode('settings');
-  await click('外观');
+  await click('主题与布局');
   await click('浅色', 'radio');
   await until(
     () => ev(() => document.documentElement.dataset.theme === 'light'),

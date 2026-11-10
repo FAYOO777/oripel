@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_TAB_TITLE,
+  DEFAULT_WORDMARK,
+  IDENTITY_TEXT_LIMITS,
+  parseIdentitySettings,
+  validateIdentityText,
+  type IdentitySettings,
+} from '@fff/core/identity';
+import { prepareFavicon, saveFavicon, discardFavicon } from '@fff/core/favicon';
+import { beginDataWrite } from '@fff/core/data-activity';
+import { wallpaperError } from '@fff/core/wallpapers';
+import { usePreferences } from '../lib/use-preferences';
+import { useWebsiteIcon } from '../hooks/use-website-icon';
+import { DEFAULT_FAVICON_URL } from '../hooks/use-tab-identity';
+import { DraftField } from './draft-field';
+import { Button } from './button';
+
+export function IdentityPicker() {
+  const [preferences, update] = usePreferences();
+  const value = parseIdentitySettings(preferences.identity);
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+  const [resets, setResets] = useState({ tabTitle: 0, wordmark: 0 });
+  const input = useRef<HTMLInputElement>(null);
+  const task = useRef<AbortController | null>(null);
+  const faviconKey = JSON.stringify(value.favicon);
+  const small = useWebsiteIcon(value.favicon?.[16] ?? '');
+  const medium = useWebsiteIcon(value.favicon?.[32] ?? '');
+  const updateIdentity = (patch: Partial<IdentitySettings>) =>
+    update((current) => ({
+      identity: { ...parseIdentitySettings(current.identity), ...patch },
+    }));
+  // Another tab's replacement supersedes any local upload in flight.
+  useEffect(() => {
+    task.current?.abort();
+  }, [faviconKey]);
+  useEffect(() => () => task.current?.abort(), []);
+  async function upload(file: File) {
+    task.current?.abort();
+    const controller = new AbortController();
+    task.current = controller;
+    const base = JSON.stringify(value.favicon);
+    setReading(true);
+    setError('');
+    const finish = beginDataWrite();
+    let staged: Awaited<ReturnType<typeof saveFavicon>> | undefined;
+    try {
+      const frames = await prepareFavicon(file, controller.signal);
+      controller.signal.throwIfAborted();
+      staged = await saveFavicon(frames);
+      controller.signal.throwIfAborted();
+      // Recheck persisted preferences inside the synchronous store update too:
+      // a storage event may not yet have reached this component.
+      let applied = false;
+      update((current) => {
+        const identity = parseIdentitySettings(current.identity);
+        if (base !== JSON.stringify(identity.favicon)) return {};
+        applied = true;
+        return { identity: { ...identity, favicon: staged! } };
+      });
+      if (applied) staged = undefined; // Includes pending memory edits on save failure.
+    } catch (error) {
+      if (!controller.signal.aborted) setError(wallpaperError(error));
+    } finally {
+      if (staged) {
+        try {
+          await discardFavicon(staged);
+        } catch (error) {
+          if (task.current === controller) setError(wallpaperError(error));
+        }
+      }
+      finish();
+      if (task.current === controller) {
+        task.current = null;
+        setReading(false);
+      }
+    }
+  }
+  return (
+    <div className="space-y-8">
+      <section className="space-y-3" aria-label="标签页名称">
+        <DraftField
+          id="identity-tab-title"
+          label="标签页名称"
+          placeholder={DEFAULT_TAB_TITLE}
+          value={value.tabTitle}
+          resetVersion={resets.tabTitle}
+          validate={(text) =>
+            validateIdentityText(text, IDENTITY_TEXT_LIMITS.tabTitle)
+          }
+          onCommit={(tabTitle) => updateIdentity({ tabTitle })}
+          rightElement={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setResets((v) => ({ ...v, tabTitle: v.tabTitle + 1 }));
+                updateIdentity({ tabTitle: '' });
+              }}
+            >
+              恢复默认
+            </Button>
+          }
+        />
+        <p className="type-body text-muted-foreground">
+          留空使用默认名称，最多 {IDENTITY_TEXT_LIMITS.tabTitle} 个字符。
+        </p>
+      </section>
+      <section className="space-y-3" aria-label="标签页图标">
+        <h2 className="type-section-title">标签页图标</h2>
+        <p id="favicon-help" className="type-body text-muted-foreground">
+          推荐 SVG；也支持包含 16、32、48 像素尺寸的 ICO，或至少 64×64 的正方形
+          PNG。最大 1 MB。
+        </p>
+        <p className="type-body text-muted-foreground">
+          SVG 需正方形 viewBox、静态且自包含，文字请转为路径；PNG 推荐
+          128×128，可透明。
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => input.current?.click()}
+          >
+            {value.favicon ? '更换图标' : '上传图标'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              task.current?.abort();
+              task.current = null;
+              setReading(false);
+              setError('');
+              updateIdentity({ favicon: null });
+            }}
+          >
+            恢复默认
+          </Button>
+          <input
+            ref={input}
+            id="identity-favicon"
+            className="sr-only"
+            type="file"
+            accept=".svg,.ico,.png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/png"
+            aria-label="上传标签页图标"
+            aria-describedby="favicon-help"
+            tabIndex={-1}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void upload(file);
+            }}
+          />
+        </div>
+        <p role="status" className="type-body text-muted-foreground">
+          {reading ? '正在本地校验并处理图标…' : ''}
+        </p>
+        {(error || small.error || medium.error) && (
+          <p role="alert" className="type-body text-destructive">
+            {error || small.error || medium.error}
+          </p>
+        )}
+        <details className="type-body text-muted-foreground">
+          <summary className="cursor-pointer">图标样式建议</summary>
+          <p className="pt-2 leading-6">
+            推荐轮廓简洁、主体突出、四周留有少量空白的图标。避免整段文字、细线和复杂照片，并确保在浅色、深色背景上都能辨认。
+          </p>
+        </details>
+      </section>
+      <section className="space-y-3" aria-label="浏览器标签页示意">
+        <h2 className="type-section-title">标签页示意</h2>
+        <div
+          className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted px-3 py-2"
+          title={value.tabTitle.trim() || DEFAULT_TAB_TITLE}
+        >
+          <img
+            src={small.url || DEFAULT_FAVICON_URL}
+            width={16}
+            height={16}
+            className="shrink-0"
+            alt=""
+          />
+          <span className="truncate type-body">
+            {value.tabTitle.trim() || DEFAULT_TAB_TITLE}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[false, true].map((dark) => (
+            <div
+              key={String(dark)}
+              className={`rounded-lg border p-3 ${dark ? 'bg-zinc-900 text-zinc-50' : 'bg-white text-zinc-900'}`}
+              aria-label={`${dark ? '深' : '浅'}色底图标预览`}
+            >
+              <p className="mb-3 text-xs">{dark ? '深色' : '浅色'}</p>
+              <div className="flex items-end gap-4">
+                {[16, 32].map((size) => (
+                  <div key={size} className="space-y-2 text-center text-xs">
+                    <img
+                      src={
+                        (size === 16 ? small.url : medium.url) ||
+                        DEFAULT_FAVICON_URL
+                      }
+                      width={size}
+                      height={size}
+                      alt={`${size}px 图标`}
+                    />
+                    <p>{size}px</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="type-body text-muted-foreground">
+          缩小后的清晰度请以实际预览判断，最终效果以浏览器标签栏为准。
+        </p>
+      </section>
+      <section className="space-y-3" aria-label="导航岛顶部文字">
+        <DraftField
+          id="identity-wordmark"
+          label="导航岛顶部文字"
+          placeholder={DEFAULT_WORDMARK}
+          value={value.wordmark}
+          resetVersion={resets.wordmark}
+          validate={(text) =>
+            validateIdentityText(text, IDENTITY_TEXT_LIMITS.wordmark)
+          }
+          onCommit={(wordmark) => updateIdentity({ wordmark })}
+          rightElement={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setResets((v) => ({ ...v, wordmark: v.wordmark + 1 }));
+                updateIdentity({ wordmark: '' });
+              }}
+            >
+              恢复默认
+            </Button>
+          }
+        />
+        <p className="type-body text-muted-foreground">
+          留空使用默认字标，最多 {IDENTITY_TEXT_LIMITS.wordmark}{' '}
+          个字符。自定义文字使用常规字体，完整内容可悬停查看。
+        </p>
+      </section>
+    </div>
+  );
+}

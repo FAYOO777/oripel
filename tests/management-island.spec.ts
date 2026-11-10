@@ -385,7 +385,7 @@ test.describe('management previews', () => {
     const second = await measure(page, 'sites');
     expect(ratio(second)).toBeCloseTo(0.3, 2);
 
-    await openPage(page, '外观', 'appearance');
+    await openPage(page, '主题与布局', 'appearance');
     await page
       .getByRole('radiogroup', { name: '导航岛宽度', exact: true })
       .getByRole('radio', { name: '紧凑', exact: true })

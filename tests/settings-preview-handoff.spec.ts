@@ -8,7 +8,7 @@ import { overflowNavigation, useNavigationFixture } from './navigation-fixture';
 import { enterSettings } from './settings-helpers';
 
 const names = {
-  appearance: '外观',
+  appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',

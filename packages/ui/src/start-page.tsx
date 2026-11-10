@@ -1,3 +1,4 @@
+import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@fff/core/ai-history';
 import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
@@ -68,6 +69,7 @@ function StartPageContent({
   aiHistory?: AiHistoryService;
 }) {
   const [preferences, updatePreferences] = usePreferences();
+  useTabIdentity(preferences.identity);
   const layout = parseLayoutPreferences(preferences.layout);
   const previousLayout = useRef(layout);
   useLayoutEffect(() => {

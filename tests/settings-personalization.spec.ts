@@ -156,7 +156,7 @@ for (const [width, reduce] of [
       ).toBe(scroll);
     };
     await expect(
-      page.getByRole('region', { name: '外观设置内容', exact: true }),
+      page.getByRole('region', { name: '主题与布局设置内容', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole('switch', { name: '显示欢迎语', exact: true }),
@@ -222,7 +222,7 @@ for (const [width, reduce] of [
     await month.click();
     await page.getByRole('option', { name: '2 月', exact: true }).click();
     await expect(page.getByRole('listbox')).toBeHidden();
-    await select(page, '外观', 'appearance');
+    await select(page, '主题与布局', 'appearance');
     await stable();
     await page.screenshot({ path: info.outputPath('appearance-page.png') });
     await expect(page.locator('#settings-page-greeting')).toHaveAttribute(
@@ -231,7 +231,7 @@ for (const [width, reduce] of [
     );
     // Interrupted selection settles at the latest destination with the same preview.
     await (await trigger(page, '欢迎语')).click();
-    await (await trigger(page, '外观')).click();
+    await (await trigger(page, '主题与布局')).click();
     await select(page, '欢迎语', 'greeting');
     await stable();
     await expect(month).toHaveText('2 月');

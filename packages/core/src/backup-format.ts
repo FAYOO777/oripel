@@ -1,3 +1,9 @@
+import {
+  FAVICON_SIZES,
+  IDENTITY_TEXT_LIMITS,
+  isFaviconReference,
+  validateIdentityText,
+} from './identity';
 import { SEARCH_ENGINES } from './search';
 
 export const BACKUP_LIMITS = {
@@ -167,6 +173,26 @@ export function validatePreferences(
       bg.mode !== 'wallpaper' || bg.wallpaperId !== null,
       '壁纸模式没有有效图片。',
     );
+  }
+  if (p.identity !== undefined) {
+    const identity = record(p.identity);
+    for (const key of ['tabTitle', 'wordmark'] as const)
+      requireValue(
+        typeof identity[key] === 'string' &&
+          validateIdentityText(identity[key], IDENTITY_TEXT_LIMITS[key]).valid,
+        '名称与图标文字设置无效。',
+      );
+    if (identity.favicon !== null) {
+      requireValue(
+        isFaviconReference(identity.favicon),
+        '标签页图标引用无效。',
+      );
+      for (const size of FAVICON_SIZES)
+        requireValue(
+          logoIds.has(identity.favicon[size]),
+          `标签页图标 ${size}×${size} 资源缺失。`,
+        );
+    }
   }
   const nav = record(p.navigation);
   requireValue(

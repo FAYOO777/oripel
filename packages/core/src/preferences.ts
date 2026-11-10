@@ -1,3 +1,4 @@
+import { parseIdentitySettings, type IdentitySettings } from './identity';
 import { parseBackgroundSettings, type BackgroundSettings } from './background';
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
@@ -32,6 +33,7 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
 }
 
 export interface Preferences {
+  identity?: IdentitySettings;
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
   themeMode: ThemeMode;
@@ -130,6 +132,7 @@ export function parsePreferences(raw: string | null): Preferences {
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
     return {
       ...record,
+      identity: parseIdentitySettings(record.identity),
       layout: parseLayoutPreferences(record.layout),
       ...(Object.hasOwn(record, 'backgroundSettings')
         ? {

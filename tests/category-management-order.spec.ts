@@ -202,7 +202,7 @@ test('category handles reorder shared data, preserve selection and cancel interr
   await expect.poll(async () => (await ids(page))[0]).toBe('design');
   await page
     .getByRole('navigation', { name: '设置导航' })
-    .getByRole('button', { name: '外观', exact: true })
+    .getByRole('button', { name: '主题与布局', exact: true })
     .press('Enter');
   await page.mouse.up();
   await selectPage(page, '网站与分类');
