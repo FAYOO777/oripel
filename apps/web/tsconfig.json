@@ -3,7 +3,14 @@
   "compilerOptions": {
     "types": ["vite/client", "node"],
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
-  "include": ["src", "vite.config.ts", "../../packages/ui/src/brand-icons.d.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "../../packages/ui/src/brand-icons.d.ts",
+    "vite.lab.config.ts"
+  ]
 }

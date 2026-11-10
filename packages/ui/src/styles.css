@@ -5,6 +5,7 @@
 
 @source './';
 @source '../../../apps/web/src';
+@source not '../../../apps/web/src/component-lab';
 @source '../../../apps/extension/src';
 /* All public roles remain available before every page has migrated to them. */
 @source inline('type-display type-page-title type-section-title type-label type-body type-reading type-input type-meta');
