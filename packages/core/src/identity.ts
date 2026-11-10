@@ -18,6 +18,17 @@ export function validateIdentityText(value: string, limit: number) {
     error: valid ? '' : `最多 ${limit} 个字符，请勿包含换行或控制字符。`,
   };
 }
+/** New wordmark submissions only; persisted/backup text retains the legacy rules. */
+export function validateWordmark(value: string) {
+  const valid =
+    !/[^A-Za-z ]/.test(value) && value.length <= IDENTITY_TEXT_LIMITS.wordmark;
+  return {
+    valid,
+    error: valid
+      ? ''
+      : `仅支持英文字母和空格，最多 ${IDENTITY_TEXT_LIMITS.wordmark} 个字符`,
+  };
+}
 export function isFaviconReference(value: unknown): value is FaviconReference {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;

@@ -7,6 +7,7 @@ import {
 import {
   parseIdentitySettings,
   validateIdentityText,
+  validateWordmark,
 } from '../packages/core/src/identity';
 import { enterSettings } from './settings-helpers';
 import { recordContentHandoff } from './content-motion-helpers';
@@ -155,23 +156,60 @@ test('old preferences, nested unknown fields, Unicode limits remain compatible',
     JSON.stringify({
       ...DEFAULT_PREFERENCES,
       future: 42,
-      identity: { tabTitle: '中文😀', wordmark: '', favicon: null, future: 7 },
+      identity: {
+        tabTitle: '中文😀',
+        wordmark: '历史中文',
+        favicon: null,
+        future: 7,
+      },
     }),
   );
   expect(parsed).toMatchObject({
     future: 42,
-    identity: { future: 7, tabTitle: '中文😀' },
+    identity: { future: 7, tabTitle: '中文😀', wordmark: '历史中文' },
   });
   expect(validateIdentityText('😀'.repeat(60), 60).valid).toBe(true);
   expect(validateIdentityText('😀'.repeat(61), 60).valid).toBe(false);
+  expect(validateWordmark('My Start').valid).toBe(true);
+  expect(validateWordmark(' '.repeat(24)).valid).toBe(true);
+  for (const invalid of [
+    '中文',
+    'Start2',
+    'Hi!',
+    'A\tB',
+    'Start\n',
+    'A\u00a0B',
+    'W'.repeat(25),
+  ])
+    expect(validateWordmark(invalid).valid).toBe(false);
 });
 
 test('navigation, independent text drafts, simulated IME, persistence and shared wordmark', async ({
   page,
   context,
+  browserName,
 }, info) => {
   await seed(page);
+  await page.evaluate(() => {
+    const key = 'fff-start:preferences:v2';
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.identity = {
+      tabTitle: '',
+      wordmark: '历史中文',
+      favicon: null,
+      future: 'kept',
+    };
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  const legacyRaw = await page.evaluate(() =>
+    localStorage.getItem('fff-start:preferences:v2'),
+  );
+  await expect(page.locator('.brand-wordmark').first()).toHaveText('历史中文');
   await open(page);
+  expect(
+    await page.evaluate(() => localStorage.getItem('fff-start:preferences:v2')),
+  ).toBe(legacyRaw);
   const title = controls(page).getByRole('textbox', {
       name: '标签页名称',
       exact: true,
@@ -182,10 +220,32 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     });
   await title.fill('我的标签 😀');
   await expect(page).toHaveTitle('我的标签 😀');
-  expect((await read(page)).identity.wordmark).toBe('');
-  await wordmark.fill('很长的导航文字'.repeat(3));
+  expect((await read(page)).identity).toMatchObject({
+    wordmark: '历史中文',
+    future: 'kept',
+  });
+  await expect(
+    controls(page).getByText('已保留此前保存的文字。', { exact: false }),
+  ).toBeVisible();
+  const backup = await page.evaluate(async () => {
+    const base = '/@fs/root/fff-start/packages/core/src/';
+    const { exportBackup, inspectBackup } = await import(base + 'backup.ts');
+    const { parsePreferences } = await import(base + 'preferences.ts');
+    const { DEFAULT_SAVE_STATUS } = await import(
+      base + 'preferences-storage.ts'
+    );
+    const raw = localStorage.getItem('fff-start:preferences:v2');
+    const result = await exportBackup(() => ({
+      preferences: parsePreferences(raw),
+      status: DEFAULT_SAVE_STATUS,
+    }));
+    await inspectBackup(result.blob);
+    return raw === localStorage.getItem('fff-start:preferences:v2');
+  });
+  expect(backup).toBe(true);
+  await wordmark.fill('W'.repeat(24));
   await expect(page.locator('.home-preview-canvas .brand-wordmark')).toHaveText(
-    '很长的导航文字'.repeat(3),
+    'W'.repeat(24),
   );
   const brand = page.locator('.home-preview-canvas .brand-wordmark');
   expect(
@@ -193,9 +253,108 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
       height: getComputedStyle(el).height,
       overflow: getComputedStyle(el).textOverflow,
       font: getComputedStyle(el).fontFamily,
+      size: getComputedStyle(el).fontSize,
+      lineHeight: getComputedStyle(el).lineHeight,
     })),
-  ).toMatchObject({ height: '32px', overflow: 'ellipsis' });
-  await expect(brand).toHaveAttribute('title', '很长的导航文字'.repeat(3));
+  ).toMatchObject({
+    height: '32px',
+    overflow: 'ellipsis',
+    font: /Vampiro One/,
+    size: '26px',
+    lineHeight: '32px',
+  });
+  await expect(brand).toHaveAttribute('title', 'W'.repeat(24));
+  await page.evaluate(() => document.fonts.ready);
+  const font = await brand.evaluate((el) => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `26px ${getComputedStyle(el).fontFamily}`;
+    const actual = ctx.measureText('My Start').width;
+    ctx.font = '26px cursive';
+    return {
+      loaded: [...document.fonts].some(
+        (face) =>
+          face.family.replaceAll('"', '').replaceAll("'", '') ===
+            'Vampiro One' && face.status === 'loaded',
+      ),
+      actual,
+      fallback: ctx.measureText('My Start').width,
+      clipped: el.scrollWidth > el.clientWidth,
+    };
+  });
+  expect(font.loaded).toBe(true);
+  expect(font.actual).not.toBe(font.fallback);
+  expect(font.clipped).toBe(true);
+  await info.attach('loaded-wordmark-font', {
+    body: JSON.stringify(font),
+    contentType: 'application/json',
+  });
+  if (browserName === 'chromium') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeId } = await cdp.send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '.brand-wordmark',
+    });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    expect(
+      fonts.some(
+        (face) =>
+          face.familyName === 'Vampiro One' &&
+          face.isCustomFont &&
+          face.glyphCount > 0,
+      ),
+    ).toBe(true);
+    await info.attach('rendered-wordmark-fonts', {
+      body: JSON.stringify(fonts),
+      contentType: 'application/json',
+    });
+    await cdp.detach();
+  }
+  for (const invalid of ['导航中文', 'Start2', 'Hi!', 'A\tB', 'W'.repeat(25)]) {
+    await wordmark.fill(invalid);
+    await expect(wordmark).toHaveValue(invalid);
+    await expect(wordmark).toHaveAttribute('aria-invalid', 'true');
+    expect((await read(page)).identity.wordmark).toBe('W'.repeat(24));
+    await expect(controls(page).locator('#identity-wordmark-error')).toHaveText(
+      '仅支持英文字母和空格，最多 24 个字符',
+    );
+  }
+  await wordmark.fill('  My Start  ');
+  await expect(brand).toHaveText('My Start');
+  expect((await read(page)).identity.wordmark).toBe('  My Start  ');
+  await wordmark.focus();
+  await wordmark.evaluate((el) =>
+    el.dispatchEvent(
+      new CompositionEvent('compositionstart', { bubbles: true }),
+    ),
+  );
+  await wordmark.evaluate((el) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(el, '组合中文');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(wordmark).toHaveAttribute('aria-invalid', 'false');
+  expect((await read(page)).identity.wordmark).toBe('  My Start  ');
+  await wordmark.evaluate((el) =>
+    el.dispatchEvent(
+      new CompositionEvent('compositionend', {
+        data: '组合中文',
+        bubbles: true,
+      }),
+    ),
+  );
+  await expect(wordmark).toHaveValue('组合中文');
+  await expect(wordmark).toHaveAttribute('aria-invalid', 'true');
+  expect((await read(page)).identity.wordmark).toBe('  My Start  ');
+  await wordmark.fill('   ');
+  await expect(brand).toHaveText('Start');
+  await wordmark.fill('');
+  expect((await read(page)).identity.wordmark).toBe('');
+
   await title.focus();
   await title.evaluate((el) =>
     el.dispatchEvent(
@@ -232,18 +391,20 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   const other = await context.newPage();
   await other.goto('/');
   await expect(other).toHaveTitle('跨标签同步');
-  await wordmark.fill('导航中文');
-  await expect(other.locator('.brand-wordmark').first()).toHaveText('导航中文');
+  await wordmark.fill('Shared Start');
+  await expect(other.locator('.brand-wordmark').first()).toHaveText(
+    'Shared Start',
+  );
   await title.fill('');
   await expect(other).toHaveTitle('FFF Start');
   await page.reload();
   await expect(page).toHaveTitle('FFF Start');
   await open(page);
-  await expect(wordmark).toHaveValue('导航中文');
+  await expect(wordmark).toHaveValue('Shared Start');
   await select(page, '网站与分类', 'sites');
   await expect(
     page.locator('.management-navigation-island .brand-wordmark'),
-  ).toHaveText('导航中文');
+  ).toHaveText('Shared Start');
   await select(page, '名称与图标', 'identity');
   await controls(page)
     .locator('section[aria-label="导航岛顶部文字"]')
@@ -704,14 +865,14 @@ test('narrow personalization page retains independent scrolling and one shared p
     name: '导航岛顶部文字',
     exact: true,
   });
-  await field.fill('宽窄窗口都保留单行文字');
+  await field.fill('W'.repeat(24));
   expect(
     await controls(page).evaluate(
       (node) => node.scrollWidth <= node.clientWidth,
     ),
   ).toBe(true);
   await expect(page.locator('.home-preview-canvas .brand-wordmark')).toHaveText(
-    '宽窄窗口都保留单行文字',
+    'W'.repeat(24),
   );
   const viewport = controls(page).getByRole('region', {
     name: '名称与图标设置内容',

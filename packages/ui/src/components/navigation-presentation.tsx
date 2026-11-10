@@ -15,10 +15,8 @@ export function BrandWordmark({
 }) {
   const custom = text.trim();
   const label = custom || DEFAULT_WORDMARK;
-  const className = cn(
-    'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring',
-    custom && 'brand-wordmark-custom',
-  );
+  const className =
+    'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring';
   return readOnly ? (
     <span className={className} title={label}>
       {label}

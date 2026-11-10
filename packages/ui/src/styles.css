@@ -327,12 +327,6 @@
   font-synthesis: none;
 }
 
-.brand-wordmark-custom {
-  transform: none;
-  font-family: inherit;
-  font-size: 22px;
-}
-
 /* Navigation only: keep native input/keyboard scrolling without scrollbar chrome. */
 .bookmark-folder {
   --bookmark-duration: var(--motion-bookmark);

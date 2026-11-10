@@ -5,6 +5,7 @@ import {
   IDENTITY_TEXT_LIMITS,
   parseIdentitySettings,
   validateIdentityText,
+  validateWordmark,
   type IdentitySettings,
 } from '@fff/core/identity';
 import { prepareFavicon, saveFavicon, discardFavicon } from '@fff/core/favicon';
@@ -224,9 +225,7 @@ export function IdentityPicker() {
           placeholder={DEFAULT_WORDMARK}
           value={value.wordmark}
           resetVersion={resets.wordmark}
-          validate={(text) =>
-            validateIdentityText(text, IDENTITY_TEXT_LIMITS.wordmark)
-          }
+          validate={validateWordmark}
           onCommit={(wordmark) => updateIdentity({ wordmark })}
           rightElement={
             <Button
@@ -242,9 +241,15 @@ export function IdentityPicker() {
           }
         />
         <p className="type-body text-muted-foreground">
-          留空使用默认字标，最多 {IDENTITY_TEXT_LIMITS.wordmark}{' '}
-          个字符。自定义文字使用常规字体，完整内容可悬停查看。
+          仅支持英文字母和空格，最多 {IDENTITY_TEXT_LIMITS.wordmark} 个字符。
+          首尾空格不展示，留空使用默认字标；完整内容可悬停查看。
         </p>
+        {!validateWordmark(value.wordmark).valid && (
+          <p className="type-body text-muted-foreground">
+            已保留此前保存的文字。请按新规则修改：仅支持英文字母和空格，最多{' '}
+            {IDENTITY_TEXT_LIMITS.wordmark} 个字符。
+          </p>
+        )}
       </section>
     </div>
   );
