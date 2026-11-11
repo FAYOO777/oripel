@@ -343,6 +343,23 @@
     outline-offset: 2px;
     --tw-ring-shadow: 0 0 #0000;
   }
+  & [data-slot='input-group']:not(.search-island) {
+    border-radius: var(--lab-control-radius);
+  }
+  &
+    [data-slot='input-group']:has(
+      [data-slot='input-group-control']:focus-visible
+    ) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+  /* One focus boundary belongs to the composite field, including AI's
+     borderless textarea. Its keyboard indicator is on the parent above. */
+  & [data-slot='input-group-control']:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
 }
 :root[data-lab-style='facet'] {
   & [data-slot='input']:not([aria-invalid='true']):not(:focus-visible),
