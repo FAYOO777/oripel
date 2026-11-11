@@ -4,19 +4,34 @@ import { PREFERENCES_KEY } from '@fff/core/preferences';
 import { seedDemo, seedDemoMedia } from './fixtures';
 import { ProductSpecimen } from './product-specimen';
 import { ComponentLab } from './page';
+import { StyleSpecimen } from './style-specimen';
+import { isLabStyle } from './style-contract';
+import { applyDocumentTheme } from '@fff/ui/lib/theme';
+import { THEME_ENVIRONMENT } from '@fff/core/theme';
 import '@fff/ui/styles.css';
 import './page.css';
+import './experiments.css';
 
 seedDemo();
 window.addEventListener('pagehide', () => db.close());
-const specimen =
-  new URLSearchParams(location.search).get('specimen') === 'product';
-if (specimen) {
+const params = new URLSearchParams(location.search);
+const specimen = params.get('specimen');
+const product = specimen === 'product';
+const sample = specimen === 'style';
+if (product || sample) {
+  const initialStyle = params.get('style');
+  document.documentElement.dataset.labStyle = isLabStyle(initialStyle)
+    ? initialStyle
+    : 'current';
+  applyDocumentTheme('dark', THEME_ENVIRONMENT);
   window.addEventListener('message', (event: MessageEvent) => {
     if (event.source !== parent || event.origin !== location.origin) return;
     const message = event.data;
     if (message?.type !== 'component-lab') return;
+    if (isLabStyle(message.style))
+      document.documentElement.dataset.labStyle = message.style;
     if (message.theme === 'dark' || message.theme === 'light') {
+      applyDocumentTheme(message.theme, THEME_ENVIRONMENT);
       const prefs = JSON.parse(localStorage.getItem(PREFERENCES_KEY)!);
       localStorage.setItem(
         PREFERENCES_KEY,
@@ -26,7 +41,7 @@ if (specimen) {
         new StorageEvent('storage', { key: PREFERENCES_KEY }),
       );
     }
-    if (['home', 'settings', 'ai'].includes(message.mode)) {
+    if (product && ['home', 'settings', 'ai'].includes(message.mode)) {
       const current = document
         .querySelector('[data-testid="primary-island"]')
         ?.getAttribute('data-mode');
@@ -78,9 +93,15 @@ if (specimen) {
   });
 }
 async function mount() {
-  await seedDemoMedia(!specimen);
+  if (!sample) await seedDemoMedia(!product);
   createRoot(document.getElementById('root')!).render(
-    specimen ? <ProductSpecimen /> : <ComponentLab />,
+    product ? (
+      <ProductSpecimen />
+    ) : sample ? (
+      <StyleSpecimen />
+    ) : (
+      <ComponentLab />
+    ),
   );
 }
 void mount();

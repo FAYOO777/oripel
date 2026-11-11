@@ -94,8 +94,11 @@ import { favoriteCatalog } from '@fff/core/favorite-catalog';
 import { validateWebsiteUrl } from '@fff/core/favorite-catalog';
 import { parseLayoutPreferences } from '@fff/core/preferences';
 import { createDemoBookmarks } from './fixtures';
+import { StyleExperiments } from './style-experiments';
+import { styles, type LabStyle } from './style-contract';
 
 const sections = [
+  ['experiments', '风格实验'],
   ['foundations', '基础视觉'],
   ['islands', '岛与容器'],
   ['actions', '按钮与入口'],
@@ -151,6 +154,8 @@ function Sample({
 export function ComponentLab() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [width, setWidth] = useState('full');
+  const [productStyle, setProductStyle] = useState<LabStyle>('current');
+  const styleRef = useRef<LabStyle>('current');
   const [feedback, setFeedback] = useState(
     '所有交互仅作用于本页演示数据，刷新可复原。',
   );
@@ -208,6 +213,7 @@ export function ComponentLab() {
           {
             type: 'component-lab',
             theme: document.documentElement.dataset.theme,
+            style: styleRef.current,
           },
           location.origin,
         );
@@ -273,10 +279,13 @@ export function ComponentLab() {
               组件拆解台
             </h1>
             <p className="type-body text-muted-foreground">
-              当前样式，原尺寸，可操作。点击、输入、拖动，观察每个细节。
+              原尺寸比较 Oripel 的两套视觉候选，也可随时回看当前组件。
             </p>
           </div>
           <div className="lab-toolbar">
+            <Button variant="ghost" onClick={() => location.reload()}>
+              复原全部演示
+            </Button>
             <Button ref={themeRef} variant="outline" onClick={changeTheme}>
               切换为{theme === 'dark' ? '浅色' : '深色'}
             </Button>
@@ -309,6 +318,7 @@ export function ComponentLab() {
           className="lab-content"
           style={{ maxWidth: width === 'full' ? undefined : `${width}px` }}
         >
+          <StyleExperiments theme={theme} />
           <Section id="foundations" title="01 / 基础视觉">
             <div className="lab-grid">
               <Sample
@@ -439,6 +449,27 @@ export function ComponentLab() {
               note="下面是完整 StartPage 原尺寸交互实例。宽度直接改变视口；未缩放。窄屏使用左上角菜单。"
             >
               <div className="lab-row">
+                <div
+                  className="lab-style-switch"
+                  role="group"
+                  aria-label="完整岛屿风格"
+                >
+                  {styles.map((style) => (
+                    <Button
+                      key={style.id}
+                      size="sm"
+                      variant={productStyle === style.id ? 'default' : 'ghost'}
+                      aria-pressed={productStyle === style.id}
+                      onClick={() => {
+                        styleRef.current = style.id;
+                        setProductStyle(style.id);
+                        send({ style: style.id });
+                      }}
+                    >
+                      {style.name}
+                    </Button>
+                  ))}
+                </div>
                 {[
                   ['home', '搜索 / 收起'],
                   ['settings', '设置 / 形变'],
@@ -492,7 +523,7 @@ export function ComponentLab() {
                 className="lab-product"
                 src="/component-lab.html?specimen=product"
                 sandbox="allow-scripts allow-same-origin allow-forms"
-                onLoad={() => send({ theme })}
+                onLoad={() => send({ theme, style: productStyle })}
               />
             </Sample>
           </Section>

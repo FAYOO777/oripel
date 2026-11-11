@@ -1,7 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-const evidence = `.output/component-lab-20261110/${process.env.LAB_RUN ?? 'local'}`;
+const evidence =
+  process.env.LAB_EVIDENCE ??
+  `.output/component-lab-20261110/${process.env.LAB_RUN ?? 'local'}`;
 
 test('平铺样本、输入选择、弹层键盘和保存反馈', async ({ page }) => {
   const errors: string[] = [];
@@ -16,7 +18,7 @@ test('平铺样本、输入选择、弹层键盘和保存反馈', async ({ page 
   await expect(
     page.getByRole('heading', { name: '组件拆解台', exact: true }),
   ).toBeInViewport();
-  expect(await page.locator('main > section').count()).toBe(8);
+  expect(await page.locator('main > section').count()).toBe(9);
   await page.getByLabel('网站名称', { exact: true }).fill('我的演示');
   await expect(page.getByLabel('网站名称', { exact: true })).toHaveValue(
     '我的演示',
@@ -115,7 +117,7 @@ test('原尺寸岛屿、双主题、窄宽度、书签展开和 AI 确认', asyn
     if (message.type() === 'error') errors.push(message.text());
   });
   await page.goto('/component-lab.html');
-  const product = page.frameLocator('iframe');
+  const product = page.frameLocator('iframe.lab-product');
   await expect(product.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
     'home',
@@ -310,7 +312,9 @@ test('原尺寸岛屿、双主题、窄宽度、书签展开和 AI 确认', asyn
   await expect
     .poll(async () => (await page.locator('main').boundingBox())!.width)
     .toBe(390);
-  expect((await page.locator('iframe').boundingBox())!.width).toBeLessThan(390);
+  expect(
+    (await page.locator('iframe.lab-product').boundingBox())!.width,
+  ).toBeLessThan(390);
   await expect(page.getByRole('listbox')).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: '设置 / 形变', exact: true }).click();
