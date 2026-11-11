@@ -11,6 +11,7 @@ import { THEME_ENVIRONMENT } from '@fff/core/theme';
 import '@fff/ui/styles.css';
 import './page.css';
 import './experiments.css';
+import './button-depth.css';
 
 seedDemo();
 window.addEventListener('pagehide', () => db.close());

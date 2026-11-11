@@ -96,8 +96,10 @@ import { parseLayoutPreferences } from '@fff/core/preferences';
 import { createDemoBookmarks } from './fixtures';
 import { StyleExperiments } from './style-experiments';
 import { styles, type LabStyle } from './style-contract';
+import { ButtonDepthExperiment } from './button-depth';
 
 const sections = [
+  ['button-depth', '按钮厚度对照'],
   ['experiments', '风格实验'],
   ['foundations', '基础视觉'],
   ['islands', '岛与容器'],
@@ -318,6 +320,7 @@ export function ComponentLab() {
           className="lab-content"
           style={{ maxWidth: width === 'full' ? undefined : `${width}px` }}
         >
+          <ButtonDepthExperiment />
           <StyleExperiments theme={theme} />
           <Section id="foundations" title="01 / 基础视觉">
             <div className="lab-grid">
