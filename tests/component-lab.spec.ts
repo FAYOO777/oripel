@@ -18,7 +18,7 @@ test('平铺样本、输入选择、弹层键盘和保存反馈', async ({ page 
   await expect(
     page.getByRole('heading', { name: '组件拆解台', exact: true }),
   ).toBeInViewport();
-  expect(await page.locator('main > section').count()).toBe(10);
+  expect(await page.locator('main > section').count()).toBe(11);
   await page.getByLabel('网站名称', { exact: true }).fill('我的演示');
   await expect(page.getByLabel('网站名称', { exact: true })).toHaveValue(
     '我的演示',

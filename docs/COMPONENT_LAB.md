@@ -2,9 +2,21 @@
 
 用于共同查看 FFF Start 当前视觉与交互，以及探索 Oripel 的视觉候选。候选仍待用户体验，不是正式皮肤或产品设置；实验参数不构成全项目设计规范。入口与演示资源只在 `apps/web` 的独立 Vite 配置中使用，没有扩展菜单。
 
+## Untitled UI 按钮参考（2026-11-12）
+
+直接入口：[Untitled UI 按钮参考](http://127.0.0.1:5187/component-lab.html#untitled-button-reference)。页面第一组独立对照使用同一个正式 Button 的 `outline / sm`，文案均为「上传图标」，保持项目的 500 字重、82×32px、8px 圆角、内边距、底色和文字色；两者共用禁用开关，点击仅更新局部内存反馈。已有按钮厚度对照和风格实验保持原样。首载等待产品实例就绪后仍尊重合法区域锚点，不再把直接入口滚回页首。
+
+依据保存的 [按钮源码](https://github.com/untitleduico/react/blob/main/components/base/buttons/button.tsx) 与 [主题源码](https://github.com/untitleduico/react/blob/main/styles/theme.css) 适配 Secondary：主题色 1px 内轮廓绘制在 `inset 0 0 0 1px rgb(0 0 0 / 18%)` 之前，其后是底部 `inset 0 -2px 0 rgb(0 0 0 / 5%)`，再加 `0 1px 2px rgb(0 0 0 / 5%)` 外阴影。轮廓按上游 `ring-primary → border-primary → neutral-300/700` 使用浅色 `#d4d4d4`／深色 `#404040`，黑色阴影数值不随主题加强。
+
+适配保留共享 Button 的1px实体边框占位但将其透明化；静态、不可交互的伪元素跨到原边框盒绘制三层内轮廓／阴影，避免改变尺寸、内边距或形成额外实体边框。外阴影只写入 Tailwind 普通 `--tw-shadow` 层，不修改独立焦点环。没有迁移上游的字体、600字重、配色、React Aria、Primary 专用渐隐亮边或100ms时序；`bg-primary` 在上游表示表面色，不能映射成本项目的主按钮色。悬停和按住沿用共享行为，不新增凹陷、位移、缩放；禁用保留共享交互及透明度，参考边缘仍在。reduced-motion 取消参考按钮的共享短过渡。
+
+来源为 `.output/untitled-button-study-20261111/` 的研究及快照，不宣称固定了上游提交。按钮 SHA-256：`9125b94dd75d4043e08140233f536a116909b8f589322a69fdd799c34ee912f0`；主题 SHA-256：`52241a7d0d28f7022b59f11006d5f4b6b38e8173ef1ef2d81fb62cde520e344c`。实质性样式片段版权为 Copyright (c) 2025 Untitled UI，[MIT 许可全文](../apps/web/src/component-lab/untitled-ui.LICENSE) 随实验保留，CSS 含对应来源与版权说明；专用拆解台构建另输出完整 `untitled-ui.LICENSE.txt`，避免压缩器去掉注释后丢失许可。只引用开源仓库内容，不涉及付费资源。
+
+这是边缘与阴影的局部参考，尚未采纳为正式规范，不是官网完整按钮复刻。样式仅匹配 `#untitled-button-reference .lab-untitled-trial`，沿用既有 bootstrap 和构建排除机制，不进入正式 Web／扩展入口。本轮截图与定向验证记录保存在 `.output/untitled-button-experiment-20261112/`，官网既有测量来自前述研究记录，不计为本轮浏览器自测。
+
 ## 按钮厚度对照（2026-11-11）
 
-页面最上方「按钮厚度对照」（`#button-depth`）独立比较两个「上传图标」。基线直接使用正式共享 Button 的 `outline / sm`，与名称与图标设置中的现有上传入口一致，不带图标。试验仍用同一个 Button，只通过该样本专属 CSS 调整边缘明暗、极轻下沿阴影及按压反馈；没有改底色、文字、尺寸、圆角或共享焦点圈。禁用开关同时作用于两者，点击只更新本地计数。
+页面的「按钮厚度对照」（`#button-depth`）独立比较两个「上传图标」。基线直接使用正式共享 Button 的 `outline / sm`，与名称与图标设置中的现有上传入口一致，不带图标。试验仍用同一个 Button，只通过该样本专属 CSS 调整边缘明暗、极轻下沿阴影及按压反馈；没有改底色、文字、尺寸、圆角或共享焦点圈。禁用开关同时作用于两者，点击只更新本地计数。
 
 参考 Craft 的近表面细边缘，默认只保留很轻的浮起感，悬停略加强、按下改为内阴影，无位移或缩放。深浅主题分别处理边缘亮暗；候选只覆盖 Tailwind 的普通阴影层，保留键盘焦点层，reduced-motion 下取消该样本过渡。既有大范围候选完整保留，不用作本次基线。这是局部体验实验，尚未采纳为正式规范。
 

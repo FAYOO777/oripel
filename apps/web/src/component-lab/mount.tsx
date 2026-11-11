@@ -12,6 +12,7 @@ import '@fff/ui/styles.css';
 import './page.css';
 import './experiments.css';
 import './button-depth.css';
+import './untitled-button.css';
 
 seedDemo();
 window.addEventListener('pagehide', () => db.close());

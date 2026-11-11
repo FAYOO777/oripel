@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -11,6 +12,16 @@ export default defineConfig({
     {
       name: 'component-lab-isolation',
       enforce: 'pre',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'untitled-ui.LICENSE.txt',
+          source: readFileSync(
+            new URL('./src/component-lab/untitled-ui.LICENSE', import.meta.url),
+            'utf8',
+          ),
+        });
+      },
       transform(code, id) {
         if (id.endsWith('/ui/src/styles.css'))
           return code.replace(

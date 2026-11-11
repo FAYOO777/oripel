@@ -97,8 +97,10 @@ import { createDemoBookmarks } from './fixtures';
 import { StyleExperiments } from './style-experiments';
 import { styles, type LabStyle } from './style-contract';
 import { ButtonDepthExperiment } from './button-depth';
+import { UntitledButtonReference } from './untitled-button';
 
 const sections = [
+  ['untitled-button-reference', 'Untitled UI 按钮参考'],
   ['button-depth', '按钮厚度对照'],
   ['experiments', '风格实验'],
   ['foundations', '基础视觉'],
@@ -209,7 +211,10 @@ export function ComponentLab() {
         if (!firstReady.current) {
           firstReady.current = true;
           heading.current?.focus({ preventScroll: true });
-          window.scrollTo(0, 0);
+          const anchor = location.hash.slice(1);
+          if (sections.some(([id]) => id === anchor))
+            document.getElementById(anchor)?.scrollIntoView();
+          else window.scrollTo(0, 0);
         }
         frame.current?.contentWindow?.postMessage(
           {
@@ -320,6 +325,7 @@ export function ComponentLab() {
           className="lab-content"
           style={{ maxWidth: width === 'full' ? undefined : `${width}px` }}
         >
+          <UntitledButtonReference />
           <ButtonDepthExperiment />
           <StyleExperiments theme={theme} />
           <Section id="foundations" title="01 / 基础视觉">
