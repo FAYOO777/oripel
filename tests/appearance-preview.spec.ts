@@ -108,7 +108,7 @@ test('preview reuses the actual desktop geometry, background, type, icons and st
   await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(0);
   await expect(
     preview(page).locator('[data-slot=sidebar-footer]'),
-  ).toContainText('AI 助手');
+  ).toContainText('设置AI搜索');
   expect(
     await preview(page)
       .locator('.brand-wordmark')

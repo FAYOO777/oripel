@@ -879,7 +879,7 @@ export function AiAssistant({
       setPlanMode(Boolean(service?.discuss));
       session.current++;
       setKey('');
-      setText('');
+      // Keep the unsent draft across island modes; pending plans still expire below.
       if (historyRef.current.enabled && !historyRef.current.readonly) {
         updateTurns((items) =>
           items.map((item) =>

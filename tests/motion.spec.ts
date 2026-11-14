@@ -73,7 +73,7 @@ for (const width of [2560, 1200, 390]) {
     for (const expanded of [true, false]) {
       const record = await page
         .getByRole('button', {
-          name: expanded ? '设置' : '返回首页',
+          name: expanded ? '设置' : width < 768 ? '返回首页' : '搜索',
           exact: true,
         })
         .evaluate(async (button, expanded) => {

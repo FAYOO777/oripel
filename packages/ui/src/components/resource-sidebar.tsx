@@ -16,10 +16,10 @@ import {
   type FavoriteWebsite,
 } from '@fff/core/navigation';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
-import { Settings2 } from 'lucide-react';
 import { useGroupRef } from 'react-resizable-panels';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
+import { NavigationModeSwitch } from './navigation-mode-switch';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -34,8 +34,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   SidebarProvider,
   SidebarSeparator,
   SidebarTrigger,
@@ -466,11 +464,7 @@ function ResourceNavigation({
         )}
       </SidebarContent>
       <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem onClick={onNavigate}>{footer}</SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      <SidebarFooter onClick={onNavigate}>{footer}</SidebarFooter>
     </>
   );
 }
@@ -522,14 +516,7 @@ export function NavigationIslandPreview({
           onManageSites={() => {}}
           viewing={category}
           onViewing={onCategory}
-          footer={
-            <SidebarMenuButton asChild>
-              <span>
-                <Settings2 className="text-muted-foreground" />
-                <span>设置</span>
-              </span>
-            </SidebarMenuButton>
-          }
+          footer={<NavigationModeSwitch mode="home" />}
         />
       </div>
       <div className="management-preview-description">

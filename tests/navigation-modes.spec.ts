@@ -1,0 +1,285 @@
+import { expect, test, type Page } from '@playwright/test';
+import { PREFERENCES_KEY } from '../packages/core/src/preferences';
+
+const shell = (page: Page) => page.getByTestId('primary-island');
+const controls = (page: Page) =>
+  page.locator(
+    '[data-sidebar=sidebar] [data-slot=sidebar-footer] [data-mode-switch]',
+  );
+const names = { home: '搜索', settings: '设置', ai: 'AI 助手' } as const;
+type Mode = keyof typeof names;
+async function settled(page: Page, mode: Mode) {
+  await expect(shell(page)).toHaveAttribute('data-mode', mode);
+  await expect(shell(page)).toHaveAttribute('data-morphing', 'false');
+}
+async function drawer(page: Page) {
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  if (page.viewportSize()!.width < 768) {
+    await page
+      .getByRole('button', {
+        name:
+          (await shell(page).getAttribute('data-mode')) === 'settings'
+            ? '打开设置导航'
+            : '打开资源导航',
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(async () =>
+        Math.round(
+          (await page
+            .getByRole('dialog', { name: 'FFF Start', exact: true })
+            .boundingBox())!.x,
+        ),
+      )
+      .toBe(0);
+  }
+}
+async function select(page: Page, mode: Mode, key?: 'Enter' | 'Space') {
+  await drawer(page);
+  const button = controls(page).getByRole('button', {
+    name: names[mode],
+    exact: true,
+  });
+  if (key) {
+    await button.focus();
+    await page.keyboard.press(key);
+  } else await button.click();
+  await settled(page, mode);
+}
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(
+    (key) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          onlineSuggestions: false,
+          layout: { navigationWidth: 'compact' },
+        }),
+      ),
+    PREFERENCES_KEY,
+  );
+});
+
+for (const reduced of [false, true])
+  test(`six directions, repeated selection, stable footer and keyboard (reduced=${reduced})`, async ({
+    page,
+  }, info) => {
+    await page.emulateMedia({
+      reducedMotion: reduced ? 'reduce' : 'no-preference',
+    });
+    await page.goto('/');
+    const input = page.locator('input[name=q]');
+    await input.fill('保留搜索内容');
+    await input.evaluate((n: HTMLInputElement) =>
+      n.setSelectionRange(1, 4, 'backward'),
+    );
+    const footer = controls(page);
+    await expect(footer.getByRole('button')).toHaveText(['设置', 'AI', '搜索']);
+    const original = await footer.elementHandle();
+    const bounds = await footer.boundingBox();
+    // Euler circuit covers every ordered pair once.
+    for (const [i, mode] of (
+      ['settings', 'ai', 'home', 'ai', 'settings', 'home'] as Mode[]
+    ).entries()) {
+      const frames = await footer.evaluate(async (node, label) => {
+        const samples: {
+          x: number;
+          y: number;
+          opacity: string;
+          transform: string;
+          filter: string;
+        }[] = [];
+        node
+          .querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+          .click();
+        const start = performance.now();
+        do {
+          await new Promise(requestAnimationFrame);
+          const b = node.getBoundingClientRect();
+          const ancestors = [
+            node,
+            node.parentElement!,
+            node.parentElement!.parentElement!,
+          ];
+          for (const ancestor of ancestors) {
+            const s = getComputedStyle(ancestor);
+            samples.push({
+              x: b.x,
+              y: b.y,
+              opacity: s.opacity,
+              transform: s.transform,
+              filter: s.filter,
+            });
+          }
+        } while (performance.now() - start < 650);
+        return samples;
+      }, names[mode]);
+      await settled(page, mode);
+      for (const sample of frames) {
+        expect(sample.x).toBeCloseTo(bounds!.x, 1);
+        expect(sample.y).toBeCloseTo(bounds!.y, 1);
+        expect(sample.opacity).toBe('1');
+        expect(sample.transform).toBe('none');
+        expect(sample.filter).toBe('none');
+      }
+      await expect(footer.locator('[aria-pressed=true]')).toHaveCount(1);
+      await expect(
+        footer.getByRole('button', { name: names[mode], exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      if (mode === 'home') await expect(input).toBeFocused();
+      await select(page, mode, i % 2 ? 'Space' : 'Enter');
+      await expect(shell(page)).toHaveAttribute('data-mode', mode);
+      if (!reduced && i < 3)
+        await page.screenshot({
+          path: `.output/navigation-modes-20261114/${info.project.name}-${mode}.png`,
+        });
+    }
+    expect(
+      await original!.evaluate(
+        (n) => n === document.querySelector('[data-mode-switch]'),
+      ),
+    ).toBe(true);
+    await expect(input).toHaveValue('保留搜索内容');
+    expect(
+      await input.evaluate((n: HTMLInputElement) => [
+        n.selectionStart,
+        n.selectionEnd,
+        n.selectionDirection,
+      ]),
+    ).toEqual([1, 4, 'backward']);
+    await expect(
+      footer.getByRole('button', { name: '搜索', exact: true }),
+    ).toBeFocused();
+    // Tab focus uses the shared sidebar focus ring.
+    const button = footer.getByRole('button', { name: '设置', exact: true });
+    await button.focus();
+    await page.keyboard.press('Tab');
+    const focused = footer.getByRole('button', {
+      name: 'AI 助手',
+      exact: true,
+    });
+    await expect(focused).toBeFocused();
+    expect(await focused.evaluate((n) => n.matches(':focus-visible'))).toBe(
+      true,
+    );
+    await expect(focused).not.toHaveCSS('box-shadow', 'none');
+  });
+
+for (const width of [1440, 768, 320])
+  test(`compact navigation and drawer fit at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    for (const mode of ['home', 'settings', 'ai'] as Mode[]) {
+      await select(page, mode);
+      await drawer(page);
+      const footer = controls(page);
+      const bounds = (await footer.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      const sizes = await footer.getByRole('button').evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const b = n.getBoundingClientRect();
+          const children = [...n.children].map((c) =>
+            c.getBoundingClientRect(),
+          );
+          return {
+            width: b.width,
+            fits:
+              n.scrollWidth <= n.clientWidth &&
+              children.every((c) => c.x >= b.x && c.right <= b.right),
+            height: b.height,
+          };
+        }),
+      );
+      expect(sizes.every((s) => s.fits)).toBe(true);
+      expect(
+        Math.max(...sizes.map((s) => s.width)) -
+          Math.min(...sizes.map((s) => s.width)),
+      ).toBeLessThan(1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      await page.screenshot({
+        path: `.output/navigation-modes-20261114/${info.project.name}-${width}-${mode}.png`,
+      });
+      if (width < 768)
+        await page
+          .getByRole('button', { name: '关闭资源导航', exact: true })
+          .click();
+    }
+  });
+
+test('both previews share static controls without interactive mode actions or writes', async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    requests++;
+    return route.abort();
+  });
+  await page.goto('/');
+  await select(page, 'settings');
+  const before = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    PREFERENCES_KEY,
+  );
+  for (const [section, preview] of [
+    ['主题与布局', '.home-preview-navigation'],
+    ['网站与分类', '.management-navigation-island'],
+  ] as const) {
+    await page
+      .getByRole('navigation', { name: '设置导航' })
+      .getByRole('button', { name: section, exact: true })
+      .click();
+    const footer = page.locator(`${preview} [data-mode-switch]`);
+    await expect(footer).toBeVisible();
+    await expect(footer.locator('[data-slot=sidebar-menu-button]')).toHaveText([
+      '设置',
+      'AI',
+      '搜索',
+    ]);
+    await expect(footer.locator('button, a, [tabindex]')).toHaveCount(0);
+    await footer
+      .locator('[data-slot=sidebar-menu-button]')
+      .evaluateAll((nodes) => nodes.forEach((n) => (n as HTMLElement).click()));
+    await settled(page, 'settings');
+  }
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+  ).toBe(before);
+  expect(requests).toBe(0);
+});
+
+test('unsent AI draft survives settings and search', async ({ page }) => {
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    await route.fulfill({
+      response,
+      body:
+        `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
+const testAi=createAiService({read:async()=>'isolated-fake-key',save:async()=>{},remove:async()=>{},subscribe:()=>()=>{}});
+` +
+        source.replace(
+          /suggestionTransport:\s*["']same-origin["']/u,
+          (m) => `${m},aiService:testAi`,
+        ),
+    });
+  });
+  await page.goto('/');
+  await select(page, 'ai');
+  const draft = page.getByLabel('管理请求', { exact: true });
+  await draft.fill('未发送的中文草稿');
+  await select(page, 'settings');
+  await select(page, 'ai');
+  await expect(draft).toHaveValue('未发送的中文草稿');
+  await select(page, 'home');
+  await select(page, 'ai');
+  await expect(draft).toHaveValue('未发送的中文草稿');
+});

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { Settings2, Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { NavigationModeSwitch } from './navigation-mode-switch';
 import { backgroundSettings } from '@fff/core/background';
 import type { Preferences } from '@fff/core/preferences';
 import { favoriteCatalog } from '@fff/core/favorite-catalog';
@@ -23,8 +24,6 @@ import {
   SidebarGroupLabel,
   SidebarGroupContent,
   SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   SidebarSeparator,
 } from './sidebar';
 import {
@@ -248,22 +247,7 @@ export function HomePreview({
                   </Tabs>
                   <SidebarSeparator className="data-[orientation=horizontal]:w-auto" />
                   <SidebarFooter>
-                    <SidebarMenu>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton asChild>
-                          <span>
-                            <Sparkles className="text-muted-foreground" />
-                            <span>AI 助手</span>
-                          </span>
-                        </SidebarMenuButton>
-                        <SidebarMenuButton asChild>
-                          <span>
-                            <Settings2 className="text-muted-foreground" />
-                            <span>设置</span>
-                          </span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    </SidebarMenu>
+                    <NavigationModeSwitch mode="home" />
                   </SidebarFooter>
                 </div>
                 <div className="home-preview-main">

@@ -485,6 +485,19 @@ test('issued native write waits for verification; Escape and key changes cannot 
     'data-mode',
     'ai',
   );
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(
+    page.locator(
+      '[data-sidebar=sidebar] [data-mode-switch] [aria-pressed=true]',
+    ),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('button', { name: 'AI 助手', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('region', { name: 'AI 管理', exact: true }),
   ).toBeVisible();

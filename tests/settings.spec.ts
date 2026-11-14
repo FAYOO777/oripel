@@ -22,9 +22,18 @@ test.beforeEach(async ({ page }) => mockSuggestions(page));
 async function togglePaused(page: Page) {
   await page
     .locator('[data-slot=sidebar-footer]')
-    .getByRole('button', { name: /^(设置|返回首页)$/ })
+    .getByRole('button', { name: '设置', exact: true })
     .evaluate(async (n) => {
-      (n as HTMLButtonElement).click();
+      const target =
+        document.querySelector('.primary-island')?.getAttribute('data-mode') ===
+        'settings'
+          ? '搜索'
+          : '设置';
+      (
+        n
+          .closest('[data-mode-switch]')!
+          .querySelector(`button[aria-label="${target}"]`) as HTMLButtonElement
+      ).click();
       const shell = document.querySelector('[data-testid=primary-island]')!;
       // Preparation precedes the shared playback tick; do not assume the first
       // rAF callback registered by this test runs after the app's callback.
@@ -161,10 +170,22 @@ test('rapid interruptions reverse from current geometry and resolve to the lates
   await expect(input(page)).toBeFocused();
   await page
     .locator('[data-slot=sidebar-footer]')
-    .getByRole('button', { name: /^(设置|返回首页)$/ })
+    .getByRole('button', { name: '设置', exact: true })
     .evaluate(async (n) => {
       for (let i = 0; i < 7; i++) {
-        (n as HTMLButtonElement).click();
+        const target =
+          document
+            .querySelector('.primary-island')
+            ?.getAttribute('data-mode') === 'settings'
+            ? '搜索'
+            : '设置';
+        (
+          n
+            .closest('[data-mode-switch]')!
+            .querySelector(
+              `button[aria-label="${target}"]`,
+            ) as HTMLButtonElement
+        ).click();
         await new Promise((resolve) => setTimeout(resolve, 65));
       }
     });

@@ -11,7 +11,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Settings2, Sparkles } from 'lucide-react';
 import type { SuggestionTransport } from '@fff/core/online-suggestions';
 import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
 import { parseLayoutPreferences } from '@fff/core/preferences';
@@ -25,7 +24,8 @@ import { PrimaryIsland, type IslandMode } from './components/primary-island';
 import { SearchBox } from './components/search-box';
 import { PreferenceSaveNotice } from './components/preference-save-notice';
 import { ResourceLayout } from './components/resource-sidebar';
-import { SidebarMenuButton, SidebarTrigger } from './components/sidebar';
+import { SidebarTrigger } from './components/sidebar';
+import { NavigationModeSwitch } from './components/navigation-mode-switch';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
 import { backgroundSettings, legacyBackground } from '@fff/core/background';
@@ -254,31 +254,7 @@ function StartPageContent({
           setPage('sites');
           requestMode('settings');
         }}
-        footer={
-          <>
-            <SidebarMenuButton
-              data-ai-trigger
-              aria-label="AI 助手"
-              isActive={mode === 'ai'}
-              aria-current={mode === 'ai' ? 'page' : undefined}
-              onClick={() => requestMode('ai')}
-            >
-              <Sparkles className="text-muted-foreground" />
-              <span>AI 助手</span>
-            </SidebarMenuButton>
-            <SidebarMenuButton
-              aria-label={settings ? '返回首页' : '设置'}
-              onClick={toggleSettings}
-            >
-              {settings ? (
-                <ArrowLeft className="text-muted-foreground" />
-              ) : (
-                <Settings2 className="text-muted-foreground" />
-              )}
-              <span>{settings ? '返回首页' : '设置'}</span>
-            </SidebarMenuButton>
-          </>
-        }
+        footer={<NavigationModeSwitch mode={mode} onModeChange={requestMode} />}
       >
         {(viewing) => (
           <main

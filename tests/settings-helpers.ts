@@ -20,7 +20,12 @@ export async function returnHome(page: Page) {
   await expect(
     page.getByRole('dialog', { name: 'FFF Start', exact: true }),
   ).toBeHidden();
-  await page.getByRole('button', { name: '返回首页', exact: true }).click();
+  const search = page.getByRole('button', { name: '搜索', exact: true });
+  if (!(await search.isVisible()))
+    await page
+      .getByRole('button', { name: '打开设置导航', exact: true })
+      .click();
+  await search.click();
   await waitForSettings(page, false);
   await expect(
     page.getByRole('combobox', { name: '搜索或输入网址' }),
