@@ -530,6 +530,19 @@
   }
 }
 
+/* Strengthen only this mode selector in light theme, including its previews. */
+:root[data-theme='light']
+  [data-mode-switch]
+  [data-slot='sidebar-menu-button'][data-active='true'] {
+  background-color: var(--sidebar-border);
+}
+:root[data-theme='light']
+  [data-mode-switch]
+  [data-slot='sidebar-menu-button'][data-active='true']
+  svg {
+  color: var(--sidebar-accent-foreground);
+}
+
 /* Home/settings uses one persistent shell; stable home components retain state. */
 .navigation-mode-layer {
   position: absolute;

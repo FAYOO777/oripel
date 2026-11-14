@@ -366,3 +366,112 @@ for (const theme of ['dark', 'light'] as const)
           .click();
     }
   });
+
+for (const theme of ['light', 'dark'] as const)
+  test(`mode highlight and hover hierarchy in ${theme}`, async ({ page }) => {
+    await page.addInitScript(
+      ({ key, theme }) => {
+        const prefs = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...prefs, themeMode: theme }),
+        );
+      },
+      { key: PREFERENCES_KEY, theme },
+    );
+    await page.goto('/');
+    const footer = controls(page);
+    const selected = footer.getByRole('button', { name: '搜索', exact: true });
+    const other = footer.getByRole('button', { name: '设置', exact: true });
+    const sample = async () =>
+      footer.evaluate((node) => {
+        const probe = document.createElement('span');
+        document.body.append(probe);
+        const color = (value: string) => {
+          probe.style.backgroundColor = value;
+          return getComputedStyle(probe).backgroundColor;
+        };
+        const selected = node.querySelector<HTMLElement>('[data-active=true]')!;
+        const other = node.querySelector<HTMLElement>('[aria-label="设置"]')!;
+        const values = {
+          selected: getComputedStyle(selected).backgroundColor,
+          icon: getComputedStyle(selected.querySelector('svg')!).color,
+          other: getComputedStyle(other).backgroundColor,
+          otherIcon: getComputedStyle(other.querySelector('svg')!).color,
+          expectedBackground: color(
+            document.documentElement.dataset.theme === 'light'
+              ? 'var(--sidebar-border)'
+              : 'var(--sidebar-accent)',
+          ),
+          expectedIcon: color(
+            document.documentElement.dataset.theme === 'light'
+              ? 'var(--sidebar-accent-foreground)'
+              : 'var(--muted-foreground)',
+          ),
+          muted: color('var(--muted-foreground)'),
+          sidebar: color('var(--sidebar)'),
+        };
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d')!;
+        const brightness = (foreground: string) => {
+          ctx.fillStyle = values.sidebar;
+          ctx.fillRect(0, 0, 1, 1);
+          ctx.fillStyle = foreground;
+          ctx.fillRect(0, 0, 1, 1);
+          const data = ctx.getImageData(0, 0, 1, 1).data;
+          return (data[0]! + data[1]! + data[2]!) / 3;
+        };
+        const result = {
+          ...values,
+          selectedBrightness: brightness(values.selected),
+          otherBrightness: brightness(values.other),
+          sidebarBrightness: brightness(values.sidebar),
+        };
+        probe.remove();
+        return result;
+      });
+    const normal = await sample();
+    expect(normal.selected).toBe(normal.expectedBackground);
+    expect(normal.icon).toBe(normal.expectedIcon);
+    expect(normal.otherIcon).toBe(normal.muted);
+    await other.hover();
+    const hovered = await sample();
+    expect(hovered.otherIcon).toBe(normal.otherIcon);
+    expect(hovered.selected).toBe(normal.selected);
+    if (theme === 'light') {
+      expect(hovered.selectedBrightness).toBeLessThan(hovered.otherBrightness);
+      expect(hovered.otherBrightness).toBeLessThan(hovered.sidebarBrightness);
+      expect(hovered.icon).not.toBe(hovered.muted);
+    } else {
+      expect(hovered.selectedBrightness).toBeGreaterThan(
+        hovered.otherBrightness,
+      );
+      expect(hovered.otherBrightness).toBeGreaterThan(
+        hovered.sidebarBrightness,
+      );
+    }
+    await selected.hover();
+    expect((await sample()).selected).toBe(normal.selected);
+    await page.mouse.move(1000, 1);
+    await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
+    await page.screenshot({
+      path: `.output/navigation-highlight-20261114/${test.info().project.name}-${theme}.png`,
+    });
+    await other.click();
+    await settled(page, 'settings');
+    for (const [section, preview] of [
+      ['主题与布局', '.home-preview-navigation'],
+      ['网站与分类', '.management-navigation-island'],
+    ] as const) {
+      await page
+        .getByRole('navigation', { name: '设置导航' })
+        .getByRole('button', { name: section, exact: true })
+        .click();
+      const active = page.locator(
+        `${preview} [data-mode-switch] [data-active=true]`,
+      );
+      await expect(active).toHaveCSS('background-color', normal.selected);
+      await expect(active.locator('svg')).toHaveCSS('color', normal.icon);
+    }
+  });

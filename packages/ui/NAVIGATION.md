@@ -126,6 +126,6 @@ Firefox 测试浏览器和所需 GTK 等运行库已安装在开发 VM。bookmar
 
 正式入口全部调用 `StartPage.requestMode`，选中态从当前逻辑模式派生；重复选择不退出，组合输入延迟切换及 AI 原生／多步写入期间的离开保护继续生效。底部不再改成「返回首页」，其他关闭、返回和快捷操作保留。未发送的 AI 输入草稿在模式往返时保留；已有请求取消、待确认计划失效及历史归档语义不变。模式不持久化，新标签页仍进入搜索。
 
-底部位于 `SidebarContent` 的动画层之外，不参与导航内容的透明度、位移和模糊。主岛与导航内部继续沿用 [MOTION.md](MOTION.md) 时序，不增加动画或状态机。按钮复用 `SidebarMenuButton` 的排版、图标、主题与焦点环，仅压缩局部横向留白以适配最小导航宽度，未增加岛体最小宽度。
+底部位于 `SidebarContent` 的动画层之外，不参与导航内容的透明度、位移和模糊。主岛与导航内部继续沿用 [MOTION.md](MOTION.md) 时序，不增加动画或状态机。按钮复用 `SidebarMenuButton` 的排版、图标、主题与焦点环，仅压缩局部横向留白以适配最小导航宽度，未增加岛体最小宽度。浅色主题仅此组三按钮的选中背景复用 `--sidebar-border`、选中图标复用 `--sidebar-accent-foreground`，悬停弱于选中；深色及未选中图标维持原样，预览继承同一规则。
 
 `playwright.navigation-modes.config.ts` 提供独立 loopback、单 worker 的定向验证入口；`tests/navigation-modes.spec.ts` 覆盖六个方向、重复选择、键盘、稳定底部、紧凑宽度与抽屉、两类预览、草稿及 reduced-motion。既有 AI 岛测试覆盖选区恢复、连续反向和模拟 IME；原生写入离开保护由 `tests/ai-bookmarks.spec.ts` 的对应定向用例验证。模拟 IME 不代表真实中文输入法验收。
