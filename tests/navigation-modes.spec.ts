@@ -78,7 +78,7 @@ for (const reduced of [false, true])
       n.setSelectionRange(1, 4, 'backward'),
     );
     const footer = controls(page);
-    await expect(footer.getByRole('button')).toHaveText(['设置', 'AI', '搜索']);
+    await expect(footer.getByRole('button')).toHaveText(['', '', '']);
     const original = await footer.elementHandle();
     const bounds = await footer.boundingBox();
     // Euler circuit covers every ordered pair once.
@@ -240,10 +240,11 @@ test('both previews share static controls without interactive mode actions or wr
     const footer = page.locator(`${preview} [data-mode-switch]`);
     await expect(footer).toBeVisible();
     await expect(footer.locator('[data-slot=sidebar-menu-button]')).toHaveText([
-      '设置',
-      'AI',
-      '搜索',
+      '',
+      '',
+      '',
     ]);
+    await expect(footer.locator('svg')).toHaveCount(3);
     await expect(footer.locator('button, a, [tabindex]')).toHaveCount(0);
     await footer
       .locator('[data-slot=sidebar-menu-button]')
@@ -283,3 +284,85 @@ const testAi=createAiService({read:async()=>'isolated-fake-key',save:async()=>{}
   await select(page, 'ai');
   await expect(draft).toHaveValue('未发送的中文草稿');
 });
+
+for (const theme of ['dark', 'light'] as const)
+  test(`icon controls retain tooltips, focus and compact geometry in ${theme}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ({ key, theme }) => {
+        const prefs = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...prefs, themeMode: theme }),
+        );
+      },
+      { key: PREFERENCES_KEY, theme },
+    );
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await drawer(page);
+      const footer = controls(page);
+      const buttons = footer.getByRole('button');
+      await expect(buttons).toHaveText(['', '', '']);
+      await expect(footer.locator('svg')).toHaveCount(3);
+      await expect(footer.locator('[aria-pressed=true]')).toHaveAttribute(
+        'aria-label',
+        '搜索',
+      );
+      const bounds = await buttons.evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const b = n.getBoundingClientRect();
+          const icon = n.querySelector('svg')!.getBoundingClientRect();
+          return {
+            x: b.x,
+            right: b.right,
+            width: b.width,
+            height: b.height,
+            dx: icon.x + icon.width / 2 - b.x - b.width / 2,
+            dy: icon.y + icon.height / 2 - b.y - b.height / 2,
+          };
+        }),
+      );
+      expect(
+        Math.max(...bounds.map((b) => b.width)) -
+          Math.min(...bounds.map((b) => b.width)),
+      ).toBeLessThan(1);
+      for (const b of bounds) {
+        expect(b.height).toBe(32);
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.right).toBeLessThanOrEqual(width);
+        expect(Math.abs(b.dx)).toBeLessThan(1);
+        expect(Math.abs(b.dy)).toBeLessThan(1);
+      }
+      for (const name of ['设置', 'AI 助手', '搜索']) {
+        const button = footer.getByRole('button', { name, exact: true });
+        await button.hover();
+        await expect(
+          page.getByRole('tooltip', { name, exact: true }),
+        ).toBeVisible();
+        await page.mouse.move(width - 1, 1);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(
+          0,
+        );
+      }
+      await buttons.nth(0).focus();
+      await page.keyboard.press('Tab');
+      await expect(buttons.nth(1)).toBeFocused();
+      await expect(
+        page.getByRole('tooltip', { name: 'AI 助手', exact: true }),
+      ).toBeVisible();
+      await expect(buttons.nth(1)).not.toHaveCSS('box-shadow', 'none');
+      await page.keyboard.press('Escape');
+      await page.screenshot({
+        path: `.output/navigation-icons-20261114/${test.info().project.name}-${theme}-${width}.png`,
+      });
+      if (width < 768)
+        await page
+          .getByRole('button', { name: '关闭资源导航', exact: true })
+          .click();
+    }
+  });
