@@ -35,6 +35,9 @@ async function chooseBirthday(
   value: string,
 ) {
   await page.getByRole('combobox', { name, exact: true }).click();
+  // Wait for Radix to finish positioning and focus its saved selection before
+  // scrolling to a distant option; otherwise those two scrolls can compete.
+  await expect(page.getByRole('option', { selected: true })).toBeFocused();
   const text = value
     ? `${value} ${name === '生日月份' ? '月' : '日'}`
     : name === '生日月份'
@@ -729,6 +732,7 @@ test('an invalid draft stays in the field with its node and a concise hint', asy
   expect(await node!.evaluate((element) => element.isConnected)).toBe(true);
   // The home and the preview keep the last valid content.
   await expect(preview(page)).toHaveText('旧文案。');
+  await page.getByRole('radio', { name: '每日文案', exact: true }).check();
   const nickname = page.getByLabel('昵称（可选）', { exact: true });
   const nicknameNode = await nickname.elementHandle();
   await nickname.fill('昵'.repeat(31));
@@ -812,6 +816,7 @@ test('restore default resets the text field without breaking other values', asyn
   await expect(page.getByLabel('昵称（可选）', { exact: true })).toHaveValue(
     '小鱼',
   );
+  await page.getByRole('radio', { name: '每日文案', exact: true }).check();
   await expect(page.getByRole('switch', { name: '元旦问候' })).toBeChecked();
   expect((await savedGreeting(page)).birthday).toEqual({ month: 11, day: 7 });
 });
@@ -1187,4 +1192,128 @@ test('greeting contrast refreshes when the text changes shape', async ({
   await page.getByLabel('自定义文案', { exact: true }).fill('短');
   await expect(preview(page)).toHaveText('短');
   expect(await textWidth()).toBeLessThan(before / 3);
+});
+
+test('mode visibility preserves invalid text, birthday drafts and disabled configuration instances', async ({
+  page,
+}) => {
+  await seed(page, {
+    mode: 'daily',
+    customText: '保存文案。',
+    nickname: '小鱼',
+    birthday: null,
+    newYearEnabled: true,
+  });
+  await openGreetingSettings(page);
+  const nickname = page.getByLabel('昵称（可选）', { exact: true });
+  const nicknameNode = await nickname.elementHandle();
+  await nickname.fill('昵'.repeat(31));
+  await expect(nickname).toHaveAttribute('aria-invalid', 'true');
+  await chooseBirthday(page, '生日月份', '2');
+  expect((await savedGreeting(page)).birthday).toBeNull();
+  const previewNode = await page.getByTestId('home-preview').elementHandle();
+  const runtime = await savedRuntime(page);
+  await page.getByRole('radio', { name: '固定自定义', exact: true }).check();
+  await expect(nickname).toBeHidden();
+  await expect(page.getByText('昵称最多 30 个字符')).toBeHidden();
+  const custom = page.getByLabel('自定义文案', { exact: true });
+  const customNode = await custom.elementHandle();
+  await custom.fill('文'.repeat(101));
+  await expect(custom).toHaveAttribute('aria-invalid', 'true');
+  await expect(preview(page)).toHaveText('保存文案。');
+  await page.getByRole('switch', { name: '显示欢迎语', exact: true }).click();
+  await expect(custom).toBeHidden();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  expect(await customNode!.evaluate((node) => node.isConnected)).toBe(true);
+  await page.getByRole('switch', { name: '显示欢迎语', exact: true }).click();
+  await expect(custom).toHaveValue('文'.repeat(101));
+  await expect(page.getByText('文案最多 100 个字符')).toBeVisible();
+  await page.getByRole('radio', { name: '每日文案', exact: true }).check();
+  await expect(custom).toBeHidden();
+  await expect(nickname).toHaveValue('昵'.repeat(31));
+  await expect(page.getByText('昵称最多 30 个字符')).toBeVisible();
+  expect(await nicknameNode!.evaluate((node) => node.isConnected)).toBe(true);
+  await expect(
+    page.getByRole('combobox', { name: '生日月份', exact: true }),
+  ).toHaveText('2 月');
+  await chooseBirthday(page, '生日日期', '28');
+  expect((await savedGreeting(page)).birthday).toEqual({ month: 2, day: 28 });
+  expect(await previewNode!.evaluate((node) => node.isConnected)).toBe(true);
+  expect(await savedRuntime(page)).toEqual(runtime);
+  expect(await savedGreeting(page)).toMatchObject({
+    customText: '保存文案。',
+    nickname: '小鱼',
+    newYearEnabled: true,
+  });
+});
+
+test('hidden greeting configuration receives cross-tab updates and custom home matches preview after refresh', async ({
+  page,
+  context,
+}) => {
+  await seed(page, {
+    mode: 'custom',
+    customText: '原文。',
+    nickname: '原昵称',
+    birthday: { month: 2, day: 3 },
+  });
+  await openGreetingSettings(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.evaluate((key) => {
+    const prefs = JSON.parse(localStorage.getItem(key)!);
+    prefs.greetingSettings = {
+      ...prefs.greetingSettings,
+      nickname: '新昵称',
+      customText: '跨标签原文。',
+      birthday: { month: 3, day: 4 },
+    };
+    localStorage.setItem(key, JSON.stringify(prefs));
+  }, PREFERENCES_KEY);
+  await expect(preview(page)).toHaveText('跨标签原文。');
+  await page.getByRole('radio', { name: '每日文案', exact: true }).check();
+  await expect(page.getByLabel('昵称（可选）', { exact: true })).toHaveValue(
+    '新昵称',
+  );
+  await expect(
+    page.getByRole('combobox', { name: '生日月份', exact: true }),
+  ).toHaveText('3 月');
+  await page.getByRole('radio', { name: '固定自定义', exact: true }).check();
+  await returnHome(page);
+  await expect(heading(page)).toHaveText('跨标签原文。');
+  await page.reload();
+  await expect(heading(page)).toHaveText('跨标签原文。');
+  await openGreetingSettings(page);
+  await expect(preview(page)).toHaveText('跨标签原文。');
+  await expect(page.getByLabel('昵称（可选）', { exact: true })).toBeHidden();
+  await other.close();
+});
+
+test('mode synchronization closes portaled birthday menus without clearing a half-picked draft', async ({
+  page,
+  context,
+}) => {
+  await seed(page, { mode: 'daily', birthday: null });
+  await openGreetingSettings(page);
+  await chooseBirthday(page, '生日月份', '2');
+  const other = await context.newPage();
+  await other.goto('/');
+  await page.getByRole('combobox', { name: '生日日期', exact: true }).click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await other.evaluate((key) => {
+    const prefs = JSON.parse(localStorage.getItem(key)!);
+    prefs.greetingSettings.mode = 'custom';
+    localStorage.setItem(key, JSON.stringify(prefs));
+  }, PREFERENCES_KEY);
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await expect(page.getByLabel('自定义文案', { exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: '每日文案', exact: true }).check();
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await expect(
+    page.getByRole('combobox', { name: '生日月份', exact: true }),
+  ).toHaveText('2 月');
+  expect((await savedGreeting(page)).birthday).toBeNull();
+  await chooseBirthday(page, '生日日期', '28');
+  expect((await savedGreeting(page)).birthday).toEqual({ month: 2, day: 28 });
+  await other.close();
 });

@@ -583,7 +583,7 @@ test('UI export and preflight show summary only; failed checks and closing never
   const backup = await exportFixture(page);
   await page.goto('/');
   await enterSettings(page);
-  await page.getByRole('button', { name: '常规', exact: true }).click();
+  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
   const exportButton = page.getByRole('button', {
     name: '导出完整备份',
     exact: true,

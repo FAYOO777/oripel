@@ -1,10 +1,17 @@
-import { ArrowDown, ArrowUp, Check } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { parseEngineOrder } from '@fff/core/preferences';
 import { SEARCH_ENGINES } from '@fff/core/search';
 import { usePreferences } from '../lib/use-preferences';
 import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './select';
 import { SearchEngineIcon } from './search-engine-icon';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
@@ -45,6 +52,36 @@ export function SearchSettings() {
             首页切换搜索引擎后，这里的默认选择也会更新。
           </p>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Label htmlFor="default-search-engine">默认搜索引擎</Label>
+          <Select
+            value={preferences.engine}
+            onValueChange={(id) =>
+              update((current) =>
+                current.enabledEngineIds.includes(id as typeof current.engine)
+                  ? { engine: id as typeof current.engine }
+                  : {},
+              )
+            }
+          >
+            <SelectTrigger
+              id="default-search-engine"
+              className="w-40"
+              aria-describedby="engine-help"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {order
+                .filter((id) => preferences.enabledEngineIds.includes(id))
+                .map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {SEARCH_ENGINES.find((engine) => engine.id === id)!.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="overflow-hidden rounded-lg border border-border">
           <table
             className="w-full table-fixed"
@@ -54,7 +91,6 @@ export function SearchSettings() {
             <colgroup>
               <col />
               <col className="w-11" />
-              <col className="w-20" />
               <col className="w-18" />
             </colgroup>
             <thead>
@@ -64,9 +100,6 @@ export function SearchSettings() {
                 </th>
                 <th scope="col" className="py-2 text-center font-normal">
                   启用
-                </th>
-                <th scope="col" className="py-2 text-center font-normal">
-                  默认引擎
                 </th>
                 <th scope="col" className="py-2 pr-2 text-center font-normal">
                   排序
@@ -146,32 +179,6 @@ export function SearchSettings() {
                           </TooltipContent>
                         )}
                       </Tooltip>
-                    </td>
-                    <td className="py-3">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-full px-2"
-                        aria-label={`默认使用 ${engine.name}`}
-                        aria-pressed={selected}
-                        disabled={!enabled}
-                        onClick={() =>
-                          update((current) =>
-                            current.enabledEngineIds.includes(id)
-                              ? { engine: id }
-                              : {},
-                          )
-                        }
-                      >
-                        {selected ? (
-                          <>
-                            <Check aria-hidden="true" />
-                            默认
-                          </>
-                        ) : (
-                          '设为默认'
-                        )}
-                      </Button>
                     </td>
                     <td className="py-3 pr-2">
                       <div className="flex items-center">

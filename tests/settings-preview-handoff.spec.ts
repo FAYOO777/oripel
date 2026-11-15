@@ -12,7 +12,7 @@ const names = {
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
-  general: '常规',
+  general: '数据与备份',
 } as const;
 type Id = keyof typeof names;
 const group = (id: Id) =>

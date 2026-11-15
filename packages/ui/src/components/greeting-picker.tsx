@@ -53,11 +53,21 @@ function BirthdayDraftFields({
   birthday,
   onCommit,
   monthId,
+  active,
 }: {
+  active: boolean;
   birthday: GreetingSettings['birthday'];
   onCommit: (value: GreetingSettings['birthday']) => void;
   monthId: string;
 }) {
+  const [monthOpen, setMonthOpen] = useState(false);
+  const [dayOpen, setDayOpen] = useState(false);
+  // Select menus live in a portal, outside the hidden fields. Close only the
+  // menus when their controls become inactive; keep the birthday draft intact.
+  if (!active && (monthOpen || dayOpen)) {
+    setMonthOpen(false);
+    setDayOpen(false);
+  }
   const [draft, setDraft] = useState<BirthdayDraft>(() => toDraft(birthday));
   const [savedSignature, setSavedSignature] = useState(() =>
     birthdaySignature(birthday),
@@ -112,6 +122,8 @@ function BirthdayDraftFields({
   return (
     <div className="flex items-center gap-2">
       <Select
+        open={active && monthOpen}
+        onOpenChange={setMonthOpen}
         value={draft.month || UNSET}
         onValueChange={(next) => changeMonth(next === UNSET ? '' : next)}
       >
@@ -133,6 +145,8 @@ function BirthdayDraftFields({
         </SelectContent>
       </Select>
       <Select
+        open={active && dayOpen}
+        onOpenChange={setDayOpen}
         value={draft.day || UNSET}
         onValueChange={(next) => changeDay(next === UNSET ? '' : next)}
       >
@@ -196,73 +210,85 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
         />
       </div>
 
-      {value.enabled && (
-        <>
-          <fieldset className="space-y-3">
-            <legend className="type-label">模式</legend>
-            <div className="flex flex-col gap-3">
-              <label className="flex items-center gap-3">
-                <input
-                  id={modeDailyId}
-                  type="radio"
-                  name="greeting-mode"
-                  className="size-4"
-                  checked={value.mode === 'daily'}
-                  onChange={() => update({ mode: 'daily' })}
-                />
-                <span className="type-body">每日文案</span>
-              </label>
-              <label className="flex items-center gap-3">
-                <input
-                  id={modeCustomId}
-                  type="radio"
-                  name="greeting-mode"
-                  className="size-4"
-                  checked={value.mode === 'custom'}
-                  onChange={() => update({ mode: 'custom' })}
-                />
-                <span className="type-body">固定自定义</span>
-              </label>
-            </div>
-          </fieldset>
+      <div
+        hidden={!value.enabled}
+        inert={!value.enabled}
+        className={value.enabled ? 'space-y-6' : 'hidden'}
+      >
+        <fieldset className="space-y-3">
+          <legend className="type-label">模式</legend>
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-3">
+              <input
+                id={modeDailyId}
+                type="radio"
+                name="greeting-mode"
+                className="size-4"
+                checked={value.mode === 'daily'}
+                onChange={() => update({ mode: 'daily' })}
+              />
+              <span className="type-body">每日文案</span>
+            </label>
+            <label className="flex items-center gap-3">
+              <input
+                id={modeCustomId}
+                type="radio"
+                name="greeting-mode"
+                className="size-4"
+                checked={value.mode === 'custom'}
+                onChange={() => update({ mode: 'custom' })}
+              />
+              <span className="type-body">固定自定义</span>
+            </label>
+          </div>
+        </fieldset>
 
-          {value.mode === 'daily' ? (
-            <div className="space-y-3">
-              <p className="type-body text-muted-foreground">
-                当前每日文案库：
-              </p>
-              <ul className="list-inside list-disc space-y-1 type-body text-muted-foreground">
-                {DAILY_GREETINGS.map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <DraftField
-              id={customId}
-              label="自定义文案"
-              value={value.customText}
-              resetVersion={customResetVersion}
-              onCommit={(customText) => update({ customText })}
-              validate={validateCustomText}
-              rightElement={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setCustomResetVersion((current) => current + 1);
-                    update({
-                      customText: DEFAULT_GREETING_SETTINGS.customText,
-                    });
-                  }}
-                >
-                  恢复默认
-                </Button>
-              }
-            />
-          )}
-
+        <div
+          hidden={value.mode !== 'daily'}
+          inert={value.mode !== 'daily'}
+          className={value.mode === 'daily' ? 'space-y-3' : 'hidden'}
+        >
+          <p className="type-body text-muted-foreground">当前每日文案库：</p>
+          <ul className="list-inside list-disc space-y-1 type-body text-muted-foreground">
+            {DAILY_GREETINGS.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+        <div
+          hidden={value.mode !== 'custom'}
+          inert={value.mode !== 'custom'}
+          className={value.mode === 'custom' ? undefined : 'hidden'}
+        >
+          <DraftField
+            id={customId}
+            label="自定义文案"
+            value={value.customText}
+            resetVersion={customResetVersion}
+            onCommit={(customText) => update({ customText })}
+            validate={validateCustomText}
+            rightElement={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setCustomResetVersion((current) => current + 1);
+                  update({
+                    customText: DEFAULT_GREETING_SETTINGS.customText,
+                  });
+                }}
+              >
+                恢复默认
+              </Button>
+            }
+          />
+        </div>
+        <div
+          hidden={value.mode !== 'daily'}
+          inert={value.mode !== 'daily'}
+          className={value.mode === 'daily' ? 'space-y-6' : 'hidden'}
+        >
           <DraftField
             id={nicknameId}
             label="昵称（可选）"
@@ -292,6 +318,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
             <div className="space-y-2">
               <Label htmlFor={birthdayMonthId}>生日</Label>
               <BirthdayDraftFields
+                active={value.enabled && value.mode === 'daily'}
                 birthday={value.birthday}
                 onCommit={(birthday) =>
                   update({
@@ -323,8 +350,8 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
               />
             </div>
           </div>
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }

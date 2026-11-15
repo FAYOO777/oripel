@@ -79,17 +79,15 @@ const sections = [
     ],
   },
   {
+    label: '使用偏好',
+    items: [{ id: 'search', label: '搜索', icon: Search }],
+  },
+  {
     label: '内容管理',
     items: [
       { id: 'sites', label: '网站与分类', icon: Globe },
       { id: 'bookmarks', label: '书签', icon: Bookmark },
-    ],
-  },
-  {
-    label: '系统',
-    items: [
-      { id: 'search', label: '搜索', icon: Search },
-      { id: 'general', label: '常规', icon: SlidersHorizontal },
+      { id: 'general', label: '数据与备份', icon: SlidersHorizontal },
     ],
   },
 ] as const;

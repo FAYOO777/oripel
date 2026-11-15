@@ -119,7 +119,7 @@ test('settings navigation only crossfades inner pages and remembers the current 
     page.getByRole('heading', { name: '主题与布局', exact: true }),
   ).toBeVisible();
   const bounds = await primaryIsland(page).boundingBox();
-  for (const name of ['网站与分类', '书签', '常规', '主题与布局']) {
+  for (const name of ['网站与分类', '书签', '数据与备份', '主题与布局']) {
     await navigation(page).getByRole('button', { name, exact: true }).click();
     await expect(
       navigation(page).getByRole('button', { name, exact: true }),

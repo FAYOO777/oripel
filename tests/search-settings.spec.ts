@@ -128,9 +128,11 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
   await page
     .getByRole('switch', { name: '启用 DuckDuckGo', exact: true })
     .click();
-  await expect(
-    page.getByRole('button', { name: '默认使用 DuckDuckGo', exact: true }),
-  ).toBeDisabled();
+  await page
+    .getByRole('combobox', { name: '默认搜索引擎', exact: true })
+    .click();
+  await expect(page.getByRole('option')).toHaveText(['Bing']);
+  await page.keyboard.press('Escape');
   expect((await read(page)).enabledEngineIds).toEqual(['bing']);
   await page
     .getByRole('button', { name: '下移 DuckDuckGo', exact: true })
@@ -143,8 +145,9 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
     .click();
   expect((await read(page)).enabledEngineIds).toEqual(['bing', 'duckduckgo']);
   await page
-    .getByRole('button', { name: '默认使用 DuckDuckGo', exact: true })
+    .getByRole('combobox', { name: '默认搜索引擎', exact: true })
     .click();
+  await page.getByRole('option', { name: 'DuckDuckGo', exact: true }).click();
   const other = await context.newPage();
   await other.goto('/');
   await expect(
@@ -165,10 +168,10 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
   await page.reload();
   await searchSettings(page);
   await expect(
-    page.getByRole('button', { name: '默认使用 Bing', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+    page.getByRole('combobox', { name: '默认搜索引擎', exact: true }),
+  ).toHaveText('Bing');
   expect((await read(page)).future).toEqual({ keep: true });
-  await page.getByRole('button', { name: '常规', exact: true }).click();
+  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
   await expect(page.getByRole('switch', { name: '在线搜索建议' })).toBeHidden();
 });
 
@@ -487,16 +490,28 @@ for (const width of [1440, 390]) {
           ),
         );
       const before = await geometry();
+      const defaultEngine = page.getByRole('combobox', {
+        name: '默认搜索引擎',
+        exact: true,
+      });
+      await expect(defaultEngine).toHaveText('Google');
+      await defaultEngine.focus();
+      await page.keyboard.press('Enter');
       await expect(
-        page.getByRole('button', { name: '默认使用 Bing', exact: true }),
-      ).toHaveText('设为默认');
-      await page
-        .getByRole('button', { name: '默认使用 Bing', exact: true })
-        .click();
+        page.getByRole('option', { name: 'Google', exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(
+        page.getByRole('option', { name: 'Bing', exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(defaultEngine).toHaveText('Bing');
+      await expect(defaultEngine).toBeFocused();
       expect(await geometry()).toEqual(before);
-      await expect(
-        page.getByRole('button', { name: '默认使用 Bing', exact: true }),
-      ).toHaveText('默认');
+      await expect(rows.first().locator('td')).toHaveCount(3);
+      await expect(page.getByRole('button', { name: /^默认使用/ })).toHaveCount(
+        0,
+      );
       const selected = page.getByRole('switch', {
         name: '启用 Bing',
         exact: true,
@@ -563,7 +578,7 @@ for (const width of [1440, 390]) {
       await page.getByRole('radio', { name: '新标签页', exact: true }).click();
       await page.getByRole('heading', { name: '搜索', exact: true }).focus();
       await page.screenshot({
-        path: `.output/search-settings-polish/${info.project.name}-${width}-${themeMode}.png`,
+        path: `.output/settings-organization/${info.project.name}-${width}-${themeMode}.png`,
       });
     }
   });

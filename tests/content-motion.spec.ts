@@ -22,14 +22,14 @@ const transitionPages = {
   appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
-  general: '常规',
+  general: '数据与备份',
 };
 const settingsPages = {
   appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
-  general: '常规',
+  general: '数据与备份',
 };
 async function primaryTrigger(page: Page, label: string) {
   const navigation = page.getByRole('navigation', {
@@ -115,7 +115,7 @@ test('shared preview follows a rapid reversal and reduced motion without a secon
   await (await primaryTrigger(page, '欢迎语')).click();
   await settle(page, 'greeting');
   await expect(preview).toHaveCSS('opacity', '1');
-  await (await primaryTrigger(page, '常规')).click();
+  await (await primaryTrigger(page, '数据与备份')).click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await settle(page, 'general');
   await expect(preview).toBeHidden();
@@ -355,7 +355,7 @@ for (const phase of ['exiting', 'entering'] as const) {
     const root = pageRoot(page);
     const probe = await observeContentMotion(root, '.settings-page');
     try {
-      await (await primaryTrigger(page, '常规')).click();
+      await (await primaryTrigger(page, '数据与备份')).click();
       await probe.sample(0, 0.5);
       if (phase === 'entering') {
         await probe.finish(0);

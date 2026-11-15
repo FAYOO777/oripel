@@ -584,7 +584,7 @@ test('leaving management during exit or entry never brightens the old caption or
         sites: '网站与分类',
         bookmarks: '书签',
         appearance: '主题与布局',
-        general: '常规',
+        general: '数据与备份',
       };
       const click = (id: keyof typeof names) =>
         [...nav.querySelectorAll('button')]

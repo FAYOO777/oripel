@@ -13,7 +13,7 @@ const viewports = [
   { width: 1200, height: 800 },
   { width: 390, height: 844 },
 ];
-const pages = ['主题', '布局', '壁纸', '网站管理', '书签', '常规'];
+const pages = ['主题', '布局', '壁纸', '网站管理', '书签', '数据与备份'];
 
 test.beforeEach(async ({ page }) => {
   await useNavigationFixture(page, compactNavigation);

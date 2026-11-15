@@ -115,10 +115,10 @@ test('settings and AI switch directly and retain the settings section', async ({
   await settled(page, 'settings');
   await page
     .getByRole('navigation', { name: '设置导航' })
-    .getByRole('button', { name: '常规', exact: true })
+    .getByRole('button', { name: '数据与备份', exact: true })
     .click();
   await expect(
-    page.getByRole('heading', { name: '常规', exact: true }),
+    page.getByRole('heading', { name: '数据与备份', exact: true }),
   ).toBeVisible();
   const transitions = await page.evaluate(async () => {
     const island = document.querySelector('.primary-island')!;
@@ -140,7 +140,7 @@ test('settings and AI switch directly and retain the settings section', async ({
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await settled(page, 'settings');
   await expect(
-    page.getByRole('heading', { name: '常规', exact: true }),
+    page.getByRole('heading', { name: '数据与备份', exact: true }),
   ).toBeFocused();
   await openAi(page);
   await page.getByRole('button', { name: '返回搜索', exact: true }).click();

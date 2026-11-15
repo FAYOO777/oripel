@@ -606,7 +606,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page
         .getByRole('region', { name, exact: true })
         .scrollIntoViewIfNeeded();
-    for (const name of ['常规', '主题与布局'])
+    for (const name of ['数据与备份', '主题与布局'])
       await page
         .getByRole('navigation', { name: '设置导航' })
         .getByRole('button', { name, exact: true })

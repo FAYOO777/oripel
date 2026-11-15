@@ -167,7 +167,7 @@ test('settings contents exit before entry, settle on the latest target and retai
   await expectContentHandoff({
     root: page.locator('.settings-content'),
     panels: '.settings-page',
-    trigger: page.getByRole('button', { name: '常规', exact: true }),
+    trigger: page.getByRole('button', { name: '数据与备份', exact: true }),
     from: 'appearance',
     to: 'general',
   });
@@ -184,7 +184,7 @@ test('settings contents exit before entry, settle on the latest target and retai
     'data-retained',
     'yes',
   );
-  await page.getByRole('button', { name: '常规', exact: true }).click();
+  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
   await page.getByRole('button', { name: '书签', exact: true }).click();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
