@@ -1,6 +1,10 @@
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@fff/core/ai-history';
-import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
+import {
+  AiAssistant,
+  type AiAssistantHandle,
+  type AiConfigurationStatus,
+} from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
 import type { BookmarkSource } from '@fff/core/bookmarks';
 import { BookmarkProvider } from './lib/bookmark-provider';
@@ -146,6 +150,8 @@ function StartPageContent({
   const [mode, setMode] = useState<IslandMode>('home');
   const modeRef = useRef<IslandMode>('home');
   const ai = useRef<AiAssistantHandle>(null);
+  const [aiConfigurationStatus, setAiConfigurationStatus] =
+    useState<AiConfigurationStatus>(aiService ? 'loading' : 'unavailable');
   const searchSelection = useRef<{
     start: number | null;
     end: number | null;
@@ -180,14 +186,21 @@ function StartPageContent({
   }, []);
   const composing = useRef(false);
   const pendingMode = useRef<IslandMode | null>(null);
-  const requestMode = useCallback((next: IslandMode) => {
+  const pendingAiConfig = useRef(false);
+  const requestMode = useCallback((next: IslandMode, openAiConfig = false) => {
     if (composing.current) {
       pendingMode.current = next;
+      pendingAiConfig.current = openAiConfig;
       return;
     }
     pendingMode.current = null;
-    if (next === modeRef.current) return;
+    pendingAiConfig.current = false;
+    if (next === modeRef.current) {
+      if (next === 'ai' && openAiConfig) ai.current?.openConfig();
+      return;
+    }
     if (modeRef.current === 'ai' && !ai.current?.prepareLeave()) return;
+    if (next === 'ai' && openAiConfig && !ai.current?.openConfig()) return;
     if (modeRef.current === 'home' && !searchSelection.current) {
       const input = document.querySelector<HTMLInputElement>('input[name=q]');
       if (input)
@@ -253,6 +266,8 @@ function StartPageContent({
         busy={busy}
         settingsPage={page}
         onSettingsPage={setPage}
+        onAiConfigure={() => requestMode('ai', true)}
+        aiConfigurationStatus={aiConfigurationStatus}
         onManageSites={() => {
           setPage('sites');
           requestMode('settings');
@@ -289,7 +304,8 @@ function StartPageContent({
                 const next = pendingMode.current;
                 if (next !== null)
                   queueMicrotask(() => {
-                    if (pendingMode.current === next) requestMode(next);
+                    if (pendingMode.current === next)
+                      requestMode(next, pendingAiConfig.current);
                   });
               }}
             >
@@ -317,6 +333,7 @@ function StartPageContent({
                     history={aiHistory}
                     active={mode === 'ai' && !busy}
                     onRequestClose={closeAi}
+                    onConfigurationStatusChange={setAiConfigurationStatus}
                   />
                 }
                 home={

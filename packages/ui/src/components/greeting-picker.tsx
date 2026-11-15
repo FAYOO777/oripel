@@ -279,7 +279,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                   });
                 }}
               >
-                恢复默认
+                恢复文案
               </Button>
             }
           />

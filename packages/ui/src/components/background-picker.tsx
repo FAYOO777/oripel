@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
   SOLID_BACKGROUNDS,
+  DEFAULT_WALLPAPER_OVERLAY,
+  DEFAULT_WALLPAPER_BLUR,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_OVERLAY_MAX,
   normalizeHex,
@@ -108,7 +110,9 @@ export function BackgroundPicker({
   function commitColor() {
     const color = normalizeHex(draft);
     if (!color) {
-      setColorError('请输入 #RGB 或 #RRGGBB 格式的颜色。');
+      setColorError(
+        '尚未保存：请输入 #RGB 或 #RRGGBB 格式的颜色。此前有效背景继续生效。',
+      );
       return;
     }
     setColorError('');
@@ -125,10 +129,11 @@ export function BackgroundPicker({
       if (mounted.current) {
         setView(null);
         onChange({ mode: 'wallpaper', wallpaperId: saved.id });
-        setMessage('壁纸已保存并应用。');
+        setMessage('壁纸文件已处理并在本页应用。');
       }
     } catch (error) {
-      if (mounted.current) setError(wallpaperError(error));
+      if (mounted.current)
+        setError(`${wallpaperError(error)} 未更换壁纸，原背景仍在使用。`);
     } finally {
       finishWrite();
       if (mounted.current) setBusy(false);
@@ -313,21 +318,41 @@ export function BackgroundPicker({
             background.wallpaperId &&
             wallpapers.some(({ id }) => id === background.wallpaperId) && (
               <div className="space-y-5">
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-sm font-semibold">壁纸效果</h2>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      onChange({
-                        wallpaperOverlay: 0,
-                        wallpaperBlur: 0,
-                      })
-                    }
-                  >
-                    恢复原图
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={
+                        background.wallpaperOverlay ===
+                          DEFAULT_WALLPAPER_OVERLAY &&
+                        background.wallpaperBlur === DEFAULT_WALLPAPER_BLUR
+                      }
+                      onClick={() =>
+                        onChange({
+                          wallpaperOverlay: DEFAULT_WALLPAPER_OVERLAY,
+                          wallpaperBlur: DEFAULT_WALLPAPER_BLUR,
+                        })
+                      }
+                    >
+                      恢复壁纸效果
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        onChange({
+                          wallpaperOverlay: 0,
+                          wallpaperBlur: 0,
+                        })
+                      }
+                    >
+                      恢复原图
+                    </Button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-4">

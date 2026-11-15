@@ -809,7 +809,7 @@ test('restore default resets the text field without breaking other values', asyn
     newYearEnabled: true,
   });
   await openGreetingSettings(page);
-  await page.getByRole('button', { name: '恢复默认' }).click();
+  await page.getByRole('button', { name: '恢复文案' }).click();
   await expect(page.getByLabel('自定义文案', { exact: true })).toHaveValue(
     '欢迎回来。',
   );
@@ -842,7 +842,9 @@ test('invalid committed composition keeps its draft and validation feedback', as
   });
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   await expect(
-    page.getByText('文案最多 100 个字符', { exact: true }),
+    page.getByText('尚未保存：文案最多 100 个字符。此前有效值继续生效。', {
+      exact: true,
+    }),
   ).toBeVisible();
   expect((await savedGreeting(page)).customText).toBe('旧文案。');
 });
@@ -856,7 +858,7 @@ test('restore default also resets an invalid draft when the saved value already 
   const node = await input.elementHandle();
   await input.fill('');
   await expect(input).toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: '恢复默认', exact: true }).click();
+  await page.getByRole('button', { name: '恢复文案', exact: true }).click();
   await expect(input).toHaveValue('欢迎回来。');
   await expect(input).toHaveAttribute('aria-invalid', 'false');
   expect(await node!.evaluate((el) => el.isConnected)).toBe(true);

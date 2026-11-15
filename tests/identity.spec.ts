@@ -318,7 +318,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     await expect(wordmark).toHaveAttribute('aria-invalid', 'true');
     expect((await read(page)).identity.wordmark).toBe('W'.repeat(24));
     await expect(controls(page).locator('#identity-wordmark-error')).toHaveText(
-      '仅支持英文字母和空格，最多 24 个字符',
+      '尚未保存：仅支持英文字母和空格，最多 24 个字符。此前有效值继续生效。',
     );
   }
   await wordmark.fill('  My Start  ');
@@ -383,7 +383,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   await expect(page).toHaveTitle('正在组合');
   await controls(page)
     .locator('section[aria-label="标签页名称"]')
-    .getByRole('button', { name: '恢复默认' })
+    .getByRole('button', { name: '恢复名称' })
     .click();
   await expect(title).toHaveValue('');
   await expect(page).toHaveTitle('FFF Start');
@@ -408,7 +408,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   await select(page, '名称与图标', 'identity');
   await controls(page)
     .locator('section[aria-label="导航岛顶部文字"]')
-    .getByRole('button', { name: '恢复默认' })
+    .getByRole('button', { name: '恢复顶部文字' })
     .click();
   await expect(brand).toHaveText('Start');
   await expect(brand).not.toHaveClass(/brand-wordmark-custom/);
@@ -574,7 +574,7 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
   });
   await controls(page)
     .locator('section[aria-label="标签页图标"]')
-    .getByRole('button', { name: '恢复默认' })
+    .getByRole('button', { name: '恢复图标' })
     .click();
   for (const tab of [page, other]) {
     await expect(tab.locator('head link[rel=icon]')).toHaveCount(1);
@@ -629,7 +629,7 @@ test('superseded upload and restore cannot publish late frames; save failure ret
   });
   await controls(page)
     .locator('section[aria-label="标签页图标"]')
-    .getByRole('button', { name: '恢复默认' })
+    .getByRole('button', { name: '恢复图标' })
     .click();
   await page.waitForTimeout(500);
   expect((await read(page)).identity.favicon).toBeNull();
@@ -642,9 +642,9 @@ test('superseded upload and restore cannot publish late frames; save failure ret
     };
   });
   await upload(page, data.png, 'quota.png', 'image/png');
-  await expect(
-    page.getByText(/偏好.*未保存|无法保存|保存失败|空间不足/).first(),
-  ).toBeVisible();
+  await expect(page.getByTestId('preference-save-notice')).toContainText(
+    '浏览器存储空间不足',
+  );
   expect((await read(page)).identity.favicon).toBeNull();
   await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
 });

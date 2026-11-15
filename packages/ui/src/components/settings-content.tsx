@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Search,
   MessageSquare,
+  Bot,
 } from 'lucide-react';
 import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
 import type { GreetingSettings } from '@fff/core/greeting';
@@ -59,6 +60,7 @@ const BookmarkManagement = lazy(() =>
 );
 import { Button } from './button';
 import { SearchSettings } from './search-settings';
+import type { AiConfigurationStatus } from './ai-assistant';
 
 export type SettingsPage =
   | 'appearance'
@@ -95,9 +97,13 @@ const sections = [
 export function SettingsNavigation({
   page,
   onSelect,
+  onAiConfigure,
+  aiConfigurationStatus = 'unavailable',
 }: {
   page: SettingsPage;
   onSelect: (page: SettingsPage) => void;
+  onAiConfigure?: (() => void) | undefined;
+  aiConfigurationStatus?: AiConfigurationStatus | undefined;
 }) {
   return (
     <nav aria-label="设置导航" className="h-full overflow-y-auto">
@@ -119,6 +125,32 @@ export function SettingsNavigation({
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
+            {section.label === '使用偏好' && (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  aria-label="AI 配置"
+                  aria-describedby="ai-configuration-summary"
+                  onClick={onAiConfigure}
+                >
+                  <Bot className="text-muted-foreground" />
+                  <span>AI 配置</span>
+                  <span
+                    id="ai-configuration-summary"
+                    className="ml-auto type-meta text-muted-foreground"
+                  >
+                    {
+                      {
+                        loading: '读取中',
+                        configured: '已配置',
+                        unconfigured: '未配置',
+                        error: '读取失败',
+                        unavailable: '仅限扩展',
+                      }[aiConfigurationStatus]
+                    }
+                  </span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
           </SidebarMenu>
         </SidebarGroup>
       ))}
@@ -416,6 +448,9 @@ export function SettingsContent({
                   }}
                 >
                   <div className="space-y-10">
+                    <p className="type-body text-muted-foreground">
+                      有效修改会自动保存；保存失败时可重试。
+                    </p>
                     {item.id === 'appearance' ? (
                       <>
                         <ThemePicker
@@ -495,7 +530,12 @@ export function SettingsContent({
                     'aria-label': '搜索设置内容',
                   }}
                 >
-                  <SearchSettings />
+                  <div className="space-y-6">
+                    <p className="type-body text-muted-foreground">
+                      有效修改会自动保存；保存失败时可重试。
+                    </p>
+                    <SearchSettings />
+                  </div>
                 </ScrollArea>
               ) : (
                 generalVisited && (

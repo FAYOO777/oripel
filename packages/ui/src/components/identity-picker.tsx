@@ -62,7 +62,8 @@ export function IdentityPicker() {
       });
       if (applied) staged = undefined; // Includes pending memory edits on save failure.
     } catch (error) {
-      if (!controller.signal.aborted) setError(wallpaperError(error));
+      if (!controller.signal.aborted)
+        setError(`${wallpaperError(error)} 未更换图标，原图标仍在使用。`);
     } finally {
       if (staged) {
         try {
@@ -100,7 +101,7 @@ export function IdentityPicker() {
                 updateIdentity({ tabTitle: '' });
               }}
             >
-              恢复默认
+              恢复名称
             </Button>
           }
         />
@@ -137,7 +138,7 @@ export function IdentityPicker() {
               updateIdentity({ favicon: null });
             }}
           >
-            恢复默认
+            恢复图标
           </Button>
           <input
             ref={input}
@@ -236,7 +237,7 @@ export function IdentityPicker() {
                 updateIdentity({ wordmark: '' });
               }}
             >
-              恢复默认
+              恢复顶部文字
             </Button>
           }
         />

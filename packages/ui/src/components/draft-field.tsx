@@ -84,7 +84,8 @@ export function DraftField({
       />
       {draft.error && (
         <p id={`${id}-error`} className="type-body text-destructive">
-          {draft.error}
+          尚未保存：{draft.error}
+          {draft.error.endsWith('。') ? '' : '。'}此前有效值继续生效。
         </p>
       )}
     </div>

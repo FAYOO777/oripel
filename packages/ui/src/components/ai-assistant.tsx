@@ -79,7 +79,11 @@ import {
 } from './input-group';
 import { ScrollArea } from './scroll-area';
 
+export type AiConfigurationStatus =
+  'loading' | 'configured' | 'unconfigured' | 'error' | 'unavailable';
+
 export interface AiAssistantHandle {
+  openConfig(): boolean;
   prepareLeave(): boolean;
   focusInitial(): void;
 }
@@ -122,12 +126,14 @@ export function AiAssistant({
   history,
   active,
   onRequestClose,
+  onConfigurationStatusChange,
   ref,
 }: {
   service?: AiService | undefined;
   history?: AiHistoryService | undefined;
   active: boolean;
   onRequestClose: () => void;
+  onConfigurationStatusChange?: (status: AiConfigurationStatus) => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
   const conversation = useRef(new AiConversation());
@@ -220,12 +226,16 @@ export function AiAssistant({
     [changeJob, updateTurns],
   );
   useEffect(() => {
-    if (!service) return;
+    if (!service) {
+      onConfigurationStatusChange?.('unavailable');
+      return;
+    }
     let mounted = true;
     let version = 0;
     let initial = true;
     const refresh = () => {
       const token = ++version;
+      onConfigurationStatusChange?.('loading');
       conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
@@ -251,11 +261,13 @@ export function AiAssistant({
         .then((value) => {
           if (!mounted || token !== version) return;
           setConfigured(value);
+          onConfigurationStatusChange?.(value ? 'configured' : 'unconfigured');
           if (first && !value) setView('config');
         })
         .catch(() => {
           if (mounted && token === version) {
             setConfigured(false);
+            onConfigurationStatusChange?.('error');
             setConfigError('无法读取本地 API Key，请重试。');
             setView('config');
           }
@@ -268,7 +280,7 @@ export function AiAssistant({
       stop();
       job.current?.controller.abort();
     };
-  }, [service, cancel, updateTurns]);
+  }, [service, cancel, updateTurns, onConfigurationStatusChange]);
 
   async function configure(
     action: 'save' | 'delete' | 'test',
@@ -295,7 +307,10 @@ export function AiAssistant({
         if (action === 'save') await service.saveKey(key);
         else await service.deleteKey();
         const value = await service.configured();
-        if (job.current === running) setConfigured(value);
+        if (job.current === running) {
+          setConfigured(value);
+          onConfigurationStatusChange?.(value ? 'configured' : 'unconfigured');
+        }
         if (job.current === running && generation === session.current) {
           setKey('');
           setConfigMessage(
@@ -902,6 +917,7 @@ export function AiAssistant({
       return true;
     },
     focusInitial,
+    openConfig,
   }));
   useLayoutEffect(() => {
     if (active && view === 'config' && configViewport.current)
@@ -1186,12 +1202,13 @@ export function AiAssistant({
     }
   }
   function openConfig() {
-    if (job.current) return;
+    if (job.current) return false;
     if (root.current && root.current.clientWidth < 800) setHistoryView(false);
     if (view === 'chat')
       scrollPosition.current = viewport.current?.scrollTop ?? 0;
     setKey('');
     setView('config');
+    return true;
   }
   function returnFromConfirmation() {
     setConfirmation(null);

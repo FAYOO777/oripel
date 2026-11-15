@@ -82,9 +82,16 @@ for (const width of [1440, 390]) {
         '使用偏好',
         '内容管理',
       ]);
-      await expect(nav.getByRole('button')).toHaveText(
-        pages.map(([, name]) => (name === '搜索设置' ? '搜索' : name)),
-      );
+      await expect(nav.getByRole('button')).toHaveText([
+        '主题与布局',
+        '名称与图标',
+        '欢迎语',
+        '搜索',
+        'AI 配置仅限扩展',
+        '网站与分类',
+        '书签',
+        '数据与备份',
+      ]);
       await page.screenshot({
         path: `.output/settings-organization/${info.project.name}-${width}-${themeMode}-navigation.png`,
       });
