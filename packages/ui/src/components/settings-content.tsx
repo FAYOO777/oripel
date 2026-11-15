@@ -13,6 +13,7 @@ import {
   Palette,
   Type,
   SlidersHorizontal,
+  Search,
   MessageSquare,
 } from 'lucide-react';
 import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
@@ -57,11 +58,16 @@ const BookmarkManagement = lazy(() =>
   })),
 );
 import { Button } from './button';
-import { Label } from './label';
-import { Switch } from './switch';
+import { SearchSettings } from './search-settings';
 
 export type SettingsPage =
-  'appearance' | 'identity' | 'greeting' | 'sites' | 'bookmarks' | 'general';
+  | 'appearance'
+  | 'identity'
+  | 'greeting'
+  | 'sites'
+  | 'bookmarks'
+  | 'search'
+  | 'general';
 
 const sections = [
   {
@@ -81,7 +87,10 @@ const sections = [
   },
   {
     label: '系统',
-    items: [{ id: 'general', label: '常规', icon: SlidersHorizontal }],
+    items: [
+      { id: 'search', label: '搜索', icon: Search },
+      { id: 'general', label: '常规', icon: SlidersHorizontal },
+    ],
   },
 ] as const;
 
@@ -101,6 +110,7 @@ export function SettingsNavigation({
             {section.items.map((item) => (
               <SidebarMenuItem key={item.id}>
                 <SidebarMenuButton
+                  aria-label={item.id === 'search' ? '搜索设置' : undefined}
                   isActive={page === item.id}
                   aria-current={page === item.id ? 'page' : undefined}
                   aria-controls={`settings-page-${item.id}`}
@@ -284,7 +294,6 @@ export function SettingsContent({
   backgroundScene,
   onThemeChange,
   onLayoutChange,
-  onOnlineSuggestionsChange,
   onGreetingChange,
   onReturn,
 }: {
@@ -298,7 +307,6 @@ export function SettingsContent({
   backgroundScene?: BackgroundTransition;
   onThemeChange: (mode: ThemeMode) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
-  onOnlineSuggestionsChange: (enabled: boolean) => void;
   onGreetingChange: (settings: GreetingSettings) => void;
   onReturn: () => void;
 }) {
@@ -480,6 +488,17 @@ export function SettingsContent({
                     />
                   </Suspense>
                 )
+              ) : item.id === 'search' ? (
+                <ScrollArea
+                  className="settings-controls-scroll"
+                  viewportProps={{
+                    className: 'settings-appearance-controls',
+                    role: 'region',
+                    'aria-label': '搜索设置内容',
+                  }}
+                >
+                  <SearchSettings />
+                </ScrollArea>
               ) : (
                 generalVisited && (
                   <Suspense
@@ -489,26 +508,6 @@ export function SettingsContent({
                       </p>
                     }
                   >
-                    <section
-                      className="flex items-start justify-between gap-6 px-6 pt-6 md:px-8 md:pt-8"
-                      aria-label="搜索设置"
-                    >
-                      <div className="space-y-2">
-                        <Label htmlFor="online-suggestions">在线搜索建议</Label>
-                        <p
-                          id="online-suggestions-description"
-                          className="text-sm leading-6 text-muted-foreground"
-                        >
-                          开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。
-                        </p>
-                      </div>
-                      <Switch
-                        id="online-suggestions"
-                        aria-describedby="online-suggestions-description"
-                        checked={preferences.onlineSuggestions}
-                        onCheckedChange={onOnlineSuggestionsChange}
-                      />
-                    </section>
                     <DataManagement />
                   </Suspense>
                 )

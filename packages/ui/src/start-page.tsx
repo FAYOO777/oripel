@@ -49,6 +49,7 @@ export function StartPage({
   aiHistory?: AiHistoryService;
   className?: string;
   suggestionTransport?: SuggestionTransport;
+  openSearchTab?: (url: string) => Promise<void>;
 }) {
   return (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
@@ -60,11 +61,13 @@ export function StartPage({
 function StartPageContent({
   className,
   suggestionTransport = 'direct',
+  openSearchTab,
   aiService,
   aiHistory,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
+  openSearchTab?: (url: string) => Promise<void>;
   aiService?: AiService;
   aiHistory?: AiHistoryService;
 }) {
@@ -320,6 +323,7 @@ function StartPageContent({
                   <div>
                     <SearchBox
                       active={mode === 'home' && !busy}
+                      {...(openSearchTab ? { openSearchTab } : {})}
                       engineId={preferences.engine}
                       onlineSuggestions={preferences.onlineSuggestions}
                       suggestionTransport={suggestionTransport}
@@ -327,7 +331,13 @@ function StartPageContent({
                       onQueryChange={(query) =>
                         setHasQuery(Boolean(query.trim()))
                       }
-                      onEngineChange={(engine) => updatePreferences({ engine })}
+                      onEngineChange={(engine) =>
+                        updatePreferences((current) =>
+                          current.enabledEngineIds.includes(engine)
+                            ? { engine }
+                            : {},
+                        )
+                      }
                     />
                   </div>
                 }
@@ -357,9 +367,6 @@ function StartPageContent({
                         })
                       }
                       onThemeChange={changeTheme}
-                      onOnlineSuggestionsChange={(onlineSuggestions) =>
-                        updatePreferences({ onlineSuggestions })
-                      }
                       onLayoutChange={(patch) =>
                         updatePreferences((current) => ({
                           layout: {

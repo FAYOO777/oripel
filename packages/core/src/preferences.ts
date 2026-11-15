@@ -42,6 +42,8 @@ export interface Preferences {
   engine: SearchEngineId;
   enabledEngineIds: SearchEngineId[];
   onlineSuggestions: boolean;
+  engineOrder?: SearchEngineId[];
+  searchOpenMode?: 'current' | 'new-tab';
   navigation: NavigationPreferences;
   greetingSettings?: GreetingSettings;
 }
@@ -106,6 +108,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   background: 'ink',
   engine: 'google',
   onlineSuggestions: true,
+  engineOrder: SEARCH_ENGINES.map(({ id }) => id),
+  searchOpenMode: 'current',
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
   navigation: parseNavigationPreferences(null),
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
@@ -130,6 +134,7 @@ export function parsePreferences(raw: string | null): Preferences {
     const enabledEngineIds = ids.length
       ? ids
       : [...DEFAULT_PREFERENCES.enabledEngineIds];
+    const engineOrder = parseEngineOrder(record.engineOrder, enabledEngineIds);
     return {
       ...record,
       identity: parseIdentitySettings(record.identity),
@@ -146,7 +151,12 @@ export function parsePreferences(raw: string | null): Preferences {
         : {}),
       themeMode: parseThemeMode(record.themeMode),
       navigation: parseNavigationPreferences(record.navigation),
-      enabledEngineIds,
+      enabledEngineIds: engineOrder.filter((id) =>
+        enabledEngineIds.includes(id),
+      ),
+      engineOrder,
+      searchOpenMode:
+        record.searchOpenMode === 'new-tab' ? 'new-tab' : 'current',
       onlineSuggestions:
         typeof record.onlineSuggestions === 'boolean'
           ? record.onlineSuggestions
@@ -171,4 +181,22 @@ export function parsePreferences(raw: string | null): Preferences {
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
+}
+
+// Missing order starts with the legacy enabled list, preserving its visible order.
+// Disabled engines keep their own slot across toggles.
+export function parseEngineOrder(
+  value: unknown,
+  enabled: SearchEngineId[],
+): SearchEngineId[] {
+  const candidates = Array.isArray(value) ? value : enabled;
+  return [
+    ...new Set([
+      ...candidates,
+      ...enabled,
+      ...SEARCH_ENGINES.map(({ id }) => id),
+    ]),
+  ].filter((id): id is SearchEngineId =>
+    SEARCH_ENGINES.some((engine) => engine.id === id),
+  );
 }

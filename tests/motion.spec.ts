@@ -295,7 +295,7 @@ test('reduced motion skips handoff delays, including when enabled midway', async
     'data-morphing',
     'false',
   );
-  await page.getByRole('button', { name: '常规', exact: true }).click();
+  await page.getByRole('button', { name: '搜索设置', exact: true }).click();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
     'idle',

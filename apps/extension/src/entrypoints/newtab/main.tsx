@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import { aiHistory } from '../../ai-history';
 import { aiService } from '../../ai';
 import { nativeBookmarks } from '../../bookmarks';
@@ -9,6 +10,9 @@ import '@fff/ui/styles.css';
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <StartPage
+      openSearchTab={async (url) => {
+        await browser.tabs.create({ url, active: true });
+      }}
       bookmarkSource={nativeBookmarks}
       aiService={aiService}
       aiHistory={aiHistory}

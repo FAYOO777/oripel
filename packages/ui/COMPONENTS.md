@@ -186,7 +186,7 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 ## 精细化第一阶段
 
 - 搜索建议与引擎选择共用既有 `CommandList`，互斥展示；保持同一实体边框、540px 宽度与原有 180ms 高度过渡。
-- 引擎列表复用 Command 的方向键选择、滚入视野与 pointer 选择；启用及排序由偏好中的 `enabledEngineIds` 管理，界面暂不提供管理入口。引擎图标现统一使用 Simple Icons 的本地单色 SVG，来源与 CC0 许可见 assets/ATTRIBUTION.md。
+- 引擎列表复用 Command 的方向键选择、滚入视野与 pointer 选择；系统「搜索」页提供默认引擎、启停及上下移；完整 `engineOrder` 保留停用项位置，`enabledEngineIds` 为启用项投影，规则见 [搜索文档](SEARCH.md#搜索设置首轮2026-11-14)。引擎图标现统一使用 Simple Icons 的本地单色 SVG，来源与 CC0 许可见 assets/ATTRIBUTION.md。
 - 选中引擎后保留输入并恢复建议，空输入则收起；列表退出后输入保留焦点，外部点击关闭且不抢回焦点。
 - 输入焦点只轻微改变原边框颜色；保留按钮的键盘焦点提示，未处理 Dark Reader 干预。
 - 欢迎语留在原位置，仅根据非空输入切换透明度，没有初始入场动画。

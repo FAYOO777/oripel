@@ -5,7 +5,7 @@ import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 
 async function general(page: import('@playwright/test').Page) {
   await enterSettings(page);
-  await page.getByRole('button', { name: '常规', exact: true }).click();
+  await page.getByRole('button', { name: '搜索设置', exact: true }).click();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
     'idle',

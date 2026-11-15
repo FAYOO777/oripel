@@ -152,6 +152,16 @@ export function validatePreferences(
       engines.includes(String(p.engine)),
     '搜索引擎设置无效。',
   );
+  if (p.searchOpenMode !== undefined)
+    member(p.searchOpenMode, ['current', 'new-tab']);
+  if (p.engineOrder !== undefined) {
+    const order = unique(array(p.engineOrder).map((v) => text(v)));
+    requireValue(
+      order.length === SEARCH_ENGINES.length &&
+        SEARCH_ENGINES.every(({ id }) => order.includes(id)),
+      '搜索引擎顺序无效。',
+    );
+  }
   const layout = record(p.layout);
   member(layout.navigationWidth, ['compact', 'standard', 'spacious']);
   member(layout.searchWidth, ['compact', 'standard', 'spacious']);

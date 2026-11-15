@@ -1,3 +1,9 @@
+import {
+  hasSearchModifier,
+  openModifiedSearch,
+  openSearchDestination,
+  type SearchModifiers,
+} from '../lib/search-navigation';
 import { useBookmarks } from '../lib/bookmark-context';
 import {
   useEffect,
@@ -53,6 +59,7 @@ export function SearchBox({
   onlineSuggestions,
   suggestionTransport,
   active = true,
+  openSearchTab,
 }: {
   engineId: SearchEngineId;
   onEngineChange: (engine: SearchEngineId) => void;
@@ -61,11 +68,13 @@ export function SearchBox({
   onlineSuggestions: boolean;
   suggestionTransport: SuggestionTransport;
   active?: boolean;
+  openSearchTab?: (url: string) => Promise<void>;
 }) {
   const bookmarks = useBookmarks();
   const [preferences] = usePreferences();
   const { sites } = favoriteCatalog(preferences.navigation);
   const [query, setQuery] = useState('');
+  const [openError, setOpenError] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const [composing, setComposing] = useState(false);
@@ -135,6 +144,7 @@ export function SearchBox({
   const changeQuery = useCallback(
     (value: string) => {
       setQuery(value);
+      setOpenError('');
       onQueryChange(value);
       setPanel('suggestions');
       if (value.trim()) {
@@ -272,14 +282,30 @@ export function SearchBox({
       : item.value;
   }
 
-  function activate(item: SearchSuggestion) {
-    if (open) window.location.assign(resultHref(item));
+  function navigate(url: string, modifiers?: SearchModifiers) {
+    setOpenError('');
+    if (modifiers && hasSearchModifier(modifiers)) {
+      openModifiedSearch(url, modifiers);
+      return;
+    }
+    void openSearchDestination(
+      url,
+      preferences.searchOpenMode ?? 'current',
+      openSearchTab,
+    ).catch(() => setOpenError('无法打开搜索结果，请重试或使用链接菜单打开。'));
   }
 
-  function submitInput(event?: FormEvent<HTMLFormElement>) {
+  function activate(item: SearchSuggestion, modifiers?: SearchModifiers) {
+    if (open) navigate(resultHref(item), modifiers);
+  }
+
+  function submitInput(
+    event?: FormEvent<HTMLFormElement>,
+    modifiers?: SearchModifiers,
+  ) {
     event?.preventDefault();
     const destination = resolveDestination(query, engineId);
-    if (destination) window.location.assign(destination);
+    if (destination) navigate(destination, modifiers);
   }
 
   function clearQuery() {
@@ -288,7 +314,7 @@ export function SearchBox({
     setDismissed(true);
   }
 
-  function submitSelection() {
+  function submitSelection(modifiers?: SearchModifiers) {
     if (open && panel === 'engines') {
       const engine = enabledEngines.find(
         ({ id }) => `engine-${id}` === selectedId,
@@ -301,15 +327,20 @@ export function SearchBox({
           .flatMap((group) => group.items)
           .find((item) => item.id === selectedId)
       : undefined;
-    if (selected) activate(selected);
-    else submitInput();
+    if (selected) activate(selected, modifiers);
+    else submitInput(undefined, modifiers);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== inputRef.current) return;
     if (event.key === 'Enter') {
       event.preventDefault();
-      submitSelection();
+      submitSelection({
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+      });
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (query.trim() || panel === 'engines') setDismissed(false);
       else event.preventDefault();
@@ -494,6 +525,17 @@ export function SearchBox({
                 <X />
               </InputGroupButton>
               <SearchSubmitButton
+                onClick={(event) => {
+                  if (hasSearchModifier(event)) {
+                    event.preventDefault();
+                    submitInput(undefined, {
+                      ctrlKey: event.ctrlKey,
+                      metaKey: event.metaKey,
+                      shiftKey: event.shiftKey,
+                      altKey: event.altKey,
+                    });
+                  }
+                }}
                 aria-label="开始搜索或前往网址"
                 disabled={!query.trim()}
               />
@@ -581,6 +623,17 @@ export function SearchBox({
                             id={optionId(item.id)}
                             data-search-result-id={item.id}
                             href={resultHref(item)}
+                            rel="noopener noreferrer"
+                            onClick={(event) => {
+                              if (
+                                event.button !== 0 ||
+                                hasSearchModifier(event) ||
+                                preferences.searchOpenMode !== 'new-tab'
+                              )
+                                return;
+                              event.preventDefault();
+                              activate(item);
+                            }}
                             onKeyDown={handleResultKeyDown}
                           >
                             <Icon />
@@ -610,6 +663,11 @@ export function SearchBox({
           </CommandList>
         </SearchSurface>
       </Command>
+      {openError && (
+        <p role="alert" className="mt-2 type-body text-destructive">
+          {openError}
+        </p>
+      )}
     </form>
   );
 }

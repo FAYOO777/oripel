@@ -49,6 +49,10 @@ async function fixture(page: Page) {
       ...DEFAULT_PREFERENCES,
       schemaVersion: 2,
       onlineSuggestions: false,
+      engine: 'bing',
+      enabledEngineIds: ['bing', 'google'],
+      engineOrder: ['bing', 'duckduckgo', 'google'],
+      searchOpenMode: 'new-tab',
       futureFeature: { intact: true },
       backgroundSettings: {
         mode: 'wallpaper',
@@ -273,6 +277,13 @@ test('complete export, deduplication, SHA-256, unknown fields and zero storage w
     'logo-history',
   ]);
   expect(verification.entries).toHaveLength(4);
+  expect(verification.p).toMatchObject({
+    engine: 'bing',
+    enabledEngineIds: ['bing', 'google'],
+    engineOrder: ['bing', 'duckduckgo', 'google'],
+    searchOpenMode: 'new-tab',
+    onlineSuggestions: false,
+  });
   expect(verification.p.futureFeature).toEqual({ intact: true });
   expect(verification.p.navigation.catalog.categories[0].order).toBe(-0.5);
   expect(verification.p.navigation.catalog.sites[0].url).toBe(
@@ -569,8 +580,7 @@ test('UI export and preflight show summary only; failed checks and closing never
   page,
 }) => {
   await fixture(page);
-  const backup = await exportFixture(page),
-    before = await fingerprint(page);
+  const backup = await exportFixture(page);
   await page.goto('/');
   await enterSettings(page);
   await page.getByRole('button', { name: '常规', exact: true }).click();
@@ -579,6 +589,14 @@ test('UI export and preflight show summary only; failed checks and closing never
     exact: true,
   });
   await expect(exportButton).toBeVisible();
+  // Startup may write the daily greeting cache; inspect backup writes only after
+  // that initialization, retaining the full storage fingerprint assertion.
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('fff-start:greeting:daily')),
+    )
+    .not.toBeNull();
+  const before = await fingerprint(page);
   const downloaded = page.waitForEvent('download');
   await exportButton.click();
   const download = await downloaded;

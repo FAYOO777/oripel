@@ -99,6 +99,9 @@ test('v1 migration copies all custom collections and preferences without rewriti
   expect(snapshot).toEqual({
     ...legacy,
     themeMode: 'dark',
+    identity: { favicon: null, tabTitle: '', wordmark: '' },
+    engineOrder: ['duckduckgo', 'bing', 'google'],
+    searchOpenMode: 'current',
     layout: { navigationWidth: 'standard', searchWidth: 'standard' },
   });
   expect(
