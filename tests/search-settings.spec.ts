@@ -444,3 +444,127 @@ test('stale home engine list cannot select an engine just disabled by another ta
   expect((await read(page)).engine).toBe('google');
   expect((await read(page)).enabledEngineIds).toEqual(['google']);
 });
+
+for (const width of [1440, 390]) {
+  test(`compact search settings keep columns stable and default hint accessible at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 390) await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const themeMode of ['dark', 'light']) {
+      await seed(page, { themeMode });
+      if (width === 390)
+        await page.getByRole('button', { name: '打开资源导航' }).click();
+      await enterSettings(page);
+      if (width === 390) {
+        await expect(
+          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        ).toBeHidden();
+        await page.getByRole('button', { name: '打开设置导航' }).click();
+      }
+      await page.getByRole('button', { name: '搜索设置', exact: true }).click();
+      await expect(
+        page.getByRole('heading', { name: '搜索', exact: true }),
+      ).toBeFocused();
+      const content = page.locator('[data-search-settings-content]');
+      const box = (await content.boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(800);
+      if (width === 1440) {
+        expect(box.width).toBe(800);
+        expect(
+          (await page.locator('#settings-page-search header').boundingBox())!
+            .width,
+        ).toBeGreaterThan(box.width);
+      }
+      const rows = page.locator('[data-engine-id]');
+      const geometry = () =>
+        rows.evaluateAll((nodes) =>
+          nodes.map((node) =>
+            [...node.querySelectorAll('td')].map((cell) => ({
+              x: cell.getBoundingClientRect().x,
+              width: cell.getBoundingClientRect().width,
+            })),
+          ),
+        );
+      const before = await geometry();
+      await expect(
+        page.getByRole('button', { name: '默认使用 Bing', exact: true }),
+      ).toHaveText('设为默认');
+      await page
+        .getByRole('button', { name: '默认使用 Bing', exact: true })
+        .click();
+      expect(await geometry()).toEqual(before);
+      await expect(
+        page.getByRole('button', { name: '默认使用 Bing', exact: true }),
+      ).toHaveText('默认');
+      const selected = page.getByRole('switch', {
+        name: '启用 Bing',
+        exact: true,
+      });
+      await expect(selected).toBeChecked();
+      await expect(selected).toBeDisabled();
+      await expect(selected).toHaveCSS('opacity', '1');
+      expect(
+        await selected.evaluate(
+          (node) => getComputedStyle(node).backgroundColor,
+        ),
+      ).toBe(
+        await page
+          .getByRole('switch', { name: '启用 Google', exact: true })
+          .evaluate((node) => getComputedStyle(node).backgroundColor),
+      );
+      const hint = page.getByRole('group', {
+        name: 'Bing 默认引擎保持启用',
+        exact: true,
+      });
+      await hint.focus();
+      await expect(page.getByRole('tooltip')).toHaveText(
+        '请先选择其他默认引擎，再关闭此项。',
+      );
+      await page.keyboard.press('Space');
+      await expect(selected).toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('tooltip')).toBeHidden();
+      await hint.hover();
+      await expect(page.getByRole('tooltip')).toHaveText(
+        '请先选择其他默认引擎，再关闭此项。',
+      );
+      await page.getByRole('heading', { name: '搜索', exact: true }).hover();
+      await page.getByRole('radio', { name: '新标签页', exact: true }).click();
+      await expect(
+        page.getByText('切换到新标签页，原页保留搜索内容。', { exact: true }),
+      ).toBeVisible();
+      const segments = (await page
+        .getByRole('radiogroup', { name: '搜索打开方式', exact: true })
+        .boundingBox())!;
+      expect(segments.width).toBeLessThanOrEqual(288);
+      expect(segments.width).toBeLessThan(box.width);
+      await page
+        .getByRole('radio', { name: '当前标签页', exact: true })
+        .click();
+      await expect(
+        page.getByText('切换到新标签页，原页保留搜索内容。', { exact: true }),
+      ).toBeHidden();
+      await expect(
+        page.getByText('仅影响搜索岛，导航岛中的链接不受影响。', {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByText('首页切换搜索引擎后，这里的默认选择也会更新。', {
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await page.getByRole('radio', { name: '新标签页', exact: true }).click();
+      await page.getByRole('heading', { name: '搜索', exact: true }).focus();
+      await page.screenshot({
+        path: `.output/search-settings-polish/${info.project.name}-${width}-${themeMode}.png`,
+      });
+    }
+  });
+}

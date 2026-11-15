@@ -141,3 +141,11 @@ pnpm exec playwright test --config playwright.search.config.ts --project firefox
 实现参考：[MDN tabs.create](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create)、[Tabs API 权限边界](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Working_with_the_Tabs_API)、[window.open 返回值](https://developer.mozilla.org/en-US/docs/Web/API/Window/open)。`active: true` 指定选中标签，不承诺让其他窗口或操作系统强制聚焦。
 
 专项配置为 `playwright.search-settings.config.ts`，独立绑定 `127.0.0.1:5193`，单 worker、两内核分批。实际命令、退出码、失败修正、截图及有界面扩展证据见 `.output/search-settings/report.md`。本轮有界面 Chromium 使用 Forge GNOME Wayland、全新非 root 配置及沙箱，记录搜索词、网址、在线建议与网站的 8 次前台激活。两张整窗截图包含真实标签栏／地址栏，结合原生 active tab 记录判断前台，而非目标网页 focus 状态。既有 Xvfb 框架缺少运行环境；实机脚本的启动、转场就绪及外站标题前置条件失败均保留在报告中。原生书签前台打开仅完成双端页面回归，真实扩展书签授权及前台仍未验证；Firefox／Zen、Kubuntu Chrome 与 macOS Command 实机边界按该报告分别记录，不将自动化或构建泛化为所有浏览器验收通过。
+
+## 搜索设置版面整理（2026-11-15）
+
+正文保持左对齐、最大宽度约 800px，窄窗口自然铺满；标题与上方分割线继续通栏。引擎管理使用名称伸缩、启用／默认／排序三列固定宽度的表格，默认按钮仅在「设为默认」与「✓ 默认」间切换，控件位置不随选择变化。默认项仍禁用关闭，但局部保留完整开启颜色；其外层提示可悬停或键盘聚焦，说明先选择其他默认引擎再关闭。不修改公共 Switch 的禁用样式。
+
+打开方式继续复用现有分段控件，收为紧凑宽度；说明仅强调搜索岛范围，新标签页选中时补充原页保留内容。引擎顶部只保留首页与设置同步选择的一句说明，在线建议的数据发送说明保留。偏好、启停／排序／默认约束、URL 打开逻辑和保存通道均不变。
+
+本轮仅对深浅主题、宽／窄布局、列位置稳定、提示的鼠标／键盘可达性、原引擎约束及保存重试同步作定向双端页面回归，并运行静态检查与双端构建；不重复首轮全套搜索或实机前台验收。实际命令、退出码、截图与交付记录见 `.output/search-settings-polish/report.md`。

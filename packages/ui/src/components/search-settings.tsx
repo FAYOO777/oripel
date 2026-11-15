@@ -7,6 +7,7 @@ import { Label } from './label';
 import { Switch } from './switch';
 import { SearchEngineIcon } from './search-engine-icon';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 export function SearchSettings() {
   const [preferences, update] = usePreferences();
@@ -33,116 +34,201 @@ export function SearchSettings() {
     });
   }
   return (
-    <div className="space-y-10">
+    <div
+      className="w-full max-w-[50rem] space-y-10"
+      data-search-settings-content=""
+    >
       <section aria-label="搜索引擎" className="space-y-5">
         <div>
           <h2 className="type-section-title">搜索引擎</h2>
           <p id="engine-help" className="mt-2 type-body text-muted-foreground">
-            首页切换也会更新默认引擎。默认引擎须保持启用；请先选择其他默认引擎，再停用。停用后保留排列位置。
+            首页切换搜索引擎后，这里的默认选择也会更新。
           </p>
         </div>
-        <ul
-          className="divide-y divide-border rounded-lg border border-border"
-          aria-describedby="engine-help"
-        >
-          {order.map((id, index) => {
-            const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
-            const enabled = preferences.enabledEngineIds.includes(id);
-            const selected = preferences.engine === id;
-            return (
-              <li
-                key={id}
-                data-engine-id={id}
-                className="flex flex-wrap items-center gap-3 p-3"
-              >
-                <SearchEngineIcon
-                  engineId={id}
-                  className="size-5 shrink-0 text-muted-foreground"
-                />
-                <span className="min-w-0 flex-1 type-label">{engine.name}</span>
-                <Switch
-                  aria-label={`启用 ${engine.name}`}
-                  aria-describedby={selected ? 'engine-help' : undefined}
-                  checked={enabled}
-                  disabled={selected}
-                  onCheckedChange={(checked) =>
-                    update((current) => {
-                      if (current.engine === id && !checked) return {};
-                      const keys = parseEngineOrder(
-                        current.engineOrder,
-                        current.enabledEngineIds,
-                      );
-                      return {
-                        enabledEngineIds: keys.filter((key) =>
-                          key === id
-                            ? checked
-                            : current.enabledEngineIds.includes(key),
-                        ),
-                      };
-                    })
-                  }
-                />
-                <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`默认使用 ${engine.name}`}
-                    aria-pressed={selected}
-                    disabled={!enabled}
-                    onClick={() =>
-                      update((current) =>
-                        current.enabledEngineIds.includes(id)
-                          ? { engine: id }
-                          : {},
-                      )
-                    }
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table
+            className="w-full table-fixed"
+            aria-describedby="engine-help"
+            aria-label="搜索引擎管理"
+          >
+            <colgroup>
+              <col />
+              <col className="w-11" />
+              <col className="w-20" />
+              <col className="w-18" />
+            </colgroup>
+            <thead>
+              <tr className="type-meta text-muted-foreground">
+                <th scope="col" className="px-3 py-2 text-left font-normal">
+                  搜索引擎
+                </th>
+                <th scope="col" className="py-2 text-center font-normal">
+                  启用
+                </th>
+                <th scope="col" className="py-2 text-center font-normal">
+                  默认引擎
+                </th>
+                <th scope="col" className="py-2 pr-2 text-center font-normal">
+                  排序
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {order.map((id, index) => {
+                const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
+                const enabled = preferences.enabledEngineIds.includes(id);
+                const selected = preferences.engine === id;
+                return (
+                  <tr
+                    key={id}
+                    data-engine-id={id}
+                    className="border-t border-border"
                   >
-                    {selected && <Check aria-hidden="true" />}默认
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`上移 ${engine.name}`}
-                    disabled={index === 0}
-                    onClick={() => move(id, -1)}
-                  >
-                    <ArrowUp />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`下移 ${engine.name}`}
-                    disabled={index === order.length - 1}
-                    onClick={() => move(id, 1)}
-                  >
-                    <ArrowDown />
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    <td className="py-3 pr-2 pl-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <SearchEngineIcon
+                          engineId={id}
+                          className="size-5 shrink-0 text-muted-foreground"
+                        />
+                        <span
+                          className="truncate type-label"
+                          title={engine.name}
+                        >
+                          {engine.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 text-center">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            tabIndex={selected ? 0 : undefined}
+                            role={selected ? 'group' : undefined}
+                            aria-label={
+                              selected
+                                ? `${engine.name} 默认引擎保持启用`
+                                : undefined
+                            }
+                            className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          >
+                            <Switch
+                              aria-label={`启用 ${engine.name}`}
+                              className={
+                                selected ? 'disabled:opacity-100' : undefined
+                              }
+                              checked={enabled}
+                              disabled={selected}
+                              onCheckedChange={(checked) =>
+                                update((current) => {
+                                  if (current.engine === id && !checked)
+                                    return {};
+                                  const keys = parseEngineOrder(
+                                    current.engineOrder,
+                                    current.enabledEngineIds,
+                                  );
+                                  return {
+                                    enabledEngineIds: keys.filter((key) =>
+                                      key === id
+                                        ? checked
+                                        : current.enabledEngineIds.includes(
+                                            key,
+                                          ),
+                                    ),
+                                  };
+                                })
+                              }
+                            />
+                          </span>
+                        </TooltipTrigger>
+                        {selected && (
+                          <TooltipContent side="top" sideOffset={8}>
+                            请先选择其他默认引擎，再关闭此项。
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    </td>
+                    <td className="py-3">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full px-2"
+                        aria-label={`默认使用 ${engine.name}`}
+                        aria-pressed={selected}
+                        disabled={!enabled}
+                        onClick={() =>
+                          update((current) =>
+                            current.enabledEngineIds.includes(id)
+                              ? { engine: id }
+                              : {},
+                          )
+                        }
+                      >
+                        {selected ? (
+                          <>
+                            <Check aria-hidden="true" />
+                            默认
+                          </>
+                        ) : (
+                          '设为默认'
+                        )}
+                      </Button>
+                    </td>
+                    <td className="py-3 pr-2">
+                      <div className="flex items-center">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`上移 ${engine.name}`}
+                          disabled={index === 0}
+                          onClick={() => move(id, -1)}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`下移 ${engine.name}`}
+                          disabled={index === order.length - 1}
+                          onClick={() => move(id, 1)}
+                        >
+                          <ArrowDown />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
       <section aria-label="搜索打开方式" className="space-y-5">
         <div>
-          <h2 className="type-section-title">打开方式</h2>
+          <h2 className="type-section-title">搜索结果打开方式</h2>
           <p className="mt-2 type-body text-muted-foreground">
-            仅用于搜索岛提交和搜索结果。新标签页在前台打开，原页保留输入；修饰键和中键沿用浏览器行为。
+            仅影响搜索岛，导航岛中的链接不受影响。
           </p>
         </div>
-        <ToggleGroup
-          type="single"
-          value={preferences.searchOpenMode ?? 'current'}
-          aria-label="搜索打开方式"
-          className="appearance-segments"
-          onValueChange={(value) => {
-            if (value === 'current' || value === 'new-tab')
-              update({ searchOpenMode: value });
-          }}
-        >
-          <ToggleGroupItem value="current">当前标签页</ToggleGroupItem>
-          <ToggleGroupItem value="new-tab">新标签页</ToggleGroupItem>
-        </ToggleGroup>
+        <div className="w-full max-w-[18rem]">
+          <ToggleGroup
+            type="single"
+            value={preferences.searchOpenMode ?? 'current'}
+            aria-label="搜索打开方式"
+            className="appearance-segments"
+            onValueChange={(value) => {
+              if (value === 'current' || value === 'new-tab')
+                update({ searchOpenMode: value });
+            }}
+          >
+            <ToggleGroupItem value="current">当前标签页</ToggleGroupItem>
+            <ToggleGroupItem value="new-tab">新标签页</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        {preferences.searchOpenMode === 'new-tab' && (
+          <p className="type-body text-muted-foreground">
+            切换到新标签页，原页保留搜索内容。
+          </p>
+        )}
       </section>
       <section
         className="flex items-start justify-between gap-6"
