@@ -4,13 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { prepareRuntime, launchDriver, bounded } from './runtime.mjs';
 import { core } from './core.mjs';
 import { smoke, verifyRestart } from './smoke.mjs';
+import { browserTargets, requireEnvironment } from './preflight.mjs';
 
 const full = process.argv[3] === 'full';
 const target = process.argv[2] || 'all';
-if (!['all', 'chromium', 'firefox'].includes(target))
-  throw Error(
-    'Usage: node tooling/extension-e2e/run.mjs [all|chromium|firefox]',
-  );
+const targets = browserTargets(target);
+// Fail before builds, output directories, locks or browser/profile copies.
+const environmentPreflight = requireEnvironment(targets);
 const batch = new Date().toISOString().replaceAll(/[:.]/g, '-');
 const output = resolve('.output/e2e', batch);
 await fs.mkdir(output, { recursive: true });
@@ -29,6 +29,7 @@ const report = {
   batch,
   head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   startedAt: new Date().toISOString(),
+  environmentPreflight,
   scope: full
     ? 'real headed extensions, isolated profiles, serial; simulated model and separately labelled preference fault injection'
     : 'real headed extensions, isolated profiles, serial; simulated model responses only',
@@ -46,7 +47,7 @@ const report = {
 const save = () =>
   fs.writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
 try {
-  for (const name of target === 'all' ? ['chromium', 'firefox'] : [target]) {
+  for (const name of targets) {
     const started = Date.now();
     const directory = join(output, name);
     await fs.mkdir(directory);

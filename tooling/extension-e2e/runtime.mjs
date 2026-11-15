@@ -10,6 +10,7 @@ import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
 import { randomBytes, randomInt } from 'node:crypto';
 import { chromeInspector } from './firefox-chrome.mjs';
+import { requireEnvironment } from './preflight.mjs';
 
 export const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(fn, label, timeout = 15_000) {
@@ -37,21 +38,16 @@ const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
 // Root coordinates files only. Browser processes drop to an existing user, with
 // a private HOME/profile and copied binaries; /root permissions stay untouched.
 export async function prepareRuntime(name, extension, logPath) {
+  // Also guard callers that bypass run.mjs, before allocating or copying files.
+  const { browserUser, tools, browsers } = requireEnvironment([name]);
+  const { uid, gid } = browserUser;
   const dir = await fs.mkdtemp(join(tmpdir(), 'fff-extension-e2e-'));
   let display;
   const log = await fs.open(logPath, 'a');
   try {
     const root = process.getuid() === 0;
-    const user = root ? process.env.FFF_E2E_BROWSER_USER || 'dev' : undefined;
-    const uid = root
-      ? Number(execFileSync('id', ['-u', user], { encoding: 'utf8' }).trim())
-      : process.getuid();
-    const gid = root
-      ? Number(execFileSync('id', ['-g', user], { encoding: 'utf8' }).trim())
-      : process.getgid();
-    assert.ok(uid > 0, 'Browser must run as a non-root user');
     await fs.chown(dir, uid, gid);
-    const source = (name === 'chromium' ? chromium : firefox).executablePath();
+    const source = browsers[0].executable;
     const binaryDir = join(dir, 'browser');
     await fs.cp(dirname(source), binaryDir, { recursive: true });
     const binary = join(binaryDir, basename(source));
@@ -77,7 +73,7 @@ export async function prepareRuntime(name, extension, logPath) {
     const auth = join(dir, 'Xauthority');
     await fs.writeFile(auth, '');
     const displayNumber = randomInt(1000, 30000);
-    execFileSync('xauth', [
+    execFileSync(tools.xauth, [
       '-f',
       auth,
       'add',
@@ -88,7 +84,7 @@ export async function prepareRuntime(name, extension, logPath) {
     await fs.chown(auth, uid, gid);
     await fs.chmod(auth, 0o600);
     display = spawn(
-      'Xvfb',
+      tools.Xvfb,
       [
         `:${displayNumber}`,
         '-screen',
@@ -121,7 +117,7 @@ export async function prepareRuntime(name, extension, logPath) {
       executablePath = join(dir, 'launch-browser');
       await fs.writeFile(
         executablePath,
-        `#!/bin/sh\nexec /usr/bin/setpriv --reuid=${uid} --regid=${gid} --init-groups ${quote(binary)} "$@"\n`,
+        `#!/bin/sh\nexec ${quote(tools.setpriv)} --reuid=${uid} --regid=${gid} --init-groups ${quote(binary)} "$@"\n`,
         { mode: 0o755 },
       );
     }

@@ -10,6 +10,14 @@
 
 当前 ForgeStation 启动入口为 `/usr/local/bin/scout-desktop-mcp`，保留原 scout 用户和会话环境后运行 `/usr/bin/python3 /usr/local/lib/scout-desktop/utf8_proxy.py`。适配层再启动原始 `/home/scout/.local/bin/computer-use-linux mcp`。适配层不修改上游源码、二进制或 Codex 私有配置。
 
+## 与 Xvfb 自动化的边界
+
+本路径使用现有 GNOME Wayland 桌面，适合浏览器前台、地址栏及原生窗口的实机观察；不依赖 Xvfb，也不寻找旧环境中的 `dev` 用户。业务任务需要实机证据时先沿用本文件的窗口查询与隔离配置约定，不因自动化套件缺少 Xvfb 而临时安装或修复桌面。
+
+[隔离扩展自动化](EXTENSION_E2E.md) 是另一条路径，使用独立 Xvfb、Xauthority 和测试 Profile。`pnpm test:e2e:extension:check` 只读检查该路径的条件，不检测或修复 Scout 会话；不得自动把 X11 驱动切换到用户桌面。
+
+窗口列表为空时，先区分「当前没有应用窗口」和「接口确实不可用」。专用 GNOME Shell 扩展接口返回空数组后，工具可能回退至 Introspect 并得到 AccessDenied；单凭该回退错误不足以判断专用接口或整个 Scout 不可用。结合当前工具诊断核实；确需启动测试浏览器时使用隔离配置，再重新查询窗口。不为此自动修改 GNOME 权限、重新登录或重启用户应用。
+
 ## 默认操作方式
 
 1. 每个需要桌面操作的回合先按应用或窗口限定 `get_app_state`，默认 `include_screenshot: false`。页面未知时再获取必要截图；桌面全树和重复截图不是默认检查步骤。

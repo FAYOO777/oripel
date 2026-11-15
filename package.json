@@ -23,6 +23,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
+    "test:e2e:extension:check": "node tooling/extension-e2e/preflight.mjs",
     "test:e2e:extension:chromium": "node tooling/extension-e2e/run.mjs chromium",
     "test:e2e:extension:firefox": "node tooling/extension-e2e/run.mjs firefox",
     "test:e2e:extension": "node tooling/extension-e2e/run.mjs all",

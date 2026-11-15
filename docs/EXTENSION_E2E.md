@@ -8,13 +8,32 @@ pnpm test:e2e:extension:firefox
 pnpm test:e2e:extension             # Chromium 完成并退出后，再执行 Firefox
 ```
 
-每次运行自动构建对应扩展。仅单独构建 Chromium 时使用 `pnpm --filter @fff/extension build:chromium`，产物为 `apps/extension/.output/chrome-mv3/`；Firefox 沿用 `pnpm build:extension`。现有 `pnpm build` 的职责保持不变。
+每次运行先进行只读环境预检，通过后才构建对应扩展。预检失败不会构建、创建运行锁、复制浏览器或启动图形环境。仅单独构建 Chromium 时使用 `pnpm --filter @fff/extension build:chromium`，产物为 `apps/extension/.output/chrome-mv3/`；Firefox 沿用 `pnpm build:extension`。现有 `pnpm build` 的职责保持不变。
+
+## 先选择验证路径
+
+- **隔离自动化套件**：本文件的命令使用独立 Xvfb，面向可重复的扩展功能回归，不复用真实桌面。
+- **Scout 桌面验收**：需要观察前台标签、浏览器地址栏焦点、原生界面或实际输入时，按 [Scout 桌面操作](SCOUT_DESKTOP.md) 使用 ForgeStation 上现有的 scout GNOME Wayland 会话和隔离浏览器配置，不依赖 Xvfb。
+
+Xvfb 缺失只表示当前自动化路径不具备条件，不等于 Scout 不可用。不得将旧脚本的 `DISPLAY`、Xauthority 或 `xdotool` 操作直接套用到 Wayland 桌面；两条路径不自动互相回退，也不把一条路径的通过记成另一条路径的验收。业务任务不临时安装工具、创建用户、关闭沙箱或修改系统图形设置；需要补齐自动化依赖时作为明确的环境维护任务处理。
+
+先运行只读预检（默认检查两端，也可指定单端）：
+
+```sh
+pnpm test:e2e:extension:check
+pnpm test:e2e:extension:check chromium
+pnpm test:e2e:extension:check firefox
+```
+
+输出包含所选用户、工具路径、缓存浏览器和所有检测到的缺项。退出码 0 表示静态前提检查通过，1 表示条件不足；不启动浏览器或桌面，也不代表浏览器启动、沙箱、图形授权或业务验收已通过。用户与工具名不再靠历史报告猜测。
 
 ## 环境与隔离
 
-运行环境为 Linux、项目现有 Node/pnpm、Playwright 缓存中的 Chromium 和 Firefox，以及 `Xvfb`、`xauth`、`xdotool`、`ldd`；原生弹层截图另用已有 Python 3 标准库及 libX11。不自动下载浏览器或安装系统组件；缺少组件会失败并记录原因。第一阶段 FFF-Dev 仅补装 `xauth`、`xdotool` 及其小型依赖 `libxmuu1`、`libxdo3`，第二阶段没有新增依赖。已有两套浏览器均可运行，无需 Selenium、geckodriver、系统 Firefox 或桌面环境。
+运行环境为 Linux、项目现有 Node/pnpm、所选端的 Playwright 缓存浏览器，以及 `Xvfb`、`xauth`、`xdotool`、`ldd`；原生弹层截图另用 Python 3 标准库及 libX11。root 降权另需 `setpriv`。预检检查工具可执行、账户、浏览器文件、浏览器共享库及 Python 加载 libX11，不自动下载浏览器或安装系统组件。第一阶段 FFF-Dev 的安装记录仅代表历史环境，不能推断当前 ForgeStation 已有这些依赖；无需 Selenium、geckodriver 或系统 Firefox。
 
-普通用户直接运行。root 执行时，协调脚本通过 `setpriv` 将浏览器降权为现有 `dev` 用户；可通过 `FFF_E2E_BROWSER_USER` 指定另一个已有的非 root 用户。没有可用用户时失败，不回退为 root 或关闭沙箱。Chromium 显式开启 `chromiumSandbox`。
+普通用户直接使用当前账户。root 执行时，协调脚本默认通过 `setpriv` 将浏览器降权为现有 `scout` 用户；可通过 `FFF_E2E_BROWSER_USER` 显式指定另一个已有的非 root 用户。普通用户不能借此切换到其他账户。指定账户不存在、为 root 或配置为空时，预检明确失败，不尝试其他用户、不创建 `dev`、不回退为 root 或关闭沙箱。Chromium 显式开启 `chromiumSandbox`。
+
+预检规则的定向检查：`node --test tooling/extension-e2e/preflight.test.mjs`。该测试使用注入的环境检查账户选择、缺项聚合及失败边界，不运行浏览器套件。
 
 每个浏览器创建专用临时目录，复制当前缓存的浏览器二进制和未修改的扩展构建产物；这样非 root 浏览器无需访问 `/root`。Profile、HOME、缓存与 Xauthority 均独立，不使用真实用户目录。每次只保留一套浏览器运行，约需额外 1 GiB 临时空间。Xvfb 使用独立显示号和随机授权 Cookie，仅开放本机 Unix socket，不修改全局图形配置。
 
