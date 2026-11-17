@@ -1,11 +1,19 @@
+import { writeFile } from 'node:fs/promises';
 import { selectBackgroundPreset } from './settings-helpers';
 import { expect, test, type Page } from '@playwright/test';
-import { PREFERENCES_KEY } from '../packages/core/src/preferences';
+import {
+  DEFAULT_PREFERENCES,
+  PREFERENCES_KEY,
+} from '../packages/core/src/preferences';
 import {
   FAVORITE_CATEGORIES,
   FAVORITES,
 } from '../packages/core/src/navigation';
-import { compactNavigation } from './navigation-fixture';
+import {
+  compactNavigation,
+  overflowNavigation,
+  useNavigationFixture,
+} from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome, primaryIsland } from './settings-helpers';
 import { setFixedGreeting } from './greeting-helpers';
@@ -465,7 +473,7 @@ for (const viewport of [
   { width: 2560, height: 1440 },
   { width: 1440, height: 900 },
 ]) {
-  test(`appearance uses top-aligned 35/65 columns without a divider and keeps preview/header fixed while controls scroll at ${viewport.width}x${viewport.height}`, async ({
+  test(`appearance uses top-aligned bounded editing columns without a divider and keeps preview/header fixed while controls scroll at ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -493,14 +501,18 @@ for (const viewport of [
     const available = (await columns.boundingBox())!;
     const leftBounds = (await left.boundingBox())!;
     const rightBounds = (await right.boundingBox())!;
-    expect(leftBounds.width / available.width).toBeCloseTo(0.35, 3);
-    expect(rightBounds.width / available.width).toBeCloseTo(0.65, 3);
+    expect(leftBounds.width).toBeGreaterThanOrEqual(480);
+    expect(leftBounds.width).toBeLessThanOrEqual(608);
+    expect(leftBounds.width + rightBounds.width).toBeCloseTo(
+      available.width,
+      1,
+    );
     expect(leftBounds.y).toBe(rightBounds.y);
     await expect(right).toHaveCSS('border-left-width', '0px');
     await expect(right).toHaveCSS('border-bottom-width', '0px');
     const leftTitle = (await section
-      .getByRole('region', { name: '界面主题', exact: true })
-      .locator('h2')
+      .locator('.settings-appearance-controls p')
+      .first()
       .boundingBox())!;
     const previewTitle = (await preview(page).locator('h2').boundingBox())!;
     expect(Math.abs(leftTitle.y - previewTitle.y)).toBeLessThan(1);
@@ -563,3 +575,274 @@ test('reduced motion updates the same preview without adding entrance or wallpap
   await returnHome(page);
   await expect(search(page)).toBeFocused();
 });
+
+// Exercise the visible form, real preset decisions and retained previews at the
+// layout boundaries, rather than treating CSS track values as product behavior.
+for (const viewport of [
+  { width: 1280, height: 900, theme: 'dark' },
+  { width: 1440, height: 900, theme: 'light' },
+  { width: 1920, height: 900, theme: 'dark' },
+  { width: 1279, height: 800, theme: 'light' },
+  { width: 1440, height: 480, theme: 'light' },
+  { width: 390, height: 844, theme: 'dark' },
+]) {
+  test(`settings space serves editing and accurate retained previews at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await useNavigationFixture(page, overflowNavigation);
+    await page.goto('/');
+    await page.evaluate(
+      ({ key, defaults, catalog, theme }) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            ...defaults,
+            schemaVersion: 2,
+            onlineSuggestions: false,
+            themeMode: theme,
+            navigation: {
+              ...defaults.navigation,
+              catalog,
+              openFolderIds: ['workspace'],
+            },
+          }),
+        ),
+      {
+        key: PREFERENCES_KEY,
+        defaults: DEFAULT_PREFERENCES,
+        theme: viewport.theme,
+        catalog: {
+          categories: overflowNavigation.categories,
+          sites: overflowNavigation.sites.map((site, i) => ({
+            ...site,
+            name:
+              i === 0 ? 'Long project workspace · 较长的网站名称' : site.name,
+          })),
+        },
+      },
+    );
+    await page.reload();
+    if (viewport.width < 768)
+      await page
+        .getByRole('button', { name: '打开资源导航', exact: true })
+        .click();
+    await enterSettings(page);
+    const root = page.locator('.settings-content');
+    const choose = async (id: string, name: string) => {
+      await expect(
+        page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+      ).toBeHidden();
+      if (!(await navigation(page).isVisible()))
+        await page
+          .getByRole('button', { name: '打开设置导航', exact: true })
+          .click();
+      await navigation(page).getByRole('button', { name, exact: true }).click();
+      await expect(root).toHaveAttribute('data-content-phase', 'idle');
+      await expect(page.locator(`#settings-title-${id}`)).toBeFocused();
+    };
+    const homeInstance = await preview(page).elementHandle();
+    const controls = page.getByRole('region', {
+      name: '主题与布局设置内容',
+      exact: true,
+    });
+    let origin = await controls.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      return r.x + parseFloat(getComputedStyle(node).paddingLeft);
+    });
+    // Mobile retains its leading navigation trigger and existing body insets.
+    if (viewport.width >= 768)
+      expect(origin).toBe(
+        (await page.locator('#settings-title-appearance').boundingBox())!.x,
+      );
+    const measures = [];
+    for (const [label, preset] of [
+      ['紧凑', 'compact'],
+      ['标准', 'standard'],
+      ['宽敞', 'spacious'],
+    ] as const) {
+      await controls
+        .getByRole('radiogroup', { name: '导航岛宽度', exact: true })
+        .getByRole('radio', { name: label, exact: true })
+        .click();
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-navigation-width',
+        preset,
+      );
+      const dimensions = await page.evaluate(() => {
+        const frame = document.querySelector<HTMLElement>(
+          '.home-preview-canvas',
+        )!;
+        const scale = frame.getBoundingClientRect().width / 1600;
+        return {
+          live:
+            parseFloat(
+              getComputedStyle(document.documentElement).getPropertyValue(
+                '--navigation-width',
+              ),
+            ) - 16,
+          miniature:
+            document
+              .querySelector('[data-preview-navigation]')!
+              .getBoundingClientRect().width / scale,
+        };
+      });
+      expect(Math.abs(dimensions.live - dimensions.miniature)).toBeLessThan(1);
+      measures.push({ preset, ...dimensions });
+    }
+    // Changing the real sidebar preset also changes the settings destination's
+    // available width. Take the stable page-switch baseline after that change.
+    const baseline = (await preview(page).boundingBox())!;
+    const divider = await page
+      .locator('.settings-header-divider')
+      .boundingBox();
+    origin = await controls.evaluate(
+      (node) =>
+        node.getBoundingClientRect().x +
+        parseFloat(getComputedStyle(node).paddingLeft),
+    );
+    // A field at the bottom remains editable via the real ScrollArea while the
+    // right preview and shared divider hold their geometry.
+    await choose('identity', '名称与图标');
+    const title = page.getByRole('textbox', {
+      name: '标签页名称',
+      exact: true,
+    });
+    await title.fill('布局检查 · 保留有效标题');
+    await expect(page).toHaveTitle('布局检查 · 保留有效标题');
+    const wordmark = page.getByRole('textbox', {
+      name: '导航岛顶部文字',
+      exact: true,
+    });
+    await wordmark.fill('Layout Preview');
+    await expect(preview(page).locator('.brand-wordmark')).toHaveText(
+      'Layout Preview',
+    );
+    expect(await homeInstance!.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await preview(page).boundingBox()).toEqual(baseline);
+    const titleRow = await page
+      .getByRole('region', { name: '名称与图标设置内容', exact: true })
+      .evaluate((node) => {
+        const r = node.getBoundingClientRect(),
+          s = getComputedStyle(node);
+        return {
+          left: r.x + parseFloat(s.paddingLeft),
+          width:
+            r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+        };
+      });
+    expect(titleRow.left).toBe(origin);
+    if (viewport.width >= 1280)
+      expect(titleRow.width).toBeGreaterThanOrEqual(400);
+    await choose('greeting', '欢迎语');
+    await expect(
+      page.getByRole('radio', { name: '固定自定义', exact: true }),
+    ).toBeChecked();
+    const greeting = page.getByRole('textbox', {
+      name: '自定义文案',
+      exact: true,
+    });
+    await greeting.fill('同一预览中的欢迎语。');
+    await expect(preview(page).locator('[data-home-greeting]')).toHaveText(
+      '同一预览中的欢迎语。',
+    );
+    expect(await preview(page).boundingBox()).toEqual(baseline);
+    await choose('sites', '网站与分类');
+    await expect(
+      page.locator('.management-category-row').first(),
+    ).toBeVisible();
+    const island = page.locator('.management-navigation-island');
+    const management = await island.elementHandle();
+    const managementBounds = (await island.boundingBox())!;
+    const liveWidth = await page.evaluate(
+      () =>
+        parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            '--navigation-width',
+          ),
+        ) - 16,
+    );
+    expect(managementBounds.width).toBe(liveWidth);
+    const captions = (await page
+      .locator('.management-preview-description')
+      .boundingBox())!;
+    const list = page.getByRole('region', {
+      name: '分类管理内容',
+      exact: true,
+    });
+    await list.focus();
+    await page.keyboard.press('End');
+    await expect
+      .poll(() => list.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await island.boundingBox()).toEqual(managementBounds);
+    if (viewport.width >= 1280) {
+      const left = (await list.boundingBox())!;
+      expect(left.width).toBeGreaterThan(managementBounds.width);
+      expect(left.x + left.width).toBeLessThanOrEqual(managementBounds.x);
+    }
+    await choose('bookmarks', '书签');
+    await expect(page.locator('.bookmark-management')).toBeVisible();
+    expect(await management!.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await island.boundingBox()).toEqual(managementBounds);
+    expect(
+      await page.locator('.management-preview-description').boundingBox(),
+    ).toEqual(captions);
+    const caption = (await page
+      .locator('[data-management-caption]')
+      .boundingBox())!;
+    expect(caption.y + caption.height).toBeLessThanOrEqual(viewport.height);
+    // Single-column tasks retain the same title/body origin and no live preview.
+    for (const [id, name] of [
+      ['search', '搜索设置'],
+      ['general', '数据与备份'],
+    ] as const) {
+      await choose(id, name);
+      const body = page
+        .locator(`#settings-page-${id} [data-slot=scroll-area-viewport]`)
+        .first();
+      await expect(body).toBeVisible();
+      if (viewport.width >= 768)
+        expect(
+          await body.evaluate(
+            (n) =>
+              n.getBoundingClientRect().x +
+              parseFloat(getComputedStyle(n).paddingLeft),
+          ),
+        ).toBe(origin);
+      await expect(
+        page.locator('.settings-personalization-preview'),
+      ).toHaveAttribute('inert', '');
+      await expect(
+        page.locator('.settings-management-preview'),
+      ).toHaveAttribute('inert', '');
+    }
+    expect(
+      await page.locator('.settings-header-divider').boundingBox(),
+    ).toEqual(divider);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight,
+      ),
+    ).toBe(true);
+    await writeFile(
+      info.outputPath('dimensions.json'),
+      JSON.stringify(
+        {
+          viewport,
+          available: await root.boundingBox(),
+          home: baseline,
+          editing: titleRow,
+          management: managementBounds,
+          captions,
+          measures,
+        },
+        null,
+        2,
+      ),
+    );
+  });
+}

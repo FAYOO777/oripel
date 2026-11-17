@@ -98,7 +98,9 @@ test('management uses a persistent real island, bidirectional selection and safe
       right: right.left,
     };
   });
-  expect(geometry.ratio).toBeCloseTo(0.35, 2);
+  // The management list gets the larger column; the portrait preview does not
+  // take most of a wide panel merely to surround its real-width island.
+  expect(geometry.ratio).toBeGreaterThan(0.5);
   expect(geometry.aligned).toBe(true);
   expect(geometry.left).toBeLessThanOrEqual(geometry.right);
   expect((await frame.boundingBox())!.width).toBeCloseTo(256, 1);

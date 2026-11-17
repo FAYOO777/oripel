@@ -774,13 +774,6 @@
 .settings-shared-preview[data-visible='false'] {
   display: none;
 }
-/* Preserve the management preview's existing bottom baseline above notices.
-   On narrow layouts notices stay below the controls, outside the preview row. */
-@media (min-width: 1280px) {
-  .settings-management-preview {
-    margin-bottom: var(--management-notice-height);
-  }
-}
 .settings-page[data-active='true'] {
   opacity: 1;
   visibility: visible;
@@ -808,7 +801,7 @@
 }
 .settings-appearance {
   display: grid;
-  grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  grid-template-columns: var(--settings-columns, minmax(0, 1fr));
   flex: 1;
   min-height: 0;
 }
@@ -1269,6 +1262,45 @@
 .settings-placeholder {
   max-width: 38rem;
   padding-block: 12px 28px;
+}
+/* Preserve the management preview's existing bottom baseline above notices.
+   On narrow layouts notices stay below the controls, outside the preview row. */
+@media (min-width: 1280px) {
+  .settings-content {
+    --settings-inline-inset: 32px;
+    --settings-columns: min(52%, clamp(30rem, 44%, 38rem)) minmax(0, 1fr);
+  }
+  /* Content panels and their retained preview layer consume identical tracks. */
+  .settings-appearance {
+    width: 100%;
+    max-width: var(--settings-layout-max, none);
+  }
+  .settings-management-controls,
+  .settings-management-preview {
+    --settings-columns: minmax(0, 1fr) min(40%, 24rem);
+    --settings-layout-max: 96rem;
+  }
+  .settings-page-header,
+  .settings-appearance-controls,
+  .website-management .management-controls {
+    padding-inline: var(--settings-inline-inset);
+  }
+  .settings-subnav {
+    padding: 24px var(--settings-inline-inset) 0;
+  }
+  .settings-preview,
+  .management-preview {
+    padding-inline: 0 var(--settings-inline-inset);
+  }
+  .settings-preview .home-preview {
+    max-width: min(56rem, max(0px, calc((100cqh - 60px) * 16 / 9)));
+  }
+  .management-preview {
+    max-height: 52rem;
+  }
+  .settings-management-preview {
+    margin-bottom: var(--management-notice-height);
+  }
 }
 @media (max-width: 1279px) {
   .settings-content {

@@ -578,107 +578,114 @@ test('leaving management during exit or entry never brightens the old caption or
   for (const scenario of cases) {
     await activate(page, scenario.from);
     await settle(page, scenario.from);
-    const result = await page.evaluate(async ({ to, phase, destination }) => {
-      const nav = document.querySelector('nav[aria-label="设置导航"]')!;
-      const names = {
-        sites: '网站与分类',
-        bookmarks: '书签',
-        appearance: '主题与布局',
-        general: '数据与备份',
-      };
-      const click = (id: keyof typeof names) =>
-        [...nav.querySelectorAll('button')]
-          .find((n) => n.textContent?.trim() === names[id])!
-          .click();
-      // Canvas contrast reads are intentionally kept out of this timing probe.
-      const root = document.querySelector<HTMLElement>('.settings-content')!;
-      const island = root.querySelector<HTMLElement>(
-        '.management-navigation-island',
-      )!;
-      const caption = root.querySelector<HTMLElement>(
-        '[data-management-caption]',
-      )!;
-      const effective = (node: Element) => {
-        let value = 1;
-        for (let n: Element | null = node; n; n = n.parentElement) {
-          const style = getComputedStyle(n);
-          if (style.display === 'none' || style.visibility === 'hidden')
-            return 0;
-          value *= Number(style.opacity);
-        }
-        return value;
-      };
-      const read = () => {
-        const box = island.getBoundingClientRect();
-        return {
-          at: Number(document.timeline.currentTime),
-          phase: root.dataset.contentPhase,
-          displayed: root.querySelector<HTMLElement>(
-            '.settings-page[data-active=true]',
-          )!.dataset.settingsPage,
-          caption: caption.textContent,
-          captionOpacity: effective(caption),
-          islandOpacity: effective(island),
-          weight: Number(
-            getComputedStyle(island).getPropertyValue(
-              '--preview-bookmarks-weight',
-            ),
-          ),
-          rect: [box.x, box.y, box.width, box.height],
-        };
-      };
-      const frames: ReturnType<typeof read>[] = [];
-      let redirectedAt = -1;
-      const begin = performance.now();
-      click(to);
-      do {
-        await new Promise(requestAnimationFrame);
-        const f = read();
-        frames.push(f);
-        if (
-          redirectedAt < 0 &&
-          f.phase === phase &&
-          f.captionOpacity > 0.01 &&
-          f.captionOpacity < (phase === 'exiting' ? 0.1 : 0.5)
-        ) {
-          redirectedAt = frames.length - 1;
-          click(destination);
-        }
-        if (redirectedAt >= 0 && f.phase === 'idle')
-          return { redirectedAt, frames, completed: true };
-      } while (performance.now() - begin < 5000);
-      return { redirectedAt, frames, completed: false };
-    }, scenario);
-    records.push({ scenario, ...result });
-    await writeFile(
-      info.outputPath('cross-group-interruptions.json'),
-      JSON.stringify(records, null, 2),
+    // Natural frame/contrast sampling is covered above. Here use the existing
+    // real-animation probe to guarantee both caption and color are intermediate
+    // before redirecting; a busy renderer may otherwise finish one first.
+    const probe = await observeContentMotion(
+      root(page),
+      `.settings-page, .settings-shared-preview, ${localSelector}`,
     );
-    expect(result.completed).toBe(true);
-    expect(result.redirectedAt).toBeGreaterThanOrEqual(0);
-    const before = result.frames[result.redirectedAt]!;
-    const visible = result.frames
-      .slice(result.redirectedAt + 1)
-      .filter((f) => f.islandOpacity > 0);
-    expect(visible.length).toBeGreaterThan(2);
-    let previous = before.captionOpacity;
-    for (const f of visible) {
-      // Only allow CSSOM serialization noise, not a perceptible opacity rebound.
-      expect(f.captionOpacity).toBeLessThanOrEqual(previous + 0.000001);
-      expect(f.caption).toBe(before.caption);
-      expect(f.rect).toEqual(before.rect);
-      expect(f.weight).toBe(visible[0]!.weight);
-      previous = f.captionOpacity;
-    }
-    expect(visible[0]!.weight).toBeGreaterThan(0);
-    expect(visible[0]!.weight).toBeLessThan(1);
-    await expect(
-      page.locator(`[data-settings-page=${scenario.destination}]`),
-    ).toHaveAttribute('data-active', 'true');
-    expect(
+    const seek = async (progress: number, weightOffset = 0) => {
+      const duration = await page.evaluate(
+        async ({ progress, weightOffset }) => {
+          const live = window.contentMotionProbe!.animations.filter(
+            (a) => a.playState !== 'idle' && a.playState !== 'finished',
+          );
+          await Promise.all(live.map((a) => a.ready));
+          const primary = live.find((a) =>
+            ((a.effect as KeyframeEffect).target as Element).matches(
+              '.settings-page',
+            ),
+          )!;
+          const duration = Number(primary.effect!.getTiming().duration);
+          for (const animation of live) {
+            animation.pause();
+            const weight = (
+              (animation.effect as KeyframeEffect).target as Element
+            ).matches('.management-navigation-island');
+            animation.currentTime =
+              duration * progress + (weight ? weightOffset : 0);
+          }
+          await new Promise(requestAnimationFrame);
+          return duration;
+        },
+        { progress, weightOffset },
+      );
+      return { duration, snapshot: await sample(page) };
+    };
+    const finishPhase = () =>
+      page.evaluate(() => {
+        for (const a of [...window.contentMotionProbe!.animations].reverse()) {
+          const target = (a.effect as KeyframeEffect).target as Element;
+          if (
+            !target.matches('.management-navigation-island') &&
+            a.playState !== 'idle' &&
+            a.playState !== 'finished'
+          )
+            a.finish();
+        }
+      });
+    try {
+      await activate(page, scenario.to);
+      let weightOffset = 0;
+      if (scenario.phase === 'entering') {
+        weightOffset = (await seek(1)).duration;
+        await finishPhase();
+        await expect(root(page)).toHaveAttribute(
+          'data-content-phase',
+          'entering',
+        );
+      }
+      const before = (
+        await seek(scenario.phase === 'exiting' ? 0.8 : 0.2, weightOffset)
+      ).snapshot;
+      expect(before.phase).toBe(scenario.phase);
+      expect(before.weight).toBeGreaterThan(0);
+      expect(before.weight).toBeLessThan(1);
+      expect(before.captionOpacity).toBeGreaterThan(0);
+      expect(before.captionOpacity).toBeLessThan(1);
       await page
-        .locator('.management-navigation-island')
-        .evaluate((n, old) => n === old, original),
-    ).toBe(true);
+        .getByRole('navigation', { name: '设置导航' })
+        .getByRole('button', {
+          name:
+            scenario.destination === 'appearance' ? '主题与布局' : '数据与备份',
+          exact: true,
+        })
+        .click();
+      const frames = [];
+      let previous = before.captionOpacity;
+      for (const progress of [0, 0.25, 0.5, 0.75, 0.95]) {
+        const f = (await seek(progress)).snapshot;
+        frames.push(f);
+        expect(f.captionOpacity).toBeLessThanOrEqual(previous + 0.000001);
+        expect(f.caption).toBe(before.caption);
+        expect(f.rect).toEqual(before.rect);
+        expect(f.weight).toBe(before.weight);
+        previous = f.captionOpacity;
+      }
+      records.push({ scenario, before, frames });
+      await writeFile(
+        info.outputPath('cross-group-interruptions.json'),
+        JSON.stringify(records, null, 2),
+      );
+      await finishPhase();
+      await expect(root(page)).toHaveAttribute(
+        'data-content-phase',
+        'entering',
+      );
+      await seek(1);
+      await finishPhase();
+      await expect(root(page)).toHaveAttribute('data-content-phase', 'idle');
+      await expect(
+        page.locator(`[data-settings-page=${scenario.destination}]`),
+      ).toHaveAttribute('data-active', 'true');
+      expect(
+        await page
+          .locator('.management-navigation-island')
+          .evaluate((n, old) => n === old, original),
+      ).toBe(true);
+    } finally {
+      await probe.stop();
+    }
   }
 });
