@@ -1,18 +1,36 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { AiService } from '@fff/core/ai';
+import { MoreHorizontal } from 'lucide-react';
+import { AI_REQUEST_OPTIONS, type AiService } from '@fff/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 import { Button } from './button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from './collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './dropdown-menu';
 import { Input } from './input';
 import { Label } from './label';
 
 type Feedback = {
   message: string;
   failed?: boolean;
+  responseModel?: string;
+};
+
+type FocusRequest = {
+  from: HTMLElement | null;
+  to: 'input' | 'replace' | 'more' | 'test';
 };
 
 const keyStatus: Record<AiConfiguration['status'], string> = {
   loading: '正在读取本地 API Key…',
-  configured: '已保存 Key，输入新 Key 可替换。',
+  configured: 'DeepSeek · 已保存 Key',
   unconfigured: '尚未保存 Key。',
   error: '无法读取本地 API Key，请重新打开新标签页重试。',
   unavailable: 'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。',
@@ -28,6 +46,7 @@ export function AiSettings({
   visible: boolean;
 }) {
   const [key, setKey] = useState('');
+  const [replacing, setReplacing] = useState(false);
   const [mutation, setMutation] = useState<'save' | 'delete' | null>(null);
   const [keyError, setKeyError] = useState('');
   const [testResult, setTestResult] = useState<Feedback | null>(null);
@@ -36,9 +55,13 @@ export function AiSettings({
   const changingKey = useRef(false);
   const keyInput = useRef<HTMLInputElement>(null);
   const testButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef<HTMLButtonElement | null>(null);
-  const testFeedback = useRef<HTMLParagraphElement>(null);
+  const replaceButton = useRef<HTMLButtonElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef<FocusRequest | null>(null);
+  const testFeedback = useRef<HTMLDivElement>(null);
   const configured = configuration.status === 'configured';
+  const showForm =
+    configuration.status === 'unconfigured' || (configured && replacing);
   const busy = Boolean(mutation) || testing;
 
   const [scope, setScope] = useState({
@@ -54,8 +77,13 @@ export function AiSettings({
     setScope({ visible, service, revision: configuration.revision });
     setTestResult(null);
     setTesting(false);
-    if (!visible || scope.service !== service) {
+    if (
+      !visible ||
+      scope.service !== service ||
+      scope.revision !== configuration.revision
+    ) {
       setKey('');
+      setReplacing(false);
       setKeyError('');
     }
   }
@@ -69,36 +97,59 @@ export function AiSettings({
   }, [configuration.revision, visible, service]);
 
   useLayoutEffect(() => {
-    if (!visible || busy) return;
-    const target = restoreFocus.current;
-    restoreFocus.current = null;
+    const request = restoreFocus.current;
+    if (!visible || busy || !request) return;
+    const target = {
+      input: keyInput.current,
+      replace: replaceButton.current,
+      more: moreButton.current,
+      test: testButton.current,
+    }[request.to];
+    const focused = document.activeElement;
     if (
-      !target ||
-      (document.activeElement !== document.body &&
-        document.activeElement !== target)
-    )
+      focused !== document.body &&
+      focused !== request.from &&
+      focused !== target
+    ) {
+      restoreFocus.current = null;
       return;
-    if (target.disabled) keyInput.current?.focus();
-    else target.focus({ preventScroll: true });
-    if (target === testButton.current && testResult)
+    }
+    if (!target || target.disabled) return;
+    restoreFocus.current = null;
+    target.focus({ preventScroll: request.to === 'test' });
+    if (request.to === 'test' && testResult)
       testFeedback.current?.scrollIntoView({ block: 'nearest' });
-  }, [busy, visible, testResult]);
+  });
+
+  function changeReplacement(expanded: boolean, from: HTMLButtonElement) {
+    restoreFocus.current = { from, to: expanded ? 'input' : 'replace' };
+    setKey('');
+    setKeyError('');
+    setReplacing(expanded);
+  }
 
   async function updateKey(
     action: 'save' | 'delete',
-    trigger: HTMLButtonElement,
+    from: HTMLElement | null,
   ) {
     if (!service || changingKey.current || activeTest.current || !visible)
       return;
+    const focus: FocusRequest = {
+      from,
+      to: action === 'save' ? 'replace' : 'input',
+    };
+    restoreFocus.current = focus;
     changingKey.current = true;
-    restoreFocus.current = trigger;
     setMutation(action);
     setKeyError('');
     try {
       if (action === 'save') await service.saveKey(key);
       else await service.deleteKey();
       setKey('');
+      setReplacing(false);
+      setTestResult(null);
     } catch (cause) {
+      focus.to = action === 'save' ? 'input' : 'more';
       setKeyError(
         cause instanceof Error ? cause.message : '操作失败，请重试。',
       );
@@ -108,7 +159,7 @@ export function AiSettings({
     }
   }
 
-  async function testConnection() {
+  async function testConnection(from: HTMLButtonElement) {
     if (
       !service ||
       !configured ||
@@ -119,13 +170,16 @@ export function AiSettings({
       return;
     const controller = new AbortController();
     activeTest.current = controller;
-    restoreFocus.current = testButton.current;
+    restoreFocus.current = { from, to: 'test' };
     setTesting(true);
     setTestResult(null);
     try {
-      await service.test(controller.signal);
+      const { responseModel } = await service.test(controller.signal);
       if (activeTest.current === controller)
-        setTestResult({ message: '连接成功，结构化响应可用。' });
+        setTestResult({
+          message: '连接成功，结构化响应可用。',
+          ...(responseModel ? { responseModel } : {}),
+        });
     } catch (cause) {
       if (activeTest.current === controller)
         setTestResult({
@@ -141,20 +195,20 @@ export function AiSettings({
     }
   }
 
-  function cancelTest() {
+  function cancelTest(from: HTMLButtonElement) {
     activeTest.current?.abort();
     activeTest.current = null;
+    restoreFocus.current = { from, to: 'test' };
     setTesting(false);
     setTestResult({ message: '连接测试已取消。' });
-    // The cancel button is removed while the test button becomes enabled again.
-    if (document.activeElement instanceof HTMLButtonElement)
-      document.activeElement.blur();
   }
 
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
-        <h2 className="type-section-title">DeepSeek API Key</h2>
+      <section aria-labelledby="ai-service-title" className="space-y-3">
+        <h2 id="ai-service-title" className="type-section-title">
+          服务连接
+        </h2>
         <p
           id="ai-key-status"
           role="status"
@@ -162,40 +216,129 @@ export function AiSettings({
         >
           {keyStatus[configuration.status]}
         </p>
-        <Label htmlFor="deepseek-key" className="sr-only">
-          DeepSeek API Key
-        </Label>
-        <Input
-          ref={keyInput}
-          id="deepseek-key"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby="ai-key-status"
-          value={key}
-          maxLength={256}
-          disabled={!service || Boolean(mutation)}
-          placeholder={configured ? '输入新 Key 以替换' : '输入你的 API Key'}
-          onChange={(event) => setKey(event.target.value)}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            disabled={!service || busy || !key.trim()}
-            onClick={(event) => void updateKey('save', event.currentTarget)}
-          >
-            保存 Key
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!configured || busy}
-            onClick={(event) => void updateKey('delete', event.currentTarget)}
-          >
-            删除 Key
-          </Button>
-        </div>
+        {configured && (
+          <>
+            <p id="ai-test-usage" className="type-body text-muted-foreground">
+              测试使用已保存的 Key 向 DeepSeek 发送一次请求，会产生少量用量。
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                ref={testButton}
+                aria-describedby="ai-test-usage"
+                onClick={(event) => void testConnection(event.currentTarget)}
+              >
+                测试连接
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || replacing}
+                ref={replaceButton}
+                aria-expanded={replacing}
+                onClick={(event) =>
+                  changeReplacement(true, event.currentTarget)
+                }
+              >
+                更换 Key
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    ref={moreButton}
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="更多连接选项"
+                    disabled={busy}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() =>
+                      void updateKey('delete', moreButton.current)
+                    }
+                  >
+                    删除 Key
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {testing && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={(event) => cancelTest(event.currentTarget)}
+                >
+                  取消请求
+                </Button>
+              )}
+            </div>
+            <div
+              ref={testFeedback}
+              role={testResult?.failed ? 'alert' : 'status'}
+              className={
+                testResult?.failed
+                  ? 'type-body text-destructive'
+                  : 'type-body text-muted-foreground'
+              }
+            >
+              {testing ? '正在测试连接…' : testResult?.message}
+              {testResult?.responseModel && (
+                <p className="[overflow-wrap:anywhere]">
+                  本次响应模型：{testResult.responseModel}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+        {showForm && (
+          <div className="space-y-3">
+            <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
+            <Input
+              ref={keyInput}
+              id="deepseek-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={
+                keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
+              }
+              aria-invalid={Boolean(keyError)}
+              value={key}
+              maxLength={256}
+              disabled={Boolean(mutation)}
+              placeholder={replacing ? '输入新 Key 以替换' : '输入你的 API Key'}
+              onChange={(event) => setKey(event.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={busy || !key.trim()}
+                onClick={(event) => void updateKey('save', event.currentTarget)}
+              >
+                保存 Key
+              </Button>
+              {replacing && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={(event) =>
+                    changeReplacement(false, event.currentTarget)
+                  }
+                >
+                  取消更换
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
         <p
+          id="ai-key-feedback"
           role={keyError ? 'alert' : 'status'}
           className={
             keyError
@@ -209,52 +352,56 @@ export function AiSettings({
               : '正在删除 Key…'
             : keyError}
         </p>
-      </div>
-      <div className="space-y-3">
-        <h2 className="type-section-title">连接测试</h2>
+      </section>
+      <section aria-labelledby="ai-model-title" className="space-y-3">
+        <h2 id="ai-model-title" className="type-section-title">
+          模型与行为
+        </h2>
+        <dl className="space-y-2 type-body">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <dt className="text-muted-foreground">当前请求模型</dt>
+            <dd>{AI_REQUEST_OPTIONS.model}</dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <dt className="text-muted-foreground">深度思考</dt>
+            <dd>
+              {AI_REQUEST_OPTIONS.thinking.type === 'disabled'
+                ? '关闭'
+                : '开启'}
+            </dd>
+          </div>
+        </dl>
+        <p className="max-w-xl type-body text-muted-foreground">
+          Plan 对话用于多轮讨论和调整草案，独立于模型的深度思考设置。
+        </p>
+      </section>
+      <section
+        aria-labelledby="ai-privacy-title"
+        className="max-w-xl space-y-3"
+      >
+        <h2 id="ai-privacy-title" className="type-section-title">
+          数据与隐私
+        </h2>
         <p className="type-body text-muted-foreground">
-          使用已保存的 Key 向 DeepSeek 发送一次请求，会产生少量用量。
+          Key 和会话记录保存在本机。请求会发送给 DeepSeek，修改需要你确认。
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!configured || busy}
-            ref={testButton}
-            onClick={() => void testConnection()}
-          >
-            测试连接
-          </Button>
-          {testing && (
-            <Button size="sm" variant="ghost" onClick={cancelTest}>
-              取消请求
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="outline" size="sm">
+              查看详情
             </Button>
-          )}
-        </div>
-        <p
-          ref={testFeedback}
-          role={testResult?.failed ? 'alert' : 'status'}
-          className={
-            testResult?.failed
-              ? 'type-body text-destructive'
-              : 'type-body text-muted-foreground'
-          }
-        >
-          {testing ? '正在测试连接…' : testResult?.message}
-        </p>
-      </div>
-      <div className="space-y-3">
-        <h2 className="type-section-title">数据与隐私</h2>
-        <p className="max-w-xl type-body text-muted-foreground">
-          Key 仅保存在本机扩展中，不回填，也不进入备份、同步、日志或会话。
-        </p>
-        <p className="max-w-xl type-body text-muted-foreground">
-          AI 请求会发送至 DeepSeek，修改需确认。指代或补充时仅发送最多 4 KiB
-          的必要类型或待补充指令摘要。Plan 对话使用最多 8 KiB
-          的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
-          行），不发送完整历史或数据树。
-        </p>
-      </div>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-3 space-y-2 type-body text-muted-foreground">
+            <p>Key 不回填，也不进入备份、同步、日志或会话。</p>
+            <p>
+              指代或补充时仅发送最多 4 KiB 的必要类型或待补充指令摘要。 Plan
+              对话使用最多 8 KiB
+              的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
+              行），不发送完整历史或数据树。
+            </p>
+          </CollapsibleContent>
+        </Collapsible>
+      </section>
     </div>
   );
 }

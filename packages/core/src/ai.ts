@@ -26,6 +26,10 @@ import type { NavigationPreferences } from './navigation';
 
 export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 export const AI_MODEL = 'deepseek-flash';
+export const AI_REQUEST_OPTIONS = {
+  model: AI_MODEL,
+  thinking: { type: 'disabled' },
+} as const;
 const actions = [
   'query',
   'create_category',
@@ -364,6 +368,10 @@ export interface AiRequestContext {
   pending?: AiIntent;
 }
 export const AI_CONTEXT_BYTES = 4096;
+export interface AiConnectionTestResult {
+  responseModel?: string;
+}
+
 export interface AiService {
   discuss?(
     text: string,
@@ -375,7 +383,7 @@ export interface AiService {
   saveKey(key: string): Promise<void>;
   deleteKey(): Promise<void>;
   subscribe(listener: () => void): () => void;
-  test(signal: AbortSignal): Promise<void>;
+  test(signal: AbortSignal): Promise<AiConnectionTestResult>;
   previewSteps?(
     text: string,
     signal: AbortSignal,
@@ -473,8 +481,7 @@ export function createAiService(store: AiKeyStore): AiService {
           Authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({
-          model: AI_MODEL,
-          thinking: { type: 'disabled' },
+          ...AI_REQUEST_OPTIONS,
           stream: false,
           max_tokens: planning ? 6000 : multi ? 2800 : 1200,
           temperature: 0,
@@ -573,6 +580,7 @@ export function createAiService(store: AiKeyStore): AiService {
       if (body.length > (planning ? 128_000 : 64_000)) throw invalid();
       const raw: unknown = JSON.parse(body);
       const data = raw as {
+        model?: unknown;
         choices?: {
           finish_reason?: string;
           message?: {
@@ -608,7 +616,14 @@ export function createAiService(store: AiKeyStore): AiService {
           ? parseAiMultiIntent(JSON.parse(calls[0].function.arguments))
           : parseAiIntent(JSON.parse(calls[0].function.arguments));
       if (JSON.stringify(intent).includes(key)) throw invalid();
-      return intent;
+      const model = data.model;
+      const responseModel =
+        typeof model === 'string' &&
+        /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) &&
+        !model.includes(key)
+          ? model
+          : undefined;
+      return { intent, responseModel };
     } catch {
       if (planning)
         throw new Error(
@@ -625,14 +640,9 @@ export function createAiService(store: AiKeyStore): AiService {
     async discuss(text, signal, context) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符。');
-      return (await request(
-        text.trim(),
-        signal,
-        true,
-        undefined,
-        false,
-        context,
-      )) as Discussion;
+      return (
+        await request(text.trim(), signal, true, undefined, false, context)
+      ).intent as Discussion;
     },
     prepareRequest() {
       // Firefox consent must originate in the user gesture, before awaiting the
@@ -665,25 +675,22 @@ export function createAiService(store: AiKeyStore): AiService {
     },
     subscribe: store.subscribe,
     async test(signal) {
-      await request('查询所有分类', signal);
+      const { responseModel } = await request('查询所有分类', signal);
+      return responseModel ? { responseModel } : {};
     },
     async previewSteps(text, signal, context) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符的管理请求。');
-      return (await request(
-        text.trim(),
-        signal,
-        true,
-        context,
-        true,
-      )) as AiMultiIntent;
+      return (await request(text.trim(), signal, true, context, true))
+        .intent as AiMultiIntent;
     },
     async interpret(text, signal, context) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符的管理请求。');
       if (isMultiStepRequest(text))
         throw new Error('该指令包含多个目标或步骤，请使用只读多步骤预览。');
-      return (await request(text.trim(), signal, true, context)) as AiIntent;
+      return (await request(text.trim(), signal, true, context))
+        .intent as AiIntent;
     },
   };
 }

@@ -1,6 +1,7 @@
 import {
   aiMenuAction,
   aiLegacy,
+  deleteAiKey,
   openAiSettings,
   openAiFromSettings,
 } from './ai-ui-actions';
@@ -184,6 +185,33 @@ test('AI accepts one tool call only and distinguishes network/invalid responses'
   }
 });
 
+test('connection test only exposes a valid response model identifier', async () => {
+  const original = globalThis.fetch;
+  const store = keyStore();
+  await store.save(secret);
+  try {
+    const service = createAiService(store);
+    for (const model of [
+      undefined,
+      null,
+      123,
+      'has spaces',
+      'model\n',
+      'x'.repeat(129),
+      secret,
+      'deepseek-flash-20261118',
+    ]) {
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify({ ...completion(intent()), model }));
+      await expect(service.test(new AbortController().signal)).resolves.toEqual(
+        model === 'deepseek-flash-20261118' ? { responseModel: model } : {},
+      );
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 const navigation = parsePreferences(
   JSON.stringify({
     navigation: {
@@ -346,7 +374,7 @@ async function save(page: Page, planning = false) {
   await field.fill(secret);
   await area.getByRole('button', { name: '保存 Key' }).click();
   await expect(area).toContainText('已保存 Key');
-  await expect(field).toHaveValue('');
+  await expect(field).toBeHidden();
   await openAiFromSettings(page);
   if (
     (await page
@@ -394,6 +422,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
   await page.reload();
   await open(page);
   await openAiSettings(page);
+  await page.getByRole('button', { name: '更换 Key' }).click();
   await expect(
     page.getByLabel('DeepSeek API Key', { exact: true }),
   ).toHaveValue('');
@@ -404,7 +433,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
     'data-configured',
     'true',
   );
-  await page.getByLabel('DeepSeek API Key', { exact: true }).fill('');
+  await page.getByRole('button', { name: '取消更换' }).click();
   await page.getByRole('button', { name: '测试连接' }).click();
   await expect(
     page
@@ -445,7 +474,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
   expect(bodies.join()).not.toContain(secret);
   expect(bodies.join()).not.toContain('figma.com');
   await openAiSettings(page);
-  await page.getByRole('button', { name: '删除 Key' }).click();
+  await deleteAiKey(page);
   await expect(page.locator('[data-ai-assistant]')).toHaveAttribute(
     'data-configured',
     'false',
@@ -1370,10 +1399,11 @@ test('polish restores configuration focus without stealing it and reports cancel
     name: 'AI 设置内容',
     exact: true,
   });
-  await key.focus();
+  const details = page.getByRole('button', { name: '查看详情' });
+  await details.focus();
   await pending!.fulfill({ json: completion(intent()) });
   await expect(testButton).toBeEnabled();
-  await expect(key).toBeFocused();
+  await expect(details).toBeFocused();
   await page.setViewportSize({ width: 320, height: 480 });
   await configArea.evaluate((n) => {
     n.scrollTop = n.scrollHeight;
@@ -1381,6 +1411,11 @@ test('polish restores configuration focus without stealing it and reports cancel
   await openAiFromSettings(page);
   await expect(page.getByLabel('管理请求')).toHaveValue('保留草稿');
   await openAiSettings(page);
+  await expect(key).toBeHidden();
+  await expect(configArea.getByText('连接成功，结构化响应可用。')).toBeHidden();
+  const replace = page.getByRole('button', { name: '更换 Key' });
+  await replace.press('Enter');
+  await expect(key).toBeFocused();
   await key.scrollIntoViewIfNeeded();
   const field = await key.boundingBox();
   const area = await configArea.boundingBox();
@@ -1388,12 +1423,16 @@ test('polish restores configuration focus without stealing it and reports cancel
   expect(field!.y + field!.height).toBeLessThanOrEqual(area!.y + area!.height);
   await expect(key).toHaveValue('');
   await expect(key).toHaveAttribute('type', 'password');
-  const remove = page.getByRole('button', { name: '删除 Key' });
-  await remove.focus();
+  await page.getByRole('button', { name: '取消更换' }).press('Enter');
+  await expect(replace).toBeFocused();
+  const more = page.getByRole('button', { name: '更多连接选项' });
+  await more.press('Enter');
+  const remove = page.getByRole('menuitem', { name: '删除 Key' });
+  await expect(remove).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(configArea).toContainText('尚未保存 Key');
   await expect(key).toBeFocused();
-  expect(await configArea.evaluate((n) => n.scrollTop)).toBe(0);
+  await expect(key).toBeInViewport();
 });
 
 for (const theme of ['dark', 'light'])
@@ -2310,6 +2349,8 @@ test('chat polish menu and examples preserve draft, focus and zero writes', asyn
   await expect(
     settingsArea.getByRole('heading', { name: '数据与隐私' }),
   ).toBeVisible();
+  await expect(settingsArea.getByText(/8 KiB/)).toBeHidden();
+  await settingsArea.getByRole('button', { name: '查看详情' }).click();
   await expect(settingsArea).toContainText('8 KiB');
   await openAiFromSettings(page);
   await expect(page.getByLabel('管理请求')).toHaveValue(
@@ -2594,7 +2635,13 @@ test('AI layout keeps config actions and failed connection feedback visible', as
   await within(area.getByRole('alert'));
   await expect(testButton).toBeFocused();
   await expect(area).toContainText('已保存 Key');
+  await expect(area.getByText(/8 KiB/)).toBeHidden();
+  await area.getByRole('button', { name: '查看详情' }).click();
   await expect(area).toContainText('8 KiB');
+  await expect(area.getByRole('button', { name: '查看详情' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await page.screenshot({
     path: `.output/ai-layout-fixes/config-${test.info().project.name}.png`,
   });
@@ -2962,7 +3009,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   const field = area.getByLabel('DeepSeek API Key', { exact: true });
   const saveKey = area.getByRole('button', { name: '保存 Key' });
   const testButton = area.getByRole('button', { name: '测试连接' });
-  const remove = area.getByRole('button', { name: '删除 Key' });
+  const replace = area.getByRole('button', { name: '更换 Key' });
   await open(other);
   const shortcut = other.getByRole('button', {
     name: '前往 AI 设置',
@@ -2978,24 +3025,69 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   await page.evaluate(() => Reflect.set(window, 'keySaveFailure', false));
   await saveKey.click();
   await expect(area).toContainText('已保存 Key');
-  await expect(field).toHaveValue('');
+  await expect(field).toBeHidden();
   await expect(shortcut).toBeHidden();
 
   let testCalls = 0;
+  let heldTest: Route | undefined;
+  let holdTest = false;
+  let model = 'deepseek-provider-version';
   await page.route('https://api.deepseek.com/**', (route) => {
     testCalls++;
     expect(route.request().headers().authorization === 'Bearer ' + secret).toBe(
       true,
     );
-    return route.fulfill({ json: completion(intent()) });
+    const body = route.request().postDataJSON();
+    expect(body.model).toBe('deepseek-flash');
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    if (holdTest) {
+      heldTest = route;
+      return;
+    }
+    return route.fulfill({
+      json: { ...completion(intent()), ...(model ? { model } : {}) },
+    });
   });
   const replacement = 'replacement-test-only-key';
+  await expect(area.getByRole('region', { name: '模型与行为' })).toContainText(
+    'deepseek-flash',
+  );
+  await expect(area.getByRole('region', { name: '模型与行为' })).toContainText(
+    '关闭',
+  );
+  await replace.click();
+  await expect(field).toBeFocused();
   await field.fill(replacement);
   expect(testCalls).toBe(0);
   await testButton.click();
   await expect(area).toContainText('连接成功，结构化响应可用。');
   await expect(area).toContainText('已保存 Key');
+  await expect(
+    area.getByText('本次响应模型：deepseek-provider-version', { exact: true }),
+  ).toBeVisible();
   expect(testCalls).toBe(1);
+  model = '';
+  await testButton.click();
+  await expect(area).toContainText('连接成功，结构化响应可用。');
+  await expect(area.getByText(/本次响应模型/)).toBeHidden();
+  await area.getByRole('button', { name: '取消更换' }).click();
+  await expect(field).toBeHidden();
+  await expect(replace).toBeFocused();
+  await replace.click();
+  await expect(field).toHaveValue('');
+  await field.fill(replacement);
+  await page.evaluate(() => Reflect.set(window, 'keySaveFailure', true));
+  await saveKey.click();
+  await expect(area.getByRole('alert')).toContainText('API Key 保存失败');
+  await expect(field).toHaveValue(replacement);
+  await expect(field).toBeFocused();
+  expect(
+    await page.evaluate(
+      (original) => localStorage.getItem('test-only-ai-key') === original,
+      secret,
+    ),
+  ).toBe(true);
+  await page.evaluate(() => Reflect.set(window, 'keySaveFailure', false));
 
   let heldRequest: Route | undefined;
   await other.route('https://api.deepseek.com/**', (route) => {
@@ -3025,7 +3117,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   await expect(confirm).toBeEnabled();
   await saveKey.click();
   await expect(area).not.toContainText('连接成功');
-  await expect(field).toHaveValue('');
+  await expect(field).toBeHidden();
   await expect(other.getByLabel('AI 结果').last()).toContainText(
     'API Key 已变化',
   );
@@ -3033,7 +3125,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
 
   await ask(other, '继续查询分类');
   await expect.poll(() => Boolean(heldRequest)).toBe(true);
-  await remove.click();
+  await deleteAiKey(page);
   await expect(area).toContainText('尚未保存 Key');
   await expect(shortcut).toBeVisible();
   await expect(other.getByLabel('AI 结果').last()).toContainText(
@@ -3048,7 +3140,19 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   await otherArea.getByLabel('DeepSeek API Key', { exact: true }).fill(secret);
   await otherArea.getByRole('button', { name: '保存 Key' }).click();
   await expect(area).toContainText('已保存 Key');
-  await otherArea.getByRole('button', { name: '删除 Key' }).click();
+  holdTest = true;
+  await testButton.click();
+  await expect.poll(() => Boolean(heldTest)).toBe(true);
+  await deleteAiKey(other);
   await expect(area).toContainText('尚未保存 Key');
-  expect(testCalls).toBe(1);
+  await heldTest!.fulfill({
+    json: { ...completion(intent()), model: 'stale-model-version' },
+  });
+  await otherArea
+    .getByLabel('DeepSeek API Key', { exact: true })
+    .fill(replacement);
+  await otherArea.getByRole('button', { name: '保存 Key' }).click();
+  await expect(area).toContainText('已保存 Key');
+  await expect(area.getByText(/本次响应模型|连接成功/)).toBeHidden();
+  expect(testCalls).toBe(3);
 });

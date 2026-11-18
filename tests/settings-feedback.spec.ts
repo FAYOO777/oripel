@@ -8,7 +8,7 @@ import {
   DEFAULT_WALLPAPER_BLUR,
 } from '../packages/core/src/background';
 import { enterSettings, returnHome } from './settings-helpers';
-import { openAiFromSettings } from './ai-ui-actions';
+import { deleteAiKey, openAiFromSettings } from './ai-ui-actions';
 
 async function seed(page: Page, patch: object = {}) {
   await page.addInitScript(
@@ -324,7 +324,7 @@ for (const [width, height] of [
     };
     const screenshot = (name: string) =>
       page.screenshot({
-        path: `.output/ai-key-frame-alignment/${info.project.name}-${width}x${height}-${name}.png`,
+        path: `.output/ai-settings-polish/${info.project.name}-${width}x${height}-${name}.png`,
       });
 
     await nav(page, '搜索设置');
@@ -361,16 +361,36 @@ for (const [width, height] of [
     expect(input.x).toBe(table.x);
     expect(input.x + input.width).toBe(table.x + table.width);
     const privacy = (await aiBody
-      .getByText(/^AI 请求会发送至 DeepSeek/)
+      .getByRole('region', { name: '数据与隐私' })
       .boundingBox())!;
     expect(privacy.x).toBe(ai.x);
     expect(privacy.width).toBe(Math.min(ai.width, 576));
-    await screenshot('ai');
+    await screenshot('ai-unconfigured');
 
+    await keyInput.fill('test-only-fake-key');
+    const saveKey = aiBody.getByRole('button', { name: '保存 Key' });
+    await saveKey.click();
+    await expect(aiBody.getByText('DeepSeek · 已保存 Key')).toBeVisible();
+    await expect(keyInput).toBeHidden();
+    await expect(saveKey).toBeHidden();
+    await screenshot('ai-configured');
+    const replace = aiBody.getByRole('button', { name: '更换 Key' });
+    await replace.press('Enter');
+    await expect(keyInput).toBeFocused();
+    await expect(keyInput).toHaveValue('');
+    const expanded = (await keyInput.boundingBox())!;
+    expect(expanded.x).toBe(table.x);
+    expect(expanded.x + expanded.width).toBe(table.x + table.width);
+    await screenshot('ai-replace');
+    await keyInput.fill('unsaved-key-draft');
     await nav(page, '搜索设置');
     expect(await searchViewport.evaluate((node) => node.scrollTop)).toBe(
       scroll,
     );
+    await nav(page, 'AI');
+    await expect(keyInput).toBeHidden();
+    await replace.press('Enter');
+    await expect(keyInput).toHaveValue('');
   });
 }
 
@@ -439,7 +459,7 @@ for (const [width, themeMode] of [
     });
     await field.fill('test-only-fake-key');
     await area.getByRole('button', { name: '保存 Key', exact: true }).click();
-    await expect(field).toHaveValue('');
+    await expect(field).toBeHidden();
     await expect(area).toContainText('已保存 Key');
     await expect(page.getByTestId('primary-island')).toHaveAttribute(
       'data-mode',
@@ -452,7 +472,7 @@ for (const [width, themeMode] of [
     await expect(
       page.getByRole('heading', { name: 'AI', exact: true }),
     ).toBeFocused();
-    await area.getByRole('button', { name: '删除 Key', exact: true }).click();
+    await deleteAiKey(page);
     await expect(area).toContainText('尚未保存 Key');
     await openAiFromSettings(page);
     await expect(composer).toHaveValue('保留的草稿');
@@ -564,10 +584,10 @@ test('Web AI settings show the extension-only boundary', async ({ page }) => {
   ).toBeVisible();
   await expect(
     page.getByLabel('DeepSeek API Key', { exact: true }),
-  ).toBeDisabled();
+  ).toBeHidden();
   await expect(
     page.getByRole('button', { name: '保存 Key', exact: true }),
-  ).toBeDisabled();
+  ).toBeHidden();
   await expect(page.locator('[data-settings-page=ai]')).toHaveAttribute(
     'data-active',
     'true',

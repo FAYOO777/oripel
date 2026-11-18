@@ -85,3 +85,8 @@ export async function openAiFromSettings(page: Page) {
     page.getByRole('dialog', { name: 'FFF Start', exact: true }),
   ).toBeHidden();
 }
+
+export async function deleteAiKey(page: Page) {
+  await page.getByRole('button', { name: '更多连接选项', exact: true }).click();
+  await page.getByRole('menuitem', { name: '删除 Key', exact: true }).click();
+}

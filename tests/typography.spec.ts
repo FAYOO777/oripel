@@ -330,15 +330,16 @@ for (const themeMode of ['dark', 'light'] as const) {
       .getByRole('button', { name: 'AI', exact: true })
       .click();
     await role(
-      page.getByRole('heading', { name: 'DeepSeek API Key', exact: true }),
+      page.getByRole('heading', { name: '服务连接', exact: true }),
       16,
       24,
       '600',
     );
-    await role(page.locator('#deepseek-key'), 16, 24, '400');
+    const keyStatus = page.locator('#ai-key-status');
+    await role(keyStatus, 14, 22, '400');
     // Root-font scaling is checked as relative sizing, never claimed as browser zoom.
     await page.addStyleTag({ content: 'html { font-size: 20px; }' });
-    await role(page.locator('#deepseek-key'), 20, 30, '400');
+    await role(keyStatus, 17.5, 27.5, '400');
   });
 }
 

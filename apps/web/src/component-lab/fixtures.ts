@@ -209,7 +209,7 @@ export const demoAi: AiService = {
   saveKey: async () => {},
   deleteKey: async () => {},
   subscribe: () => () => {},
-  test: async () => {},
+  test: async () => ({}),
   async interpret(text, signal) {
     await demoLatency(signal);
     return intent(text.includes('新建'));
