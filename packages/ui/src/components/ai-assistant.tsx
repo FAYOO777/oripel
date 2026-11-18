@@ -38,7 +38,6 @@ import {
 import {
   ArrowLeft,
   ArrowUp,
-  Settings2,
   MoreHorizontal,
   Square,
   PanelLeft,
@@ -48,11 +47,7 @@ import {
 } from 'lucide-react';
 import { SidebarTrigger, useSidebar } from './sidebar';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from './collapsible';
-import {
+  AiAuthenticationError,
   aiNavigationVersion,
   isMultiStepRequest,
   type AiPreview,
@@ -69,7 +64,6 @@ import {
   usePreferences,
 } from '../lib/use-preferences';
 import { Button } from './button';
-import { Input } from './input';
 import { Label } from './label';
 import {
   InputGroup,
@@ -79,11 +73,10 @@ import {
 } from './input-group';
 import { ScrollArea } from './scroll-area';
 
-export type AiConfigurationStatus =
-  'loading' | 'configured' | 'unconfigured' | 'error' | 'unavailable';
+import type { AiConfiguration } from '../lib/use-ai-configuration';
 
 export interface AiAssistantHandle {
-  openConfig(): boolean;
+  invalidateConfiguration(): void;
   prepareLeave(): boolean;
   focusInitial(): void;
 }
@@ -113,12 +106,10 @@ interface Turn {
 }
 interface Job {
   controller: AbortController;
-  action: 'ask' | 'execute' | 'multi' | 'save' | 'delete' | 'test';
+  action: 'ask' | 'execute' | 'multi';
   turnId: number | null;
   native: boolean;
 }
-const ownKeyMutation = (task: Job | null) =>
-  task?.action === 'save' || task?.action === 'delete';
 const noHistory: HistoryEntry[] = [];
 
 export function AiAssistant({
@@ -126,14 +117,16 @@ export function AiAssistant({
   history,
   active,
   onRequestClose,
-  onConfigurationStatusChange,
+  configuration,
+  onRequestSettings,
   ref,
 }: {
   service?: AiService | undefined;
   history?: AiHistoryService | undefined;
   active: boolean;
   onRequestClose: () => void;
-  onConfigurationStatusChange?: (status: AiConfigurationStatus) => void;
+  configuration: AiConfiguration;
+  onRequestSettings: () => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
   const conversation = useRef(new AiConversation());
@@ -165,12 +158,9 @@ export function AiAssistant({
       historyAnchor.current = null;
     }
   }, [visibleCount]);
-  const [configured, setConfigured] = useState(false);
-  const [view, setView] = useState<'chat' | 'config'>('chat');
-  const [key, setKey] = useState('');
+  const configured = configuration.status === 'configured';
+  const [authenticationError, setAuthenticationError] = useState('');
   const [text, setText] = useState('');
-  const [configMessage, setConfigMessage] = useState('');
-  const [configError, setConfigError] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const pastEntries = h.readonly
     ? (h.selected?.entries ?? noHistory)
@@ -178,7 +168,6 @@ export function AiAssistant({
   const hasMessages = Boolean(turns.length || pastEntries.length);
   const turnsRef = useRef<Turn[]>([]);
   const nextId = useRef(0);
-  const session = useRef(0);
   const job = useRef<Job | null>(null);
   const [task, setTask] = useState<Job | null>(null);
   const handledPlans = useRef(new WeakSet<AiPlan>());
@@ -202,13 +191,7 @@ export function AiAssistant({
   const cancel = useCallback(
     (note = '') => {
       const running = job.current;
-      if (
-        !running ||
-        running.native ||
-        running.action === 'multi' ||
-        ownKeyMutation(running)
-      )
-        return;
+      if (!running || running.native || running.action === 'multi') return;
       conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
@@ -225,111 +208,7 @@ export function AiAssistant({
     },
     [changeJob, updateTurns],
   );
-  useEffect(() => {
-    if (!service) {
-      onConfigurationStatusChange?.('unavailable');
-      return;
-    }
-    let mounted = true;
-    let version = 0;
-    let initial = true;
-    const refresh = () => {
-      const token = ++version;
-      onConfigurationStatusChange?.('loading');
-      conversation.current.clear();
-      planning.current.clear();
-      setRestriction(planning.current.restricted);
-      const first = initial;
-      initial = false;
-      // Native writes must finish verification even if a Key changes elsewhere.
-      if (!job.current?.native && job.current?.action !== 'multi') {
-        cancel('API Key 已变化，请重新发送请求。');
-        updateTurns((items) =>
-          items.map((item) =>
-            item.state === 'pending'
-              ? {
-                  ...item,
-                  state: 'cancelled',
-                  note: 'API Key 已变化，请重新生成计划。',
-                }
-              : item,
-          ),
-        );
-      }
-      void service
-        .configured()
-        .then((value) => {
-          if (!mounted || token !== version) return;
-          setConfigured(value);
-          onConfigurationStatusChange?.(value ? 'configured' : 'unconfigured');
-          if (first && !value) setView('config');
-        })
-        .catch(() => {
-          if (mounted && token === version) {
-            setConfigured(false);
-            onConfigurationStatusChange?.('error');
-            setConfigError('无法读取本地 API Key，请重试。');
-            setView('config');
-          }
-        });
-    };
-    refresh();
-    const stop = service.subscribe(refresh);
-    return () => {
-      mounted = false;
-      stop();
-      job.current?.controller.abort();
-    };
-  }, [service, cancel, updateTurns, onConfigurationStatusChange]);
-
-  async function configure(
-    action: 'save' | 'delete' | 'test',
-    trigger: HTMLButtonElement,
-  ) {
-    if (!service || job.current || !active || view !== 'config') return;
-    const running: Job = {
-      controller: new AbortController(),
-      action,
-      turnId: null,
-      native: false,
-    };
-    configFocus.current = trigger;
-    const generation = session.current;
-    changeJob(running);
-    setConfigError('');
-    setConfigMessage('');
-    try {
-      if (action === 'test') {
-        await service.test(running.controller.signal);
-        if (job.current === running && generation === session.current)
-          setConfigMessage('连接成功，结构化响应可用。');
-      } else {
-        if (action === 'save') await service.saveKey(key);
-        else await service.deleteKey();
-        const value = await service.configured();
-        if (job.current === running) {
-          setConfigured(value);
-          onConfigurationStatusChange?.(value ? 'configured' : 'unconfigured');
-        }
-        if (job.current === running && generation === session.current) {
-          setKey('');
-          setConfigMessage(
-            action === 'save'
-              ? 'API Key 已保存在本地扩展中。'
-              : 'API Key 已删除。',
-          );
-          if (action === 'save') setView('chat');
-        }
-      }
-    } catch (cause) {
-      if (job.current === running && generation === session.current)
-        setConfigError(
-          cause instanceof Error ? cause.message : '操作失败，请重试。',
-        );
-    } finally {
-      if (job.current === running) changeJob(null);
-    }
-  }
+  useEffect(() => () => job.current?.controller.abort(), [service]);
   function isJob(value: Job) {
     return job.current === value;
   }
@@ -405,7 +284,6 @@ export function AiAssistant({
       !configured ||
       job.current ||
       !active ||
-      view !== 'chat' ||
       historyRef.current.isRemoving() ||
       (historyRef.current.enabled &&
         (!historyRef.current.data || historyRef.current.error))
@@ -480,6 +358,7 @@ export function AiAssistant({
           planning.current.context(),
         );
         if (!isJob(running)) return;
+        setAuthenticationError('');
         const checked = inspectDraft(
           response,
           contextData(),
@@ -590,10 +469,13 @@ export function AiAssistant({
             : item,
         ),
       );
+      if (isJob(running)) setAuthenticationError('');
     } catch (cause) {
       if (job.current === running) {
         const error =
           cause instanceof Error ? cause.message : '操作失败，请重试。';
+        if (cause instanceof AiAuthenticationError)
+          setAuthenticationError(error);
         updateTurns((items) =>
           items.map((item) =>
             item.id === id
@@ -644,7 +526,6 @@ export function AiAssistant({
       handledPlans.current.has(plan) ||
       !configured ||
       !active ||
-      view !== 'chat' ||
       stale(plan, current.current) ||
       historyRef.current.isRemoving() ||
       (historyRef.current.enabled &&
@@ -734,7 +615,6 @@ export function AiAssistant({
       job.current ||
       !active ||
       !configured ||
-      view !== 'chat' ||
       historyRef.current.isRemoving() ||
       (historyRef.current.enabled &&
         (historyRef.current.readonly ||
@@ -848,17 +728,14 @@ export function AiAssistant({
 
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  const configViewport = useRef<HTMLDivElement>(null);
-  const configFocus = useRef<HTMLButtonElement | null>(null);
   const content = useRef<HTMLOListElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const configFeedback = useRef<HTMLDivElement>(null);
   const confirmationTrigger = useRef<HTMLElement | null>(null);
   const reviewed = useRef(new Set<number>());
   const { toggleSidebar } = useSidebar();
   const [inputNotice, setInputNotice] = useState('');
   const limitId = useId();
-  useEffect(() => setInputNotice(''), [text, active, view]);
+  useEffect(() => setInputNotice(''), [text, active]);
   useEffect(() => {
     if (sessionFocus) composer.current?.focus({ preventScroll: true });
   }, [sessionFocus]);
@@ -868,14 +745,13 @@ export function AiAssistant({
   const titleId = useId();
   const hintId = useId();
   const composing = useRef(false);
-  const menuViewChange = useRef(false);
   const menuLatest = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
   const nativeWriting = Boolean(task?.native || task?.action === 'multi');
   const focusInitial = useCallback(() => {
     const field = root.current?.querySelector<HTMLElement>(
-      !service ? 'h1' : view === 'config' ? '#deepseek-key' : '#ai-request',
+      !service ? 'h1' : '#ai-request',
     );
     if (field && !field.matches(':disabled'))
       field.focus({ preventScroll: true });
@@ -883,7 +759,7 @@ export function AiAssistant({
       root.current
         ?.querySelector<HTMLElement>('h1')
         ?.focus({ preventScroll: true });
-  }, [service, view]);
+  }, [service]);
   useImperativeHandle(ref, () => ({
     prepareLeave() {
       if (job.current?.native || job.current?.action === 'multi') return false;
@@ -892,8 +768,6 @@ export function AiAssistant({
       planning.current.clear(true);
       setRestriction(planning.current.restricted);
       setPlanMode(Boolean(service?.discuss));
-      session.current++;
-      setKey('');
       // Keep the unsent draft across island modes; pending plans still expire below.
       if (historyRef.current.enabled && !historyRef.current.readonly) {
         updateTurns((items) =>
@@ -907,9 +781,6 @@ export function AiAssistant({
         turnsRef.current = [];
         setTurns([]);
       } else if (!historyRef.current.enabled) updateTurns(() => []);
-      setConfigError('');
-      setConfigMessage('');
-      setView(service && !configured ? 'config' : 'chat');
       following.current = true;
       reviewed.current.clear();
       scrollPosition.current = 0;
@@ -917,39 +788,32 @@ export function AiAssistant({
       return true;
     },
     focusInitial,
-    openConfig,
+    invalidateConfiguration() {
+      setAuthenticationError('');
+      conversation.current.clear();
+      planning.current.clear();
+      setRestriction(planning.current.restricted);
+      // A Key change must not interrupt native write verification.
+      if (job.current?.native || job.current?.action === 'multi') return;
+      cancel('API Key 已变化，请重新发送请求。');
+      updateTurns((items) =>
+        items.map((item) =>
+          item.state === 'pending'
+            ? {
+                ...item,
+                state: 'cancelled',
+                note: 'API Key 已变化，请重新生成计划。',
+              }
+            : item,
+        ),
+      );
+    },
   }));
-  useLayoutEffect(() => {
-    if (active && view === 'config' && configViewport.current)
-      configViewport.current.scrollTop = 0;
-  }, [active, view]);
-  useEffect(() => {
-    if (!active || view !== 'config') {
-      configFocus.current = null;
-      return;
-    }
-    if (busy) return;
-    const target = configFocus.current;
-    configFocus.current = null;
-    // Restore only focus lost by disabling/removing the triggering control.
-    // A user who moved to another field keeps that focus.
-    if (
-      target &&
-      (document.activeElement === document.body ||
-        document.activeElement === target)
-    ) {
-      if (!target.disabled) target.focus({ preventScroll: true });
-      else {
-        if (configViewport.current) configViewport.current.scrollTop = 0;
-        focusInitial();
-      }
-    }
-  }, [active, view, busy, focusInitial]);
   useEffect(() => {
     if (active) focusInitial();
   }, [active, focusInitial]);
   useLayoutEffect(() => {
-    if (!active || view !== 'chat' || !viewport.current) return;
+    if (!active || !viewport.current) return;
     const node = viewport.current;
     // A new long confirmation card starts at its overview, not its last button.
     // Never pull a reader away from an older message.
@@ -973,9 +837,9 @@ export function AiAssistant({
       : following.current
         ? node.scrollHeight
         : scrollPosition.current;
-  }, [active, view, turns, pastEntries]);
+  }, [active, turns, pastEntries]);
   useEffect(() => {
-    if (!active || view !== 'chat') return;
+    if (!active) return;
     const resize = new ResizeObserver(() => {
       if (viewport.current && (turnsRef.current.length || pastEntries.length)) {
         const node = viewport.current;
@@ -994,9 +858,9 @@ export function AiAssistant({
     if (content.current) resize.observe(content.current);
     if (root.current) resize.observe(root.current);
     return () => resize.disconnect();
-  }, [active, view, pastEntries.length]);
+  }, [active, pastEntries.length]);
   useLayoutEffect(() => {
-    if (!active || view !== 'chat' || !composer.current) return;
+    if (!active || !composer.current) return;
     composer.current.style.height = 'auto';
     composer.current.style.height = `${composer.current.scrollHeight}px`;
     if (
@@ -1005,7 +869,7 @@ export function AiAssistant({
       (turnsRef.current.length || pastEntries.length)
     )
       viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [text, active, view, pastEntries.length]);
+  }, [text, active, pastEntries.length]);
   useEffect(() => {
     if (!active) return;
     const escape = (event: KeyboardEvent) => {
@@ -1060,14 +924,6 @@ export function AiAssistant({
       ),
     );
   }, [saveStatus.state, turns, updateTurns]);
-  const configStatus = !busy
-    ? configMessage
-    : task?.action === 'test'
-      ? '正在测试连接…'
-      : task?.action === 'save'
-        ? '正在保存 Key…'
-        : '正在删除 Key…';
-
   function status(item: Turn) {
     if (
       item.draftVersion &&
@@ -1123,7 +979,6 @@ export function AiAssistant({
   ) {
     if (job.current) return;
     if (action === 'select' && id === h.selected?.id && !h.readonly) {
-      setView('chat');
       return;
     }
     if (!confirmed && (action === 'delete' || action === 'clear' || pending)) {
@@ -1176,7 +1031,6 @@ export function AiAssistant({
             turnsRef.current = [];
             setTurns([]);
             setText('');
-            setView('chat');
             if (root.current && root.current.clientWidth < 800)
               setHistoryView(false);
             setVisibleCount(20);
@@ -1196,19 +1050,9 @@ export function AiAssistant({
           setHistoryView(false);
         setSessionFocus((n) => n + 1);
         following.current = true;
-        setView('chat');
         setVisibleCount(20);
       }
     }
-  }
-  function openConfig() {
-    if (job.current) return false;
-    if (root.current && root.current.clientWidth < 800) setHistoryView(false);
-    if (view === 'chat')
-      scrollPosition.current = viewport.current?.scrollTop ?? 0;
-    setKey('');
-    setView('config');
-    return true;
   }
   function returnFromConfirmation() {
     setConfirmation(null);
@@ -1257,20 +1101,13 @@ export function AiAssistant({
         ?.focus({ preventScroll: true });
   }, [confirmation]);
 
-  useLayoutEffect(() => {
-    if (!active || view !== 'config' || !configFocus.current) return;
-    const focused = document.activeElement;
-    if (focused !== document.body && focused !== configFocus.current) return;
-    const area = configViewport.current;
-    const feedback = configFeedback.current;
-    if (!area || !feedback) return;
-    const bounds = feedback.getBoundingClientRect();
-    const visible = area.getBoundingClientRect();
-    if (bounds.bottom > visible.bottom)
-      area.scrollTop += bounds.bottom - visible.bottom + 8;
-    else if (bounds.top < visible.top)
-      area.scrollTop += bounds.top - visible.top - 8;
-  }, [active, view, configStatus, configError]);
+  const settingsHint =
+    authenticationError ||
+    (configuration.status === 'unconfigured'
+      ? '请先配置 API Key。'
+      : configuration.status === 'error'
+        ? '无法读取本地 API Key，请重试。'
+        : '');
   return (
     <section
       ref={root}
@@ -1385,15 +1222,6 @@ export function AiAssistant({
           <div className="shrink-0 space-y-1 border-t p-2">
             <Button
               variant="ghost"
-              className="w-full justify-start"
-              disabled={busy}
-              onClick={openConfig}
-            >
-              <Settings2 />
-              API 配置
-            </Button>
-            <Button
-              variant="ghost"
               className="w-full justify-start text-muted-foreground"
               disabled={busy || h.saving || !h.data?.sessions.length}
               onClick={() => historyAction('clear')}
@@ -1464,10 +1292,6 @@ export function AiAssistant({
                   event.preventDefault();
                   menuLatest.current = false;
                   queueMicrotask(showLatest);
-                } else if (menuViewChange.current) {
-                  event.preventDefault();
-                  menuViewChange.current = false;
-                  queueMicrotask(focusInitial);
                 }
               }}
             >
@@ -1476,8 +1300,6 @@ export function AiAssistant({
                   <DropdownMenuItem
                     disabled={busy}
                     onSelect={() => {
-                      setView('chat');
-                      setKey('');
                       setHistoryView((v) => !v);
                       setConfirmation(null);
                     }}
@@ -1490,13 +1312,12 @@ export function AiAssistant({
                   >
                     新建会话
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
                 </>
               )}
               <DropdownMenuItem className="md:hidden" onSelect={toggleSidebar}>
                 打开资源导航
               </DropdownMenuItem>
-              {away && view === 'chat' && !historyContent && (
+              {away && !historyContent && (
                 <DropdownMenuItem
                   onSelect={() => {
                     menuLatest.current = true;
@@ -1505,16 +1326,6 @@ export function AiAssistant({
                   查看最新
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem
-                disabled={busy || view === 'config'}
-                onSelect={() => {
-                  menuViewChange.current = true;
-                  openConfig();
-                }}
-              >
-                <Settings2 />
-                API 配置
-              </DropdownMenuItem>
               {service?.discuss && (
                 <>
                   <DropdownMenuSeparator />
@@ -1538,15 +1349,13 @@ export function AiAssistant({
           aria-live="polite"
           aria-atomic="true"
         >
-          {view === 'config'
-            ? configStatus
-            : busy
-              ? task?.action === 'execute'
-                ? '正在执行…'
-                : '正在处理…'
-              : turns.length
-                ? status(turns[turns.length - 1]!)
-                : configMessage}
+          {busy
+            ? task?.action === 'execute'
+              ? '正在执行…'
+              : '正在处理…'
+            : turns.length
+              ? status(turns[turns.length - 1]!)
+              : ''}
         </p>
         {h.enabled && h.error && (
           <div
@@ -1568,14 +1377,13 @@ export function AiAssistant({
               disabled={busy}
               onClick={() => {
                 setHistoryView(true);
-                setView('chat');
               }}
             >
               清理历史
             </Button>
           </div>
         )}
-        {confirmation && view === 'chat' && (
+        {confirmation && (
           <section
             aria-label="确认历史操作"
             className="m-4 space-y-3 rounded-xl border p-4 text-sm"
@@ -1602,145 +1410,8 @@ export function AiAssistant({
           </section>
         )}
         <div
-          className={
-            view === 'config' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'
-          }
-          inert={view !== 'config'}
-        >
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportProps={{
-              role: 'region',
-              'aria-label': 'API 配置',
-              ref: configViewport,
-              className: 'p-6 [&>div]:w-full [&>div]:table-fixed',
-            }}
-          >
-            <div className="space-y-5 text-sm [overflow-wrap:anywhere]">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="-ml-2"
-                aria-label="返回对话"
-                onClick={() => {
-                  setKey('');
-                  setView('chat');
-                }}
-              >
-                <ArrowLeft />
-                返回对话
-              </Button>
-              <div>
-                <h2 className="font-semibold">DeepSeek API 配置</h2>
-                <p className="mt-2 text-muted-foreground">
-                  {configured
-                    ? '已保存 Key，输入新 Key 可替换。'
-                    : '使用你自己的 API Key 开启 AI 管理。'}
-                </p>
-              </div>
-              {!service && (
-                <p>
-                  Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。
-                </p>
-              )}
-              <div className="space-y-3">
-                <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
-                <Input
-                  id="deepseek-key"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={key}
-                  maxLength={256}
-                  disabled={!service || busy}
-                  placeholder={
-                    configured ? '输入新 Key 以替换' : '输入你的 API Key'
-                  }
-                  onChange={(event) => setKey(event.target.value)}
-                />
-                {pending && (
-                  <p className="text-muted-foreground">
-                    保存或删除 Key 将取消待确认计划；测试连接不影响计划。
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    disabled={!service || busy || !key.trim()}
-                    onClick={(event) =>
-                      void configure('save', event.currentTarget)
-                    }
-                  >
-                    保存 Key
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={!configured || busy}
-                    onClick={(event) =>
-                      void configure('test', event.currentTarget)
-                    }
-                  >
-                    测试连接
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!configured || busy}
-                    onClick={(event) =>
-                      void configure('delete', event.currentTarget)
-                    }
-                  >
-                    删除 Key
-                  </Button>
-                  {task?.action === 'test' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setConfigMessage('连接测试已取消。');
-                        cancel();
-                      }}
-                    >
-                      取消请求
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <div ref={configFeedback} className="space-y-2">
-                {configStatus && <p>{configStatus}</p>}
-                {configError && (
-                  <p role="alert" className="text-destructive">
-                    {configError}
-                  </p>
-                )}
-              </div>
-              <p className="text-muted-foreground">
-                Key 仅保存在本机，不回显；AI 请求会发送至 DeepSeek，修改需确认。
-              </p>
-              <Collapsible className="space-y-3">
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm">
-                    数据与隐私详情
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="text-muted-foreground">
-                  Key 不进入备份。连接测试会向 DeepSeek
-                  发起一次少量用量的请求。指代或补充时仅发送最多 4KiB
-                  的必要类型／待补充指令摘要；Plan 对话使用最多 8KiB
-                  的当前草案与最近两轮摘要及明确查询的必要结果（至多10行），不发送完整历史或数据树。
-                </CollapsibleContent>
-              </Collapsible>
-            </div>
-          </ScrollArea>
-        </div>
-        <div
-          className={
-            view === 'chat' && !historyContent
-              ? 'flex min-h-0 flex-1 flex-col'
-              : 'hidden'
-          }
-          inert={view !== 'chat' || historyContent}
+          className={historyContent ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+          inert={historyContent}
         >
           <div className="ai-messages relative flex min-h-0 flex-1 flex-col">
             <ScrollArea
@@ -1757,7 +1428,7 @@ export function AiAssistant({
                   '[&>div]:w-full [&>div]:table-fixed',
                 onScroll: (event) => {
                   const node = event.currentTarget;
-                  if (!active || view !== 'chat' || !node.clientHeight) return;
+                  if (!active || !node.clientHeight) return;
                   scrollPosition.current = node.scrollTop;
                   if (!turnsRef.current.length && !pastEntries.length) return;
                   following.current =
@@ -2342,7 +2013,7 @@ export function AiAssistant({
                           ? '取消执行'
                           : '停止回复'
                     }
-                    disabled={ownKeyMutation(task) || nativeWriting}
+                    disabled={nativeWriting}
                     onClick={(event) => {
                       event.preventDefault();
                       cancel();
@@ -2386,32 +2057,40 @@ export function AiAssistant({
                 )}
               </InputGroupAddon>
             </InputGroup>
-            <div className="flex items-start gap-3 text-xs text-muted-foreground">
-              <p id={hintId} className="min-w-0 flex-1">
-                <span className="ai-hint-full">
-                  {nativeWriting
-                    ? '正在执行并核验结果，请稍候。'
-                    : busy
-                      ? '正在处理，请稍候。'
-                      : pending && !planMode
-                        ? '发送新请求将取消待确认计划。'
-                        : !configured && service
-                          ? '请先配置 API Key。'
-                          : '消息发送至 DeepSeek，修改需确认。'}
-                </span>
-                <span className="ai-hint-compact">
-                  {busy ? '处理中…' : '修改需确认'}
-                </span>
+            <div
+              id={hintId}
+              className="space-y-1 text-xs text-muted-foreground"
+            >
+              {settingsHint && (
+                <div className="flex flex-wrap items-center gap-x-3">
+                  <p role="status">{settingsHint}</p>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="min-h-6 h-auto p-0"
+                    disabled={nativeWriting}
+                    aria-describedby={pending ? `${hintId}-leave` : undefined}
+                    onClick={onRequestSettings}
+                  >
+                    前往 AI 设置
+                  </Button>
+                </div>
+              )}
+              {pending && (
+                <p id={`${hintId}-leave`}>离开 AI 岛会取消待确认计划。</p>
+              )}
+              <p className="ai-hint-full">
+                {nativeWriting
+                  ? '正在执行并核验结果，请稍候。'
+                  : busy
+                    ? '正在处理，请稍候。'
+                    : pending && !planMode
+                      ? '发送新请求将取消待确认计划。'
+                      : '消息发送至 DeepSeek，修改需确认。'}
               </p>
-              <Button
-                type="button"
-                variant="link"
-                className="min-h-6 h-auto shrink-0 p-0 text-muted-foreground"
-                disabled={busy}
-                onClick={openConfig}
-              >
-                隐私说明
-              </Button>
+              <p className="ai-hint-compact">
+                {busy ? '处理中…' : '发送至 DeepSeek，修改需确认。'}
+              </p>
             </div>
             {(text.length >= 900 || inputNotice) && (
               <div id={limitId} className="text-xs text-muted-foreground">

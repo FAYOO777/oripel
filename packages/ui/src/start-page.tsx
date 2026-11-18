@@ -1,11 +1,8 @@
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@fff/core/ai-history';
-import {
-  AiAssistant,
-  type AiAssistantHandle,
-  type AiConfigurationStatus,
-} from './components/ai-assistant';
+import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
+import { useAiConfiguration } from './lib/use-ai-configuration';
 import type { BookmarkSource } from '@fff/core/bookmarks';
 import { BookmarkProvider } from './lib/bookmark-provider';
 import {
@@ -150,8 +147,14 @@ function StartPageContent({
   const [mode, setMode] = useState<IslandMode>('home');
   const modeRef = useRef<IslandMode>('home');
   const ai = useRef<AiAssistantHandle>(null);
-  const [aiConfigurationStatus, setAiConfigurationStatus] =
-    useState<AiConfigurationStatus>(aiService ? 'loading' : 'unavailable');
+  const invalidateAiConfiguration = useCallback(
+    () => ai.current?.invalidateConfiguration(),
+    [],
+  );
+  const aiConfiguration = useAiConfiguration(
+    aiService,
+    invalidateAiConfiguration,
+  );
   const searchSelection = useRef<{
     start: number | null;
     end: number | null;
@@ -185,43 +188,52 @@ function StartPageContent({
     node?.setAttribute('data-island-view', presentedMode.current);
   }, []);
   const composing = useRef(false);
-  const pendingMode = useRef<IslandMode | null>(null);
-  const pendingAiConfig = useRef(false);
-  const requestMode = useCallback((next: IslandMode, openAiConfig = false) => {
-    if (composing.current) {
-      pendingMode.current = next;
-      pendingAiConfig.current = openAiConfig;
-      return;
-    }
-    pendingMode.current = null;
-    pendingAiConfig.current = false;
-    if (next === modeRef.current) {
-      if (next === 'ai' && openAiConfig) ai.current?.openConfig();
-      return;
-    }
-    if (modeRef.current === 'ai' && !ai.current?.prepareLeave()) return;
-    if (next === 'ai' && openAiConfig && !ai.current?.openConfig()) return;
-    if (modeRef.current === 'home' && !searchSelection.current) {
-      const input = document.querySelector<HTMLInputElement>('input[name=q]');
-      if (input)
-        searchSelection.current = {
-          start: input.selectionStart,
-          end: input.selectionEnd,
-          direction: input.selectionDirection,
+  const pendingMode = useRef<{ mode: IslandMode; page?: SettingsPage } | null>(
+    null,
+  );
+  const requestMode = useCallback(
+    (next: IslandMode, destination?: SettingsPage) => {
+      if (composing.current) {
+        pendingMode.current = {
+          mode: next,
+          ...(destination ? { page: destination } : {}),
         };
-    }
-    modeRef.current = next;
-    setBusy(true);
-    setMode(next);
-  }, []);
+        return;
+      }
+      pendingMode.current = null;
+      if (next === modeRef.current) {
+        if (destination) setPage(destination);
+        return;
+      }
+      if (modeRef.current === 'ai' && !ai.current?.prepareLeave()) return;
+      if (destination) setPage(destination);
+      if (modeRef.current === 'home' && !searchSelection.current) {
+        const input = document.querySelector<HTMLInputElement>('input[name=q]');
+        if (input)
+          searchSelection.current = {
+            start: input.selectionStart,
+            end: input.selectionEnd,
+            direction: input.selectionDirection,
+          };
+      }
+      modeRef.current = next;
+      setBusy(true);
+      setMode(next);
+    },
+    [],
+  );
   const toggleSettings = useCallback(() => {
     requestMode(
-      (pendingMode.current ?? modeRef.current) === 'settings'
+      (pendingMode.current?.mode ?? modeRef.current) === 'settings'
         ? 'home'
         : 'settings',
     );
   }, [requestMode]);
   const closeAi = useCallback(() => requestMode('home'), [requestMode]);
+  const openAiSettings = useCallback(
+    () => requestMode('settings', 'ai'),
+    [requestMode],
+  );
   const settled = useCallback((view: IslandMode) => {
     if (modeRef.current === view) setBusy(false);
   }, []);
@@ -266,12 +278,7 @@ function StartPageContent({
         busy={busy}
         settingsPage={page}
         onSettingsPage={setPage}
-        onAiConfigure={() => requestMode('ai', true)}
-        aiConfigurationStatus={aiConfigurationStatus}
-        onManageSites={() => {
-          setPage('sites');
-          requestMode('settings');
-        }}
+        onManageSites={() => requestMode('settings', 'sites')}
         footer={<NavigationModeSwitch mode={mode} onModeChange={requestMode} />}
       >
         {(viewing) => (
@@ -305,7 +312,7 @@ function StartPageContent({
                 if (next !== null)
                   queueMicrotask(() => {
                     if (pendingMode.current === next)
-                      requestMode(next, pendingAiConfig.current);
+                      requestMode(next.mode, next.page);
                   });
               }}
             >
@@ -333,7 +340,8 @@ function StartPageContent({
                     history={aiHistory}
                     active={mode === 'ai' && !busy}
                     onRequestClose={closeAi}
-                    onConfigurationStatusChange={setAiConfigurationStatus}
+                    configuration={aiConfiguration}
+                    onRequestSettings={openAiSettings}
                   />
                 }
                 home={
@@ -362,6 +370,8 @@ function StartPageContent({
                   <div className="settings-with-notice">
                     <SettingsContent
                       page={page}
+                      aiService={aiService}
+                      aiConfiguration={aiConfiguration}
                       active={settings && !busy}
                       visible={settings}
                       preferences={preferences}

@@ -8,7 +8,7 @@ import {
   DEFAULT_WALLPAPER_BLUR,
 } from '../packages/core/src/background';
 import { enterSettings, returnHome } from './settings-helpers';
-import { aiMenuAction } from './ai-ui-actions';
+import { openAiFromSettings } from './ai-ui-actions';
 
 async function seed(page: Page, patch: object = {}) {
   await page.addInitScript(
@@ -53,19 +53,17 @@ async function nav(page: Page, name: string) {
   await expect(
     page.getByRole('dialog', { name: 'FFF Start', exact: true }),
   ).toBeHidden();
-  if (name !== 'AI 配置') {
-    await expect(page.locator('.settings-content')).toHaveAttribute(
-      'data-content-phase',
-      'idle',
-    );
-    await expect(
-      page.getByRole('heading', {
-        name: name === '搜索设置' ? '搜索' : name,
-        exact: true,
-        level: 1,
-      }),
-    ).toBeFocused();
-  }
+  await expect(page.locator('.settings-content')).toHaveAttribute(
+    'data-content-phase',
+    'idle',
+  );
+  await expect(
+    page.getByRole('heading', {
+      name: name === '搜索设置' ? '搜索' : name,
+      exact: true,
+      level: 1,
+    }),
+  ).toBeFocused();
 }
 async function read(page: Page) {
   return page.evaluate(
@@ -289,7 +287,7 @@ for (const [width, themeMode] of [
   [1440, 'dark'],
   [390, 'light'],
 ] as const) {
-  test(`AI settings entry reuses configuration, updates summary and preserves draft at ${width}px`, async ({
+  test(`AI settings shortcut defers through composition and preserves the draft at ${width}px`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 900 });
@@ -303,75 +301,71 @@ for (const [width, themeMode] of [
     });
     await mockAiSummary(page);
     await seed(page, { themeMode });
-    await settings(page);
-    if (width === 390)
-      await page
-        .getByRole('button', { name: '打开设置导航', exact: true })
-        .click();
-    const entry = page.getByRole('button', { name: 'AI 配置', exact: true });
-    await expect(entry).toContainText('未配置');
-    await page.screenshot({
-      path: `.output/settings-feedback/${info.project.name}-${width}-ai-entry.png`,
+    const assistant = page.getByRole('button', {
+      name: 'AI 助手',
+      exact: true,
     });
+    if (!(await assistant.isVisible()))
+      await page
+        .getByRole('button', { name: '打开资源导航', exact: true })
+        .click();
+    await assistant.click();
+    await expect(page.getByTestId('primary-island')).toHaveAttribute(
+      'data-morphing',
+      'false',
+    );
+    const composer = page.getByRole('textbox', {
+      name: '管理请求',
+      exact: true,
+    });
+    await expect(composer).toBeFocused();
     const instance = await page.locator('[data-ai-assistant]').elementHandle();
-    await nav(page, 'AI 配置');
+    const shortcut = page.getByRole('button', {
+      name: '前往 AI 设置',
+      exact: true,
+    });
+    await expect(shortcut).toBeVisible();
+    await page.screenshot({
+      path: `.output/ai-settings-migration/${info.project.name}-${width}-ai-unconfigured.png`,
+    });
+    await composer.fill('保留的草稿');
+    await composer.dispatchEvent('compositionstart');
+    await shortcut.click();
     await expect(page.getByTestId('primary-island')).toHaveAttribute(
       'data-mode',
       'ai',
     );
-    await expect(page.getByTestId('primary-island')).toHaveAttribute(
-      'data-morphing',
-      'false',
-    );
+    await composer.dispatchEvent('compositionend');
     await expect(
-      page.getByLabel('DeepSeek API Key', { exact: true }),
+      page.getByRole('heading', { name: 'AI', exact: true }),
     ).toBeFocused();
-    await expect(
-      page
-        .getByRole('region', { name: 'API 配置', exact: true })
-        .getByText('有效修改会自动保存；保存失败时可重试。', { exact: true }),
-    ).toHaveCount(0);
-    await page
-      .getByLabel('DeepSeek API Key', { exact: true })
-      .fill('test-only-fake-key');
-    await page.getByRole('button', { name: '保存 Key', exact: true }).click();
-    await expect(page.getByLabel('管理请求', { exact: true })).toBeVisible();
-    const composer = page.locator('#ai-request');
-    await composer.fill('保留的草稿');
-    await aiMenuAction(page, 'API 配置');
-    await expect(
-      page.getByLabel('DeepSeek API Key', { exact: true }),
-    ).toHaveValue('');
-    await page.getByRole('button', { name: '返回对话', exact: true }).click();
-    await expect(composer).toHaveValue('保留的草稿');
-    if (width === 390)
-      await page
-        .getByRole('button', { name: '打开资源导航', exact: true })
-        .click();
-    await settings(page);
-    if (width === 390)
-      await page
-        .getByRole('button', { name: '打开设置导航', exact: true })
-        .click();
-    await expect(entry).toContainText('已配置');
-    await nav(page, 'AI 配置');
+    const area = page.getByRole('region', { name: 'AI 设置内容' });
+    const field = area.getByLabel('DeepSeek API Key', { exact: true });
+    await expect(area).toContainText('尚未保存 Key');
+    await expect(area).not.toContainText('有效修改会自动保存');
+    await page.screenshot({
+      path: `.output/ai-settings-migration/${info.project.name}-${width}-ai-settings.png`,
+    });
+    await field.fill('test-only-fake-key');
+    await area.getByRole('button', { name: '保存 Key', exact: true }).click();
+    await expect(field).toHaveValue('');
+    await expect(area).toContainText('已保存 Key');
     await expect(page.getByTestId('primary-island')).toHaveAttribute(
-      'data-morphing',
-      'false',
+      'data-mode',
+      'settings',
     );
-    await page.getByRole('button', { name: '删除 Key', exact: true }).click();
-    await page.getByRole('button', { name: '返回对话', exact: true }).click();
+    await openAiFromSettings(page);
     await expect(composer).toHaveValue('保留的草稿');
-    if (width === 390)
-      await page
-        .getByRole('button', { name: '打开资源导航', exact: true })
-        .click();
+    await expect(shortcut).toBeHidden();
     await settings(page);
-    if (width === 390)
-      await page
-        .getByRole('button', { name: '打开设置导航', exact: true })
-        .click();
-    await expect(entry).toContainText('未配置');
+    await expect(
+      page.getByRole('heading', { name: 'AI', exact: true }),
+    ).toBeFocused();
+    await area.getByRole('button', { name: '删除 Key', exact: true }).click();
+    await expect(area).toContainText('尚未保存 Key');
+    await openAiFromSettings(page);
+    await expect(composer).toHaveValue('保留的草稿');
+    await expect(shortcut).toBeVisible();
     expect(await instance!.evaluate((node) => node.isConnected)).toBe(true);
     expect(requests).toBe(0);
     expect(
@@ -388,18 +382,19 @@ test('AI configuration summary distinguishes loading and failure from unconfigur
   await mockAiSummary(page, true);
   await seed(page);
   await settings(page);
-  const entry = page.getByRole('button', { name: 'AI 配置', exact: true });
-  await expect(entry).toContainText('读取中');
+  await nav(page, 'AI');
+  const entry = page.getByRole('region', { name: 'AI 设置内容' });
+  await expect(entry).toContainText('正在读取本地 API Key');
   await page.evaluate(() => {
     Reflect.set(window, 'summaryFailure', true);
     Reflect.get(window, 'resolveSummary')();
   });
-  await expect(entry).toContainText('读取失败');
+  await expect(entry).toContainText('无法读取本地 API Key');
   await page.evaluate(() => {
     Reflect.set(window, 'summaryFailure', false);
     Reflect.get(window, 'summaryNotify')();
   });
-  await expect(entry).toContainText('未配置');
+  await expect(entry).toContainText('尚未保存 Key');
   const reads = await page.evaluate(() => Reflect.get(window, 'summaryReads'));
   await nav(page, '搜索设置');
   await nav(page, '名称与图标');
@@ -407,34 +402,6 @@ test('AI configuration summary distinguishes loading and failure from unconfigur
     reads,
   );
   await returnHome(page);
-});
-
-test('AI configuration entry defers through settings composition and preserves the requested config destination', async ({
-  page,
-}) => {
-  await mockAiSummary(page);
-  await seed(page);
-  await settings(page);
-  await nav(page, '名称与图标');
-  const title = page.getByRole('textbox', { name: '标签页名称', exact: true });
-  await title.dispatchEvent('compositionstart');
-  await nav(page, 'AI 配置');
-  await expect(page.getByTestId('primary-island')).toHaveAttribute(
-    'data-mode',
-    'settings',
-  );
-  await title.dispatchEvent('compositionend');
-  await expect(page.getByTestId('primary-island')).toHaveAttribute(
-    'data-mode',
-    'ai',
-  );
-  await expect(page.getByTestId('primary-island')).toHaveAttribute(
-    'data-morphing',
-    'false',
-  );
-  await expect(
-    page.getByLabel('DeepSeek API Key', { exact: true }),
-  ).toBeFocused();
 });
 
 test('completed wallpaper processing never claims preference persistence after a failed write', async ({
@@ -488,26 +455,17 @@ test('completed wallpaper processing never claims preference persistence after a
   expect((await read(page)).backgroundSettings.mode).toBe('wallpaper');
 });
 
-test('Web AI configuration entry retains the extension-only boundary without an empty settings page', async ({
-  page,
-}) => {
+test('Web AI settings show the extension-only boundary', async ({ page }) => {
   await seed(page);
   await settings(page);
-  await expect(
-    page.getByRole('button', { name: 'AI 配置', exact: true }),
-  ).toContainText('仅限扩展');
-  await nav(page, 'AI 配置');
+  await nav(page, 'AI');
   await expect(page.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
-    'ai',
-  );
-  await expect(page.getByTestId('primary-island')).toHaveAttribute(
-    'data-morphing',
-    'false',
+    'settings',
   );
   await expect(
     page
-      .getByRole('region', { name: 'API 配置', exact: true })
+      .getByRole('region', { name: 'AI 设置内容', exact: true })
       .getByText(
         'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。',
         { exact: true },
@@ -519,5 +477,8 @@ test('Web AI configuration entry retains the extension-only boundary without an 
   await expect(
     page.getByRole('button', { name: '保存 Key', exact: true }),
   ).toBeDisabled();
-  await expect(page.locator('[data-settings-page=ai]')).toHaveCount(0);
+  await expect(page.locator('[data-settings-page=ai]')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
 });

@@ -52,14 +52,14 @@ Firefox 不使用 Chromium 的加载参数。临时扩展在浏览器退出时�
 
 - 实际扩展加载、新标签页接管、MV3 身份；Chromium Service Worker 注册。
 - 搜索聚焦、输入与清空；搜索、设置、AI 岛切换，搜索状态与组件实例保持。
-- 常规设置、API 配置打开及返回、聊天输入、无 Key 时禁止发送。
+- 常规设置、无 Key 时直接进入对话并禁止发送、从对话直达 AI 设置及返回时保留草稿。
 - 真实 `storage.local` 写入／读取，UI 修改主题，刷新和关闭／重启浏览器后恢复。
 - 模拟 DeepSeek Tool Call，分别展示 2、3、4、5 步计划，断言顺序、操作摘要、依赖和 `@step:sN` 引用。
 - 当前多步骤草案有整体确认入口；快速冒烟只检查待确认呈现与取消，不点击执行。未确认时偏好及收藏目录字节保持不变。刷新及重启后的本地历史保持只读，没有历史计划执行入口。
 - 单步预览仍有可用确认入口；取消后业务数据不变。快速冒烟不点击任何 AI 确认执行按钮。
 - 采集真实页面异常与 Firefox 缓存启动错误；异常、空白页或错误来源都会令测试失败。
 
-模型响应在扩展页面的 `fetch` 层模拟，不调用 DeepSeek。假 Key 通过原生 `storage.local` 写入全新 Profile，API 配置输入只验证基本交互；不读取任何真实 Key，不模拟 `browser/chrome`、权限 API 或后台历史消息。Firefox 首次发送时，通过仅测试 Profile 启用的浏览器 chrome 调试读取原生授权提示，严格核对扩展名称、认证信息类型和无额外权限，再用真实鼠标点击 Allow；保留授权提示截图与摘要。这只验证当前缓存构建的提示，不能覆盖签名安装或其他版本／语言。Chromium 拦截页面外部 HTTP 请求；Firefox 测试关闭在线建议并替换页面 fetch。测试不提交搜索、不打开外部站点。
+模型响应在扩展页面的 `fetch` 层模拟，不调用 DeepSeek。假 Key 通过原生 `storage.local` 写入全新 Profile，AI 设置的 Key 输入只验证基本交互；不读取任何真实 Key，不模拟 `browser/chrome`、权限 API 或后台历史消息。Firefox 首次发送时，通过仅测试 Profile 启用的浏览器 chrome 调试读取原生授权提示，严格核对扩展名称、认证信息类型和无额外权限，再用真实鼠标点击 Allow；保留授权提示截图与摘要。这只验证当前缓存构建的提示，不能覆盖签名安装或其他版本／语言。Chromium 拦截页面外部 HTTP 请求；Firefox 测试关闭在线建议并替换页面 fetch。测试不提交搜索、不打开外部站点。
 
 快速冒烟中扩展可选书签权限保持未授予，断言与构建 Manifest 一致，不导入或改写原生书签。数据不变断言覆盖快速冒烟实际使用的网站／分类目录和偏好；原生书签的授权及读写专项见下方核心回归。
 
@@ -68,7 +68,7 @@ Firefox 不使用 Chromium 的加载参数。临时扩展在浏览器退出时�
 每次生成 `.output/e2e/<UTC批次>/<chromium|firefox>/`：
 
 - `build.log`、`environment.log`、`actions.log`、实际 `manifest.json`。
-- 首页、设置、无 Key AI、2–5 步计划、刷新历史、单步预览和重启截图；Firefox 另存 `authentication-consent.png/json` 原生授权证据。
+- 首页、设置、无 Key AI、AI 设置、2–5 步计划、刷新历史、单步预览和重启截图；Firefox 另存 `authentication-consent.png/json` 原生授权证据。
 - Chromium 的 `smoke-trace.zip`、`restart-trace.zip`，可用 `pnpm exec playwright show-trace <路径>` 查看。
 - 失败时的 `failure.txt`、可获取的 `failure.png` 和 `failure-dom.txt`。
 - 批次根目录的 `report.json`：HEAD、浏览器版本／UID、各项检查、错误及验证边界；非零退出码表示失败。

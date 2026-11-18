@@ -317,8 +317,8 @@ async function fixture(page: Page, patch: Partial<AiIntent>) {
         `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
 import {aiBookmarkFixture} from '/@fs/root/fff-start/tests/ai-bookmark-fixture.ts';
 window.bookmarkTest=aiBookmarkFixture();
-const aiListeners=new Set();window.aiKeyChange=()=>aiListeners.forEach(fn=>fn());
-const testAi=createAiService({read:async()=>'test-only-fake-key',save:async()=>{},remove:async()=>{},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}});
+const aiListeners=new Set();let key='test-only-fake-key';window.aiKeyChange=()=>{key='';aiListeners.forEach(fn=>fn());};
+const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=>{},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}});
 ` +
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
@@ -507,6 +507,11 @@ test('issued native write waits for verification; Escape and key changes cannot 
   await page.evaluate(() => {
     (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
   });
+  const settingsShortcut = page.getByRole('button', {
+    name: '前往 AI 设置',
+    exact: true,
+  });
+  await expect(settingsShortcut).toBeDisabled();
   await expect(page.getByLabel('AI 结果').last()).toContainText('正在执行');
   expect((await state(page)).calls).toHaveLength(0);
   await page.evaluate(() => {
@@ -514,6 +519,10 @@ test('issued native write waits for verification; Escape and key changes cannot 
   });
   await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
   expect((await state(page)).calls).toHaveLength(1);
+  await settingsShortcut.click();
+  await expect(
+    page.getByRole('heading', { name: 'AI', exact: true }),
+  ).toBeFocused();
 });
 
 for (const theme of ['dark', 'light'])

@@ -48,7 +48,7 @@ export function helpers(driver) {
   const click = async (label, role = 'button') => {
     if (
       role === 'button' &&
-      ['API 配置', '切换到单次操作', '切换到 Plan 对话'].includes(label)
+      ['切换到单次操作', '切换到 Plan 对话'].includes(label)
     ) {
       await directClick('更多 AI 选项');
       return directClick(label, 'menuitem');
@@ -231,12 +231,6 @@ export async function smoke(driver, output, record) {
   await click('AI 助手');
   await mode('ai');
   await h.legacy();
-  if (
-    await ev(() =>
-      Boolean(document.querySelector('#deepseek-key')?.getClientRects().length),
-    )
-  )
-    await click('返回对话');
   await until(
     () =>
       ev(
@@ -283,19 +277,34 @@ export async function smoke(driver, output, record) {
     ),
     true,
   );
-  await click('API 配置');
+  await driver.screenshot(join(output, '03-ai-without-key.png'));
+  await click('前往 AI 设置');
+  await mode('settings');
   await until(
     () =>
       ev(() =>
         Boolean(
-          document.querySelector('#deepseek-key')?.getClientRects().length,
+          document
+            .querySelector(
+              '#settings-page-ai[data-active=true] #deepseek-key:not([disabled])',
+            )
+            ?.closest('[inert]') === null,
         ),
       ),
-    'API configuration',
+    'AI settings',
   );
+  await driver.screenshot(join(output, '03-ai-settings.png'));
   await fill('#deepseek-key', 'fake-input-only');
-  await click('返回对话');
-  await driver.screenshot(join(output, '03-ai-without-key.png'));
+  await click('AI 助手');
+  await mode('ai');
+  assert.equal(
+    await ev(() => document.querySelector('#ai-request').value),
+    '未配置 Key 的测试请求',
+  );
+  assert.equal(
+    await ev(() => document.querySelector('#deepseek-key').value),
+    '',
+  );
   await click('返回搜索');
   await mode('home');
   assert.equal(
@@ -342,12 +351,12 @@ export async function smoke(driver, output, record) {
       ),
     'synthetic key configured',
   );
-  if (
+  assert.equal(
     await ev(
-      () => document.querySelector('#ai-request').closest('[inert]') !== null,
-    )
-  )
-    await click('返回对话');
+      () => document.querySelector('#ai-request').closest('[inert]') === null,
+    ),
+    true,
+  );
   // Native history messaging runs through the actual background. Only the
   // structured model response is replaced in the extension page's JS realm.
   await ev(() => {

@@ -60,7 +60,9 @@ const BookmarkManagement = lazy(() =>
 );
 import { Button } from './button';
 import { SearchSettings } from './search-settings';
-import type { AiConfigurationStatus } from './ai-assistant';
+import { AiSettings } from './ai-settings';
+import type { AiService } from '@fff/core/ai';
+import type { AiConfiguration } from '../lib/use-ai-configuration';
 
 export type SettingsPage =
   | 'appearance'
@@ -69,6 +71,7 @@ export type SettingsPage =
   | 'sites'
   | 'bookmarks'
   | 'search'
+  | 'ai'
   | 'general';
 
 const sections = [
@@ -82,7 +85,10 @@ const sections = [
   },
   {
     label: '使用偏好',
-    items: [{ id: 'search', label: '搜索', icon: Search }],
+    items: [
+      { id: 'search', label: '搜索', icon: Search },
+      { id: 'ai', label: 'AI', icon: Bot },
+    ],
   },
   {
     label: '内容管理',
@@ -97,13 +103,9 @@ const sections = [
 export function SettingsNavigation({
   page,
   onSelect,
-  onAiConfigure,
-  aiConfigurationStatus = 'unavailable',
 }: {
   page: SettingsPage;
   onSelect: (page: SettingsPage) => void;
-  onAiConfigure?: (() => void) | undefined;
-  aiConfigurationStatus?: AiConfigurationStatus | undefined;
 }) {
   return (
     <nav aria-label="设置导航" className="h-full overflow-y-auto">
@@ -125,32 +127,6 @@ export function SettingsNavigation({
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
-            {section.label === '使用偏好' && (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  aria-label="AI 配置"
-                  aria-describedby="ai-configuration-summary"
-                  onClick={onAiConfigure}
-                >
-                  <Bot className="text-muted-foreground" />
-                  <span>AI 配置</span>
-                  <span
-                    id="ai-configuration-summary"
-                    className="ml-auto type-meta text-muted-foreground"
-                  >
-                    {
-                      {
-                        loading: '读取中',
-                        configured: '已配置',
-                        unconfigured: '未配置',
-                        error: '读取失败',
-                        unavailable: '仅限扩展',
-                      }[aiConfigurationStatus]
-                    }
-                  </span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )}
           </SidebarMenu>
         </SidebarGroup>
       ))}
@@ -315,6 +291,8 @@ function useManagementPreviewMotion(
 
 export function SettingsContent({
   page,
+  aiService,
+  aiConfiguration,
   active,
   visible,
   preferences,
@@ -328,6 +306,8 @@ export function SettingsContent({
   onReturn,
 }: {
   page: SettingsPage;
+  aiService: AiService | undefined;
+  aiConfiguration: AiConfiguration;
   active: boolean;
   visible: boolean;
   preferences: Preferences;
@@ -521,21 +501,30 @@ export function SettingsContent({
                     />
                   </Suspense>
                 )
-              ) : item.id === 'search' ? (
+              ) : item.id === 'search' || item.id === 'ai' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
                   viewportProps={{
                     className: 'settings-appearance-controls',
                     role: 'region',
-                    'aria-label': '搜索设置内容',
+                    'aria-label':
+                      item.id === 'search' ? '搜索设置内容' : 'AI 设置内容',
                   }}
                 >
-                  <div className="space-y-6">
-                    <p className="type-body text-muted-foreground">
-                      有效修改会自动保存；保存失败时可重试。
-                    </p>
-                    <SearchSettings />
-                  </div>
+                  {item.id === 'search' ? (
+                    <div className="space-y-6">
+                      <p className="type-body text-muted-foreground">
+                        有效修改会自动保存；保存失败时可重试。
+                      </p>
+                      <SearchSettings />
+                    </div>
+                  ) : (
+                    <AiSettings
+                      service={aiService}
+                      configuration={aiConfiguration}
+                      visible={visible && page === 'ai'}
+                    />
+                  )}
                 </ScrollArea>
               ) : (
                 generalVisited && (

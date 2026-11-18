@@ -324,21 +324,16 @@ for (const themeMode of ['dark', 'light'] as const) {
     const composer = page.getByLabel('管理请求', { exact: true });
     await role(composer, 16, 24, '400');
     await placeholder(composer);
+    await enterSettings(page);
     await page
-      .getByRole('button', { name: '更多 AI 选项', exact: true })
+      .getByRole('navigation', { name: '设置导航' })
+      .getByRole('button', { name: 'AI', exact: true })
       .click();
     await role(
-      page.getByRole('menuitem', { name: 'API 配置', exact: true }),
-      14,
-      20,
-      '500',
-    );
-    await page.getByRole('menuitem', { name: 'API 配置', exact: true }).click();
-    await role(
-      page.getByText('DeepSeek API Key', { exact: true }),
-      14,
-      20,
-      '500',
+      page.getByRole('heading', { name: 'DeepSeek API Key', exact: true }),
+      16,
+      24,
+      '600',
     );
     await role(page.locator('#deepseek-key'), 16, 24, '400');
     // Root-font scaling is checked as relative sizing, never claimed as browser zoom.

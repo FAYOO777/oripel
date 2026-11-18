@@ -46,7 +46,6 @@ import { BookmarkStatus } from './bookmark-status';
 import { bookmarkRoots } from '@fff/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
-import type { AiConfigurationStatus } from './ai-assistant';
 import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
@@ -224,8 +223,6 @@ function ResourceNavigation({
   busy,
   settingsPage,
   onSettingsPage,
-  onAiConfigure,
-  aiConfigurationStatus,
   viewing,
   onViewing,
   onManageSites,
@@ -239,8 +236,6 @@ function ResourceNavigation({
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
-  onAiConfigure?: (() => void) | undefined;
-  aiConfigurationStatus?: AiConfigurationStatus | undefined;
   viewing: string;
   onViewing: (value: string) => void;
   onManageSites: () => void;
@@ -460,11 +455,6 @@ function ResourceNavigation({
           >
             <SettingsNavigation
               page={settingsPage}
-              aiConfigurationStatus={aiConfigurationStatus}
-              onAiConfigure={() => {
-                onAiConfigure?.();
-                setOpenMobile(false);
-              }}
               onSelect={(page) => {
                 onSettingsPage(page);
                 setOpenMobile(false);
@@ -557,8 +547,6 @@ export function ResourceLayout({
   busy,
   settingsPage,
   onSettingsPage,
-  onAiConfigure,
-  aiConfigurationStatus,
   onManageSites,
 }: {
   navigationRef: Ref<HTMLDivElement>;
@@ -569,8 +557,6 @@ export function ResourceLayout({
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
-  onAiConfigure?: (() => void) | undefined;
-  aiConfigurationStatus?: AiConfigurationStatus | undefined;
   onManageSites: () => void;
 }) {
   // Survive the mobile Sheet portal closing while switching page modes.
@@ -616,8 +602,6 @@ export function ResourceLayout({
           busy={busy}
           settingsPage={settingsPage}
           onSettingsPage={onSettingsPage}
-          onAiConfigure={onAiConfigure}
-          aiConfigurationStatus={aiConfigurationStatus}
           viewing={viewing}
           onViewing={setViewing}
           onManageSites={onManageSites}

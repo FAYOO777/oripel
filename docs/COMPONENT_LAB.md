@@ -104,7 +104,7 @@ ssh -N -L 5187:127.0.0.1:5187 forge
 - Avatar、Kbd 没有来自产品入口的引用，不列为产品可见样本。
 - 独立 Toggle 未被渲染，ToggleGroup 只复用它的 variant 函数；随分段选择展示，不制造独立样本。
 - Skeleton 模块由 Sidebar 导入，但仅在未被调用的 SidebarMenuSkeleton 中渲染。可主动查看库存占位，不声称产品已有加载骨架。
-- Button secondary 和 xs / lg / icon-xs / icon-lg 没有当前产品调用；secondary 单独标为库存，其余不强造产品场景。link 实际用于 AI 配置说明入口。
+- Button secondary 和 xs / lg / icon-xs / icon-lg 没有当前产品调用；secondary 单独标为库存，其余不强造产品场景。link 实际用于 AI 岛的「前往 AI 设置」入口。
 - AspectRatio、Provider、布局分组、输入包装、Portal、分组标签、隐藏描述等没有独立的视觉单元，通过上述组合体现，不列空样本。
 
 ## 隔离与正式构建

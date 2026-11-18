@@ -387,6 +387,8 @@ export interface AiService {
     context?: AiRequestContext,
   ): Promise<AiIntent>;
 }
+export class AiAuthenticationError extends Error {}
+
 export function createAiService(store: AiKeyStore): AiService {
   let preparedConsent: Promise<boolean> | undefined;
   async function request(
@@ -545,9 +547,11 @@ export function createAiService(store: AiKeyStore): AiService {
       throw new Error('网络连接失败或请求超时，请检查网络后重试。');
     }
     if (!response.ok) {
+      if (response.status === 401)
+        throw new AiAuthenticationError('认证失败，请检查 API Key。');
+      if (response.status === 403)
+        throw new AiAuthenticationError('访问被拒绝，请检查 API 权限。');
       const messages: Record<number, string> = {
-        401: '认证失败，请检查 API Key。',
-        403: '访问被拒绝，请检查 API 权限。',
         402: 'DeepSeek 余额不足，请检查账户额度。',
         429: '请求过于频繁或额度受限，请稍后重试。',
         400: 'API 请求参数不被接受，请检查模型配置。',

@@ -15,3 +15,73 @@ export async function aiLegacy(page: Page) {
   else await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
 }
+
+export async function openAiSettings(page: Page) {
+  const shortcut = page.getByRole('button', {
+    name: '前往 AI 设置',
+    exact: true,
+  });
+  if (await shortcut.isVisible()) {
+    await shortcut.click();
+  } else {
+    const settings = page.getByRole('button', { name: '设置', exact: true });
+    if (!(await settings.isVisible()))
+      await page
+        .getByRole('button', { name: '打开资源导航', exact: true })
+        .click();
+    await settings.click();
+    await expect(page.getByTestId('primary-island')).toHaveAttribute(
+      'data-morphing',
+      'false',
+    );
+    await expect(
+      page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    ).toBeHidden();
+    if (
+      !(await page
+        .getByRole('heading', { name: 'AI', exact: true, level: 1 })
+        .isVisible())
+    ) {
+      const nav = page.getByRole('navigation', {
+        name: '设置导航',
+        exact: true,
+      });
+      if (!(await nav.isVisible()))
+        await page
+          .getByRole('button', { name: '打开设置导航', exact: true })
+          .click();
+      await nav.getByRole('button', { name: 'AI', exact: true }).click();
+    }
+  }
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'settings',
+  );
+  await expect(
+    page.getByRole('heading', { name: 'AI', exact: true, level: 1 }),
+  ).toBeFocused();
+  return page.getByRole('region', { name: 'AI 设置内容', exact: true });
+}
+
+export async function openAiFromSettings(page: Page) {
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+  const assistant = page.getByRole('button', { name: 'AI 助手', exact: true });
+  if (!(await assistant.isVisible()))
+    await page
+      .getByRole('button', { name: '打开设置导航', exact: true })
+      .click();
+  await assistant.click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  await expect(
+    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+  ).toBeHidden();
+}

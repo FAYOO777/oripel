@@ -10,6 +10,7 @@ const pages = [
   ['identity', '名称与图标'],
   ['greeting', '欢迎语'],
   ['search', '搜索设置'],
+  ['ai', 'AI'],
   ['sites', '网站与分类'],
   ['bookmarks', '书签'],
   ['general', '数据与备份'],
@@ -87,7 +88,7 @@ for (const width of [1440, 390]) {
         '名称与图标',
         '欢迎语',
         '搜索',
-        'AI 配置仅限扩展',
+        'AI',
         '网站与分类',
         '书签',
         '数据与备份',
@@ -102,7 +103,7 @@ for (const width of [1440, 390]) {
           page.locator('.settings-page[data-active=true]'),
         ).toHaveAttribute('data-settings-page', id);
         expect(await home!.evaluate((node) => node.isConnected)).toBe(true);
-        if (id === 'search' || id === 'general') {
+        if (id === 'search' || id === 'ai' || id === 'general') {
           await expect(
             page.locator('.settings-personalization-preview'),
           ).toHaveAttribute('inert', '');
