@@ -283,6 +283,95 @@ const testAi={configured:async()=>{window.summaryReads=(window.summaryReads||0)+
     });
   });
 }
+for (const [width, height] of [
+  [1440, 900],
+  [390, 620],
+] as const) {
+  test(`Search and AI settings share a responsive column at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({
+      reducedMotion: width === 390 ? 'reduce' : 'no-preference',
+    });
+    await mockAiSummary(page);
+    await seed(page, { themeMode: 'dark' });
+    await settings(page);
+
+    const measure = async (label: string) => {
+      const viewport = page.getByRole('region', { name: label, exact: true });
+      return viewport
+        .locator('[data-settings-single-column]')
+        .evaluate((node) => {
+          const area = node.closest<HTMLElement>(
+            '[data-slot=scroll-area-viewport]',
+          )!;
+          const style = getComputedStyle(area);
+          const available =
+            area.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight);
+          const { x, y, width } = node.getBoundingClientRect();
+          return {
+            x,
+            y,
+            width,
+            available,
+            overflow: area.scrollWidth - area.clientWidth,
+            documentOverflow: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+    };
+    const screenshot = (name: string) =>
+      page.screenshot({
+        path: `.output/settings-content-width/${info.project.name}-${width}x${height}-${name}.png`,
+      });
+
+    await nav(page, '搜索设置');
+    const search = await measure('搜索设置内容');
+    expect(search.width).toBeCloseTo(Math.min(search.available, 800), 0);
+    expect(search.overflow).toBe(0);
+    expect(search.documentOverflow).toBe(0);
+    const table = (await page
+      .getByRole('table', { name: '搜索引擎管理' })
+      .boundingBox())!;
+    expect(table.x).toBe(search.x + 1);
+    expect(table.width).toBe(search.width - 2);
+    await screenshot('search');
+    const searchViewport = page.getByRole('region', { name: '搜索设置内容' });
+    const scroll = await searchViewport.evaluate((node) => {
+      node.scrollTop = 80;
+      return node.scrollTop;
+    });
+    if (width === 390) expect(scroll).toBeGreaterThan(0);
+
+    await nav(page, 'AI');
+    const ai = await measure('AI 设置内容');
+    expect(ai).toEqual(search);
+    const aiBody = page
+      .getByRole('region', { name: 'AI 设置内容' })
+      .locator('[data-settings-single-column]');
+    const content = (await aiBody.locator(':scope > div').boundingBox())!;
+    expect(content.width).toBe(ai.width);
+    const input = (await aiBody
+      .getByLabel('DeepSeek API Key', { exact: true })
+      .boundingBox())!;
+    const privacy = (await aiBody
+      .getByText(/^AI 请求会发送至 DeepSeek/)
+      .boundingBox())!;
+    for (const box of [input, privacy]) {
+      expect(box.x).toBe(ai.x);
+      expect(box.width).toBe(Math.min(ai.width, 576));
+    }
+    await screenshot('ai');
+
+    await nav(page, '搜索设置');
+    expect(await searchViewport.evaluate((node) => node.scrollTop)).toBe(
+      scroll,
+    );
+  });
+}
+
 for (const [width, themeMode] of [
   [1440, 'dark'],
   [390, 'light'],

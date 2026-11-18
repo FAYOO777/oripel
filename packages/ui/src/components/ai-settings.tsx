@@ -152,7 +152,7 @@ export function AiSettings({
   }
 
   return (
-    <div className="max-w-xl space-y-8">
+    <div className="space-y-8">
       <div className="space-y-3">
         <h2 className="type-section-title">DeepSeek API Key</h2>
         <p
@@ -167,6 +167,7 @@ export function AiSettings({
         </Label>
         <Input
           ref={keyInput}
+          className="max-w-xl"
           id="deepseek-key"
           type="password"
           autoComplete="off"
@@ -245,10 +246,10 @@ export function AiSettings({
       </div>
       <div className="space-y-3">
         <h2 className="type-section-title">数据与隐私</h2>
-        <p className="type-body text-muted-foreground">
+        <p className="max-w-xl type-body text-muted-foreground">
           Key 仅保存在本机扩展中，不回填，也不进入备份、同步、日志或会话。
         </p>
-        <p className="type-body text-muted-foreground">
+        <p className="max-w-xl type-body text-muted-foreground">
           AI 请求会发送至 DeepSeek，修改需确认。指代或补充时仅发送最多 4 KiB
           的必要类型或待补充指令摘要。Plan 对话使用最多 8 KiB
           的当前草案、最近两轮摘要及明确查询的必要结果（至多 10

@@ -511,20 +511,25 @@ export function SettingsContent({
                       item.id === 'search' ? '搜索设置内容' : 'AI 设置内容',
                   }}
                 >
-                  {item.id === 'search' ? (
-                    <div className="space-y-6">
-                      <p className="type-body text-muted-foreground">
-                        有效修改会自动保存；保存失败时可重试。
-                      </p>
-                      <SearchSettings />
-                    </div>
-                  ) : (
-                    <AiSettings
-                      service={aiService}
-                      configuration={aiConfiguration}
-                      visible={visible && page === 'ai'}
-                    />
-                  )}
+                  <div
+                    className="w-full max-w-[50rem]"
+                    data-settings-single-column=""
+                  >
+                    {item.id === 'search' ? (
+                      <div className="space-y-6">
+                        <p className="type-body text-muted-foreground">
+                          有效修改会自动保存；保存失败时可重试。
+                        </p>
+                        <SearchSettings />
+                      </div>
+                    ) : (
+                      <AiSettings
+                        service={aiService}
+                        configuration={aiConfiguration}
+                        visible={visible && page === 'ai'}
+                      />
+                    )}
+                  </div>
                 </ScrollArea>
               ) : (
                 generalVisited && (

@@ -41,10 +41,7 @@ export function SearchSettings() {
     });
   }
   return (
-    <div
-      className="w-full max-w-[50rem] space-y-10"
-      data-search-settings-content=""
-    >
+    <div className="space-y-10" data-search-settings-content="">
       <section aria-label="搜索引擎" className="space-y-5">
         <div>
           <h2 className="type-section-title">搜索引擎</h2>
