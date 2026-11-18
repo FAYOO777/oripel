@@ -167,7 +167,6 @@ export function AiSettings({
         </Label>
         <Input
           ref={keyInput}
-          className="max-w-xl"
           id="deepseek-key"
           type="password"
           autoComplete="off"

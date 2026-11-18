@@ -324,7 +324,7 @@ for (const [width, height] of [
     };
     const screenshot = (name: string) =>
       page.screenshot({
-        path: `.output/settings-content-width/${info.project.name}-${width}x${height}-${name}.png`,
+        path: `.output/ai-key-frame-alignment/${info.project.name}-${width}x${height}-${name}.png`,
       });
 
     await nav(page, '搜索设置');
@@ -332,11 +332,13 @@ for (const [width, height] of [
     expect(search.width).toBeCloseTo(Math.min(search.available, 800), 0);
     expect(search.overflow).toBe(0);
     expect(search.documentOverflow).toBe(0);
-    const table = (await page
+    const tableFrame = page
       .getByRole('table', { name: '搜索引擎管理' })
-      .boundingBox())!;
-    expect(table.x).toBe(search.x + 1);
-    expect(table.width).toBe(search.width - 2);
+      .locator('..');
+    await expect(tableFrame).toBeVisible();
+    const table = (await tableFrame.boundingBox())!;
+    expect(table.x).toBe(search.x);
+    expect(table.width).toBe(search.width);
     await screenshot('search');
     const searchViewport = page.getByRole('region', { name: '搜索设置内容' });
     const scroll = await searchViewport.evaluate((node) => {
@@ -353,16 +355,16 @@ for (const [width, height] of [
       .locator('[data-settings-single-column]');
     const content = (await aiBody.locator(':scope > div').boundingBox())!;
     expect(content.width).toBe(ai.width);
-    const input = (await aiBody
-      .getByLabel('DeepSeek API Key', { exact: true })
-      .boundingBox())!;
+    const keyInput = aiBody.getByLabel('DeepSeek API Key', { exact: true });
+    await expect(keyInput).toBeVisible();
+    const input = (await keyInput.boundingBox())!;
+    expect(input.x).toBe(table.x);
+    expect(input.x + input.width).toBe(table.x + table.width);
     const privacy = (await aiBody
       .getByText(/^AI 请求会发送至 DeepSeek/)
       .boundingBox())!;
-    for (const box of [input, privacy]) {
-      expect(box.x).toBe(ai.x);
-      expect(box.width).toBe(Math.min(ai.width, 576));
-    }
+    expect(privacy.x).toBe(ai.x);
+    expect(privacy.width).toBe(Math.min(ai.width, 576));
     await screenshot('ai');
 
     await nav(page, '搜索设置');
