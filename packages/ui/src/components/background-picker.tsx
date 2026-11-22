@@ -164,331 +164,347 @@ export function BackgroundPicker({
     }
   }
   return (
-    <section className="space-y-5" aria-label="画布背景">
-      <div>
-        <h2 className="text-sm font-semibold">背景</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+    <section aria-label="画布背景">
+      <div className="settings-section-head">
+        <h2 className="type-section-title">背景</h2>
+        <p className="type-body text-muted-foreground">
           选择壁纸或纯色，两种模式分别保留上次选择。
         </p>
       </div>
-      <ToggleGroup
-        type="single"
-        spacing={0}
-        value={panel}
-        onValueChange={(mode) => {
-          if (mode !== 'wallpaper' && mode !== 'solid') return;
-          if (mode === 'wallpaper' && !background.wallpaperId) {
-            setView('wallpaper');
-          } else {
-            setView(null);
-            onChange({ mode });
-          }
-        }}
-        aria-label="背景模式"
-        className="appearance-segments"
-      >
-        <ToggleGroupItem value="wallpaper">
-          <span>壁纸</span>
-        </ToggleGroupItem>
-        <ToggleGroupItem value="solid">
-          <span>纯色</span>
-        </ToggleGroupItem>
-      </ToggleGroup>
-      {panel === 'wallpaper' ? (
-        <div className="space-y-4">
-          {background.mode !== 'wallpaper' && (
-            <p className="text-xs text-muted-foreground">
-              当前使用纯色背景，上传或选择壁纸后应用。
-            </p>
-          )}
-          {wallpapers.length ? (
-            <ToggleGroup
-              type="single"
-              spacing={3}
-              value={
-                background.mode === 'wallpaper'
-                  ? (background.wallpaperId ?? '')
-                  : ''
-              }
-              onValueChange={(id) => {
-                if (id) {
-                  setView(null);
-                  onChange({ mode: 'wallpaper', wallpaperId: id });
-                }
-              }}
-              aria-label="壁纸选项"
-              className="grid w-full grid-cols-2 items-start gap-3"
-            >
-              {wallpapers.map((item) => (
-                <div
-                  key={item.id}
-                  className="min-w-0"
-                  data-wallpaper-id={item.id}
-                >
-                  <ToggleGroupItem
-                    value={item.id}
-                    aria-label={`使用壁纸 ${item.name}`}
-                    className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
-                  >
-                    <AspectRatio ratio={16 / 9}>
-                      <Thumbnail blob={item.thumbnail} />
-                    </AspectRatio>
-                    {background.mode === 'wallpaper' &&
-                      background.wallpaperId === item.id && (
-                        <SelectionCheck className="absolute right-2 bottom-2" />
-                      )}
-                  </ToggleGroupItem>
-                  <div className="mt-1 flex min-w-0 items-center gap-1">
-                    <span
-                      className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                      title={item.name}
-                    >
-                      {item.name}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`删除壁纸 ${item.name}`}
-                      disabled={busy}
-                      onClick={() => {
-                        setError('');
-                        setDeleting(item);
-                      }}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </ToggleGroup>
-          ) : (
-            loaded &&
-            !readError && (
-              <div className="space-y-2 py-3">
-                <h3 className="text-sm font-semibold">还没有添加壁纸</h3>
-                <p className="text-sm text-muted-foreground">
-                  上传一张喜欢的图片，打造自己的起始页。
-                </p>
-              </div>
-            )
-          )}
-          <input
-            ref={input}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            aria-label="上传壁纸文件"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void upload(file);
-            }}
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            <Upload />
-            {busy
-              ? '正在处理…'
-              : wallpapers.length
-                ? '上传并保存壁纸'
-                : '上传壁纸'}
-          </Button>
-          <p className="text-xs leading-5 text-muted-foreground">
-            JPG、PNG、WebP；每张 ≤10MB、≤2400 万像素。最多 20 张，总计
-            ≤100MB。图片仅保存在此浏览器。
-          </p>
-          {readError && (
-            <div role="status" className="space-y-2 type-body text-destructive">
-              <p>{readError}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setRetry((value) => value + 1)}
-              >
-                重新读取
-              </Button>
-            </div>
-          )}
-          {background.mode === 'wallpaper' &&
-            background.wallpaperId &&
-            wallpapers.some(({ id }) => id === background.wallpaperId) && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold">壁纸效果</h2>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={
-                        background.wallpaperOverlay ===
-                          DEFAULT_WALLPAPER_OVERLAY &&
-                        background.wallpaperBlur === DEFAULT_WALLPAPER_BLUR
-                      }
-                      onClick={() =>
-                        onChange({
-                          wallpaperOverlay: DEFAULT_WALLPAPER_OVERLAY,
-                          wallpaperBlur: DEFAULT_WALLPAPER_BLUR,
-                        })
-                      }
-                    >
-                      恢复壁纸效果
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        onChange({
-                          wallpaperOverlay: 0,
-                          wallpaperBlur: 0,
-                        })
-                      }
-                    >
-                      恢复原图
-                    </Button>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-4">
-                    <Label>遮罩强度</Label>
-                    <span className="text-sm tabular-nums text-muted-foreground">
-                      {background.wallpaperOverlay}%
-                    </span>
-                  </div>
-                  <Slider
-                    value={[background.wallpaperOverlay]}
-                    min={0}
-                    max={WALLPAPER_OVERLAY_MAX}
-                    step={1}
-                    thumbLabel="遮罩强度"
-                    onValueChange={([value]) => {
-                      if (value === undefined) return;
-                      onChange({ wallpaperOverlay: value });
-                    }}
-                  />
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>原图</span>
-                    <span className="dark:hidden">较亮</span>
-                    <span className="hidden dark:inline">较暗</span>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-4">
-                    <Label>模糊程度</Label>
-                    <span className="text-sm tabular-nums text-muted-foreground">
-                      {background.wallpaperBlur}px
-                    </span>
-                  </div>
-                  <Slider
-                    value={[background.wallpaperBlur]}
-                    min={0}
-                    max={WALLPAPER_BLUR_MAX}
-                    step={1}
-                    thumbLabel="模糊程度"
-                    onValueChange={([value]) => {
-                      if (value === undefined) return;
-                      onChange({ wallpaperBlur: value });
-                    }}
-                  />
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>清晰</span>
-                    <span>模糊</span>
-                  </div>
-                </div>
-              </div>
-            )}
-        </div>
-      ) : (
-        <div className="space-y-4">
+      <div className="settings-group">
+        <div className="settings-group-row space-y-4">
           <ToggleGroup
             type="single"
-            variant="outline"
-            spacing={2}
-            value={background.color}
-            onValueChange={(color) => {
-              if (color) onChange({ color });
+            spacing={0}
+            value={panel}
+            onValueChange={(mode) => {
+              if (mode !== 'wallpaper' && mode !== 'solid') return;
+              if (mode === 'wallpaper' && !background.wallpaperId) {
+                setView('wallpaper');
+              } else {
+                setView(null);
+                onChange({ mode });
+              }
             }}
-            className="flex-wrap justify-start"
-            aria-label="纯色预设"
+            aria-label="背景模式"
+            className="appearance-segments"
           >
-            {SOLID_BACKGROUNDS.map((option) => (
-              <ToggleGroupItem
-                key={option.id}
-                value={option.color}
-                aria-label={`使用${option.name}背景`}
-              >
-                <span
-                  aria-hidden
-                  className="size-4 rounded-full border border-input"
-                  style={{ backgroundColor: option.color }}
-                />
-                {option.name}
-              </ToggleGroupItem>
-            ))}
+            <ToggleGroupItem value="wallpaper">
+              <span>壁纸</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="solid">
+              <span>纯色</span>
+            </ToggleGroupItem>
           </ToggleGroup>
-          <div className="flex items-end gap-3">
-            <label className="space-y-2 type-label">
-              <span className="block">选择颜色</span>
-              <Input
-                type="color"
-                aria-label="选择背景颜色"
-                value={background.color}
-                onChange={(event) => onChange({ color: event.target.value })}
-                className="w-12 cursor-pointer p-1"
-              />
-            </label>
-            <form
-              className="min-w-0 flex-1 space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                commitColor();
-              }}
-            >
-              <label htmlFor="background-hex" className="type-label">
-                HEX
-              </label>
-              <Input
-                id="background-hex"
-                value={draft}
-                maxLength={7}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={!!colorError}
-                aria-describedby="background-hex-help"
+          {panel === 'wallpaper' ? (
+            <div className="space-y-4">
+              {background.mode !== 'wallpaper' && (
+                <p className="type-meta text-muted-foreground">
+                  当前使用纯色背景，上传或选择壁纸后应用。
+                </p>
+              )}
+              {wallpapers.length ? (
+                <ToggleGroup
+                  type="single"
+                  spacing={3}
+                  value={
+                    background.mode === 'wallpaper'
+                      ? (background.wallpaperId ?? '')
+                      : ''
+                  }
+                  onValueChange={(id) => {
+                    if (id) {
+                      setView(null);
+                      onChange({ mode: 'wallpaper', wallpaperId: id });
+                    }
+                  }}
+                  aria-label="壁纸选项"
+                  className="grid w-full grid-cols-2 items-start gap-3"
+                >
+                  {wallpapers.map((item) => (
+                    <div
+                      key={item.id}
+                      className="min-w-0"
+                      data-wallpaper-id={item.id}
+                    >
+                      <ToggleGroupItem
+                        value={item.id}
+                        aria-label={`使用壁纸 ${item.name}`}
+                        className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
+                      >
+                        <AspectRatio ratio={16 / 9}>
+                          <Thumbnail blob={item.thumbnail} />
+                        </AspectRatio>
+                        {background.mode === 'wallpaper' &&
+                          background.wallpaperId === item.id && (
+                            <SelectionCheck className="absolute right-2 bottom-2" />
+                          )}
+                      </ToggleGroupItem>
+                      <div className="mt-1 flex min-w-0 items-center gap-1">
+                        <span
+                          className="min-w-0 flex-1 truncate type-meta text-muted-foreground"
+                          title={item.name}
+                        >
+                          {item.name}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`删除壁纸 ${item.name}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setError('');
+                            setDeleting(item);
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </ToggleGroup>
+              ) : (
+                loaded &&
+                !readError && (
+                  <div className="space-y-1 rounded-lg border border-dashed border-border/80 px-4 py-4">
+                    <h3 className="type-label">还没有添加壁纸</h3>
+                    <p className="type-meta text-muted-foreground">
+                      上传一张喜欢的图片，打造自己的起始页。
+                    </p>
+                  </div>
+                )
+              )}
+              <input
+                ref={input}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                aria-label="上传壁纸文件"
+                disabled={busy}
                 onChange={(event) => {
-                  setDraft(event.target.value);
-                  setColorError('');
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) void upload(file);
                 }}
-                onBlur={commitColor}
               />
-            </form>
-          </div>
-          <p id="background-hex-help" className="text-xs text-muted-foreground">
-            输入 HEX 后按 Enter 或移开焦点应用。
-          </p>
-          {colorError && (
-            <p role="status" className="text-sm text-destructive">
-              {colorError}
+              <div className="space-y-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => input.current?.click()}
+                >
+                  <Upload />
+                  {busy
+                    ? '正在处理…'
+                    : wallpapers.length
+                      ? '上传并保存壁纸'
+                      : '上传壁纸'}
+                </Button>
+                <p className="type-meta text-muted-foreground">
+                  JPG、PNG、WebP；每张 ≤10MB、≤2400 万像素。最多 20 张，总计
+                  ≤100MB。图片仅保存在此浏览器。
+                </p>
+              </div>
+              {readError && (
+                <div
+                  role="status"
+                  className="space-y-2 type-body text-destructive"
+                >
+                  <p>{readError}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRetry((value) => value + 1)}
+                  >
+                    重新读取
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={2}
+                value={background.color}
+                onValueChange={(color) => {
+                  if (color) onChange({ color });
+                }}
+                className="flex-wrap justify-start"
+                aria-label="纯色预设"
+              >
+                {SOLID_BACKGROUNDS.map((option) => (
+                  <ToggleGroupItem
+                    key={option.id}
+                    value={option.color}
+                    aria-label={`使用${option.name}背景`}
+                    className="h-8 px-2.5"
+                  >
+                    <span
+                      aria-hidden
+                      className="size-3.5 rounded-full border border-input"
+                      style={{ backgroundColor: option.color }}
+                    />
+                    {option.name}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <div className="flex items-end gap-3 border-t border-border/70 pt-4">
+                <label className="space-y-1.5 type-label">
+                  <span className="block">选择颜色</span>
+                  <Input
+                    type="color"
+                    aria-label="选择背景颜色"
+                    value={background.color}
+                    onChange={(event) =>
+                      onChange({ color: event.target.value })
+                    }
+                    className="w-12 cursor-pointer p-1"
+                  />
+                </label>
+                <form
+                  className="min-w-0 flex-1 space-y-1.5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    commitColor();
+                  }}
+                >
+                  <label htmlFor="background-hex" className="block type-label">
+                    HEX
+                  </label>
+                  <Input
+                    id="background-hex"
+                    value={draft}
+                    maxLength={7}
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-invalid={!!colorError}
+                    aria-describedby="background-hex-help"
+                    onChange={(event) => {
+                      setDraft(event.target.value);
+                      setColorError('');
+                    }}
+                    onBlur={commitColor}
+                  />
+                </form>
+              </div>
+              <p
+                id="background-hex-help"
+                className="type-meta text-muted-foreground"
+              >
+                输入 HEX 后按 Enter 或移开焦点应用。
+              </p>
+              {colorError && (
+                <p role="status" className="type-body text-destructive">
+                  {colorError}
+                </p>
+              )}
+            </div>
+          )}
+          {message && (
+            <p role="status" className="type-body text-muted-foreground">
+              {message}
+            </p>
+          )}
+          {error && (
+            <p role="status" className="type-body text-destructive">
+              {error}
             </p>
           )}
         </div>
-      )}
-      {message && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="status" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+        {panel === 'wallpaper' &&
+          background.mode === 'wallpaper' &&
+          background.wallpaperId &&
+          wallpapers.some(({ id }) => id === background.wallpaperId) && (
+            <div className="settings-group-row space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="type-label">壁纸效果</h2>
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={
+                      background.wallpaperOverlay ===
+                        DEFAULT_WALLPAPER_OVERLAY &&
+                      background.wallpaperBlur === DEFAULT_WALLPAPER_BLUR
+                    }
+                    onClick={() =>
+                      onChange({
+                        wallpaperOverlay: DEFAULT_WALLPAPER_OVERLAY,
+                        wallpaperBlur: DEFAULT_WALLPAPER_BLUR,
+                      })
+                    }
+                  >
+                    恢复壁纸效果
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      onChange({
+                        wallpaperOverlay: 0,
+                        wallpaperBlur: 0,
+                      })
+                    }
+                  >
+                    恢复原图
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <Label>遮罩强度</Label>
+                  <span className="type-meta tabular-nums text-muted-foreground">
+                    {background.wallpaperOverlay}%
+                  </span>
+                </div>
+                <Slider
+                  value={[background.wallpaperOverlay]}
+                  min={0}
+                  max={WALLPAPER_OVERLAY_MAX}
+                  step={1}
+                  thumbLabel="遮罩强度"
+                  onValueChange={([value]) => {
+                    if (value === undefined) return;
+                    onChange({ wallpaperOverlay: value });
+                  }}
+                />
+                <div className="flex items-center justify-between type-meta text-muted-foreground">
+                  <span>原图</span>
+                  <span className="dark:hidden">较亮</span>
+                  <span className="hidden dark:inline">较暗</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <Label>模糊程度</Label>
+                  <span className="type-meta tabular-nums text-muted-foreground">
+                    {background.wallpaperBlur}px
+                  </span>
+                </div>
+                <Slider
+                  value={[background.wallpaperBlur]}
+                  min={0}
+                  max={WALLPAPER_BLUR_MAX}
+                  step={1}
+                  thumbLabel="模糊程度"
+                  onValueChange={([value]) => {
+                    if (value === undefined) return;
+                    onChange({ wallpaperBlur: value });
+                  }}
+                />
+                <div className="flex items-center justify-between type-meta text-muted-foreground">
+                  <span>清晰</span>
+                  <span>模糊</span>
+                </div>
+              </div>
+            </div>
+          )}
+      </div>
       <Dialog
         open={!!deleting}
         onOpenChange={(open) => {

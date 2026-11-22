@@ -398,14 +398,22 @@ export function SettingsContent({
                   {item.label}
                 </h1>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="md:hidden"
-                onClick={onReturn}
-              >
-                返回首页
-              </Button>
+              <div className="flex items-center gap-3">
+                {(previewGroup(item.id) === 'personal' ||
+                  item.id === 'search') && (
+                  <p className="hidden type-meta text-muted-foreground md:block">
+                    有效修改会自动保存；保存失败时可重试。
+                  </p>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="md:hidden"
+                  onClick={onReturn}
+                >
+                  返回首页
+                </Button>
+              </div>
             </header>
             <div
               className={
@@ -430,10 +438,7 @@ export function SettingsContent({
                           : '欢迎语设置内容',
                   }}
                 >
-                  <div className="space-y-10">
-                    <p className="type-body text-muted-foreground">
-                      有效修改会自动保存；保存失败时可重试。
-                    </p>
+                  <div className="space-y-6">
                     {item.id === 'appearance' ? (
                       <>
                         <ThemePicker
@@ -515,16 +520,11 @@ export function SettingsContent({
                   }}
                 >
                   <div
-                    className="w-full max-w-[50rem]"
+                    className="mx-auto w-full max-w-[50rem]"
                     data-settings-single-column=""
                   >
                     {item.id === 'search' ? (
-                      <div className="space-y-6">
-                        <p className="type-body text-muted-foreground">
-                          有效修改会自动保存；保存失败时可重试。
-                        </p>
-                        <SearchSettings />
-                      </div>
+                      <SearchSettings />
                     ) : (
                       <AiSettings
                         service={aiService}

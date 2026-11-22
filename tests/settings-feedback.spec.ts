@@ -355,16 +355,23 @@ for (const [width, height] of [
       .locator('[data-settings-single-column]');
     const content = (await aiBody.locator(':scope > div').boundingBox())!;
     expect(content.width).toBe(ai.width);
+    const serviceCard = (await aiBody
+      .locator('[data-ai-service-card]')
+      .boundingBox())!;
+    expect(serviceCard.x).toBe(table.x);
+    expect(serviceCard.width).toBe(table.width);
     const keyInput = aiBody.getByLabel('DeepSeek API Key', { exact: true });
     await expect(keyInput).toBeVisible();
     const input = (await keyInput.boundingBox())!;
-    expect(input.x).toBe(table.x);
-    expect(input.x + input.width).toBe(table.x + table.width);
+    expect(input.x - serviceCard.x).toBeCloseTo(
+      serviceCard.x + serviceCard.width - (input.x + input.width),
+      0,
+    );
     const privacy = (await aiBody
       .getByRole('region', { name: '数据与隐私' })
       .boundingBox())!;
     expect(privacy.x).toBe(ai.x);
-    expect(privacy.width).toBe(Math.min(ai.width, 576));
+    expect(privacy.width).toBe(ai.width);
     await screenshot('ai-unconfigured');
 
     await keyInput.fill('test-only-fake-key');
@@ -379,8 +386,8 @@ for (const [width, height] of [
     await expect(keyInput).toBeFocused();
     await expect(keyInput).toHaveValue('');
     const expanded = (await keyInput.boundingBox())!;
-    expect(expanded.x).toBe(table.x);
-    expect(expanded.x + expanded.width).toBe(table.x + table.width);
+    expect(expanded.x).toBe(input.x);
+    expect(expanded.width).toBe(input.width);
     await screenshot('ai-replace');
     await keyInput.fill('unsaved-key-draft');
     await nav(page, '搜索设置');

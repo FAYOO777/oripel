@@ -32,16 +32,20 @@ export function LayoutPicker({
 }) {
   const value = parseLayoutPreferences(layout);
   return (
-    <section aria-label="布局" className="space-y-5">
-      <h2 className="text-sm font-semibold">布局</h2>
-      <div className="space-y-8">
+    <section aria-label="布局">
+      <div className="settings-section-head">
+        <h2 className="type-section-title">布局</h2>
+      </div>
+      <div className="settings-group">
         {GROUPS.map(({ key, title, description }) => (
-          <section key={key} aria-label={title} className="space-y-5">
-            <div>
-              <h3 className="text-sm font-semibold">{title}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {description}
-              </p>
+          <section
+            key={key}
+            aria-label={title}
+            className="settings-group-row space-y-3"
+          >
+            <div className="space-y-0.5">
+              <h3 className="type-label">{title}</h3>
+              <p className="type-meta text-muted-foreground">{description}</p>
             </div>
             <ToggleGroup
               type="single"

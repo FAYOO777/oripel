@@ -511,7 +511,7 @@ for (const viewport of [
     await expect(right).toHaveCSS('border-left-width', '0px');
     await expect(right).toHaveCSS('border-bottom-width', '0px');
     const leftTitle = (await section
-      .locator('.settings-appearance-controls p')
+      .locator('.settings-appearance-controls h2')
       .first()
       .boundingBox())!;
     const previewTitle = (await preview(page).locator('h2').boundingBox())!;

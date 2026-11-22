@@ -264,291 +264,331 @@ export function AiSettings({
 
   const details = testResult?.details;
   return (
-    <div className="space-y-8">
-      <section aria-labelledby="ai-service-title" className="space-y-3">
-        <h2 id="ai-service-title" className="type-section-title">
-          服务连接
-        </h2>
-        <p
-          id="ai-key-status"
-          role="status"
-          className="type-body text-muted-foreground"
-        >
-          {keyStatus[configuration.status]}
-        </p>
-        {configured && (
-          <>
-            <p id="ai-test-usage" className="type-body text-muted-foreground">
-              测试使用已保存的 Key 向 DeepSeek 发送一次请求，会产生少量用量。
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                ref={testButton}
-                aria-describedby="ai-test-usage"
-                onClick={(event) => void testConnection(event.currentTarget)}
-              >
-                测试连接
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || replacing}
-                ref={replaceButton}
-                aria-expanded={replacing}
-                onClick={(event) =>
-                  changeReplacement(true, event.currentTarget)
-                }
-              >
-                更换 Key
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    ref={moreButton}
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="更多连接选项"
-                    disabled={busy}
+    <div className="space-y-7">
+      <section aria-labelledby="ai-service-title">
+        <div className="settings-section-head">
+          <h2 id="ai-service-title" className="type-section-title">
+            服务连接
+          </h2>
+        </div>
+        <div className="settings-group" data-ai-service-card="">
+          <div className="settings-group-row space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <p id="ai-key-status" role="status" className="type-label">
+                  {keyStatus[configuration.status]}
+                </p>
+                {configured && (
+                  <p
+                    id="ai-test-usage"
+                    className="type-meta text-muted-foreground"
                   >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() =>
-                      void updateKey('delete', moreButton.current)
+                    测试使用已保存的 Key 向 DeepSeek
+                    发送一次请求，会产生少量用量。
+                  </p>
+                )}
+              </div>
+              {configured && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    ref={testButton}
+                    aria-describedby="ai-test-usage"
+                    onClick={(event) =>
+                      void testConnection(event.currentTarget)
                     }
                   >
-                    删除 Key
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {testing && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={(event) => cancelTest(event.currentTarget)}
-                >
-                  取消请求
-                </Button>
-              )}
-            </div>
-            <div
-              ref={testFeedback}
-              role={testResult?.failed ? 'alert' : 'status'}
-              className={
-                testResult?.failed
-                  ? 'type-body text-destructive'
-                  : 'type-body text-muted-foreground'
-              }
-            >
-              <p>{testing ? '正在测试连接…' : testResult?.message}</p>
-              {details?.responseModel && (
-                <p className="[overflow-wrap:anywhere]">
-                  本次响应模型：{details.responseModel}
-                </p>
-              )}
-              {details?.durationMs !== undefined && (
-                <p>测试耗时：{details.durationMs} ms</p>
-              )}
-              {details?.inputTokens !== undefined && (
-                <p>输入 token：{details.inputTokens}</p>
-              )}
-              {details?.outputTokens !== undefined && (
-                <p>输出 token：{details.outputTokens}</p>
-              )}
-            </div>
-          </>
-        )}
-        {showForm && (
-          <div className="space-y-3">
-            <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
-            <Input
-              ref={keyInput}
-              id="deepseek-key"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={
-                keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
-              }
-              aria-invalid={Boolean(keyError)}
-              value={key}
-              maxLength={256}
-              disabled={Boolean(mutation)}
-              placeholder={replacing ? '输入新 Key 以替换' : '输入你的 API Key'}
-              onChange={(event) => setKey(event.target.value)}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                disabled={busy || !key.trim()}
-                onClick={(event) => void updateKey('save', event.currentTarget)}
-              >
-                保存 Key
-              </Button>
-              {replacing && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={(event) =>
-                    changeReplacement(false, event.currentTarget)
-                  }
-                >
-                  取消更换
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-        <p
-          id="ai-key-feedback"
-          role={keyError ? 'alert' : 'status'}
-          className={
-            keyError
-              ? 'type-body text-destructive'
-              : 'type-body text-muted-foreground'
-          }
-        >
-          {mutation
-            ? mutation === 'save'
-              ? '正在保存 Key…'
-              : '正在删除 Key…'
-            : keyError}
-        </p>
-      </section>
-      <section aria-labelledby="ai-model-title" className="space-y-3">
-        <h2 id="ai-model-title" className="type-section-title">
-          模型与行为
-        </h2>
-        <dl className="space-y-2 type-body">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <dt className="text-muted-foreground">当前请求模型</dt>
-            <dd>{AI_REQUEST_OPTIONS.model}</dd>
-          </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <dt className="text-muted-foreground">深度思考</dt>
-            <dd>
-              {AI_REQUEST_OPTIONS.thinking.type === 'disabled'
-                ? '关闭'
-                : '开启'}
-            </dd>
-          </div>
-        </dl>
-        <p className="max-w-xl type-body text-muted-foreground">
-          Plan 对话用于多轮讨论和调整草案，独立于模型的深度思考设置。
-        </p>
-        <div className="space-y-2">
-          <p id="ai-default-mode-label" className="type-label">
-            新会话默认模式
-          </p>
-          <ToggleGroup
-            type="single"
-            value={preferences.aiDefaultMode ?? 'plan'}
-            aria-labelledby="ai-default-mode-label"
-            className="appearance-segments max-w-72"
-            onValueChange={(value) => {
-              if (value === 'plan' || value === 'single')
-                updatePreferences({ aiDefaultMode: value });
-            }}
-          >
-            <ToggleGroupItem value="plan">Plan 对话</ToggleGroupItem>
-            <ToggleGroupItem value="single">单次操作</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      </section>
-      <section
-        aria-labelledby="ai-privacy-title"
-        className="max-w-xl space-y-3"
-      >
-        <h2 id="ai-privacy-title" className="type-section-title">
-          数据与隐私
-        </h2>
-        <p className="type-body text-muted-foreground">
-          Key 和会话记录保存在本机。请求会发送给 DeepSeek，修改需要你确认。
-        </p>
-        {history.enabled && (
-          <div className="space-y-2">
-            <p role="status" className="type-body text-muted-foreground">
-              {sessionCount === undefined
-                ? history.error || '正在读取本地会话…'
-                : `本机会话：${sessionCount} 条`}
-            </p>
-            <Dialog
-              open={visible && clearOpen}
-              onOpenChange={(open) => {
-                if (!clearing) setClearOpen(open);
-              }}
-            >
-              <DialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={
-                    clearing ||
-                    history.saving ||
-                    (!sessionCount && !history.error)
-                  }
-                >
-                  清空全部会话
-                </Button>
-              </DialogTrigger>
-              <DialogContent showCloseButton={false}>
-                <DialogTitle>清空全部会话</DialogTitle>
-                <DialogDescription>
-                  此操作将删除本机的全部 AI 会话记录，无法撤销。
-                </DialogDescription>
-                <DialogFooter>
-                  <DialogClose asChild>
-                    <Button variant="outline" disabled={clearing}>
-                      取消
-                    </Button>
-                  </DialogClose>
-                  <Button
-                    variant="destructive"
-                    disabled={clearing}
-                    onClick={() => void clearSessions()}
-                  >
-                    {clearing ? '正在清空…' : '确认清空'}
+                    测试连接
                   </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-            {clearFeedback && (
-              <p
-                role={clearFeedback.failed ? 'alert' : 'status'}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy || replacing}
+                    ref={replaceButton}
+                    aria-expanded={replacing}
+                    onClick={(event) =>
+                      changeReplacement(true, event.currentTarget)
+                    }
+                  >
+                    更换 Key
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        ref={moreButton}
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="更多连接选项"
+                        disabled={busy}
+                      >
+                        <MoreHorizontal />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() =>
+                          void updateKey('delete', moreButton.current)
+                        }
+                      >
+                        删除 Key
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  {testing && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={(event) => cancelTest(event.currentTarget)}
+                    >
+                      取消请求
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            {configured && (testing || testResult) && (
+              <div
+                ref={testFeedback}
+                role={testResult?.failed ? 'alert' : 'status'}
                 className={
-                  clearFeedback.failed
+                  testResult?.failed
+                    ? 'rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 type-body text-destructive'
+                    : 'rounded-lg border border-border/80 bg-background/50 px-3 py-2 type-body text-muted-foreground'
+                }
+              >
+                <p>{testing ? '正在测试连接…' : testResult?.message}</p>
+                {details?.responseModel && (
+                  <p className="[overflow-wrap:anywhere]">
+                    本次响应模型：{details.responseModel}
+                  </p>
+                )}
+                {details?.durationMs !== undefined && (
+                  <p>测试耗时：{details.durationMs} ms</p>
+                )}
+                {details?.inputTokens !== undefined && (
+                  <p>输入 token：{details.inputTokens}</p>
+                )}
+                {details?.outputTokens !== undefined && (
+                  <p>输出 token：{details.outputTokens}</p>
+                )}
+              </div>
+            )}
+          </div>
+          {showForm && (
+            <div className="settings-group-row space-y-3">
+              <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
+              <Input
+                ref={keyInput}
+                id="deepseek-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={
+                  keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
+                }
+                aria-invalid={Boolean(keyError)}
+                value={key}
+                maxLength={256}
+                disabled={Boolean(mutation)}
+                placeholder={
+                  replacing ? '输入新 Key 以替换' : '输入你的 API Key'
+                }
+                onChange={(event) => setKey(event.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy || !key.trim()}
+                  onClick={(event) =>
+                    void updateKey('save', event.currentTarget)
+                  }
+                >
+                  保存 Key
+                </Button>
+                {replacing && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={(event) =>
+                      changeReplacement(false, event.currentTarget)
+                    }
+                  >
+                    取消更换
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {(mutation || keyError) && (
+            <div className="settings-group-row">
+              <p
+                id="ai-key-feedback"
+                role={keyError ? 'alert' : 'status'}
+                className={
+                  keyError
                     ? 'type-body text-destructive'
                     : 'type-body text-muted-foreground'
                 }
               >
-                {clearFeedback.message}
+                {mutation
+                  ? mutation === 'save'
+                    ? '正在保存 Key…'
+                    : '正在删除 Key…'
+                  : keyError}
               </p>
-            )}
+            </div>
+          )}
+        </div>
+      </section>
+      <section aria-labelledby="ai-model-title">
+        <div className="settings-section-head">
+          <h2 id="ai-model-title" className="type-section-title">
+            模型与行为
+          </h2>
+        </div>
+        <div className="settings-group">
+          <dl className="divide-y divide-border type-body">
+            <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
+              <dt className="type-label text-muted-foreground">当前请求模型</dt>
+              <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
+                {AI_REQUEST_OPTIONS.model}
+              </dd>
+            </div>
+            <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
+              <dt className="type-label text-muted-foreground">深度思考</dt>
+              <dd className="type-label">
+                {AI_REQUEST_OPTIONS.thinking.type === 'disabled'
+                  ? '关闭'
+                  : '开启'}
+              </dd>
+            </div>
+          </dl>
+          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4 border-t border-border">
+            <div className="min-w-0 space-y-0.5">
+              <p id="ai-default-mode-label" className="type-label">
+                新会话默认模式
+              </p>
+              <p className="type-meta text-muted-foreground">
+                Plan 对话用于多轮讨论和调整草案，独立于模型的深度思考设置。
+              </p>
+            </div>
+            <div className="w-full max-w-[14rem] shrink-0">
+              <ToggleGroup
+                type="single"
+                value={preferences.aiDefaultMode ?? 'plan'}
+                aria-labelledby="ai-default-mode-label"
+                className="appearance-segments"
+                onValueChange={(value) => {
+                  if (value === 'plan' || value === 'single')
+                    updatePreferences({ aiDefaultMode: value });
+                }}
+              >
+                <ToggleGroupItem value="plan">Plan 对话</ToggleGroupItem>
+                <ToggleGroupItem value="single">单次操作</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
           </div>
-        )}
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="outline" size="sm">
-              查看详情
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="mt-3 space-y-2 type-body text-muted-foreground">
-            <p>Key 不回填，也不进入备份、同步、日志或会话。</p>
-            <p>
-              指代或补充时仅发送最多 4 KiB 的必要类型或待补充指令摘要。 Plan
-              对话使用最多 8 KiB
-              的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
-              行），不发送完整历史或数据树。
-            </p>
-          </CollapsibleContent>
-        </Collapsible>
+        </div>
+      </section>
+      <section aria-labelledby="ai-privacy-title">
+        <div className="settings-section-head">
+          <h2 id="ai-privacy-title" className="type-section-title">
+            数据与隐私
+          </h2>
+        </div>
+        <div className="settings-group">
+          {history.enabled && (
+            <div className="settings-group-row space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p role="status" className="type-body text-muted-foreground">
+                  {sessionCount === undefined
+                    ? history.error || '正在读取本地会话…'
+                    : `本机会话：${sessionCount} 条`}
+                </p>
+                <Dialog
+                  open={visible && clearOpen}
+                  onOpenChange={(open) => {
+                    if (!clearing) setClearOpen(open);
+                  }}
+                >
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={
+                        clearing ||
+                        history.saving ||
+                        (!sessionCount && !history.error)
+                      }
+                    >
+                      清空全部会话
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent showCloseButton={false}>
+                    <DialogTitle>清空全部会话</DialogTitle>
+                    <DialogDescription>
+                      此操作将删除本机的全部 AI 会话记录，无法撤销。
+                    </DialogDescription>
+                    <DialogFooter>
+                      <DialogClose asChild>
+                        <Button variant="outline" disabled={clearing}>
+                          取消
+                        </Button>
+                      </DialogClose>
+                      <Button
+                        variant="destructive"
+                        disabled={clearing}
+                        onClick={() => void clearSessions()}
+                      >
+                        {clearing ? '正在清空…' : '确认清空'}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+              </div>
+              {clearFeedback && (
+                <p
+                  role={clearFeedback.failed ? 'alert' : 'status'}
+                  className={
+                    clearFeedback.failed
+                      ? 'type-body text-destructive'
+                      : 'type-body text-muted-foreground'
+                  }
+                >
+                  {clearFeedback.message}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="settings-group-row space-y-3">
+            <Collapsible>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="type-body text-muted-foreground">
+                  Key 和会话记录保存在本机。请求会发送给
+                  DeepSeek，修改需要你确认。
+                </p>
+                <CollapsibleTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    查看详情
+                  </Button>
+                </CollapsibleTrigger>
+              </div>
+              <CollapsibleContent className="mt-3 space-y-2 border-t border-border/70 pt-3 type-meta text-muted-foreground">
+                <p>Key 不回填，也不进入备份、同步、日志或会话。</p>
+                <p>
+                  指代或补充时仅发送最多 4 KiB 的必要类型或待补充指令摘要。 Plan
+                  对话使用最多 8 KiB
+                  的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
+                  行），不发送完整历史或数据树。
+                </p>
+              </CollapsibleContent>
+            </Collapsible>
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -278,89 +278,93 @@ export function BookmarkManagement({
                 </div>
               </div>
             )}
-            <BookmarkDragTree
-              nodes={bookmarks.nodes}
-              enabled={
-                active && writable && bookmarks.canMove && !saving && !open
-              }
-              onMove={(command) => {
-                sortFocus.current = null;
-                dropFocus.current = command.id;
-                void save(command);
-              }}
-            >
-              {({ renderRow, dragging }) => (
-                <SidebarMenu
-                  aria-label="书签管理树"
-                  data-bookmark-dragging={dragging}
-                >
-                  <BookmarkTreeItems
-                    nodes={bookmarkRoots(bookmarks.nodes)}
-                    scope={bookmarks.scope}
-                    openFolders={new Set(preferences.navigation.openFolderIds)}
-                    onToggle={(key, next) => {
-                      if (!dragging) toggle(key, next);
-                    }}
-                    onNavigate={() => {}}
-                    readOnly
-                    onFolderSelect={(id) => {
-                      if (!dragging) setLocation(id);
-                    }}
-                    renderRow={renderRow}
-                    renderActions={(item) => {
-                      const entry = entriesById.get(item.id);
-                      if (!writable || !entry?.editable)
-                        return (
-                          <span
-                            className="shrink-0 px-2 text-muted-foreground"
-                            title="浏览器系统文件夹或受保护节点"
-                          >
-                            <LockKeyhole
-                              className="size-3.5"
-                              aria-label="受保护"
-                            />
-                          </span>
+            <div className="settings-group p-2">
+              <BookmarkDragTree
+                nodes={bookmarks.nodes}
+                enabled={
+                  active && writable && bookmarks.canMove && !saving && !open
+                }
+                onMove={(command) => {
+                  sortFocus.current = null;
+                  dropFocus.current = command.id;
+                  void save(command);
+                }}
+              >
+                {({ renderRow, dragging }) => (
+                  <SidebarMenu
+                    aria-label="书签管理树"
+                    data-bookmark-dragging={dragging}
+                  >
+                    <BookmarkTreeItems
+                      nodes={bookmarkRoots(bookmarks.nodes)}
+                      scope={bookmarks.scope}
+                      openFolders={
+                        new Set(preferences.navigation.openFolderIds)
+                      }
+                      onToggle={(key, next) => {
+                        if (!dragging) toggle(key, next);
+                      }}
+                      onNavigate={() => {}}
+                      readOnly
+                      onFolderSelect={(id) => {
+                        if (!dragging) setLocation(id);
+                      }}
+                      renderRow={renderRow}
+                      renderActions={(item) => {
+                        const entry = entriesById.get(item.id);
+                        if (!writable || !entry?.editable)
+                          return (
+                            <span
+                              className="shrink-0 px-2 text-muted-foreground"
+                              title="浏览器系统文件夹或受保护节点"
+                            >
+                              <LockKeyhole
+                                className="size-3.5"
+                                aria-label="受保护"
+                              />
+                            </span>
+                          );
+                        const siblings =
+                          siblingLists.get(item.parentId ?? '') ?? [];
+                        const index = siblings.findIndex(
+                          (node) => node.id === item.id,
                         );
-                      const siblings =
-                        siblingLists.get(item.parentId ?? '') ?? [];
-                      const index = siblings.findIndex(
-                        (node) => node.id === item.id,
-                      );
-                      return (
-                        <BookmarkActions
-                          item={item}
-                          busy={saving || dragging}
-                          canMove={bookmarks.canMove}
-                          canUp={index > 0}
-                          canDown={index >= 0 && index < siblings.length - 1}
-                          onReorder={(direction) => {
-                            if (pending.current) return;
-                            dropFocus.current = '';
-                            sortFocus.current = { id: item.id, direction };
-                            void save({
-                              type: 'reorder',
-                              id: item.id,
-                              parentId: item.parentId!,
-                              direction,
-                            });
-                          }}
-                          onOpen={(type, element) =>
-                            begin(
-                              {
-                                type,
+                        return (
+                          <BookmarkActions
+                            item={item}
+                            busy={saving || dragging}
+                            canMove={bookmarks.canMove}
+                            canUp={index > 0}
+                            canDown={index >= 0 && index < siblings.length - 1}
+                            onReorder={(direction) => {
+                              if (pending.current) return;
+                              dropFocus.current = '';
+                              sortFocus.current = { id: item.id, direction };
+                              void save({
+                                type: 'reorder',
                                 id: item.id,
-                                parentId: item.parentId ?? '',
-                              },
-                              element,
-                            )
-                          }
-                        />
-                      );
-                    }}
-                  />
-                </SidebarMenu>
-              )}
-            </BookmarkDragTree>
+                                parentId: item.parentId!,
+                                direction,
+                              });
+                            }}
+                            onOpen={(type, element) =>
+                              begin(
+                                {
+                                  type,
+                                  id: item.id,
+                                  parentId: item.parentId ?? '',
+                                },
+                                element,
+                              )
+                            }
+                          />
+                        );
+                      }}
+                    />
+                  </SidebarMenu>
+                )}
+              </BookmarkDragTree>
+            </div>
           </div>
         </ScrollArea>
       </div>

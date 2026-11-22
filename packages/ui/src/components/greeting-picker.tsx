@@ -11,6 +11,7 @@ import {
 import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
   Select,
   SelectContent,
@@ -177,8 +178,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
   const value = settings ?? DEFAULT_GREETING_SETTINGS;
   const [customResetVersion, setCustomResetVersion] = useState(0);
   const enabledId = useId();
-  const modeDailyId = useId();
-  const modeCustomId = useId();
+  const modeLabelId = useId();
   const customId = useId();
   const nicknameId = useId();
   const timeOfDayId = useId();
@@ -191,131 +191,147 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
 
   return (
     <section className="space-y-6" aria-label="欢迎语">
-      <div className="space-y-2">
-        <h2 className="type-section-title">欢迎语</h2>
-        <p className="type-body text-muted-foreground">自定义首页问候。</p>
-      </div>
-
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Label htmlFor={enabledId}>显示欢迎语</Label>
-          <p className="type-body text-muted-foreground">
-            关闭后保留欢迎语占位，搜索岛布局保持不变。
-          </p>
+      <div className="settings-group">
+        <div className="settings-group-row flex items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <Label htmlFor={enabledId}>显示欢迎语</Label>
+            <p className="type-meta text-muted-foreground">
+              关闭后保留欢迎语占位，搜索岛布局保持不变。
+            </p>
+          </div>
+          <Switch
+            id={enabledId}
+            checked={value.enabled}
+            onCheckedChange={(checked) => update({ enabled: checked })}
+          />
         </div>
-        <Switch
-          id={enabledId}
-          checked={value.enabled}
-          onCheckedChange={(checked) => update({ enabled: checked })}
-        />
+
+        <div
+          hidden={!value.enabled}
+          inert={!value.enabled}
+          className={value.enabled ? 'border-t border-border' : 'hidden'}
+        >
+          <div className="settings-group-row space-y-3">
+            <p id={modeLabelId} className="type-label">
+              模式
+            </p>
+            <ToggleGroup
+              type="single"
+              spacing={0}
+              value={value.mode}
+              aria-labelledby={modeLabelId}
+              className="appearance-segments"
+              onValueChange={(next) => {
+                if (next === 'daily' || next === 'custom')
+                  update({ mode: next });
+              }}
+            >
+              <ToggleGroupItem value="daily">每日文案</ToggleGroupItem>
+              <ToggleGroupItem value="custom">固定自定义</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+
+          <div
+            hidden={value.mode !== 'daily'}
+            inert={value.mode !== 'daily'}
+            className={
+              value.mode === 'daily'
+                ? 'settings-group-row space-y-2.5 border-t border-border'
+                : 'hidden'
+            }
+          >
+            <p className="type-meta text-muted-foreground">当前每日文案库</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {DAILY_GREETINGS.map((text) => (
+                <li
+                  key={text}
+                  className="rounded-md border border-border/80 bg-background/60 px-2.5 py-1 type-meta text-muted-foreground"
+                >
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div
+            hidden={value.mode !== 'custom'}
+            inert={value.mode !== 'custom'}
+            className={
+              value.mode === 'custom'
+                ? 'settings-group-row border-t border-border'
+                : 'hidden'
+            }
+          >
+            <DraftField
+              id={customId}
+              label="自定义文案"
+              value={value.customText}
+              resetVersion={customResetVersion}
+              onCommit={(customText) => update({ customText })}
+              validate={validateCustomText}
+              rightElement={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCustomResetVersion((current) => current + 1);
+                    update({
+                      customText: DEFAULT_GREETING_SETTINGS.customText,
+                    });
+                  }}
+                >
+                  恢复文案
+                </Button>
+              }
+            />
+          </div>
+        </div>
       </div>
 
       <div
-        hidden={!value.enabled}
-        inert={!value.enabled}
-        className={value.enabled ? 'space-y-6' : 'hidden'}
+        hidden={!value.enabled || value.mode !== 'daily'}
+        inert={!value.enabled || value.mode !== 'daily'}
+        className={
+          value.enabled && value.mode === 'daily' ? undefined : 'hidden'
+        }
       >
-        <fieldset className="space-y-3">
-          <legend className="type-label">模式</legend>
-          <div className="flex flex-col gap-3">
-            <label className="flex items-center gap-3">
-              <input
-                id={modeDailyId}
-                type="radio"
-                name="greeting-mode"
-                className="size-4"
-                checked={value.mode === 'daily'}
-                onChange={() => update({ mode: 'daily' })}
-              />
-              <span className="type-body">每日文案</span>
-            </label>
-            <label className="flex items-center gap-3">
-              <input
-                id={modeCustomId}
-                type="radio"
-                name="greeting-mode"
-                className="size-4"
-                checked={value.mode === 'custom'}
-                onChange={() => update({ mode: 'custom' })}
-              />
-              <span className="type-body">固定自定义</span>
-            </label>
+        <div className="settings-section-head">
+          <h2 className="type-section-title">个性化点缀</h2>
+          <p className="type-body text-muted-foreground">
+            昵称、时段与节日问候会在日常文案中克制点缀。
+          </p>
+        </div>
+        <div className="settings-group">
+          <div className="settings-group-row">
+            <DraftField
+              id={nicknameId}
+              label="昵称（可选）"
+              placeholder="例如：小鱼"
+              value={value.nickname}
+              onCommit={(nickname) => update({ nickname })}
+              validate={validateNickname}
+            />
           </div>
-        </fieldset>
 
-        <div
-          hidden={value.mode !== 'daily'}
-          inert={value.mode !== 'daily'}
-          className={value.mode === 'daily' ? 'space-y-3' : 'hidden'}
-        >
-          <p className="type-body text-muted-foreground">当前每日文案库：</p>
-          <ul className="list-inside list-disc space-y-1 type-body text-muted-foreground">
-            {DAILY_GREETINGS.map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-        </div>
-        <div
-          hidden={value.mode !== 'custom'}
-          inert={value.mode !== 'custom'}
-          className={value.mode === 'custom' ? undefined : 'hidden'}
-        >
-          <DraftField
-            id={customId}
-            label="自定义文案"
-            value={value.customText}
-            resetVersion={customResetVersion}
-            onCommit={(customText) => update({ customText })}
-            validate={validateCustomText}
-            rightElement={
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setCustomResetVersion((current) => current + 1);
-                  update({
-                    customText: DEFAULT_GREETING_SETTINGS.customText,
-                  });
-                }}
-              >
-                恢复文案
-              </Button>
-            }
-          />
-        </div>
-        <div
-          hidden={value.mode !== 'daily'}
-          inert={value.mode !== 'daily'}
-          className={value.mode === 'daily' ? 'space-y-6' : 'hidden'}
-        >
-          <DraftField
-            id={nicknameId}
-            label="昵称（可选）"
-            placeholder="例如：小鱼"
-            value={value.nickname}
-            onCommit={(nickname) => update({ nickname })}
-            validate={validateNickname}
-          />
-
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor={timeOfDayId}>时段问候</Label>
-                <p className="type-body text-muted-foreground">
-                  根据设备时间显示早上好、下午好等问候。
-                </p>
-              </div>
-              <Switch
-                id={timeOfDayId}
-                checked={value.timeOfDayEnabled}
-                onCheckedChange={(checked) =>
-                  update({ timeOfDayEnabled: checked })
-                }
-              />
+          <div className="settings-group-row flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor={timeOfDayId}>时段问候</Label>
+              <p className="type-meta text-muted-foreground">
+                根据设备时间显示早上好、下午好等问候。
+              </p>
             </div>
+            <Switch
+              id={timeOfDayId}
+              checked={value.timeOfDayEnabled}
+              onCheckedChange={(checked) =>
+                update({ timeOfDayEnabled: checked })
+              }
+            />
+          </div>
 
-            <div className="space-y-2">
+          <div className="settings-group-row space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <Label htmlFor={birthdayMonthId}>生日</Label>
               <BirthdayDraftFields
                 active={value.enabled && value.mode === 'daily'}
@@ -329,26 +345,24 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                 }
                 monthId={birthdayMonthId}
               />
-              <p className="type-body text-muted-foreground">
-                生日当天会优先显示生日问候。闰日生日在非闰年按 2 月 28 日显示。
+            </div>
+            <p className="type-meta text-muted-foreground">
+              生日当天会优先显示生日问候。闰日生日在非闰年按 2 月 28 日显示。
+            </p>
+          </div>
+
+          <div className="settings-group-row flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor={newYearId}>元旦问候</Label>
+              <p className="type-meta text-muted-foreground">
+                1 月 1 日显示“新年好。”
               </p>
             </div>
-
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor={newYearId}>元旦问候</Label>
-                <p className="type-body text-muted-foreground">
-                  1 月 1 日显示“新年好。”
-                </p>
-              </div>
-              <Switch
-                id={newYearId}
-                checked={value.newYearEnabled}
-                onCheckedChange={(checked) =>
-                  update({ newYearEnabled: checked })
-                }
-              />
-            </div>
+            <Switch
+              id={newYearId}
+              checked={value.newYearEnabled}
+              onCheckedChange={(checked) => update({ newYearEnabled: checked })}
+            />
           </div>
         </div>
       </div>

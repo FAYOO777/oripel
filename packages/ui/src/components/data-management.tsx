@@ -99,61 +99,70 @@ export function DataManagement() {
     <ScrollArea
       className="min-h-0 flex-1"
       viewportProps={{
-        className: 'p-6 md:p-8',
+        className: 'settings-appearance-controls',
         role: 'region',
         'aria-label': '数据管理',
       }}
     >
       <section
-        className="max-w-xl space-y-6"
+        className="mx-auto w-full max-w-[50rem] space-y-6"
         aria-labelledby="data-management-title"
       >
-        <div>
-          <h2 id="data-management-title" className="text-sm font-semibold">
+        <div className="settings-section-head">
+          <h2 id="data-management-title" className="type-section-title">
             数据管理
           </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          <p className="type-body text-muted-foreground">
             将网站、分类、外观偏好和上传图片备份到本地文件。全部在此浏览器内处理，不上传服务器。
           </p>
         </div>
-        <div className="space-y-3">
-          <Button disabled={!!busy} onClick={() => void run()}>
-            <Download />
-            导出完整备份
-          </Button>
-          <p className="text-sm leading-6 text-muted-foreground">
-            导出 .fffbackup 文件，包含全部壁纸和历史上传
-            Logo。导出期间请暂停编辑，并关闭其他 FFF Start 页面。
-          </p>
+        <div className="settings-group">
+          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="type-label">完整备份</p>
+              <p className="type-meta text-muted-foreground">
+                导出 .fffbackup 文件，包含全部壁纸和历史上传
+                Logo。导出期间请暂停编辑，并关闭其他 FFF Start 页面。
+              </p>
+            </div>
+            <Button size="sm" disabled={!!busy} onClick={() => void run()}>
+              <Download />
+              导出完整备份
+            </Button>
+          </div>
+          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="type-label">检查备份文件</p>
+              <p className="type-meta text-muted-foreground">
+                仅验证文件并预览摘要，不会导入、覆盖或删除现有数据。文件和解包总量均限
+                256MiB。
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy}
+              onClick={() => input.current?.click()}
+            >
+              <FileCheck2 />
+              检查备份文件
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              accept=".fffbackup,application/zip"
+              className="hidden"
+              aria-label="选择备份文件"
+              disabled={!!busy}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void run(file);
+              }}
+            />
+          </div>
         </div>
-        <div className="space-y-3">
-          <Button
-            variant="outline"
-            disabled={!!busy}
-            onClick={() => input.current?.click()}
-          >
-            <FileCheck2 />
-            检查备份文件
-          </Button>
-          <input
-            ref={input}
-            type="file"
-            accept=".fffbackup,application/zip"
-            className="hidden"
-            aria-label="选择备份文件"
-            disabled={!!busy}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) void run(file);
-            }}
-          />
-          <p className="text-sm leading-6 text-muted-foreground">
-            仅验证文件并预览摘要，不会导入、覆盖或删除现有数据。文件和解包总量均限
-            256MiB。
-          </p>
-        </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="type-meta text-muted-foreground">
           浏览器原生书签不包含在备份中。
         </p>
         <p
