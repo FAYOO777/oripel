@@ -353,7 +353,11 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
   await aiLegacy(page);
   await page
     .getByLabel('管理请求', { exact: true })
-    .fill('仅处理我指定的一条书签');
+    .fill(
+      patch.url
+        ? `仅处理我指定的一条书签，网址为 ${patch.url}`
+        : '仅处理我指定的一条书签',
+    );
   await page.getByRole('button', { name: '发送请求' }).click();
   await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
   return requests;
@@ -384,7 +388,17 @@ for (const c of cases)
     expect(requests).toHaveLength(1);
     const content = JSON.stringify(requests);
     expect(content).not.toContain('example.invalid/audit');
-    expect(content).not.toContain('github.com');
+    const request = requests[0] as {
+      messages: { role: string; content: string }[];
+    };
+    expect(
+      request.messages
+        .filter(({ role }) => role !== 'user')
+        .map(({ content }) => content)
+        .join(),
+    ).not.toContain('github.com');
+    if (c.patch.url)
+      expect(request.messages.at(-1)?.content).toContain(c.patch.url);
     await page
       .getByRole('button', { name: '确认执行' })
       .evaluate((b: HTMLButtonElement) => {
@@ -411,7 +425,9 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(page.getByLabel('AI 结果').last()).toContainText('已取消');
   expect(await state(page)).toEqual(before);
-  await page.getByLabel('管理请求').fill('再次处理指定的一条书签');
+  await page
+    .getByLabel('管理请求')
+    .fill(`再次处理指定的一条书签，网址为 ${cases[0]!.patch.url}`);
   await page.getByRole('button', { name: '发送请求' }).click();
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.evaluate(() => {
@@ -444,7 +460,9 @@ test('UI surfaces failed native writes and revoked permission without success fe
   await expect(page.getByLabel('AI 结果').last()).toContainText('执行失败');
   await expect(page.getByRole('alert')).toContainText('API 写入失败');
   expect((await state(page)).tree).toEqual(before.tree);
-  await page.getByLabel('管理请求').fill('再次处理指定的一条书签');
+  await page
+    .getByLabel('管理请求')
+    .fill(`再次处理指定的一条书签，网址为 ${cases[0]!.patch.url}`);
   await page.getByRole('button', { name: '发送请求' }).click();
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.evaluate(() => {

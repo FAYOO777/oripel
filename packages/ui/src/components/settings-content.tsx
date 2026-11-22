@@ -60,6 +60,7 @@ const BookmarkManagement = lazy(() =>
 );
 import { Button } from './button';
 import { SearchSettings } from './search-settings';
+import type { useAiHistory } from '../lib/use-ai-history';
 import { AiSettings } from './ai-settings';
 import type { AiService } from '@fff/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
@@ -292,6 +293,7 @@ function useManagementPreviewMotion(
 export function SettingsContent({
   page,
   aiService,
+  aiHistory,
   aiConfiguration,
   active,
   visible,
@@ -307,6 +309,7 @@ export function SettingsContent({
 }: {
   page: SettingsPage;
   aiService: AiService | undefined;
+  aiHistory: ReturnType<typeof useAiHistory>;
   aiConfiguration: AiConfiguration;
   active: boolean;
   visible: boolean;
@@ -525,6 +528,7 @@ export function SettingsContent({
                     ) : (
                       <AiSettings
                         service={aiService}
+                        history={aiHistory}
                         configuration={aiConfiguration}
                         visible={visible && page === 'ai'}
                       />

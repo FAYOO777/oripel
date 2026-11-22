@@ -1,3 +1,4 @@
+import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
 import {
   applyAiPlan,
   aiNavigationVersion,
@@ -203,6 +204,13 @@ export function previewAiMulti(
 ): AiPreview {
   const multi = parseAiMultiIntent(raw);
   validateMultiSource(text, multi);
+  const urls = userRequestUrls(text);
+  if (
+    multi.steps.some(
+      ({ intent }) => intent.url && !includesRequestUrl(urls, intent.url),
+    )
+  )
+    throw new Error('请补充本次修改所用的准确网址，暂不生成多步骤计划。');
   return compileSteps(multi.steps, data, context, text);
 }
 /** Same local compiler and approvals; Plan drafts have no natural-language source contract. */

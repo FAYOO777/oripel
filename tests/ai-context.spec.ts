@@ -370,3 +370,34 @@ test('bookmark query source filtering also works without conversation bindings',
     ).total,
   ).toBe(0);
 });
+
+test('an invented URL is never retained as a supplied value across clarification', () => {
+  const context = new AiConversation();
+  const local = data();
+  const patch: Partial<AiIntent> = {
+    action: 'create_site',
+    target: '',
+    name: '观测站',
+    category: '开发工具',
+  };
+  const first = round(
+    context,
+    '在开发工具新增观测站',
+    {
+      ...patch,
+      url: 'https://guessed.example.invalid/',
+    },
+    local,
+  );
+  expect(first.title).toBe('需要补充信息');
+  expect(first.plan).toBeUndefined();
+  const url = 'https://supplied.example.invalid/';
+  const supplement = context.prepare(`网址为 ${url}`, local);
+  expect(supplement?.pending?.url).toBe('');
+  const result = context.resolve(
+    intent({ ...patch, url }),
+    `网址为 ${url}`,
+    local,
+  );
+  expect(result.plan?.intent.url).toBe(url);
+});

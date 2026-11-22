@@ -1,3 +1,4 @@
+import { userRequestUrls } from './ai-request-urls';
 import {
   AI_SCHEMA,
   parseAiIntent,
@@ -338,13 +339,7 @@ export class PlanningConversation {
     this.recent = [];
   }
   restrict(text: string) {
-    for (const value of text.match(/https?:\/\/[^\s，,；;。<>）)]+/giu) ?? []) {
-      try {
-        this.urls.add(new URL(value).href);
-      } catch {
-        /* Ask for a valid URL during local validation. */
-      }
-    }
+    for (const url of userRequestUrls(text)) this.urls.add(url);
     if (/只规划|只生成|不要执行|不执行|先看看|仅规划|先别执行/u.test(text))
       this.restricted = true;
   }

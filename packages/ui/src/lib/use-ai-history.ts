@@ -1,3 +1,4 @@
+export const AI_HISTORY_EXECUTION_LOCK = 'fff-start:ai-history-execution';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type {
   AiHistoryService,
@@ -43,10 +44,28 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     errorRef.current = value;
     setError(value);
   }, []);
+  const readVersion = useRef(0);
+  const resetLive = useCallback(() => {
+    generation.current++;
+    live.current = null;
+    dirty.current = null;
+    created.current = false;
+    writable.current = false;
+    ids.current.clear();
+    base.current = [];
+    setRestored([]);
+    setReadonly(true);
+  }, []);
   const read = useCallback(async () => {
     if (!service) return;
+    const version = ++readVersion.current;
     try {
       const d = await service.request({ action: 'read' });
+      if (version !== readVersion.current) return;
+      if (epoch.current && epoch.current !== d.epoch) {
+        resetLive();
+        setFailure('');
+      }
       epoch.current = d.epoch;
       setData(d);
       setSelected((previous) =>
@@ -74,9 +93,10 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       )
         setFailure('会话已在其他标签继续，请重新读取后继续。');
     } catch {
+      if (version !== readVersion.current) return;
       setFailure('无法读取历史，请重试；不会覆盖原记录。');
     }
-  }, [service, setFailure]);
+  }, [service, setFailure, resetLive]);
   useEffect(() => {
     void read();
     return service?.subscribe(() => {
@@ -112,6 +132,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
             );
           }
         } catch (cause) {
+          if (token !== generation.current) return;
           setFailure(
             cause instanceof Error ? cause.message : '历史保存失败，请重试。',
           );
@@ -292,18 +313,10 @@ export function useAiHistory(service: AiHistoryService | undefined) {
           ? { action: 'delete', id, epoch: epoch.current }
           : { action: 'clear' },
       );
+      readVersion.current++;
       epoch.current = d.epoch;
       setData(d);
-      if (!id || id === live.current?.id) {
-        generation.current++;
-        live.current = null;
-        dirty.current = null;
-        created.current = false;
-        writable.current = false;
-        ids.current.clear();
-        base.current = [];
-        setRestored([]);
-      }
+      if (!id || id === live.current?.id) resetLive();
       if (!id || id === selected?.id) {
         setSelected(d.sessions[0] ?? null);
         setReadonly(true);
@@ -340,5 +353,12 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     remove,
     select,
     isRemoving: () => removing.current,
+    async assertEpoch(expected: string | undefined) {
+      if (
+        service &&
+        (await service.request({ action: 'read' })).epoch !== expected
+      )
+        throw new Error('历史已在其他标签清空，请重新生成计划。');
+    },
   };
 }

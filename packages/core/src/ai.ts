@@ -370,6 +370,9 @@ export interface AiRequestContext {
 export const AI_CONTEXT_BYTES = 4096;
 export interface AiConnectionTestResult {
   responseModel?: string;
+  durationMs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 export interface AiService {
@@ -581,6 +584,7 @@ export function createAiService(store: AiKeyStore): AiService {
       const raw: unknown = JSON.parse(body);
       const data = raw as {
         model?: unknown;
+        usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
         choices?: {
           finish_reason?: string;
           message?: {
@@ -623,7 +627,7 @@ export function createAiService(store: AiKeyStore): AiService {
         !model.includes(key)
           ? model
           : undefined;
-      return { intent, responseModel };
+      return { intent, responseModel, usage: data.usage };
     } catch {
       if (planning)
         throw new Error(
@@ -675,8 +679,24 @@ export function createAiService(store: AiKeyStore): AiService {
     },
     subscribe: store.subscribe,
     async test(signal) {
-      const { responseModel } = await request('查询所有分类', signal);
-      return responseModel ? { responseModel } : {};
+      const started = performance.now();
+      const { responseModel, usage } = await request('查询所有分类', signal);
+      const inputTokens = usage?.prompt_tokens;
+      const outputTokens = usage?.completion_tokens;
+      return {
+        durationMs: Math.round(performance.now() - started),
+        ...(responseModel ? { responseModel } : {}),
+        ...(typeof inputTokens === 'number' &&
+        Number.isSafeInteger(inputTokens) &&
+        inputTokens >= 0
+          ? { inputTokens }
+          : {}),
+        ...(typeof outputTokens === 'number' &&
+        Number.isSafeInteger(outputTokens) &&
+        outputTokens >= 0
+          ? { outputTokens }
+          : {}),
+      };
     },
     async previewSteps(text, signal, context) {
       if (!text.trim() || text.length > 1000)

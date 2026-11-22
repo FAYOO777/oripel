@@ -14,8 +14,11 @@ import {
   draftLabels,
   type Draft,
 } from '@fff/core/ai-discussion';
-import type { AiHistoryService, HistoryEntry } from '@fff/core/ai-history';
-import { useAiHistory } from '../lib/use-ai-history';
+import type { HistoryEntry } from '@fff/core/ai-history';
+import {
+  AI_HISTORY_EXECUTION_LOCK,
+  type useAiHistory,
+} from '../lib/use-ai-history';
 import { AiConversation, type AiContextData } from '@fff/core/ai-context';
 import {
   previewAiMulti,
@@ -76,6 +79,7 @@ import { ScrollArea } from './scroll-area';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 
 export interface AiAssistantHandle {
+  prepareEnter(): void;
   invalidateConfiguration(): void;
   prepareLeave(): boolean;
   focusInitial(): void;
@@ -114,7 +118,7 @@ const noHistory: HistoryEntry[] = [];
 
 export function AiAssistant({
   service,
-  history,
+  history: h,
   active,
   onRequestClose,
   configuration,
@@ -122,7 +126,7 @@ export function AiAssistant({
   ref,
 }: {
   service?: AiService | undefined;
-  history?: AiHistoryService | undefined;
+  history: ReturnType<typeof useAiHistory>;
   active: boolean;
   onRequestClose: () => void;
   configuration: AiConfiguration;
@@ -133,7 +137,7 @@ export function AiAssistant({
   const planning = useRef(new PlanningConversation());
   const [planMode, setPlanMode] = useState(Boolean(service?.discuss));
   const [restriction, setRestriction] = useState(false);
-  const h = useAiHistory(history);
+  const firstEntry = useRef(true);
   const historyRef = useRef(h);
   useLayoutEffect(() => {
     historyRef.current = h;
@@ -143,7 +147,7 @@ export function AiAssistant({
     () => window.innerWidth >= 1100,
   );
   const [confirmation, setConfirmation] = useState<{
-    action: 'new' | 'select' | 'delete' | 'clear';
+    action: 'new' | 'select' | 'delete';
     id?: string;
   } | null>(null);
   const historyAnchor = useRef<{ top: number; height: number } | null>(null);
@@ -514,6 +518,43 @@ export function AiAssistant({
       return true;
     }
   }
+  async function runConfirmation(running: Job, work: () => Promise<void>) {
+    const epoch = h.data?.epoch;
+    changeJob(running);
+    const execute = async () => {
+      if (!isJob(running)) return;
+      if (h.enabled) await h.assertEpoch(epoch);
+      if (!isJob(running)) return;
+      await work();
+      await historyRef.current.flush().catch(() => {});
+    };
+    try {
+      if (h.enabled) {
+        if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
+        await navigator.locks.request(
+          AI_HISTORY_EXECUTION_LOCK,
+          { mode: 'shared' },
+          execute,
+        );
+      } else await execute();
+    } catch (cause) {
+      if (isJob(running))
+        updateTurns((items) =>
+          items.map((entry) =>
+            entry.id === running.turnId
+              ? {
+                  ...entry,
+                  state: 'failed',
+                  error: cause instanceof Error ? cause.message : '操作失败。',
+                }
+              : entry,
+          ),
+        );
+    } finally {
+      if (isJob(running)) changeJob(null);
+    }
+  }
+
   async function confirmPlan(id: number) {
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.result?.plan;
@@ -541,68 +582,68 @@ export function AiAssistant({
       turnId: id,
       native: Boolean(plan.bookmark),
     };
-    changeJob(running);
-    updateTurns((items) =>
-      items.map((entry) =>
-        entry.id === id
-          ? { ...entry, state: 'running', error: '', confirmedAt: Date.now() }
-          : entry,
-      ),
-    );
-    try {
-      await historyRef.current.flush();
-      if (!isJob(running)) return;
-      handledPlans.current.add(plan);
-      const saved = plan.bookmark
-        ? await bookmarks
-            .executePlan(plan.bookmark, running.controller.signal)
-            .then(() => true)
-        : await executeAiPlan(plan, running.controller.signal);
-      if (job.current === running) {
-        if (saved) {
-          try {
-            conversation.current.committed(plan, contextData());
-          } catch {
-            conversation.current.clear();
-            if (!item.draftVersion) planning.current.clear();
-            setRestriction(planning.current.restricted);
-          }
-        } else conversation.current.clear();
-        updateTurns((items) =>
-          items.map((entry) =>
-            entry.id === id
-              ? {
-                  ...entry,
-                  state: saved ? 'saved' : 'unsaved',
-                  verifiedAt: Date.now(),
-                }
-              : entry,
-          ),
-        );
+    await runConfirmation(running, async () => {
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === id
+            ? { ...entry, state: 'running', error: '', confirmedAt: Date.now() }
+            : entry,
+        ),
+      );
+      try {
+        await historyRef.current.flush();
+        if (!isJob(running)) return;
+        handledPlans.current.add(plan);
+        const saved = plan.bookmark
+          ? await bookmarks
+              .executePlan(plan.bookmark, running.controller.signal)
+              .then(() => true)
+          : await executeAiPlan(plan, running.controller.signal);
+        if (job.current === running) {
+          if (saved) {
+            try {
+              conversation.current.committed(plan, contextData());
+            } catch {
+              conversation.current.clear();
+              if (!item.draftVersion) planning.current.clear();
+              setRestriction(planning.current.restricted);
+            }
+          } else conversation.current.clear();
+          updateTurns((items) =>
+            items.map((entry) =>
+              entry.id === id
+                ? {
+                    ...entry,
+                    state: saved ? 'saved' : 'unsaved',
+                    verifiedAt: Date.now(),
+                  }
+                : entry,
+            ),
+          );
+        }
+      } catch (cause) {
+        conversation.current.clear();
+        if (!item.draftVersion) planning.current.clear();
+        setRestriction(planning.current.restricted);
+        if (job.current === running)
+          updateTurns((items) =>
+            items.map((entry) =>
+              entry.id === id
+                ? {
+                    ...entry,
+                    state: 'failed',
+                    error:
+                      cause instanceof Error
+                        ? cause.message
+                        : '操作失败，请重新生成计划。',
+                  }
+                : entry,
+            ),
+          );
+      } finally {
+        finishDraft(item);
       }
-    } catch (cause) {
-      conversation.current.clear();
-      if (!item.draftVersion) planning.current.clear();
-      setRestriction(planning.current.restricted);
-      if (job.current === running)
-        updateTurns((items) =>
-          items.map((entry) =>
-            entry.id === id
-              ? {
-                  ...entry,
-                  state: 'failed',
-                  error:
-                    cause instanceof Error
-                      ? cause.message
-                      : '操作失败，请重新生成计划。',
-                }
-              : entry,
-          ),
-        );
-    } finally {
-      finishDraft(item);
-      if (job.current === running) changeJob(null);
-    }
+    });
   }
   async function confirmMulti(id: number) {
     const item = turnsRef.current.find((entry) => entry.id === id);
@@ -628,79 +669,78 @@ export function AiAssistant({
       turnId: id,
       native: false,
     };
-    changeJob(running);
-    const update = (
-      outcomes: MultiStepOutcome[],
-      state: TurnState = 'running',
-      note = '',
-    ) =>
-      updateTurns((items) =>
-        items.map((entry) =>
-          entry.id === id
-            ? {
-                ...entry,
-                state,
-                multiOutcomes: outcomes,
-                note,
-                confirmedAt: entry.confirmedAt ?? Date.now(),
-                ...(state !== 'running' ? { verifiedAt: Date.now() } : {}),
-              }
-            : entry,
-        ),
-      );
-    update(plan.steps.map(() => ({ state: 'waiting', at: null, message: '' })));
-    try {
-      await historyRef.current.flush();
-      const result = await executeAiMulti(
-        plan,
-        running.controller.signal,
-        async (outcomes) => {
-          update(outcomes);
-          await historyRef.current.flush();
-        },
-      );
+    await runConfirmation(running, async () => {
+      const update = (
+        outcomes: MultiStepOutcome[],
+        state: TurnState = 'running',
+        note = '',
+      ) =>
+        updateTurns((items) =>
+          items.map((entry) =>
+            entry.id === id
+              ? {
+                  ...entry,
+                  state,
+                  multiOutcomes: outcomes,
+                  note,
+                  confirmedAt: entry.confirmedAt ?? Date.now(),
+                  ...(state !== 'running' ? { verifiedAt: Date.now() } : {}),
+                }
+              : entry,
+          ),
+        );
       update(
-        result.outcomes,
-        result.complete ? 'saved' : 'failed',
-        result.message,
+        plan.steps.map(() => ({ state: 'waiting', at: null, message: '' })),
       );
-      // A history error must not overwrite the verified business outcome.
-      // The history hook keeps dirty data and exposes its separate retry.
-      await historyRef.current.flush().catch(() => {});
-    } catch (cause) {
-      updateTurns((items) =>
-        items.map((entry) =>
-          entry.id === id
-            ? {
-                ...entry,
-                state: 'failed',
-                error:
-                  cause instanceof Error
-                    ? cause.message
-                    : '结果未确认，请核查实际数据。',
-                multiOutcomes: entry.multiOutcomes?.map((step) =>
-                  step.state === 'waiting'
-                    ? { ...step, state: 'not_run' }
-                    : step.state === 'running'
-                      ? {
-                          ...step,
-                          state: 'unknown',
-                          message: '执行被中断，实际结果未确认，请核查。',
-                        }
-                      : step,
-                ),
-              }
-            : entry,
-        ),
-      );
-    } finally {
-      // Virtual projections must never become live conversational references.
-      conversation.current.clear();
-      if (item.draftVersion) finishDraft(item);
-      else planning.current.clear();
-      setRestriction(planning.current.restricted);
-      if (isJob(running)) changeJob(null);
-    }
+      try {
+        await historyRef.current.flush();
+        const result = await executeAiMulti(
+          plan,
+          running.controller.signal,
+          async (outcomes) => {
+            update(outcomes);
+            await historyRef.current.flush();
+          },
+        );
+        update(
+          result.outcomes,
+          result.complete ? 'saved' : 'failed',
+          result.message,
+        );
+      } catch (cause) {
+        updateTurns((items) =>
+          items.map((entry) =>
+            entry.id === id
+              ? {
+                  ...entry,
+                  state: 'failed',
+                  error:
+                    cause instanceof Error
+                      ? cause.message
+                      : '结果未确认，请核查实际数据。',
+                  multiOutcomes: entry.multiOutcomes?.map((step) =>
+                    step.state === 'waiting'
+                      ? { ...step, state: 'not_run' }
+                      : step.state === 'running'
+                        ? {
+                            ...step,
+                            state: 'unknown',
+                            message: '执行被中断，实际结果未确认，请核查。',
+                          }
+                        : step,
+                  ),
+                }
+              : entry,
+          ),
+        );
+      } finally {
+        // Virtual projections must never become live conversational references.
+        conversation.current.clear();
+        if (item.draftVersion) finishDraft(item);
+        else planning.current.clear();
+        setRestriction(planning.current.restricted);
+      }
+    });
   }
   function cancelPlan(id: number) {
     if (job.current) return;
@@ -760,14 +800,38 @@ export function AiAssistant({
         ?.querySelector<HTMLElement>('h1')
         ?.focus({ preventScroll: true });
   }, [service]);
+  const historyEpoch = useRef(h.data?.epoch);
+  const observedEpoch = h.data?.epoch;
+  useLayoutEffect(() => {
+    const previous = historyEpoch.current;
+    historyEpoch.current = observedEpoch;
+    if (!previous || previous === observedEpoch) return;
+    cancel();
+    conversation.current.clear();
+    planning.current.clear(true);
+    setRestriction(false);
+    setConfirmation(null);
+    updateTurns(() => []);
+  }, [observedEpoch, cancel, updateTurns]);
   useImperativeHandle(ref, () => ({
+    prepareEnter() {
+      if (!firstEntry.current) return;
+      firstEntry.current = false;
+      if (!historyRef.current.selected)
+        setPlanMode(
+          Boolean(
+            service?.discuss &&
+            current.current.preferences.aiDefaultMode !== 'single',
+          ),
+        );
+    },
     prepareLeave() {
       if (job.current?.native || job.current?.action === 'multi') return false;
       cancel();
       conversation.current.clear();
       planning.current.clear(true);
       setRestriction(planning.current.restricted);
-      setPlanMode(Boolean(service?.discuss));
+
       // Keep the unsent draft across island modes; pending plans still expire below.
       if (historyRef.current.enabled && !historyRef.current.readonly) {
         updateTurns((items) =>
@@ -973,7 +1037,7 @@ export function AiAssistant({
     return '查询完成。';
   }
   function historyAction(
-    action: 'new' | 'select' | 'delete' | 'clear',
+    action: 'new' | 'select' | 'delete',
     id?: string,
     confirmed = false,
   ) {
@@ -981,7 +1045,7 @@ export function AiAssistant({
     if (action === 'select' && id === h.selected?.id && !h.readonly) {
       return;
     }
-    if (!confirmed && (action === 'delete' || action === 'clear' || pending)) {
+    if (!confirmed && (action === 'delete' || pending)) {
       confirmationTrigger.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -1003,8 +1067,8 @@ export function AiAssistant({
     conversation.current.clear();
     planning.current.clear(true);
     setRestriction(planning.current.restricted);
-    if (action === 'delete' || action === 'clear') {
-      void h.remove(action === 'clear' ? null : id!).then((removed) => {
+    if (action === 'delete') {
+      void h.remove(id!).then((removed) => {
         if (removed) {
           turnsRef.current = [];
           setTurns([]);
@@ -1028,6 +1092,12 @@ export function AiAssistant({
         .flush()
         .then(() => {
           if (h.start()) {
+            setPlanMode(
+              Boolean(
+                service?.discuss &&
+                current.current.preferences.aiDefaultMode !== 'single',
+              ),
+            );
             turnsRef.current = [];
             setTurns([]);
             setText('');
@@ -1219,17 +1289,6 @@ export function AiAssistant({
               ))}
             </nav>
           </ScrollArea>
-          <div className="shrink-0 space-y-1 border-t p-2">
-            <Button
-              variant="ghost"
-              className="w-full justify-start text-muted-foreground"
-              disabled={busy || h.saving || !h.data?.sessions.length}
-              onClick={() => historyAction('clear')}
-            >
-              <Trash2 />
-              清空历史
-            </Button>
-          </div>
         </aside>
       )}
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1375,9 +1434,7 @@ export function AiAssistant({
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => {
-                setHistoryView(true);
-              }}
+              onClick={onRequestSettings}
             >
               清理历史
             </Button>
@@ -1389,11 +1446,9 @@ export function AiAssistant({
             className="m-4 space-y-3 rounded-xl border p-4 text-sm"
           >
             <p>
-              {confirmation.action === 'clear'
-                ? '清空全部聊天历史？不会修改网站、书签或 Key。'
-                : confirmation.action === 'delete'
-                  ? '删除此会话？不会取消其他标签中可能正在执行的业务操作。'
-                  : '放弃待确认计划并切换会话？旧计划将不可执行。'}
+              {confirmation.action === 'delete'
+                ? '删除此会话？不会取消其他标签中可能正在执行的业务操作。'
+                : '放弃待确认计划并切换会话？旧计划将不可执行。'}
             </p>
             <div className="flex gap-2">
               <Button

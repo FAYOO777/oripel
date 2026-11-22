@@ -1,7 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import { AI_REQUEST_OPTIONS, type AiService } from '@fff/core/ai';
+import {
+  AI_REQUEST_OPTIONS,
+  type AiConnectionTestResult,
+  type AiService,
+} from '@fff/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
+import {
+  AI_HISTORY_EXECUTION_LOCK,
+  type useAiHistory,
+} from '../lib/use-ai-history';
+import { usePreferences } from '../lib/use-preferences';
 import { Button } from './button';
 import {
   Collapsible,
@@ -16,11 +25,21 @@ import {
 } from './dropdown-menu';
 import { Input } from './input';
 import { Label } from './label';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  DialogTrigger,
+} from './dialog';
 
 type Feedback = {
   message: string;
   failed?: boolean;
-  responseModel?: string;
+  details?: AiConnectionTestResult;
 };
 
 type FocusRequest = {
@@ -38,13 +57,20 @@ const keyStatus: Record<AiConfiguration['status'], string> = {
 
 export function AiSettings({
   service,
+  history,
   configuration,
   visible,
 }: {
   service: AiService | undefined;
+  history: ReturnType<typeof useAiHistory>;
   configuration: AiConfiguration;
   visible: boolean;
 }) {
+  const [preferences, updatePreferences] = usePreferences();
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearFeedback, setClearFeedback] = useState<Feedback | null>(null);
+  const sessionCount = history.data?.sessions.length;
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [mutation, setMutation] = useState<'save' | 'delete' | null>(null);
@@ -85,6 +111,7 @@ export function AiSettings({
       setKey('');
       setReplacing(false);
       setKeyError('');
+      if (!visible) setClearOpen(false);
     }
   }
 
@@ -174,11 +201,11 @@ export function AiSettings({
     setTesting(true);
     setTestResult(null);
     try {
-      const { responseModel } = await service.test(controller.signal);
+      const details = await service.test(controller.signal);
       if (activeTest.current === controller)
         setTestResult({
           message: '连接成功，结构化响应可用。',
-          ...(responseModel ? { responseModel } : {}),
+          details,
         });
     } catch (cause) {
       if (activeTest.current === controller)
@@ -203,6 +230,39 @@ export function AiSettings({
     setTestResult({ message: '连接测试已取消。' });
   }
 
+  async function clearSessions() {
+    if (clearing) return;
+    setClearing(true);
+    setClearFeedback(null);
+    try {
+      if (!navigator.locks) throw new Error('当前环境不支持安全清空。');
+      const removed = await navigator.locks.request(
+        AI_HISTORY_EXECUTION_LOCK,
+        { ifAvailable: true },
+        (lock) => {
+          if (!lock)
+            throw new Error('有 AI 操作正在执行或等待核验，请完成后再清空。');
+          return history.remove(null);
+        },
+      );
+      setClearFeedback(
+        removed
+          ? { message: '已清空本地会话。' }
+          : { message: '未能清空本地会话，请重试。', failed: true },
+      );
+    } catch (cause) {
+      setClearFeedback({
+        failed: true,
+        message:
+          cause instanceof Error ? cause.message : '未能清空本地会话，请重试。',
+      });
+    } finally {
+      setClearOpen(false);
+      setClearing(false);
+    }
+  }
+
+  const details = testResult?.details;
   return (
     <div className="space-y-8">
       <section aria-labelledby="ai-service-title" className="space-y-3">
@@ -286,11 +346,20 @@ export function AiSettings({
                   : 'type-body text-muted-foreground'
               }
             >
-              {testing ? '正在测试连接…' : testResult?.message}
-              {testResult?.responseModel && (
+              <p>{testing ? '正在测试连接…' : testResult?.message}</p>
+              {details?.responseModel && (
                 <p className="[overflow-wrap:anywhere]">
-                  本次响应模型：{testResult.responseModel}
+                  本次响应模型：{details.responseModel}
                 </p>
+              )}
+              {details?.durationMs !== undefined && (
+                <p>测试耗时：{details.durationMs} ms</p>
+              )}
+              {details?.inputTokens !== undefined && (
+                <p>输入 token：{details.inputTokens}</p>
+              )}
+              {details?.outputTokens !== undefined && (
+                <p>输出 token：{details.outputTokens}</p>
               )}
             </div>
           </>
@@ -374,6 +443,24 @@ export function AiSettings({
         <p className="max-w-xl type-body text-muted-foreground">
           Plan 对话用于多轮讨论和调整草案，独立于模型的深度思考设置。
         </p>
+        <div className="space-y-2">
+          <p id="ai-default-mode-label" className="type-label">
+            新会话默认模式
+          </p>
+          <ToggleGroup
+            type="single"
+            value={preferences.aiDefaultMode ?? 'plan'}
+            aria-labelledby="ai-default-mode-label"
+            className="appearance-segments max-w-72"
+            onValueChange={(value) => {
+              if (value === 'plan' || value === 'single')
+                updatePreferences({ aiDefaultMode: value });
+            }}
+          >
+            <ToggleGroupItem value="plan">Plan 对话</ToggleGroupItem>
+            <ToggleGroupItem value="single">单次操作</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </section>
       <section
         aria-labelledby="ai-privacy-title"
@@ -385,6 +472,67 @@ export function AiSettings({
         <p className="type-body text-muted-foreground">
           Key 和会话记录保存在本机。请求会发送给 DeepSeek，修改需要你确认。
         </p>
+        {history.enabled && (
+          <div className="space-y-2">
+            <p role="status" className="type-body text-muted-foreground">
+              {sessionCount === undefined
+                ? history.error || '正在读取本地会话…'
+                : `本机会话：${sessionCount} 条`}
+            </p>
+            <Dialog
+              open={visible && clearOpen}
+              onOpenChange={(open) => {
+                if (!clearing) setClearOpen(open);
+              }}
+            >
+              <DialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    clearing ||
+                    history.saving ||
+                    (!sessionCount && !history.error)
+                  }
+                >
+                  清空全部会话
+                </Button>
+              </DialogTrigger>
+              <DialogContent showCloseButton={false}>
+                <DialogTitle>清空全部会话</DialogTitle>
+                <DialogDescription>
+                  此操作将删除本机的全部 AI 会话记录，无法撤销。
+                </DialogDescription>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <Button variant="outline" disabled={clearing}>
+                      取消
+                    </Button>
+                  </DialogClose>
+                  <Button
+                    variant="destructive"
+                    disabled={clearing}
+                    onClick={() => void clearSessions()}
+                  >
+                    {clearing ? '正在清空…' : '确认清空'}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            {clearFeedback && (
+              <p
+                role={clearFeedback.failed ? 'alert' : 'status'}
+                className={
+                  clearFeedback.failed
+                    ? 'type-body text-destructive'
+                    : 'type-body text-muted-foreground'
+                }
+              >
+                {clearFeedback.message}
+              </p>
+            )}
+          </div>
+        )}
         <Collapsible>
           <CollapsibleTrigger asChild>
             <Button variant="outline" size="sm">

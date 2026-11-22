@@ -1,3 +1,4 @@
+import { includesRequestUrl } from './ai-request-urls';
 import { parseDiscussion, type Draft } from './ai-discussion';
 import { previewAiIntent, type AiPreview } from './ai';
 import { previewAiStructuredSteps } from './ai-multi';
@@ -27,16 +28,8 @@ export function compileDraft(
       '当前执行能力为单步或 2–5 步，请通过对话拆分整份草案；不会只执行其中一部分。',
     );
   for (const step of draft.steps) {
-    if (step.intent.url) {
-      let provided = false;
-      try {
-        provided = urls.has(new URL(step.intent.url).href);
-      } catch {
-        /* Local business validator also rejects unsafe URLs. */
-      }
-      if (!provided)
-        throw Error('请在对话中提供或确认准确的网址，再生成最终计划。');
-    }
+    if (step.intent.url && !includesRequestUrl(urls, step.intent.url))
+      throw Error('请在对话中提供或确认准确的网址，再生成最终计划。');
   }
   if (draft.steps.length > 1)
     return previewAiStructuredSteps(draft.steps, data);

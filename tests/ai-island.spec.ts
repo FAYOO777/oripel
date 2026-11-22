@@ -71,6 +71,13 @@ test('one shell preserves input, selection and AI instance; home restores shortc
   await expect(
     page.getByRole('button', { name: '设置', exact: true }),
   ).toBeFocused();
+  const settingsTooltip = page
+    .locator('[data-slot="tooltip-content"]')
+    .filter({ hasText: '设置' });
+  await expect(settingsTooltip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settingsTooltip).toBeHidden();
+  await settled(page, 'ai');
   await page.keyboard.press('Escape');
   await settled(page, 'home');
   await expect(input).toBeFocused();

@@ -152,6 +152,8 @@ export function validatePreferences(
       engines.includes(String(p.engine)),
     '搜索引擎设置无效。',
   );
+  if (p.aiDefaultMode !== undefined)
+    member(p.aiDefaultMode, ['plan', 'single']);
   if (p.searchOpenMode !== undefined)
     member(p.searchOpenMode, ['current', 'new-tab']);
   if (p.engineOrder !== undefined) {

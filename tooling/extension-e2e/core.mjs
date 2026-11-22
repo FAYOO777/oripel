@@ -757,7 +757,7 @@ export async function core(driver, output, record) {
           url: 'https://example.invalid/ai',
           category: 'AI Target',
         },
-        '新增AI Site网站',
+        '新增AI Site网站，网址 https://example.invalid/ai',
         async () => (await catalog()).sites.some((s) => s.name === 'AI Site'),
       );
       await execute(
@@ -767,7 +767,7 @@ export async function core(driver, output, record) {
           name: 'AI Edited',
           url: 'https://example.invalid/ai2',
         },
-        '修改AI Site名称与网址',
+        '修改AI Site名称与网址，网址 https://example.invalid/ai2',
         async () =>
           (await catalog()).sites.some(
             (s) => s.name === 'AI Edited' && s.url.endsWith('/ai2'),
@@ -818,7 +818,7 @@ export async function core(driver, output, record) {
             url: 'https://example.invalid/ai-bookmark',
             category: 'E2E target',
           },
-          '新增一条AI Native书签到E2E target',
+          '新增一条AI Native书签到E2E target，网址 https://example.invalid/ai-bookmark',
           async () => (await find()).length === 1,
         );
         const id = (await find())[0].id;
@@ -831,7 +831,7 @@ export async function core(driver, output, record) {
             url: 'https://example.invalid/native2',
             sourceFolder: 'E2E target',
           },
-          '修改AI Native书签',
+          '修改AI Native书签，网址 https://example.invalid/native2',
           async () =>
             (
               await native(

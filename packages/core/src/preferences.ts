@@ -32,7 +32,10 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
   };
 }
 
+export type AiSessionMode = 'plan' | 'single';
+
 export interface Preferences {
+  aiDefaultMode?: AiSessionMode;
   identity?: IdentitySettings;
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
@@ -110,6 +113,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   onlineSuggestions: true,
   engineOrder: SEARCH_ENGINES.map(({ id }) => id),
   searchOpenMode: 'current',
+  aiDefaultMode: 'plan',
   enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
   navigation: parseNavigationPreferences(null),
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
@@ -155,6 +159,12 @@ export function parsePreferences(raw: string | null): Preferences {
         enabledEngineIds.includes(id),
       ),
       engineOrder,
+      ...(Object.hasOwn(record, 'aiDefaultMode')
+        ? {
+            aiDefaultMode:
+              record.aiDefaultMode === 'single' ? 'single' : 'plan',
+          }
+        : {}),
       searchOpenMode:
         record.searchOpenMode === 'new-tab' ? 'new-tab' : 'current',
       onlineSuggestions:

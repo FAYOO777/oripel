@@ -1,3 +1,4 @@
+import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
 import {
   parseAiIntent,
   applyAiPlan,
@@ -193,6 +194,11 @@ export class AiConversation {
     const all = candidates(data);
     const bindings: AiBindings = {};
     const previous = this.pending;
+    const urls = userRequestUrls(text);
+    if (previous?.intent.url)
+      for (const url of userRequestUrls(previous.intent.url)) urls.add(url);
+    const guessedUrl = Boolean(i.url && !includesRequestUrl(urls, i.url));
+    if (guessedUrl) i = { ...i, url: '' };
     // A supplement may fill fields, but cannot change the outstanding operation.
     if (previous) {
       this.check(previous.target, all);
@@ -242,6 +248,7 @@ export class AiConversation {
         if (!i[field] && old) i = { ...i, [field]: old };
       }
     }
+    const pendingIntent = i;
     let matched: Candidate | undefined, destination: Candidate | undefined;
     const choose = (
       kind: Kind,
@@ -412,6 +419,8 @@ export class AiConversation {
         bindings.targetId = matched.id;
         i = { ...i, target: matched.url || matched.name };
       }
+      if (guessedUrl)
+        throw new Clarification('请提供本次修改所用的 HTTP / HTTPS 完整网址。');
       if (i.action.startsWith('create_') && !i.name)
         throw new Clarification('请补充新名称。');
       if (
@@ -487,7 +496,7 @@ export class AiConversation {
       this.target = matched ? reference(matched) : previous?.target;
       if (destination) this.destination = reference(destination);
       this.pending = {
-        intent: raw,
+        intent: pendingIntent,
         ...(this.target ? { target: this.target } : {}),
         ...(this.destination ? { destination: this.destination } : {}),
       };

@@ -1,5 +1,6 @@
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@fff/core/ai-history';
+import { useAiHistory } from './lib/use-ai-history';
 import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@fff/core/ai';
 import { useAiConfiguration } from './lib/use-ai-configuration';
@@ -73,6 +74,7 @@ function StartPageContent({
   aiHistory?: AiHistoryService;
 }) {
   const [preferences, updatePreferences] = usePreferences();
+  const history = useAiHistory(aiHistory);
   useTabIdentity(preferences.identity);
   const layout = parseLayoutPreferences(preferences.layout);
   const previousLayout = useRef(layout);
@@ -207,6 +209,7 @@ function StartPageContent({
       }
       if (modeRef.current === 'ai' && !ai.current?.prepareLeave()) return;
       if (destination) setPage(destination);
+      if (next === 'ai') ai.current?.prepareEnter();
       if (modeRef.current === 'home' && !searchSelection.current) {
         const input = document.querySelector<HTMLInputElement>('input[name=q]');
         if (input)
@@ -337,7 +340,7 @@ function StartPageContent({
                   <AiAssistant
                     ref={ai}
                     service={aiService}
-                    history={aiHistory}
+                    history={history}
                     active={mode === 'ai' && !busy}
                     onRequestClose={closeAi}
                     configuration={aiConfiguration}
@@ -371,6 +374,7 @@ function StartPageContent({
                     <SettingsContent
                       page={page}
                       aiService={aiService}
+                      aiHistory={history}
                       aiConfiguration={aiConfiguration}
                       active={settings && !busy}
                       visible={settings}
