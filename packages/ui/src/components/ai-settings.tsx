@@ -1,5 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
+  MoreHorizontal,
+  Square,
+} from 'lucide-react';
 import {
   AI_REQUEST_OPTIONS,
   type AiConnectionTestResult,
@@ -263,6 +270,19 @@ export function AiSettings({
   }
 
   const details = testResult?.details;
+  const statusDotClass =
+    configuration.status === 'configured'
+      ? 'bg-emerald-500'
+      : configuration.status === 'error'
+        ? 'bg-destructive'
+        : 'bg-muted-foreground/45';
+  const statusBadgeText: Record<AiConfiguration['status'], string> = {
+    loading: '读取中',
+    configured: '已就绪',
+    unconfigured: '未配置',
+    error: '读取异常',
+    unavailable: '仅扩展可用',
+  };
   return (
     <div className="space-y-7">
       <section aria-labelledby="ai-service-title">
@@ -274,10 +294,19 @@ export function AiSettings({
         <div className="settings-group" data-ai-service-card="">
           <div className="settings-group-row space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 space-y-0.5">
-                <p id="ai-key-status" role="status" className="type-label">
-                  {keyStatus[configuration.status]}
-                </p>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
+                  />
+                  <p id="ai-key-status" role="status" className="type-label">
+                    {keyStatus[configuration.status]}
+                  </p>
+                  <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
+                    {statusBadgeText[configuration.status]}
+                  </span>
+                </div>
                 {configured && (
                   <p
                     id="ai-test-usage"
@@ -295,16 +324,32 @@ export function AiSettings({
                     variant="outline"
                     disabled={busy}
                     ref={testButton}
+                    aria-label="测试连接"
                     aria-describedby="ai-test-usage"
                     onClick={(event) =>
                       void testConnection(event.currentTarget)
                     }
                   >
-                    测试连接
+                    {testing && (
+                      <Loader2
+                        aria-hidden="true"
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                    )}
+                    {testing ? '测试中…' : '测试连接'}
                   </Button>
+                  {testing && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(event) => cancelTest(event.currentTarget)}
+                    >
+                      取消请求
+                    </Button>
+                  )}
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant={replacing ? 'secondary' : 'outline'}
                     disabled={busy || replacing}
                     ref={replaceButton}
                     aria-expanded={replacing}
@@ -337,15 +382,6 @@ export function AiSettings({
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {testing && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={(event) => cancelTest(event.currentTarget)}
-                    >
-                      取消请求
-                    </Button>
-                  )}
                 </div>
               )}
             </div>
@@ -355,50 +391,110 @@ export function AiSettings({
                 role={testResult?.failed ? 'alert' : 'status'}
                 className={
                   testResult?.failed
-                    ? 'rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 type-body text-destructive'
-                    : 'rounded-lg border border-border/80 bg-background/50 px-3 py-2 type-body text-muted-foreground'
+                    ? 'flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive'
+                    : 'flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/55 px-3.5 py-2.5 type-body text-foreground'
                 }
               >
-                <p>{testing ? '正在测试连接…' : testResult?.message}</p>
-                {details?.responseModel && (
-                  <p className="[overflow-wrap:anywhere]">
-                    本次响应模型：{details.responseModel}
-                  </p>
+                {testing ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+                  />
+                ) : testResult?.failed ? (
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="mt-1 size-4 shrink-0"
+                  />
+                ) : details ? (
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className="mt-1 size-4 shrink-0 text-emerald-500"
+                  />
+                ) : (
+                  <Square
+                    aria-hidden="true"
+                    className="mt-1 size-4 shrink-0 text-muted-foreground"
+                  />
                 )}
-                {details?.durationMs !== undefined && (
-                  <p>测试耗时：{details.durationMs} ms</p>
-                )}
-                {details?.inputTokens !== undefined && (
-                  <p>输入 token：{details.inputTokens}</p>
-                )}
-                {details?.outputTokens !== undefined && (
-                  <p>输出 token：{details.outputTokens}</p>
-                )}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p>{testing ? '正在测试连接…' : testResult?.message}</p>
+                  {details && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-muted-foreground">
+                      {details.responseModel && (
+                        <span className="[overflow-wrap:anywhere]">
+                          本次响应模型：{details.responseModel}
+                        </span>
+                      )}
+                      {details.durationMs !== undefined && (
+                        <span className="tabular-nums">
+                          测试耗时：{details.durationMs} ms
+                        </span>
+                      )}
+                      {details.inputTokens !== undefined && (
+                        <span className="tabular-nums">
+                          输入 token：{details.inputTokens}
+                        </span>
+                      )}
+                      {details.outputTokens !== undefined && (
+                        <span className="tabular-nums">
+                          输出 token：{details.outputTokens}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
           {showForm && (
             <div className="settings-group-row space-y-3">
-              <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
-              <Input
-                ref={keyInput}
-                id="deepseek-key"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby={
-                  keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
-                }
-                aria-invalid={Boolean(keyError)}
-                value={key}
-                maxLength={256}
-                disabled={Boolean(mutation)}
-                placeholder={
-                  replacing ? '输入新 Key 以替换' : '输入你的 API Key'
-                }
-                onChange={(event) => setKey(event.target.value)}
-              />
-              <div className="flex flex-wrap gap-2">
+              <div className="space-y-2">
+                <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
+                <Input
+                  ref={keyInput}
+                  id="deepseek-key"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-describedby={
+                    keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
+                  }
+                  aria-invalid={Boolean(keyError)}
+                  value={key}
+                  maxLength={256}
+                  disabled={Boolean(mutation)}
+                  placeholder={
+                    replacing ? '输入新 Key 以替换' : '输入你的 API Key'
+                  }
+                  onChange={(event) => setKey(event.target.value)}
+                />
+                {(mutation || keyError) && (
+                  <p
+                    id="ai-key-feedback"
+                    role={keyError ? 'alert' : 'status'}
+                    className={
+                      keyError
+                        ? 'flex items-center gap-1.5 type-body text-destructive'
+                        : 'type-meta text-muted-foreground'
+                    }
+                  >
+                    {keyError && (
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                    )}
+                    <span>
+                      {mutation
+                        ? mutation === 'save'
+                          ? '正在保存 Key…'
+                          : '正在删除 Key…'
+                        : keyError}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   disabled={busy || !key.trim()}
@@ -406,7 +502,7 @@ export function AiSettings({
                     void updateKey('save', event.currentTarget)
                   }
                 >
-                  保存 Key
+                  {mutation === 'save' ? '保存中…' : '保存 Key'}
                 </Button>
                 {replacing && (
                   <Button
@@ -423,22 +519,30 @@ export function AiSettings({
               </div>
             </div>
           )}
-          {(mutation || keyError) && (
+          {!showForm && (mutation || keyError) && (
             <div className="settings-group-row">
               <p
                 id="ai-key-feedback"
                 role={keyError ? 'alert' : 'status'}
                 className={
                   keyError
-                    ? 'type-body text-destructive'
+                    ? 'flex items-center gap-1.5 type-body text-destructive'
                     : 'type-body text-muted-foreground'
                 }
               >
-                {mutation
-                  ? mutation === 'save'
-                    ? '正在保存 Key…'
-                    : '正在删除 Key…'
-                  : keyError}
+                {keyError && (
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0"
+                  />
+                )}
+                <span>
+                  {mutation
+                    ? mutation === 'save'
+                      ? '正在保存 Key…'
+                      : '正在删除 Key…'
+                    : keyError}
+                </span>
               </p>
             </div>
           )}
@@ -572,8 +676,12 @@ export function AiSettings({
                   DeepSeek，修改需要你确认。
                 </p>
                 <CollapsibleTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    查看详情
+                  <Button variant="outline" size="sm" className="group/details">
+                    <span>查看详情</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-[state=open]/details:rotate-180 motion-reduce:transition-none"
+                    />
                   </Button>
                 </CollapsibleTrigger>
               </div>

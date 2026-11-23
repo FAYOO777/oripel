@@ -17,17 +17,21 @@ export function AiMessageLines({
 }) {
   return (
     <div
-      className={fields ? '@container/fields space-y-2' : 'space-y-3 leading-7'}
+      className={
+        fields ? '@container/fields space-y-1.5' : 'space-y-2.5 leading-7'
+      }
     >
       {lines.map((line, index) => {
         const match = fields && line.match(/^([^：\n]{1,16})：(.*)$/u);
         return match ? (
           <dl
             key={index}
-            className="grid grid-cols-1 gap-x-3 gap-y-1 leading-6 @[24rem]/fields:grid-cols-[minmax(0,6rem)_minmax(0,1fr)]"
+            className="grid grid-cols-1 gap-x-3 gap-y-0.5 leading-6 @[22rem]/fields:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]"
           >
-            <dt className="text-muted-foreground">{match[1]}：</dt>
-            <dd className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <dt className="type-meta leading-6 text-muted-foreground">
+              {match[1]}：
+            </dt>
+            <dd className="min-w-0 type-body whitespace-pre-wrap [overflow-wrap:anywhere]">
               {match[2]}
             </dd>
           </dl>

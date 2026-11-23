@@ -339,7 +339,7 @@ const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai
       body:
         (history
           ? `import {createHistoryRepository} from '/@fs/root/fff-start/packages/core/src/ai-history.ts';
-const historyListeners=new Set();window.addEventListener('storage',event=>{if(event.key==='test-only-history')historyListeners.forEach(fn=>fn());});const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem('test-only-history')||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');localStorage.setItem('test-only-history',JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
+const historyListeners=new Set();window.addEventListener('storage',event=>{if(event.key==='test-only-history')historyListeners.forEach(fn=>fn());});const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem('test-only-history')||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');if(window.holdVerifiedHistory&&d.sessions.some(s=>s.entries.some(e=>e.state==='saved')))await new Promise(resolve=>{window.releaseVerifiedHistory=resolve;});localStorage.setItem('test-only-history',JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
 `
           : '') +
         injection +
@@ -2600,6 +2600,173 @@ const layoutDraft = (count = 3) => ({
       }),
     })),
   },
+});
+
+test('AI Phase 0 completes first setup and starts a conversation with the saved Key after reload', async ({
+  page,
+}, info) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  const calls: string[] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const tool = route.request().postDataJSON().tool_choice.function.name;
+    calls.push(tool);
+    const json = completion(
+      tool === 'discuss_navigation'
+        ? calls.length === 2
+          ? layoutDraft(1)
+          : { message: '可以继续整理。', draft: null, query: null }
+        : intent(),
+    );
+    json.choices[0]!.message.tool_calls[0]!.function.name = tool;
+    return route.fulfill({ json: { ...json, model: 'deepseek-fixture' } });
+  });
+  await page.goto('/');
+  const assistant = await open(page, true);
+  const composer = assistant.getByLabel('管理请求', { exact: true });
+  const request = '新建布局核对分类1';
+  await composer.fill(request);
+  await expect(
+    assistant.getByRole('button', { name: '发送请求' }),
+  ).toBeDisabled();
+  await expect(
+    assistant.getByRole('button', { name: '前往 AI 设置' }),
+  ).toBeVisible();
+  const area = await openAiSettings(page);
+  const key = area.getByLabel('DeepSeek API Key');
+  await key.fill(secret);
+  await area.getByRole('button', { name: '保存 Key' }).click();
+  await expect(key).toBeHidden();
+  await expect(area.getByText('DeepSeek · 已保存 Key')).toBeVisible();
+  expect(calls).toEqual([]);
+  await area.getByRole('button', { name: '测试连接' }).click();
+  await expect(area.getByText('本次响应模型：deepseek-fixture')).toBeVisible();
+  const screenshotDir = '.output/ai-phase0-acceptance';
+  await page.screenshot({
+    path: `${screenshotDir}/${info.project.name}-settings-tested.png`,
+  });
+  await openAiFromSettings(page);
+  await expect(composer).toHaveValue(request);
+  const before = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    PREFERENCES_KEY,
+  );
+  await assistant.getByRole('button', { name: '发送请求' }).click();
+  const confirm = assistant.getByRole('button', { name: '确认并执行' });
+  await expect(confirm).toBeEnabled();
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+  ).toBe(before);
+  await page.screenshot({
+    path: `${screenshotDir}/${info.project.name}-plan-pending.png`,
+  });
+  await confirm.click();
+  await expect(assistant.getByLabel('AI 结果').last()).toHaveAttribute(
+    'data-ai-state',
+    'saved',
+  );
+  const saved = await persistedNavigation(page);
+  expect(saved.catalog.categories).toEqual([
+    ...compactNavigation.categories,
+    expect.objectContaining({ name: '布局核对分类1' }),
+  ]);
+  expect(saved.catalog.sites).toEqual(compactNavigation.sites);
+  expect(calls).toEqual(['interpret_navigation', 'discuss_navigation']);
+  await page.screenshot({
+    path: `${screenshotDir}/${info.project.name}-result-verified.png`,
+  });
+  await page.reload();
+  await open(page, true);
+  await expect(
+    assistant.getByRole('button', { name: '前往 AI 设置' }),
+  ).toHaveCount(0);
+  await expect(
+    assistant.getByRole('button', { name: '确认并执行' }),
+  ).toHaveCount(0);
+  await ask(page, '接着讨论我的网站');
+  await expect(assistant.getByLabel('AI 结果').last()).toContainText(
+    '可以继续整理。',
+  );
+  expect(calls.at(-1)).toBe('discuss_navigation');
+  const modes = assistant.getByRole('group', { name: '对话模式' });
+  const planMode = modes.getByRole('button', { name: 'Plan', exact: true });
+  const singleMode = modes.getByRole('button', { name: '单次操作' });
+  await expect(planMode).toHaveAttribute('aria-pressed', 'true');
+  await composer.fill('GitHub在哪个分类');
+  await singleMode.click();
+  await expect(singleMode).toHaveAttribute('aria-pressed', 'true');
+  await expect(composer).toHaveValue('GitHub在哪个分类');
+  await assistant.getByRole('button', { name: '发送请求' }).click();
+  await expect(assistant.getByLabel('AI 结果').last()).toContainText(
+    'GitHub · 工作',
+  );
+  expect(calls.at(-1)).toBe('interpret_navigation');
+  expect(await persistedNavigation(page)).toEqual(saved);
+});
+
+test('AI single write keeps its verified result while history persistence finishes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page, true);
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion(
+        intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          name: '保存核验分类',
+        }),
+      ),
+    }),
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await page.evaluate(() => Reflect.set(window, 'holdVerifiedHistory', true));
+  await ask(page, '新建保存核验分类');
+  await page.getByRole('button', { name: '确认执行', exact: true }).click();
+  const result = page.getByLabel('AI 结果').last();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          typeof Reflect.get(window, 'releaseVerifiedHistory') === 'function',
+      ),
+    )
+    .toBe(true);
+  const leave = page.getByRole('button', { name: '返回搜索', exact: true });
+  await expect(
+    page.getByRole('button', { name: '正在保存核验记录', exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(leave).toBeDisabled();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  await page.evaluate(() => {
+    Reflect.set(window, 'holdVerifiedHistory', false);
+    Reflect.get(window, 'releaseVerifiedHistory')();
+  });
+  await expect(leave).toBeEnabled();
+  await expect(result).toContainText('执行成功');
+  expect(
+    (await persistedNavigation(page)).catalog.categories.filter(
+      (category: { name: string }) => category.name === '保存核验分类',
+    ),
+  ).toHaveLength(1);
+  await leave.click();
+  await open(page);
+  const history = page.getByRole('region', { name: '聊天历史' });
+  await expect(history).toContainText('执行成功（已核验）');
+  await expect(history.getByRole('button', { name: '确认执行' })).toHaveCount(
+    0,
+  );
 });
 
 test('AI layout keeps config actions and failed connection feedback visible', async ({

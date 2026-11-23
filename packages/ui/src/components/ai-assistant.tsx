@@ -39,15 +39,22 @@ import {
   type Ref,
 } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUp,
+  ArrowUpRight,
+  CheckCircle2,
+  History,
+  Loader2,
   MoreHorizontal,
   Square,
   PanelLeft,
+  Sparkles,
   Trash2,
   MessageSquare,
   Plus,
 } from 'lucide-react';
+import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
 import {
   AiAuthenticationError,
@@ -114,7 +121,87 @@ interface Job {
   turnId: number | null;
   native: boolean;
 }
+
+function hasProtectedExecution(job: Job | null, turns: readonly Turn[]) {
+  if (!job) return false;
+  if (job.native || job.action === 'multi') return true;
+  // A single local write can be cancelled while queued. Once it has an
+  // outcome, the final history checkpoint must retain that outcome.
+  return (
+    job.action === 'execute' &&
+    turns.some(
+      (turn) =>
+        turn.id === job.turnId &&
+        (turn.verifiedAt !== undefined || turn.state === 'failed'),
+    )
+  );
+}
+
 const noHistory: HistoryEntry[] = [];
+
+type BadgeTone = 'pending' | 'running' | 'saved' | 'failed' | 'muted';
+
+const badgeToneClass: Record<BadgeTone, string> = {
+  pending:
+    'border-foreground/20 bg-foreground/8 text-foreground dark:border-foreground/25 dark:bg-foreground/10',
+  running: 'border-foreground/15 bg-muted/70 text-foreground dark:bg-muted/60',
+  saved:
+    'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+  failed: 'border-destructive/35 bg-destructive/10 text-destructive',
+  muted: 'border-border/80 bg-muted/40 text-muted-foreground',
+};
+
+function StatusBadge({ label, tone }: { label: string; tone: BadgeTone }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        badgeToneClass[tone],
+      )}
+    >
+      {tone === 'running' && (
+        <Loader2
+          aria-hidden="true"
+          className="size-3 animate-spin motion-reduce:animate-none"
+        />
+      )}
+      {tone === 'saved' && (
+        <CheckCircle2 aria-hidden="true" className="size-3" />
+      )}
+      {tone === 'failed' && (
+        <AlertCircle aria-hidden="true" className="size-3" />
+      )}
+      {tone === 'pending' && (
+        <span
+          aria-hidden="true"
+          className="size-1.5 rounded-full bg-foreground"
+        />
+      )}
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function stepTone(state: string): BadgeTone {
+  if (state === 'saved') return 'saved';
+  if (state === 'failed') return 'failed';
+  if (state === 'running') return 'running';
+  if (state === 'waiting') return 'pending';
+  return 'muted';
+}
+
+function historyEntryBadge(state: HistoryEntry['state']): {
+  label: string;
+  tone: BadgeTone;
+} {
+  if (state === 'saved') return { label: '已核验保存', tone: 'saved' };
+  if (state === 'failed') return { label: '执行失败', tone: 'failed' };
+  if (state === 'unsaved') return { label: '待核查', tone: 'failed' };
+  if (state === 'cancelled') return { label: '已取消', tone: 'muted' };
+  if (state === 'running' || state === 'loading')
+    return { label: '未确认', tone: 'muted' };
+  return { label: '未执行', tone: 'muted' };
+}
 
 export function AiAssistant({
   service,
@@ -195,7 +282,7 @@ export function AiAssistant({
   const cancel = useCallback(
     (note = '') => {
       const running = job.current;
-      if (!running || running.native || running.action === 'multi') return;
+      if (!running || hasProtectedExecution(running, turnsRef.current)) return;
       conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
@@ -788,7 +875,13 @@ export function AiAssistant({
   const menuLatest = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
-  const nativeWriting = Boolean(task?.native || task?.action === 'multi');
+  const executionProtected = hasProtectedExecution(task, turns);
+  const executionStatus =
+    task?.action === 'multi'
+      ? '正在逐项执行与核验'
+      : task?.native
+        ? '正在核对书签结果'
+        : '正在保存核验记录';
   const focusInitial = useCallback(() => {
     const field = root.current?.querySelector<HTMLElement>(
       !service ? 'h1' : '#ai-request',
@@ -826,7 +919,7 @@ export function AiAssistant({
         );
     },
     prepareLeave() {
-      if (job.current?.native || job.current?.action === 'multi') return false;
+      if (hasProtectedExecution(job.current, turnsRef.current)) return false;
       cancel();
       conversation.current.clear();
       planning.current.clear(true);
@@ -857,8 +950,8 @@ export function AiAssistant({
       conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
-      // A Key change must not interrupt native write verification.
-      if (job.current?.native || job.current?.action === 'multi') return;
+      // A Key change must not interrupt verification or its final checkpoint.
+      if (hasProtectedExecution(job.current, turnsRef.current)) return;
       cancel('API Key 已变化，请重新发送请求。');
       updateTurns((items) =>
         items.map((item) =>
@@ -1196,111 +1289,127 @@ export function AiAssistant({
       }}
     >
       {h.enabled && (
-        <aside
-          className="ai-session-sidebar flex min-h-0 w-56 shrink-0 flex-col border-r bg-muted/30"
-          aria-label="会话列表"
-        >
-          <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-3">
-            <Button
-              variant="ghost"
-              aria-label="新建会话"
-              className="min-w-0 flex-1 justify-start"
-              disabled={busy || Boolean(h.error) || h.saving || !h.data}
-              onClick={() => historyAction('new')}
-            >
-              <Plus />
-              新建对话
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="收起会话列表"
-              onClick={() => {
-                setHistoryView(false);
-                root.current
-                  ?.querySelector<HTMLElement>('[aria-label="历史会话"]')
-                  ?.focus({ preventScroll: true });
+        <>
+          <aside
+            className="ai-session-sidebar flex min-h-0 w-56 shrink-0 flex-col border-r border-border bg-background/40 dark:bg-background/25"
+            aria-label="会话列表"
+          >
+            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="新建会话"
+                className="min-w-0 flex-1 justify-start"
+                disabled={busy || Boolean(h.error) || h.saving || !h.data}
+                onClick={() => historyAction('new')}
+              >
+                <Plus />
+                新建对话
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="收起会话列表"
+                title="收起会话列表"
+                onClick={() => {
+                  setHistoryView(false);
+                  root.current
+                    ?.querySelector<HTMLElement>('[aria-label="历史会话"]')
+                    ?.focus({ preventScroll: true });
+                }}
+              >
+                <PanelLeft />
+              </Button>
+            </div>
+            <ScrollArea
+              className="min-h-0 flex-1"
+              viewportProps={{
+                className: 'px-2 py-2 [&>div]:w-full [&>div]:table-fixed',
               }}
             >
-              <PanelLeft />
-            </Button>
-          </div>
-          <ScrollArea
-            className="min-h-0 flex-1"
-            viewportProps={{
-              className: 'px-2 pb-3 [&>div]:w-full [&>div]:table-fixed',
-            }}
-          >
-            <p className="px-3 py-2 text-xs text-muted-foreground">历史对话</p>
-            {!h.data ? (
-              <p className="px-3 py-2 text-xs text-muted-foreground">
-                {h.error ? '历史暂不可用' : '正在读取…'}
+              <p className="px-2.5 py-1.5 type-meta text-muted-foreground">
+                历史对话
               </p>
-            ) : !h.data.sessions.length ? (
-              <p className="px-3 py-2 text-xs text-muted-foreground">
-                暂无聊天记录
-              </p>
-            ) : null}
-            <nav aria-label="历史会话" className="space-y-1">
-              {(h.data?.sessions ?? []).map((item) => (
-                <div
-                  key={item.id}
-                  className="group flex min-w-0 items-center rounded-lg hover:bg-accent"
-                  data-current={h.selected?.id === item.id || undefined}
-                >
-                  <Button
-                    variant="ghost"
-                    disabled={busy || h.saving}
-                    aria-current={
-                      h.selected?.id === item.id ? 'page' : undefined
-                    }
-                    className="h-auto min-w-0 flex-1 justify-start gap-2 px-3 py-3 text-left aria-[current=page]:bg-accent"
-                    title={item.title}
-                    onClick={() => historyAction('select', item.id)}
+              {!h.data ? (
+                <p className="px-2.5 py-2 type-meta text-muted-foreground">
+                  {h.error ? '历史暂不可用' : '正在读取…'}
+                </p>
+              ) : !h.data.sessions.length ? (
+                <p className="px-2.5 py-2 type-meta text-muted-foreground">
+                  暂无聊天记录
+                </p>
+              ) : null}
+              <nav aria-label="历史会话" className="space-y-0.5">
+                {(h.data?.sessions ?? []).map((item) => (
+                  <div
+                    key={item.id}
+                    className="group flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent data-[current=true]:bg-sidebar-accent"
+                    data-current={h.selected?.id === item.id || undefined}
                   >
-                    <MessageSquare className="shrink-0" />
-                    <span className="min-w-0 truncate">{item.title}</span>
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={`会话选项：${item.title}`}
-                        disabled={busy || h.saving}
-                        className="mr-1 shrink-0"
-                      >
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <p className="px-2 py-1 text-xs text-muted-foreground">
-                        {new Date(item.updatedAt).toLocaleString()}
-                      </p>
-                      <DropdownMenuItem
-                        onSelect={() => historyAction('delete', item.id)}
-                      >
-                        <Trash2 />
-                        删除会话
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              ))}
-            </nav>
-          </ScrollArea>
-        </aside>
+                    <Button
+                      variant="ghost"
+                      disabled={busy || h.saving}
+                      aria-current={
+                        h.selected?.id === item.id ? 'page' : undefined
+                      }
+                      className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-2.5 py-2 text-left hover:bg-transparent aria-[current=page]:bg-transparent dark:hover:bg-transparent"
+                      title={item.title}
+                      onClick={() => historyAction('select', item.id)}
+                    >
+                      <MessageSquare className="size-4 shrink-0 text-muted-foreground group-data-[current=true]:text-foreground" />
+                      <span className="min-w-0 truncate">{item.title}</span>
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`会话选项：${item.title}`}
+                          disabled={busy || h.saving}
+                          className="mr-0.5 shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 group-data-[current=true]:opacity-100 sm:opacity-0"
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <p className="px-2 py-1 type-meta text-muted-foreground">
+                          {new Date(item.updatedAt).toLocaleString()}
+                        </p>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => historyAction('delete', item.id)}
+                        >
+                          <Trash2 />
+                          删除会话
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                ))}
+              </nav>
+            </ScrollArea>
+          </aside>
+          {historyView && (
+            <div
+              aria-hidden="true"
+              className="ai-sidebar-backdrop"
+              onClick={() => setHistoryView(false)}
+            />
+          )}
+        </>
       )}
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="ai-header flex shrink-0 items-center gap-1 border-b px-4 py-3 sm:px-6">
+        <header className="ai-header flex h-14 shrink-0 items-center gap-2 border-b border-border px-4 sm:px-6">
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
             aria-label="返回搜索"
-            disabled={nativeWriting}
+            disabled={executionProtected}
             title={
-              nativeWriting ? '正在执行并核验操作，完成后可返回' : '返回搜索'
+              executionProtected
+                ? `${executionStatus}，完成后可返回`
+                : '返回搜索'
             }
             onClick={onRequestClose}
           >
@@ -1310,27 +1419,27 @@ export function AiAssistant({
             aria-label="打开资源导航"
             className="ai-resource-trigger md:hidden"
           />
-          <h1
-            id={titleId}
-            tabIndex={-1}
-            className="min-w-0 flex-1 truncate whitespace-nowrap text-base font-semibold outline-none"
-          >
-            AI 管理
-          </h1>
           {h.enabled && (
             <Button
               size="icon-sm"
               variant="ghost"
               aria-label="历史会话"
-              className="ai-session-action"
+              className={cn('ai-session-action', historyView && 'sr-only')}
               aria-expanded={historyView}
-              title="展开或收起会话列表"
+              title="展开会话列表"
               disabled={busy}
               onClick={() => setHistoryView((v) => !v)}
             >
-              <PanelLeft />
+              <History />
             </Button>
           )}
+          <h1
+            id={titleId}
+            tabIndex={-1}
+            className="min-w-0 flex-1 truncate whitespace-nowrap type-page-title outline-none"
+          >
+            AI 管理
+          </h1>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -1408,42 +1517,52 @@ export function AiAssistant({
           aria-live="polite"
           aria-atomic="true"
         >
-          {busy
-            ? task?.action === 'execute'
-              ? '正在执行…'
-              : '正在处理…'
-            : turns.length
-              ? status(turns[turns.length - 1]!)
-              : ''}
+          {executionProtected
+            ? executionStatus
+            : busy
+              ? task?.action === 'execute'
+                ? '正在执行…'
+                : '正在处理…'
+              : turns.length
+                ? status(turns[turns.length - 1]!)
+                : ''}
         </p>
         {h.enabled && h.error && (
           <div
             role="alert"
-            className="shrink-0 space-y-2 px-4 py-2 text-sm [overflow-wrap:anywhere]"
+            className="mx-4 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive sm:mx-6 [overflow-wrap:anywhere]"
           >
-            <p>历史未保存：{h.error} 实际业务结果以卡片为准。</p>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void h.retry().catch(() => {})}
-            >
-              重试保存历史
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={onRequestSettings}
-            >
-              清理历史
-            </Button>
+            <p className="flex min-w-0 items-start gap-2">
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <span>历史未保存：{h.error} 实际业务结果以卡片为准。</span>
+            </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void h.retry().catch(() => {})}
+              >
+                重试保存历史
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={onRequestSettings}
+              >
+                清理历史
+              </Button>
+            </div>
           </div>
         )}
         {confirmation && (
           <section
             aria-label="确认历史操作"
-            className="m-4 space-y-3 rounded-xl border p-4 text-sm"
+            className="settings-group m-4 space-y-3 p-4 type-body"
           >
             <p>
               {confirmation.action === 'delete'
@@ -1452,13 +1571,18 @@ export function AiAssistant({
             </p>
             <div className="flex gap-2">
               <Button
+                size="sm"
                 onClick={() =>
                   historyAction(confirmation.action, confirmation.id, true)
                 }
               >
                 确认
               </Button>
-              <Button variant="outline" onClick={returnFromConfirmation}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={returnFromConfirmation}
+              >
                 返回
               </Button>
             </div>
@@ -1515,88 +1639,149 @@ export function AiAssistant({
                       加载更早记录
                     </Button>
                   )}
-                  {pastEntries.slice(-visibleCount).map((entry) => (
-                    <section
-                      key={entry.id}
-                      aria-label="历史消息"
-                      className="space-y-4 text-sm [overflow-wrap:anywhere]"
-                    >
-                      <div className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl bg-muted/60 px-4 py-3">
-                        {entry.text}
-                      </div>
-                      <div
-                        className={
-                          entry.operation
-                            ? 'space-y-3 rounded-xl border p-4'
-                            : 'space-y-3 leading-7'
-                        }
+                  {pastEntries.slice(-visibleCount).map((entry) => {
+                    const entryBadge = entry.operation
+                      ? historyEntryBadge(entry.state)
+                      : null;
+                    return (
+                      <section
+                        key={entry.id}
+                        aria-label="历史消息"
+                        className="space-y-3 text-sm [overflow-wrap:anywhere]"
                       >
-                        {entry.title && entry.title !== '管理讨论' && (
-                          <h3 className="font-semibold">{entry.title}</h3>
-                        )}
-                        {entry.operation && (
-                          <p className="text-xs text-muted-foreground">
-                            历史操作 · 只读 ·{' '}
-                            {entry.state === 'saved'
-                              ? '执行成功（已核验）'
-                              : ['running', 'loading'].includes(entry.state)
-                                ? '结果未确认，请核查；不会自动执行。'
-                                : entry.state === 'unsaved'
-                                  ? '当时已应用但未保存，请核查。'
-                                  : entry.state === 'failed'
-                                    ? '执行失败'
-                                    : entry.state === 'cancelled'
-                                      ? '已取消／未执行'
-                                      : '尚未执行，继续讨论后需生成新计划。'}
-                          </p>
-                        )}
-                        {!entry.operation &&
-                          ['running', 'loading'].includes(entry.state) && (
-                            <p className="text-muted-foreground">
-                              请求中断，结果未确认。
-                            </p>
+                        <div className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 type-body">
+                          {entry.text}
+                        </div>
+                        <div
+                          className={
+                            entry.operation
+                              ? 'settings-group opacity-90'
+                              : 'space-y-2.5 leading-7'
+                          }
+                        >
+                          {entry.operation ? (
+                            <>
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
+                                <div className="min-w-0 space-y-0.5">
+                                  {entry.title &&
+                                    entry.title !== '管理讨论' && (
+                                      <h3 className="type-label text-foreground">
+                                        {entry.title}
+                                      </h3>
+                                    )}
+                                  <p className="type-meta text-muted-foreground">
+                                    历史操作 · 只读 ·{' '}
+                                    {entry.state === 'saved'
+                                      ? '执行成功（已核验）'
+                                      : ['running', 'loading'].includes(
+                                            entry.state,
+                                          )
+                                        ? '结果未确认，请核查；不会自动执行。'
+                                        : entry.state === 'unsaved'
+                                          ? '当时已应用但未保存，请核查。'
+                                          : entry.state === 'failed'
+                                            ? '执行失败'
+                                            : entry.state === 'cancelled'
+                                              ? '已取消／未执行'
+                                              : '尚未执行，继续讨论后需生成新计划。'}
+                                  </p>
+                                </div>
+                                {entryBadge && (
+                                  <StatusBadge
+                                    label={entryBadge.label}
+                                    tone={entryBadge.tone}
+                                  />
+                                )}
+                              </div>
+                              <div className="space-y-2.5 px-4 py-3">
+                                <AiMessageLines
+                                  lines={entry.lines}
+                                  fields={entry.operation}
+                                />
+                                {entry.error && (
+                                  <p className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 type-body text-destructive">
+                                    <AlertCircle
+                                      aria-hidden="true"
+                                      className="mt-1 size-4 shrink-0"
+                                    />
+                                    <span>{entry.error}</span>
+                                  </p>
+                                )}
+                                {entry.note && (
+                                  <p className="type-meta text-muted-foreground">
+                                    {entry.note}
+                                  </p>
+                                )}
+                                {entry.executionAt && (
+                                  <time className="block type-meta text-muted-foreground">
+                                    操作时间：
+                                    {new Date(
+                                      entry.executionAt,
+                                    ).toLocaleString()}
+                                  </time>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              {entry.title && entry.title !== '管理讨论' && (
+                                <h3 className="type-label">{entry.title}</h3>
+                              )}
+                              {['running', 'loading'].includes(entry.state) && (
+                                <p className="text-muted-foreground">
+                                  请求中断，结果未确认。
+                                </p>
+                              )}
+                              <AiMessageLines lines={entry.lines} />
+                              {entry.error && (
+                                <p className="text-destructive">
+                                  {entry.error}
+                                </p>
+                              )}
+                              {entry.note && (
+                                <p className="text-muted-foreground">
+                                  {entry.note}
+                                </p>
+                              )}
+                            </>
                           )}
-                        <AiMessageLines
-                          lines={entry.lines}
-                          fields={entry.operation}
-                        />
-                        {entry.error && (
-                          <p className="text-destructive">{entry.error}</p>
-                        )}
-                        {entry.note && <p>{entry.note}</p>}
-                        {entry.executionAt && (
-                          <time className="text-xs text-muted-foreground">
-                            操作时间：
-                            {new Date(entry.executionAt).toLocaleString()}
-                          </time>
-                        )}
-                      </div>
-                      <time className="text-xs text-muted-foreground">
-                        {new Date(entry.at).toLocaleString()}
-                      </time>
-                    </section>
-                  ))}
-                  <p className="text-center text-xs text-muted-foreground">
-                    以上为历史记录 · 可以继续聊天，旧操作不可重放
-                  </p>
+                        </div>
+                        <time className="block type-meta text-muted-foreground">
+                          {new Date(entry.at).toLocaleString()}
+                        </time>
+                      </section>
+                    );
+                  })}
+                  <div className="flex items-center gap-3 type-meta text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    <span>以上为历史记录 · 可以继续聊天，旧操作不可重放</span>
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
                 </div>
               )}
               {restriction && (
-                <p className="mb-4 text-xs text-muted-foreground">
-                  当前只规划，不会执行修改。
-                </p>
+                <div className="mb-4 flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2 type-meta text-muted-foreground">
+                  <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+                  <span>当前只规划，不会执行修改。</span>
+                </div>
               )}
               {!hasMessages && (
-                <div className="ai-empty mx-auto flex min-h-[min(22rem,40dvh)] max-w-xl flex-col items-center justify-center gap-6 py-8 text-center">
-                  <div className="space-y-2">
-                    <h2 className="text-2xl font-semibold">
-                      想怎么整理你的网站？
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      可以先聊想法，再一起完善计划。
-                    </p>
+                <div className="ai-empty mx-auto flex min-h-[min(22rem,40dvh)] max-w-xl flex-col items-center justify-center gap-5 py-8 text-center">
+                  <div className="ai-empty-intro flex flex-col items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="ai-empty-icon flex size-9 items-center justify-center rounded-xl border border-border/80 bg-background/60 text-muted-foreground shadow-xs dark:bg-input/30"
+                    >
+                      <Sparkles className="size-4" />
+                    </span>
+                    <div className="space-y-1">
+                      <h2 className="type-display">想怎么整理你的网站？</h2>
+                      <p className="type-body text-muted-foreground">
+                        可以先聊想法，再一起完善计划。
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap justify-center gap-2">
                     {[
                       '我有哪些开发工具网站？',
                       '帮我规划一个 AI 工具分类。',
@@ -1606,18 +1791,25 @@ export function AiAssistant({
                         size="sm"
                         variant="outline"
                         disabled={!configured || !service}
-                        className="h-auto whitespace-normal py-2 text-left"
+                        className="h-auto gap-1.5 rounded-lg px-3.5 py-2 whitespace-normal text-left"
                         onClick={() => {
                           setText(example);
                           composer.current?.focus({ preventScroll: true });
                         }}
                       >
-                        {example}
+                        <span>{example}</span>
+                        <ArrowUpRight
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
                       </Button>
                     ))}
                   </div>
                   {!service && (
-                    <p role="status" className="text-sm text-muted-foreground">
+                    <p
+                      role="status"
+                      className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2 type-meta text-muted-foreground"
+                    >
                       Web 仅作开发预览。请在浏览器扩展中配置 API Key
                       并使用助手。
                     </p>
@@ -1625,349 +1817,451 @@ export function AiAssistant({
                 </div>
               )}
               <ol ref={content} className="space-y-8" aria-label="本次会话">
-                {turns.map((item) => (
-                  <li
-                    key={item.id}
-                    data-ai-turn={item.id}
-                    className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]"
-                  >
-                    <div
-                      aria-label="用户消息"
-                      className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl bg-muted/60 px-4 py-3"
+                {turns.map((item) => {
+                  const isPlanCard = Boolean(
+                    item.draftVersion ||
+                    item.result?.kind === 'multi' ||
+                    item.result?.plan,
+                  );
+                  const isDraftCurrent =
+                    Boolean(item.draftVersion) &&
+                    item.draftVersion === planning.current.version &&
+                    planning.current.draft === item.draft;
+                  const isStaleMulti =
+                    item.result?.kind === 'multi' &&
+                    item.state === 'pending' &&
+                    Boolean(item.draftVersion) &&
+                    item.multiPlan?.baseline !==
+                      multiNavigationVersion(preferences.navigation);
+                  const isStaleSingle =
+                    item.result?.kind === 'plan' &&
+                    Boolean(item.result.plan) &&
+                    item.state === 'pending' &&
+                    stale(item.result.plan!);
+                  const isStale = isStaleMulti || isStaleSingle;
+                  const canConfirmMulti =
+                    item.result?.kind === 'multi' &&
+                    item.state === 'pending' &&
+                    (!item.draftVersion || currentDraft(item));
+                  const canConfirmSingle =
+                    item.result?.kind === 'plan' &&
+                    Boolean(item.result.plan) &&
+                    item.state === 'pending' &&
+                    (!item.draftVersion || currentDraft(item));
+                  const cardBadge: { label: string; tone: BadgeTone } | null =
+                    isPlanCard
+                      ? item.state === 'pending'
+                        ? isStale
+                          ? { label: '已过期', tone: 'failed' }
+                          : { label: '待确认', tone: 'pending' }
+                        : item.state === 'running'
+                          ? { label: '执行中', tone: 'running' }
+                          : item.state === 'saved'
+                            ? { label: '已核验保存', tone: 'saved' }
+                            : item.state === 'unsaved'
+                              ? { label: '待保存', tone: 'failed' }
+                              : item.state === 'failed'
+                                ? { label: '执行失败', tone: 'failed' }
+                                : item.state === 'cancelled'
+                                  ? { label: '已取消', tone: 'muted' }
+                                  : item.draftVersion && !isDraftCurrent
+                                    ? { label: '已失效', tone: 'muted' }
+                                    : { label: '草案预览', tone: 'muted' }
+                      : null;
+                  const cardBorderTone = isPlanCard
+                    ? item.state === 'pending' && !isStale
+                      ? 'border-foreground/20 dark:border-foreground/25'
+                      : item.state === 'failed' ||
+                          item.state === 'unsaved' ||
+                          isStale
+                        ? 'border-destructive/35'
+                        : item.state === 'cancelled' ||
+                            (item.draftVersion && !isDraftCurrent)
+                          ? 'opacity-85'
+                          : undefined
+                    : undefined;
+                  return (
+                    <li
+                      key={item.id}
+                      data-ai-turn={item.id}
+                      className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]"
                     >
-                      <span className="sr-only">你：</span>
-                      {item.text}
-                    </div>
-                    <section
-                      aria-label="AI 结果"
-                      data-ai-state={item.state}
-                      className={
-                        item.draftVersion ||
-                        item.result?.kind === 'multi' ||
-                        item.result?.plan
-                          ? 'space-y-3 rounded-xl border p-4'
-                          : 'space-y-3'
-                      }
-                    >
-                      <span className="sr-only">助手：</span>
-                      <AiPlanDisclosure
-                        onExplore={() => {
-                          following.current = false;
-                          scrollPosition.current =
-                            viewport.current?.scrollTop ?? 0;
-                          setAway(true);
-                        }}
-                        collapsed={Boolean(
-                          item.draftVersion &&
-                          planning.current.draft !== item.draft &&
-                          ['ready', 'cancelled'].includes(item.state),
-                        )}
-                        summary={
-                          item.draftVersion ? (
-                            <span
-                              className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground"
-                              data-draft-version={item.draftVersion}
-                            >
-                              <span>
-                                草案 v{item.draftVersion} ·{' '}
-                                {item.draftVersion ===
-                                  planning.current.version &&
-                                planning.current.draft === item.draft
-                                  ? '当前有效版本'
-                                  : ['saved', 'unsaved', 'failed'].includes(
-                                        item.state,
-                                      )
-                                    ? '已处理版本，不可重复执行'
-                                    : item.state === 'cancelled'
-                                      ? '已取消，版本已失效'
-                                      : '历史版本，已失效'}
-                              </span>
-                              <span>操作数量：{item.draft?.steps.length}</span>
-                            </span>
-                          ) : null
+                      <div
+                        aria-label="用户消息"
+                        className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 type-body"
+                      >
+                        <span className="sr-only">你：</span>
+                        {item.text}
+                      </div>
+                      <section
+                        aria-label="AI 结果"
+                        data-ai-state={item.state}
+                        className={
+                          isPlanCard
+                            ? cn('settings-group p-4', cardBorderTone)
+                            : 'space-y-2.5'
                         }
                       >
-                        {item.draftVersion &&
-                          item.result?.kind === 'multi' &&
-                          ['pending', 'running'].includes(item.state) && (
-                            <p className="text-xs text-muted-foreground">
-                              按顺序执行；中途失败会停止，已保存的修改保留。
+                        <span className="sr-only">助手：</span>
+                        <AiPlanDisclosure
+                          onExplore={() => {
+                            following.current = false;
+                            scrollPosition.current =
+                              viewport.current?.scrollTop ?? 0;
+                            setAway(true);
+                          }}
+                          collapsed={Boolean(
+                            item.draftVersion &&
+                            planning.current.draft !== item.draft &&
+                            ['ready', 'cancelled'].includes(item.state),
+                          )}
+                          summary={
+                            item.draftVersion ? (
+                              <span
+                                className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta text-muted-foreground"
+                                data-draft-version={item.draftVersion}
+                              >
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded border border-border/80 bg-background/60 px-1.5 py-0.25 font-mono text-[11px] text-foreground">
+                                    v{item.draftVersion}
+                                  </span>
+                                  <span>
+                                    草案 v{item.draftVersion} ·{' '}
+                                    {isDraftCurrent
+                                      ? '当前有效版本'
+                                      : ['saved', 'unsaved', 'failed'].includes(
+                                            item.state,
+                                          )
+                                        ? '已处理版本，不可重复执行'
+                                        : item.state === 'cancelled'
+                                          ? '已取消，版本已失效'
+                                          : '历史版本，已失效'}
+                                  </span>
+                                </span>
+                                <span className="flex items-center gap-2">
+                                  <span>
+                                    操作数量：{item.draft?.steps.length}
+                                  </span>
+                                  {cardBadge && (
+                                    <StatusBadge
+                                      label={cardBadge.label}
+                                      tone={cardBadge.tone}
+                                    />
+                                  )}
+                                </span>
+                              </span>
+                            ) : null
+                          }
+                        >
+                          {item.result && item.result.title !== '管理讨论' && (
+                            <div
+                              className={cn(
+                                'flex flex-wrap items-center justify-between gap-2',
+                                isPlanCard &&
+                                  !item.draftVersion &&
+                                  'border-b border-border/70 pb-2.5',
+                              )}
+                            >
+                              <h2 className="type-label text-foreground">
+                                {item.draftVersion
+                                  ? item.result.title.replace(
+                                      /^最终计划 v\d+ · /u,
+                                      '最终计划 · ',
+                                    )
+                                  : item.result.title}
+                              </h2>
+                              {!item.draftVersion && cardBadge && (
+                                <StatusBadge
+                                  label={cardBadge.label}
+                                  tone={cardBadge.tone}
+                                />
+                              )}
+                            </div>
+                          )}
+                          {(item.draftVersion ||
+                            item.result?.plan ||
+                            item.result?.kind === 'multi' ||
+                            !['ready'].includes(item.state)) && (
+                            <p
+                              className={cn(
+                                'type-body',
+                                item.state === 'loading'
+                                  ? 'flex items-center gap-2 text-muted-foreground'
+                                  : isStale
+                                    ? 'text-destructive'
+                                    : 'text-muted-foreground',
+                              )}
+                            >
+                              {item.state === 'loading' && (
+                                <Loader2
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                                />
+                              )}
+                              <span>{status(item)}</span>
                             </p>
                           )}
-                        {item.draftVersion &&
-                          restriction &&
-                          planning.current.draft === item.draft &&
-                          item.state === 'ready' && (
-                            <Button
-                              variant="outline"
-                              disabled={busy || Boolean(h.error)}
-                              onClick={() => {
-                                if (
-                                  job.current ||
-                                  planning.current.draft !== item.draft ||
-                                  !item.draft
-                                )
-                                  return;
-                                planning.current.allowConfirmation();
-                                setRestriction(false);
-                                const prepared = prepareDraft(
-                                  item.draft,
-                                  item.draftVersion!,
-                                  item.result!,
-                                );
-                                updateTurns((items) =>
-                                  items.map((t) =>
-                                    t.id === item.id
-                                      ? { ...t, ...prepared }
-                                      : t,
-                                  ),
-                                );
-                              }}
-                            >
-                              解除只规划限制（不执行）
-                            </Button>
-                          )}
-                        {item.result && item.result.title !== '管理讨论' && (
-                          <h2 className="font-semibold">
-                            {item.draftVersion
-                              ? item.result.title.replace(
-                                  /^最终计划 v\d+ · /u,
-                                  '最终计划 · ',
-                                )
-                              : item.result.title}
-                          </h2>
-                        )}
-                        {(item.draftVersion ||
-                          item.result?.plan ||
-                          item.result?.kind === 'multi' ||
-                          !['ready'].includes(item.state)) && (
-                          <p className="text-sm text-muted-foreground">
-                            {status(item)}
-                          </p>
-                        )}
-                        {item.result?.kind === 'multi' ||
-                        (item.draftVersion && item.result?.steps) ? (
-                          <div className="space-y-3">
-                            {item.result.kind !== 'multi' && (
-                              <AiMessageLines
-                                lines={item.result.lines.filter(
-                                  (line) =>
-                                    !item.result?.steps?.some(
-                                      (step, index) =>
-                                        line ===
-                                        [
-                                          `步骤 ${index + 1}：${step.title}`,
-                                          ...step.lines,
-                                        ].join('\n'),
-                                    ) &&
-                                    !line.startsWith(
-                                      `草案 v${item.draftVersion} · 只读记录；`,
-                                    ) &&
-                                    line !==
-                                      `草案操作数量：${item.draft?.steps.length}` &&
-                                    line !==
-                                      '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                    !Object.values(draftLabels).some(
-                                      (label) => label === line,
-                                    ),
-                                )}
-                              />
+                          {item.draftVersion &&
+                            restriction &&
+                            planning.current.draft === item.draft &&
+                            item.state === 'ready' && (
+                              <div>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy || Boolean(h.error)}
+                                  onClick={() => {
+                                    if (
+                                      job.current ||
+                                      planning.current.draft !== item.draft ||
+                                      !item.draft
+                                    )
+                                      return;
+                                    planning.current.allowConfirmation();
+                                    setRestriction(false);
+                                    const prepared = prepareDraft(
+                                      item.draft,
+                                      item.draftVersion!,
+                                      item.result!,
+                                    );
+                                    updateTurns((items) =>
+                                      items.map((t) =>
+                                        t.id === item.id
+                                          ? { ...t, ...prepared }
+                                          : t,
+                                      ),
+                                    );
+                                  }}
+                                >
+                                  解除只规划限制（不执行）
+                                </Button>
+                              </div>
                             )}
-                            <ol aria-label="多步骤计划" className="space-y-4">
-                              {item.result.steps?.map((step, index) => (
-                                <li
-                                  key={step.key}
-                                  data-step-state={
+                          {item.result?.kind === 'multi' ||
+                          (item.draftVersion && item.result?.steps) ? (
+                            <div className="space-y-3">
+                              {item.result.kind !== 'multi' && (
+                                <AiMessageLines
+                                  lines={item.result.lines.filter(
+                                    (line) =>
+                                      !item.result?.steps?.some(
+                                        (step, index) =>
+                                          line ===
+                                          [
+                                            `步骤 ${index + 1}：${step.title}`,
+                                            ...step.lines,
+                                          ].join('\n'),
+                                      ) &&
+                                      !line.startsWith(
+                                        `草案 v${item.draftVersion} · 只读记录；`,
+                                      ) &&
+                                      line !==
+                                        `草案操作数量：${item.draft?.steps.length}` &&
+                                      line !==
+                                        '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                      !Object.values(draftLabels).some(
+                                        (label) => label === line,
+                                      ),
+                                  )}
+                                />
+                              )}
+                              <ol
+                                aria-label="多步骤计划"
+                                className="space-y-2.5"
+                              >
+                                {item.result.steps?.map((step, index) => {
+                                  const state =
                                     item.multiOutcomes?.[index]?.state ??
                                     (item.state === 'pending'
                                       ? 'waiting'
-                                      : 'not_run')
-                                  }
-                                  className="space-y-2 border-t pt-3"
-                                >
-                                  <h3 className="font-semibold">
-                                    步骤 {index + 1}：{step.title}
-                                  </h3>
-                                  {item.result?.kind === 'multi' && (
-                                    <p>
-                                      {multiStepLabel(
-                                        item.multiOutcomes?.[index]?.state ??
-                                          (item.state === 'pending'
-                                            ? 'waiting'
-                                            : 'not_run'),
+                                      : 'not_run');
+                                  return (
+                                    <li
+                                      key={step.key}
+                                      data-step-state={state}
+                                      className="space-y-2 rounded-lg border border-border/75 bg-background/45 p-3 dark:bg-background/30"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="type-label text-foreground">
+                                          步骤 {index + 1}：{step.title}
+                                        </h3>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          {step.dependsOn.length > 0 ? (
+                                            <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                                              依赖：
+                                              {step.dependsOn
+                                                .map(
+                                                  (key) =>
+                                                    `步骤 ${key.slice(1)}`,
+                                                )
+                                                .join('、')}
+                                            </span>
+                                          ) : (
+                                            <span className="type-meta text-muted-foreground/70">
+                                              依赖：无
+                                            </span>
+                                          )}
+                                          {item.result?.kind === 'multi' && (
+                                            <StatusBadge
+                                              label={multiStepLabel(state)}
+                                              tone={stepTone(state)}
+                                            />
+                                          )}
+                                        </div>
+                                      </div>
+                                      {item.multiOutcomes?.[index]?.message && (
+                                        <p className="type-meta text-muted-foreground">
+                                          {item.multiOutcomes[index]!.message}
+                                        </p>
                                       )}
-                                    </p>
-                                  )}
-                                  {item.multiOutcomes?.[index]?.at && (
-                                    <time className="text-xs text-muted-foreground">
-                                      {new Date(
-                                        item.multiOutcomes[index]!.at!,
-                                      ).toLocaleString()}
-                                    </time>
-                                  )}
-                                  {item.multiOutcomes?.[index]?.message && (
-                                    <p className="text-muted-foreground">
-                                      {item.multiOutcomes[index]!.message}
-                                    </p>
-                                  )}
-                                  <p className="text-xs text-muted-foreground">
-                                    依赖：
-                                    {step.dependsOn.length
-                                      ? step.dependsOn
-                                          .map((key) => `步骤 ${key.slice(1)}`)
-                                          .join('、')
-                                      : '无'}
-                                  </p>
-                                  <AiMessageLines lines={step.lines} fields />
-                                </li>
-                              ))}
-                            </ol>
-                          </div>
-                        ) : (
-                          item.result && (
-                            <AiMessageLines
-                              lines={item.result.lines}
-                              fields={Boolean(item.result.plan)}
-                            />
-                          )
-                        )}
-                        {item.note &&
-                          item.state !== 'saved' &&
-                          item.result?.kind !== 'multi' && (
-                            <p className="text-muted-foreground">{item.note}</p>
-                          )}
-                        {item.error && (
-                          <p role="alert" className="text-destructive">
-                            {item.error}
-                          </p>
-                        )}
-                        {item.result?.kind === 'multi' &&
-                          item.state === 'pending' &&
-                          (!item.draftVersion || currentDraft(item)) && (
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                disabled={
-                                  busy ||
-                                  !configured ||
-                                  Boolean(h.error) ||
-                                  (Boolean(item.draftVersion) &&
-                                    item.multiPlan?.baseline !==
-                                      multiNavigationVersion(
-                                        preferences.navigation,
-                                      ))
-                                }
-                                onClick={() => {
-                                  composer.current?.focus({
-                                    preventScroll: true,
-                                  });
-                                  void confirmMulti(item.id);
-                                }}
-                              >
-                                {item.draftVersion ? '确认并执行' : '确认执行'}
-                              </Button>
-                              <Button
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => {
-                                  cancelPlan(item.id);
-                                  composer.current?.focus({
-                                    preventScroll: true,
-                                  });
-                                }}
-                              >
-                                取消
-                              </Button>
+                                      <AiMessageLines
+                                        lines={step.lines}
+                                        fields
+                                      />
+                                      {item.multiOutcomes?.[index]?.at && (
+                                        <time className="block type-meta text-muted-foreground">
+                                          {new Date(
+                                            item.multiOutcomes[index]!.at!,
+                                          ).toLocaleString()}
+                                        </time>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ol>
                             </div>
+                          ) : (
+                            item.result && (
+                              <AiMessageLines
+                                lines={item.result.lines}
+                                fields={Boolean(item.result.plan)}
+                              />
+                            )
                           )}
-                        {item.result?.kind === 'multi' &&
-                          item.state === 'failed' &&
-                          saveStatus.state !== 'saved' && (
-                            <div className="space-y-2">
-                              <p>
-                                本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                          {item.note &&
+                            item.state !== 'saved' &&
+                            item.result?.kind !== 'multi' && (
+                              <p className="type-meta text-muted-foreground">
+                                {item.note}
                               </p>
-                              <PreferenceSaveNotice />
-                            </div>
-                          )}
-                        {item.result?.kind === 'plan' &&
-                          item.result.plan &&
-                          item.state === 'pending' &&
-                          (!item.draftVersion || currentDraft(item)) && (
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                type="button"
-                                disabled={
-                                  busy ||
-                                  stale(item.result.plan) ||
-                                  !configured ||
-                                  Boolean(h.error)
-                                }
-                                onClick={() => {
-                                  composer.current?.focus({
-                                    preventScroll: true,
-                                  });
-                                  void confirmPlan(item.id);
-                                }}
-                              >
-                                {item.draftVersion ? '确认并执行' : '确认执行'}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => {
-                                  cancelPlan(item.id);
-                                  composer.current?.focus({
-                                    preventScroll: true,
-                                  });
-                                }}
-                              >
-                                取消
-                              </Button>
-                            </div>
-                          )}
-                        {item.result?.title === '需要补充信息' &&
-                          item.id === turns.at(-1)?.id &&
-                          conversation.current.awaitingClarification &&
-                          item.state === 'ready' && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                conversation.current.clear();
-                                planning.current.clear();
-                                setRestriction(planning.current.restricted);
-                                updateTurns((items) =>
-                                  items.map((entry) =>
-                                    entry.id === item.id
-                                      ? {
-                                          ...entry,
-                                          state: 'cancelled',
-                                          note: '已取消补充信息，请重新描述需求。',
-                                        }
-                                      : entry,
-                                  ),
-                                );
-                                composer.current?.focus({
-                                  preventScroll: true,
-                                });
-                              }}
+                            )}
+                          {item.error && (
+                            <p
+                              role="alert"
+                              className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
                             >
-                              取消补充
-                            </Button>
+                              <AlertCircle
+                                aria-hidden="true"
+                                className="mt-1 size-4 shrink-0"
+                              />
+                              <span>{item.error}</span>
+                            </p>
                           )}
-                        {item.state === 'unsaved' && <PreferenceSaveNotice />}
-                        {item.result && item.result.total > 100 && (
-                          <p>
-                            仅展示前 100 项，共 {item.result.total}{' '}
-                            项。请缩小查询范围。
-                          </p>
-                        )}
-                      </AiPlanDisclosure>
-                    </section>
-                  </li>
-                ))}
+                          {(canConfirmMulti || canConfirmSingle) && (
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/75 pt-3">
+                              <p className="type-meta text-muted-foreground">
+                                {isStale
+                                  ? '数据已变化，请重新生成计划。'
+                                  : item.result?.kind === 'multi'
+                                    ? '按顺序执行；中途失败会停止，已保存的修改保留。'
+                                    : '确认后才会写入本地数据。'}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    cancelPlan(item.id);
+                                    composer.current?.focus({
+                                      preventScroll: true,
+                                    });
+                                  }}
+                                >
+                                  取消
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={
+                                    busy ||
+                                    !configured ||
+                                    Boolean(h.error) ||
+                                    isStale
+                                  }
+                                  onClick={() => {
+                                    composer.current?.focus({
+                                      preventScroll: true,
+                                    });
+                                    if (canConfirmMulti)
+                                      void confirmMulti(item.id);
+                                    else void confirmPlan(item.id);
+                                  }}
+                                >
+                                  {item.draftVersion
+                                    ? '确认并执行'
+                                    : '确认执行'}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                          {item.result?.kind === 'multi' &&
+                            item.state === 'failed' &&
+                            saveStatus.state !== 'saved' && (
+                              <div className="space-y-2 border-t border-border/75 pt-3">
+                                <p className="type-body text-muted-foreground">
+                                  本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                                </p>
+                                <PreferenceSaveNotice />
+                              </div>
+                            )}
+                          {item.result?.title === '需要补充信息' &&
+                            item.id === turns.at(-1)?.id &&
+                            conversation.current.awaitingClarification &&
+                            item.state === 'ready' && (
+                              <div className="border-t border-border/75 pt-3">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    conversation.current.clear();
+                                    planning.current.clear();
+                                    setRestriction(planning.current.restricted);
+                                    updateTurns((items) =>
+                                      items.map((entry) =>
+                                        entry.id === item.id
+                                          ? {
+                                              ...entry,
+                                              state: 'cancelled',
+                                              note: '已取消补充信息，请重新描述需求。',
+                                            }
+                                          : entry,
+                                      ),
+                                    );
+                                    composer.current?.focus({
+                                      preventScroll: true,
+                                    });
+                                  }}
+                                >
+                                  取消补充
+                                </Button>
+                              </div>
+                            )}
+                          {item.state === 'unsaved' && <PreferenceSaveNotice />}
+                          {item.result && item.result.total > 100 && (
+                            <p className="type-meta text-muted-foreground">
+                              仅展示前 100 项，共 {item.result.total}{' '}
+                              项。请缩小查询范围。
+                            </p>
+                          )}
+                        </AiPlanDisclosure>
+                      </section>
+                    </li>
+                  );
+                })}
               </ol>
             </ScrollArea>
             {away && (
@@ -1983,7 +2277,7 @@ export function AiAssistant({
             )}
           </div>
           <form
-            className="ai-composer shrink-0 space-y-2 px-4 pt-3 pb-4 sm:px-8"
+            className="ai-composer shrink-0 space-y-1.5 border-t border-border/60 px-4 pt-2 pb-2.5 sm:px-6"
             onSubmit={(event) => {
               event.preventDefault();
               if (!composing.current) void ask();
@@ -1992,7 +2286,7 @@ export function AiAssistant({
             <Label htmlFor="ai-request" className="sr-only">
               管理请求
             </Label>
-            <InputGroup className="rounded-2xl bg-muted/20">
+            <InputGroup className="overflow-hidden rounded-xl bg-background/60 shadow-[inset_0_1px_2px_rgb(0_0_0/5%)] transition-[border-color,box-shadow] hover:border-foreground/20 dark:bg-input/25 dark:shadow-[inset_0_1px_2px_rgb(0_0_0/22%)] dark:hover:border-foreground/25">
               <InputGroupTextarea
                 ref={composer}
                 id="ai-request"
@@ -2000,8 +2294,8 @@ export function AiAssistant({
                 maxLength={1000}
                 disabled={!service}
                 aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
-                rows={2}
-                className="min-h-[min(4rem,20dvh)] max-h-[min(8rem,25dvh)] pr-14 [field-sizing:fixed]"
+                rows={1}
+                className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-3.5 pt-2 pb-1 [field-sizing:fixed]"
                 placeholder={
                   planMode
                     ? '讨论你的想法，或继续修改草案…'
@@ -2040,121 +2334,194 @@ export function AiAssistant({
                 }}
               />
               <InputGroupAddon
-                align="inline-end"
-                className="absolute right-2 bottom-2 p-0"
-                onClick={() => composer.current?.focus({ preventScroll: true })}
+                align="block-end"
+                className="justify-between gap-2 px-2.5 pt-1 pb-2"
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button')) return;
+                  composer.current?.focus({ preventScroll: true });
+                }}
               >
-                <span className="sr-only">
-                  {nativeWriting
-                    ? task?.action === 'multi'
-                      ? '正在逐项执行与核验'
-                      : '正在核对书签结果'
-                    : task?.action === 'execute'
-                      ? '正在执行…'
-                      : busy
-                        ? '正在处理…'
-                        : 'Shift+Enter 换行'}
-                </span>
-                {busy ? (
-                  <InputGroupButton
-                    type="button"
-                    size="icon-sm"
-                    className="rounded-full"
-                    variant="outline"
-                    title={
-                      nativeWriting
-                        ? '正在核验修改结果'
-                        : task?.action === 'execute'
-                          ? '取消执行'
-                          : '停止回复'
-                    }
-                    disabled={nativeWriting}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      cancel();
-                    }}
-                    aria-label={
-                      nativeWriting
-                        ? task?.action === 'multi'
-                          ? '正在逐项执行与核验'
-                          : '正在核对书签结果'
-                        : task?.action === 'execute'
-                          ? '取消执行'
-                          : '取消请求'
-                    }
-                  >
-                    <Square />
-                    <span className="sr-only">
-                      {nativeWriting
-                        ? '核对中'
-                        : task?.action === 'execute'
-                          ? '取消执行'
-                          : '取消请求'}
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {service?.discuss && (
+                    <div
+                      role="group"
+                      aria-label="对话模式"
+                      className="ai-mode-switch inline-flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={planMode}
+                        disabled={busy || restriction}
+                        title={
+                          restriction
+                            ? '当前仅规划模式，解除限制后可切换'
+                            : '多轮讨论并完善草案，确认后执行'
+                        }
+                        className={cn(
+                          'rounded-[6px] px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+                          planMode
+                            ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)] dark:bg-sidebar-accent'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                        onClick={() => {
+                          if (!planMode) switchMode();
+                        }}
+                      >
+                        Plan
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!planMode}
+                        disabled={busy || restriction}
+                        title={
+                          restriction
+                            ? '当前仅规划模式，解除限制后可切换'
+                            : '直接生成单次操作计划，确认后执行'
+                        }
+                        className={cn(
+                          'rounded-[6px] px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+                          !planMode
+                            ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)] dark:bg-sidebar-accent'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                        onClick={() => {
+                          if (planMode) switchMode();
+                        }}
+                      >
+                        单次操作
+                      </button>
+                    </div>
+                  )}
+                  {restriction && (
+                    <span className="rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground">
+                      只规划
                     </span>
-                  </InputGroupButton>
-                ) : (
-                  <InputGroupButton
-                    type="submit"
-                    size="icon-sm"
-                    className="rounded-full"
-                    aria-label={
-                      pending && !planMode ? '取消待确认并发送' : '发送请求'
-                    }
-                    title="发送（Enter）；Shift+Enter 换行"
-                    variant="default"
-                    disabled={!configured || !text.trim() || Boolean(h.error)}
-                  >
-                    <ArrowUp />
-                    <span className="sr-only">
-                      {pending && !planMode ? '取消待确认并发送' : '发送请求'}
-                    </span>
-                  </InputGroupButton>
-                )}
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="sr-only">
+                    {executionProtected
+                      ? executionStatus
+                      : task?.action === 'execute'
+                        ? '正在执行…'
+                        : busy
+                          ? '正在处理…'
+                          : 'Shift+Enter 换行'}
+                  </span>
+                  {busy ? (
+                    <InputGroupButton
+                      key="stop"
+                      type="button"
+                      size="sm"
+                      className="h-7 rounded-lg px-2.5 text-xs font-medium"
+                      variant={executionProtected ? 'secondary' : 'default'}
+                      title={
+                        executionProtected
+                          ? executionStatus
+                          : task?.action === 'execute'
+                            ? '取消执行'
+                            : '停止回复'
+                      }
+                      disabled={executionProtected}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        cancel();
+                      }}
+                      aria-label={
+                        executionProtected
+                          ? executionStatus
+                          : task?.action === 'execute'
+                            ? '取消执行'
+                            : '取消请求'
+                      }
+                    >
+                      {executionProtected ? (
+                        <Loader2
+                          aria-hidden="true"
+                          className="size-3.5 animate-spin motion-reduce:animate-none"
+                        />
+                      ) : (
+                        <Square
+                          aria-hidden="true"
+                          className="size-3 fill-current"
+                        />
+                      )}
+                      <span>{executionProtected ? '核验中' : '停止'}</span>
+                    </InputGroupButton>
+                  ) : (
+                    <InputGroupButton
+                      key="send"
+                      type="submit"
+                      size="icon-sm"
+                      className="size-7 rounded-lg"
+                      aria-label={
+                        pending && !planMode ? '取消待确认并发送' : '发送请求'
+                      }
+                      title="发送（Enter）；Shift+Enter 换行"
+                      variant="default"
+                      disabled={!configured || !text.trim() || Boolean(h.error)}
+                    >
+                      <ArrowUp className="size-4" />
+                      <span className="sr-only">
+                        {pending && !planMode ? '取消待确认并发送' : '发送请求'}
+                      </span>
+                    </InputGroupButton>
+                  )}
+                </div>
               </InputGroupAddon>
             </InputGroup>
             <div
               id={hintId}
-              className="space-y-1 text-xs text-muted-foreground"
+              className="ai-composer-hints flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground"
             >
-              {settingsHint && (
-                <div className="flex flex-wrap items-center gap-x-3">
-                  <p role="status">{settingsHint}</p>
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="min-h-6 h-auto p-0"
-                    disabled={nativeWriting}
-                    aria-describedby={pending ? `${hintId}-leave` : undefined}
-                    onClick={onRequestSettings}
-                  >
-                    前往 AI 设置
-                  </Button>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                {settingsHint ? (
+                  <>
+                    <p role="status">{settingsHint}</p>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto min-h-5 p-0 type-meta"
+                      disabled={executionProtected}
+                      aria-describedby={pending ? `${hintId}-leave` : undefined}
+                      onClick={onRequestSettings}
+                    >
+                      前往 AI 设置
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="ai-hint-full">
+                      {executionProtected
+                        ? `${executionStatus}，请稍候。`
+                        : busy
+                          ? '正在处理，请稍候。'
+                          : pending && !planMode
+                            ? '发送新请求将取消待确认计划。'
+                            : '消息发送至 DeepSeek，修改需确认。'}
+                    </p>
+                    <p className="ai-hint-compact">
+                      {busy ? '处理中…' : '发送至 DeepSeek，修改需确认。'}
+                    </p>
+                  </>
+                )}
+                {pending && (
+                  <p id={`${hintId}-leave`}>离开 AI 岛会取消待确认计划。</p>
+                )}
+              </div>
+              {(text.length >= 900 || inputNotice) && (
+                <div
+                  id={limitId}
+                  className="flex items-center gap-2 type-meta tabular-nums text-muted-foreground"
+                >
+                  <span>
+                    {text.length}/1000
+                    {text.length === 1000 ? ' · 已达上限' : ''}
+                  </span>
+                  {inputNotice && <p role="status">{inputNotice}</p>}
                 </div>
               )}
-              {pending && (
-                <p id={`${hintId}-leave`}>离开 AI 岛会取消待确认计划。</p>
-              )}
-              <p className="ai-hint-full">
-                {nativeWriting
-                  ? '正在执行并核验结果，请稍候。'
-                  : busy
-                    ? '正在处理，请稍候。'
-                    : pending && !planMode
-                      ? '发送新请求将取消待确认计划。'
-                      : '消息发送至 DeepSeek，修改需确认。'}
-              </p>
-              <p className="ai-hint-compact">
-                {busy ? '处理中…' : '发送至 DeepSeek，修改需确认。'}
-              </p>
             </div>
-            {(text.length >= 900 || inputNotice) && (
-              <div id={limitId} className="text-xs text-muted-foreground">
-                <span>
-                  {text.length}/1000{text.length === 1000 ? ' · 已达上限' : ''}
-                </span>
-                {inputNotice && <p role="status">{inputNotice}</p>}
-              </div>
-            )}
           </form>
         </div>
       </div>
