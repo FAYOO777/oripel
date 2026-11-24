@@ -50,7 +50,7 @@ export function helpers(driver) {
       role === 'button' &&
       ['切换到单次操作', '切换到 Plan 对话'].includes(label)
     ) {
-      await directClick('更多 AI 选项');
+      await directClick('更多 Pel 选项');
       return directClick(label, 'menuitem');
     }
     return directClick(label, role);
@@ -89,7 +89,7 @@ export function helpers(driver) {
   const legacy = async () => {
     if (
       await ev(() => {
-        const b = document.querySelector('button[aria-label="更多 AI 选项"]');
+        const b = document.querySelector('button[aria-label="更多 Pel 选项"]');
         return (
           !b ||
           b.disabled ||
@@ -99,7 +99,7 @@ export function helpers(driver) {
       })
     )
       return;
-    await directClick('更多 AI 选项');
+    await directClick('更多 Pel 选项');
     if (
       await ev(() =>
         [...document.querySelectorAll('[role="menuitem"]')].some(
@@ -228,7 +228,7 @@ export async function smoke(driver, output, record) {
     settingsOpenReturn: true,
     searchStateRetained: true,
   });
-  await click('AI 助手');
+  await click('Pel');
   await mode('ai');
   await h.legacy();
   await until(
@@ -252,7 +252,7 @@ export async function smoke(driver, output, record) {
     () =>
       ev(() =>
         Boolean(
-          document.querySelector('[aria-label="AI 对话"]')?.getClientRects()
+          document.querySelector('[aria-label="Pel 对话"]')?.getClientRects()
             .length,
         ),
       ),
@@ -261,7 +261,7 @@ export async function smoke(driver, output, record) {
   assert.equal(
     await ev(() =>
       Boolean(
-        document.querySelector('[aria-label="AI 对话"]')?.getClientRects()
+        document.querySelector('[aria-label="Pel 对话"]')?.getClientRects()
           .length,
       ),
     ),
@@ -278,7 +278,7 @@ export async function smoke(driver, output, record) {
     true,
   );
   await driver.screenshot(join(output, '03-ai-without-key.png'));
-  await click('前往 AI 设置');
+  await click('前往 Pel 设置');
   await mode('settings');
   await until(
     () =>
@@ -295,7 +295,7 @@ export async function smoke(driver, output, record) {
   );
   await driver.screenshot(join(output, '03-ai-settings.png'));
   await fill('#deepseek-key', 'fake-input-only');
-  await click('AI 助手');
+  await click('Pel');
   await mode('ai');
   assert.equal(
     await ev(() => document.querySelector('#ai-request').value),
@@ -339,7 +339,7 @@ export async function smoke(driver, output, record) {
     ),
     { value: 42 },
   );
-  await click('AI 助手');
+  await click('Pel');
   await mode('ai');
   await h.legacy();
   await until(
@@ -403,7 +403,7 @@ export async function smoke(driver, output, record) {
       () =>
         ev((count) => {
           const cards = [
-            ...document.querySelectorAll('[aria-label="AI 结果"]'),
+            ...document.querySelectorAll('[aria-label="Pel 结果"]'),
           ];
           const text = cards.at(-1)?.textContent || '';
           if (/请求失败|需要补充信息/.test(text)) throw Error(text);
@@ -419,7 +419,7 @@ export async function smoke(driver, output, record) {
     const fixture = multiFixture(count);
     await ask(fixture);
     const rendered = await ev(() => {
-      const card = [...document.querySelectorAll('[aria-label="AI 结果"]')].at(
+      const card = [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(
         -1,
       );
       return {
@@ -497,7 +497,7 @@ export async function smoke(driver, output, record) {
     ),
     { value: 42 },
   );
-  await click('AI 助手');
+  await click('Pel');
   await mode('ai');
   await h.legacy();
   await until(
@@ -605,7 +605,7 @@ export async function verifyRestart(
     ),
     { value: 42 },
   );
-  await h.click('AI 助手');
+  await h.click('Pel');
   await h.mode('ai');
   const stored = await h.native(`
     const data=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];

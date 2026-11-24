@@ -1,6 +1,6 @@
 # Oripel
 
-Oripel 是一个本地优先的浏览器新标签页扩展，把搜索、常用网站、原生书签和 AI 管理放在同一个起始页。目标浏览器为 Firefox／Zen 与 Chrome／Chromium。
+Oripel 是一个本地优先的浏览器新标签页扩展，把搜索、常用网站、原生书签和 Pel 对话放在同一个起始页。目标浏览器为 Firefox／Zen 与 Chrome／Chromium。
 
 项目内部代号是 **FFF Start**。导航岛默认显示 **Oripel**，标签页默认名为 **Oripel Tab**。当前可从源码构建和体验扩展，浏览器的扩展管理页仍显示 FFF Start。
 
@@ -9,10 +9,10 @@ Oripel 是一个本地优先的浏览器新标签页扩展，把搜索、常用�
 - **搜索**：使用 Google、Bing 或 DuckDuckGo，直接访问网址，或在本地查找网站和书签。可调整引擎顺序、默认引擎、打开方式和在线建议。
 - **网站与书签**：按分类整理常用网站，支持自定义图标和顺序。授权后可在扩展里管理浏览器原生书签。
 - **个性化**：切换主题，调整岛屿尺寸，自定义壁纸、欢迎语、标签页名称、favicon 和导航岛字标及颜色。
-- **DeepSeek AI 助手**：使用自己的 API Key，可查询本地内容、讨论草案并预览变更。当前支持网站、分类和单条原生书签的指定操作，以及受限的网站和分类多步计划。写入须经用户明确确认。
-- **数据与备份**：导出本地偏好、网站数据和相关图片，也可以预检备份文件。覆盖恢复尚未开放，原生书签、AI Key 和会话历史各自保存。
+- **Pel**：可查询本地内容、讨论草案并预览变更。当前支持网站、分类和单条原生书签的指定操作，以及受限的网站和分类多步计划，写入须经用户明确确认；由你自备 DeepSeek API Key 直连驱动。
+- **数据与备份**：导出本地偏好、网站数据和相关图片，也可以预检备份文件。覆盖恢复尚未开放，原生书签、API Key 和 Pel 会话历史各自保存。
 
-功能细节见 [搜索](packages/ui/SEARCH.md)、[导航与书签](packages/ui/NAVIGATION.md)、[网站与分类](packages/ui/CONTENT-MANAGEMENT.md)、[名称与图标](packages/ui/IDENTITY.md)、[AI 助手](packages/ui/AI.md)和[数据备份](packages/ui/BACKUPS.md)。
+功能细节见 [搜索](packages/ui/SEARCH.md)、[导航与书签](packages/ui/NAVIGATION.md)、[网站与分类](packages/ui/CONTENT-MANAGEMENT.md)、[名称与图标](packages/ui/IDENTITY.md)、[Pel](packages/ui/AI.md)和[数据备份](packages/ui/BACKUPS.md)。
 
 ## 从源码体验
 
@@ -33,7 +33,7 @@ pnpm --filter @fff/extension build:chromium
 
 ## 数据和网络
 
-网站、偏好、图片和 AI 会话记录优先保存在本机。原生书签由浏览器管理，扩展在用户授权后读取和操作。开启在线建议时，符合条件的查询会发送给对应引擎。使用 AI 时，扩展直连 DeepSeek，只传当前任务所需的数据。API Key 独立保存在扩展本机存储。传输范围与权限见[搜索说明](packages/ui/SEARCH.md)和 [AI 助手](packages/ui/AI.md)。
+网站、偏好、图片和 Pel 会话记录优先保存在本机。原生书签由浏览器管理，扩展在用户授权后读取和操作。开启在线建议时，符合条件的查询会发送给对应引擎。使用 Pel 时，扩展直连 DeepSeek，只传当前任务所需的数据。API Key 独立保存在扩展本机存储。传输范围与权限见[搜索说明](packages/ui/SEARCH.md)和 [Pel](packages/ui/AI.md)。
 
 ## 目录与职责
 

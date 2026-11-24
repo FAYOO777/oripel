@@ -58,7 +58,7 @@ export async function planningSuite(driver, scenario) {
   };
   const begin = async () => {
     await home();
-    await click('AI 助手');
+    await click('Pel');
     await mode('ai');
     await click('新建会话');
     await until(
@@ -98,7 +98,7 @@ export async function planningSuite(driver, scenario) {
         ev(
           (count) =>
             document.querySelectorAll('[data-ai-turn]').length === count + 1 &&
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               ?.dataset.aiState !== 'loading',
           count,
         ),
@@ -129,7 +129,7 @@ export async function planningSuite(driver, scenario) {
   const last = () =>
     ev(
       () =>
-        [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+        [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
           ?.textContent,
     );
   await scenario(
@@ -198,7 +198,7 @@ export async function planningSuite(driver, scenario) {
       });
       await noConfirm();
       assert.equal(await snapshot(), bytes);
-      await click('更多 AI 选项');
+      await click('更多 Pel 选项');
       assert.equal(
         await ev(() =>
           document
@@ -314,13 +314,13 @@ export async function planningSuite(driver, scenario) {
       await noConfirm();
       assert.equal(await snapshot(), bytes);
       await home();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await noConfirm();
       assert.equal(await snapshot(), bytes);
       await driver.reload();
       await h.ready();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await until(
         () =>
@@ -368,7 +368,7 @@ export async function planningSuite(driver, scenario) {
       assert.equal(
         await ev(
           () =>
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               .dataset.aiState,
         ),
         'failed',

@@ -6,7 +6,7 @@ const controls = (page: Page) =>
   page.locator(
     '[data-sidebar=sidebar] [data-slot=sidebar-footer] [data-mode-switch]',
   );
-const names = { home: '搜索', settings: '设置', ai: 'AI 助手' } as const;
+const names = { home: '搜索', settings: '设置', ai: 'Pel' } as const;
 type Mode = keyof typeof names;
 async function settled(page: Page, mode: Mode) {
   await expect(shell(page)).toHaveAttribute('data-mode', mode);
@@ -159,7 +159,7 @@ for (const reduced of [false, true])
     await button.focus();
     await page.keyboard.press('Tab');
     const focused = footer.getByRole('button', {
-      name: 'AI 助手',
+      name: 'Pel',
       exact: true,
     });
     await expect(focused).toBeFocused();
@@ -337,7 +337,7 @@ for (const theme of ['dark', 'light'] as const)
         expect(Math.abs(b.dx)).toBeLessThan(1);
         expect(Math.abs(b.dy)).toBeLessThan(1);
       }
-      for (const name of ['设置', 'AI 助手', '搜索']) {
+      for (const name of ['设置', 'Pel', '搜索']) {
         const button = footer.getByRole('button', { name, exact: true });
         await button.hover();
         await expect(
@@ -353,7 +353,7 @@ for (const theme of ['dark', 'light'] as const)
       await page.keyboard.press('Tab');
       await expect(buttons.nth(1)).toBeFocused();
       await expect(
-        page.getByRole('tooltip', { name: 'AI 助手', exact: true }),
+        page.getByRole('tooltip', { name: 'Pel', exact: true }),
       ).toBeVisible();
       await expect(buttons.nth(1)).not.toHaveCSS('box-shadow', 'none');
       await page.keyboard.press('Escape');

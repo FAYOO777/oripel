@@ -347,11 +347,11 @@ for (const [width, height] of [
     });
     if (width === 390) expect(scroll).toBeGreaterThan(0);
 
-    await nav(page, 'AI');
-    const ai = await measure('AI 设置内容');
+    await nav(page, 'Pel');
+    const ai = await measure('Pel 设置内容');
     expect(ai).toEqual(search);
     const aiBody = page
-      .getByRole('region', { name: 'AI 设置内容' })
+      .getByRole('region', { name: 'Pel 设置内容' })
       .locator('[data-settings-single-column]');
     const content = (await aiBody.locator(':scope > div').boundingBox())!;
     expect(content.width).toBe(ai.width);
@@ -394,7 +394,7 @@ for (const [width, height] of [
     expect(await searchViewport.evaluate((node) => node.scrollTop)).toBe(
       scroll,
     );
-    await nav(page, 'AI');
+    await nav(page, 'Pel');
     await expect(keyInput).toBeHidden();
     await replace.press('Enter');
     await expect(keyInput).toHaveValue('');
@@ -419,8 +419,8 @@ for (const [width, themeMode] of [
     });
     await mockAiSummary(page);
     await seed(page, { themeMode });
-    const assistant = page.getByRole('button', {
-      name: 'AI 助手',
+    const assistant = page.locator('[data-mode-switch]').getByRole('button', {
+      name: 'Pel',
       exact: true,
     });
     if (!(await assistant.isVisible()))
@@ -439,7 +439,7 @@ for (const [width, themeMode] of [
     await expect(composer).toBeFocused();
     const instance = await page.locator('[data-ai-assistant]').elementHandle();
     const shortcut = page.getByRole('button', {
-      name: '前往 AI 设置',
+      name: '前往 Pel 设置',
       exact: true,
     });
     await expect(shortcut).toBeVisible();
@@ -455,9 +455,9 @@ for (const [width, themeMode] of [
     );
     await composer.dispatchEvent('compositionend');
     await expect(
-      page.getByRole('heading', { name: 'AI', exact: true }),
+      page.getByRole('heading', { name: 'Pel', exact: true }),
     ).toBeFocused();
-    const area = page.getByRole('region', { name: 'AI 设置内容' });
+    const area = page.getByRole('region', { name: 'Pel 设置内容' });
     const field = area.getByLabel('DeepSeek API Key', { exact: true });
     await expect(area).toContainText('尚未保存 Key');
     await expect(area).not.toContainText('有效修改会自动保存');
@@ -477,7 +477,7 @@ for (const [width, themeMode] of [
     await expect(shortcut).toBeHidden();
     await settings(page);
     await expect(
-      page.getByRole('heading', { name: 'AI', exact: true }),
+      page.getByRole('heading', { name: 'Pel', exact: true }),
     ).toBeFocused();
     await deleteAiKey(page);
     await expect(area).toContainText('尚未保存 Key');
@@ -500,8 +500,8 @@ test('AI configuration summary distinguishes loading and failure from unconfigur
   await mockAiSummary(page, true);
   await seed(page);
   await settings(page);
-  await nav(page, 'AI');
-  const entry = page.getByRole('region', { name: 'AI 设置内容' });
+  await nav(page, 'Pel');
+  const entry = page.getByRole('region', { name: 'Pel 设置内容' });
   await expect(entry).toContainText('正在读取本地 API Key');
   await page.evaluate(() => {
     Reflect.set(window, 'summaryFailure', true);
@@ -576,16 +576,16 @@ test('completed wallpaper processing never claims preference persistence after a
 test('Web AI settings show the extension-only boundary', async ({ page }) => {
   await seed(page);
   await settings(page);
-  await nav(page, 'AI');
+  await nav(page, 'Pel');
   await expect(page.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
     'settings',
   );
   await expect(
     page
-      .getByRole('region', { name: 'AI 设置内容', exact: true })
+      .getByRole('region', { name: 'Pel 设置内容', exact: true })
       .getByText(
-        'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。',
+        'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。',
         { exact: true },
       ),
   ).toBeVisible();

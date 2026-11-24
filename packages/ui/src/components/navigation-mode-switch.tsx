@@ -4,7 +4,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 
 const modes = [
   { mode: 'settings', name: '设置', Icon: Settings2 },
-  { mode: 'ai', name: 'AI 助手', Icon: Sparkles },
+  { mode: 'ai', name: 'Pel', Icon: Sparkles },
   { mode: 'home', name: '搜索', Icon: Search },
 ] as const;
 

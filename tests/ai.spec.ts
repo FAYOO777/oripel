@@ -269,7 +269,7 @@ test('local AI queries and previews never mutate navigation; targets and URLs ar
       action: 'create_category',
       scope: 'categories',
       target: '',
-      name: 'AI',
+      name: 'Pel',
     }),
     navigation,
     [],
@@ -353,7 +353,10 @@ const historyListeners=new Set();window.addEventListener('storage',event=>{if(ev
   });
 }
 async function open(page: Page, planning = false) {
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
   await expect(page.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
     'ai',
@@ -369,7 +372,7 @@ async function open(page: Page, planning = false) {
   if (!planning) {
     await aiLegacy(page);
   }
-  return page.getByRole('region', { name: 'AI 管理', exact: true });
+  return page.getByRole('region', { name: 'Pel', exact: true });
 }
 async function save(page: Page, planning = false) {
   const area = await openAiSettings(page);
@@ -482,7 +485,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
   await page.getByRole('button', { name: '测试连接' }).click();
   await expect(
     page
-      .getByRole('region', { name: 'AI 设置内容', exact: true })
+      .getByRole('region', { name: 'Pel 设置内容', exact: true })
       .getByText('连接成功，结构化响应可用。', { exact: true }),
   ).toBeVisible();
   await openAiFromSettings(page);
@@ -492,12 +495,12 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
     PREFERENCES_KEY,
   );
   await ask(page, 'GitHub在哪个分类');
-  await expect(page.getByRole('region', { name: 'AI 对话' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Pel 对话' })).toContainText(
     'GitHub · 工作',
   );
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('region', { name: 'AI 对话' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Pel 对话' })).toContainText(
     'GitHub · 工作',
   );
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -509,7 +512,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
     name: 'AI工具',
   });
   await ask(page, '新建AI工具分类');
-  await expect(page.getByRole('region', { name: 'AI 对话' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Pel 对话' })).toContainText(
     '尚未执行',
   );
   expect(
@@ -561,7 +564,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.keyboard.press('Escape');
     await pending!.fulfill({ json: completion(intent()) });
     await expect(
-      page.getByRole('region', { name: 'AI 管理', exact: true }),
+      page.getByRole('region', { name: 'Pel', exact: true }),
     ).toBeHidden();
     await expect(page.locator('input[name=q]')).toBeVisible();
     expect(
@@ -572,14 +575,14 @@ for (const theme of ['dark', 'light'] as const) {
       .click();
     await open(page);
     await expect(
-      page.getByRole('region', { name: 'AI 对话' }),
+      page.getByRole('region', { name: 'Pel 对话' }),
     ).not.toContainText('本地查询');
     await expect(page.getByLabel('管理请求')).toHaveValue('');
     await page.screenshot({
       path: `.output/ai/narrow-${theme}-${test.info().project.name}.png`,
     });
     await expect(
-      page.getByRole('region', { name: 'AI 管理', exact: true }),
+      page.getByRole('region', { name: 'Pel', exact: true }),
     ).toHaveCSS(
       'color',
       theme === 'dark' ? 'oklch(0.985 0 0)' : 'oklch(0.145 0 0)',
@@ -772,10 +775,10 @@ for (const item of actionCases) {
     await expect(confirm).toBeEnabled();
     expect(await persistedNavigation(page)).toEqual(before);
     if (item.label === 'edit_site') {
-      await expect(page.getByLabel('AI 结果').last()).toContainText(
+      await expect(page.getByLabel('Pel 结果').last()).toContainText(
         '原网址：https://github.com',
       );
-      await expect(page.getByLabel('AI 结果').last()).toContainText(
+      await expect(page.getByLabel('Pel 结果').last()).toContainText(
         'GitHub → GitHub 工作台',
       );
     }
@@ -784,7 +787,7 @@ for (const item of actionCases) {
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
     });
-    await expect(page.getByLabel('AI 结果').last()).toContainText(
+    await expect(page.getByLabel('Pel 结果').last()).toContainText(
       '执行成功，修改已保存。',
     );
     const after = await persistedNavigation(page);
@@ -846,7 +849,7 @@ test('cancel and explicit superseding discard confirmation without writes', asyn
   const before = await persistedNavigation(page);
   await ask(page, '新建测试分类');
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('已取消');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('已取消');
   await expect(
     page.getByRole('button', { name: '确认执行', exact: true }),
   ).toHaveCount(0);
@@ -858,7 +861,7 @@ test('cancel and explicit superseding discard confirmation without writes', asyn
   await expect(
     page.getByRole('button', { name: '确认执行', exact: true }),
   ).toBeEnabled();
-  const old = page.getByLabel('AI 结果').last();
+  const old = page.getByLabel('Pel 结果').last();
   const oldId = await old.locator('..').getAttribute('data-ai-turn');
   await page
     .getByRole('button', { name: '取消待确认并发送', exact: true })
@@ -866,8 +869,8 @@ test('cancel and explicit superseding discard confirmation without writes', asyn
   await expect(page.locator(`[data-ai-turn="${oldId}"]`)).toContainText(
     '已取消',
   );
-  await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
-  await expect(page.getByLabel('AI 结果')).toHaveCount(3);
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('尚未执行');
+  await expect(page.getByLabel('Pel 结果')).toHaveCount(3);
   expect(await persistedNavigation(page)).toEqual(before);
 });
 
@@ -885,7 +888,7 @@ test('cross-tab updates invalidate a visible AI plan and execution rechecks fres
     value.navigation.catalog.sites[0].name = 'Changed elsewhere';
     localStorage.setItem(key, JSON.stringify(value));
   }, PREFERENCES_KEY);
-  await expect(page.getByLabel('AI 结果').last()).toContainText('已过期');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('已过期');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
   const after = await persistedNavigation(page);
   expect(after.catalog.sites[0].name).toBe('Changed elsewhere');
@@ -911,16 +914,18 @@ test('save failure is never success, cannot repeat confirmation, and uses explic
     });
   }, PREFERENCES_KEY);
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('保存失败');
-  await expect(page.getByLabel('AI 结果').last()).not.toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('保存失败');
+  await expect(page.getByLabel('Pel 结果').last()).not.toContainText(
+    '执行成功',
+  );
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   expect(await persistedNavigation(page)).toEqual(before);
   await page.evaluate(() => Reflect.get(window, 'restoreAiStorage')());
   await page
-    .getByRole('region', { name: 'AI 管理', exact: true })
+    .getByRole('region', { name: 'Pel', exact: true })
     .getByRole('button', { name: '重试保存' })
     .click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '修改已通过重试保存',
   );
   expect(
@@ -928,7 +933,7 @@ test('save failure is never success, cannot repeat confirmation, and uses explic
       (category: { name: string }) => category.name === '测试分类',
     ),
   ).toHaveLength(1);
-  const recovered = page.getByLabel('AI 结果').first();
+  const recovered = page.getByLabel('Pel 结果').first();
   await page.route('https://api.deepseek.com/**', (route) =>
     route.fulfill({
       json: completion(
@@ -942,7 +947,7 @@ test('save failure is never success, cannot repeat confirmation, and uses explic
     }),
   );
   await ask(page, '新建后续分类');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('尚未执行');
   await page.evaluate((key) => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (name, value) {
@@ -952,7 +957,7 @@ test('save failure is never success, cannot repeat confirmation, and uses explic
     };
   }, PREFERENCES_KEY);
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('保存失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('保存失败');
   await expect(recovered).toContainText('修改已通过重试保存');
   await expect(recovered).not.toContainText('保存失败');
   await expect(recovered.getByRole('button')).toHaveCount(0);
@@ -982,7 +987,7 @@ test('queued execution can be cancelled and freshly re-read targets are checked 
   await page.getByRole('button', { name: '确认执行' }).click();
   await page.getByRole('button', { name: '取消执行' }).click();
   await page.evaluate(() => Reflect.get(window, 'releaseAiLock')());
-  await expect(page.getByLabel('AI 结果').last()).toContainText('已取消');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('已取消');
   expect(await persistedNavigation(page)).toEqual(before);
   await ask(page, '新建测试分类');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
@@ -993,7 +998,7 @@ test('queued execution can be cancelled and freshly re-read targets are checked 
     localStorage.setItem(key, JSON.stringify(value));
   }, PREFERENCES_KEY);
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行失败');
   expect(
     (await persistedNavigation(page)).catalog.categories.some(
       (category: { name: string }) => category.name === '测试分类',
@@ -1034,12 +1039,14 @@ test('two confirmed AI plans across tabs serialize and never create duplicate ca
     ),
   );
   for (const target of [page, other])
-    await expect(target.getByLabel('AI 结果')).toContainText('正在执行');
+    await expect(target.getByLabel('Pel 结果')).toContainText('正在执行');
   await page.evaluate(() => Reflect.get(window, 'releaseAiLock')());
   await expect
     .poll(async () => {
       const results = await Promise.all(
-        [page, other].map((target) => target.getByLabel('AI 结果').innerText()),
+        [page, other].map((target) =>
+          target.getByLabel('Pel 结果').innerText(),
+        ),
       );
       return (
         results.filter((result) => result.includes('执行成功')).length === 1 &&
@@ -1137,7 +1144,7 @@ test('chat keeps independent turns and handles Enter, Shift+Enter and compositio
   await input.press('Shift+Enter');
   await expect(input).toHaveValue('第一条独立请求\n');
   await input.press('Enter');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
@@ -1145,8 +1152,8 @@ test('chat keeps independent turns and handles Enter, Shift+Enter and compositio
   await expect(input).toBeFocused();
   await input.fill('第二条独立请求');
   await input.press('Enter');
-  await expect(page.getByLabel('AI 结果')).toHaveCount(2);
-  await expect(page.getByLabel('AI 结果').last()).toContainText('GitHub');
+  await expect(page.getByLabel('Pel 结果')).toHaveCount(2);
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('GitHub');
   await expect(page.getByLabel('用户消息')).toHaveText([
     '你：第一条独立请求',
     '你：第二条独立请求',
@@ -1159,18 +1166,18 @@ test('chat keeps independent turns and handles Enter, Shift+Enter and compositio
     );
     expect(JSON.stringify(body)).not.toContain(secret);
   }
-  await expect(page.getByRole('region', { name: 'AI 对话' })).not.toContainText(
-    '连接成功',
-  );
-  await expect(page.getByRole('region', { name: 'AI 对话' })).not.toContainText(
-    secret,
-  );
   await expect(
-    page.getByRole('region', { name: 'AI 设置内容', exact: true }),
+    page.getByRole('region', { name: 'Pel 对话' }),
+  ).not.toContainText('连接成功');
+  await expect(
+    page.getByRole('region', { name: 'Pel 对话' }),
+  ).not.toContainText(secret);
+  await expect(
+    page.getByRole('region', { name: 'Pel 设置内容', exact: true }),
   ).toHaveCount(0);
   await expect(
     page
-      .getByRole('region', { name: 'AI 管理', exact: true })
+      .getByRole('region', { name: 'Pel', exact: true })
       .locator('#deepseek-key'),
   ).toHaveCount(0);
   await page.screenshot({
@@ -1251,21 +1258,21 @@ test('chat cancellation keeps the next draft, ignores late results and hides rej
   await page.getByLabel('管理请求').press('Enter');
   await expect(page.getByLabel('用户消息')).toHaveCount(1);
   await expect(
-    page.getByRole('button', { name: '更多 AI 选项', exact: true }),
+    page.getByRole('button', { name: '更多 Pel 选项', exact: true }),
   ).toBeDisabled();
   await page.getByRole('button', { name: '取消请求', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('请求已取消');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('请求已取消');
   await expect(page.getByLabel('管理请求')).toHaveValue('保留下一条草稿');
   await request!.fulfill({ json: completion(intent()) });
   await ask(page, `不要发送 ${secret}`);
-  await expect(page.getByLabel('AI 结果').last()).toContainText('请勿');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('请勿');
   await expect(page.getByLabel('用户消息').last()).toContainText(
     '敏感请求已隐藏',
   );
-  await expect(page.getByRole('region', { name: 'AI 对话' })).not.toContainText(
-    secret,
-  );
-  await expect(page.getByLabel('AI 结果').first()).not.toContainText('GitHub');
+  await expect(
+    page.getByRole('region', { name: 'Pel 对话' }),
+  ).not.toContainText(secret);
+  await expect(page.getByLabel('Pel 结果').first()).not.toContainText('GitHub');
   await returnToSearch(page);
   await open(page);
   await expect(page.getByLabel('用户消息')).toHaveCount(0);
@@ -1283,13 +1290,13 @@ test('chat follows the bottom, preserves manual reading and only scrolls its own
   await page.goto('/');
   await open(page);
   await save(page);
-  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+  const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
   const distance = () =>
     area.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop);
   const pageScroll = await page.evaluate(() => window.scrollY);
   for (let i = 0; i < 5; i++) {
     await ask(page, `独立查询 ${i}`);
-    await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+    await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
       'data-ai-state',
       'ready',
     );
@@ -1303,7 +1310,7 @@ test('chat follows the bottom, preserves manual reading and only scrolls its own
   });
   await expect(page.getByRole('button', { name: '查看最新' })).toBeVisible();
   await ask(page, '阅读上方时的新请求');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
@@ -1342,7 +1349,7 @@ for (const theme of ['dark', 'light'])
     await open(page);
     await save(page);
     await ask(page, '查询 GitHub');
-    await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+    await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
       'data-ai-state',
       'ready',
     );
@@ -1367,7 +1374,7 @@ for (const theme of ['dark', 'light'])
     ).toBe(390);
     expect(
       await page
-        .getByRole('region', { name: 'AI 对话' })
+        .getByRole('region', { name: 'Pel 对话' })
         .evaluate((n) => n.clientHeight),
     ).toBeGreaterThan(40);
     await page.screenshot({
@@ -1406,7 +1413,7 @@ test('polish keeps focus after card actions and rejects blank or repeated sends'
   await ask(page, '新建焦点测试分类');
   await page.getByRole('button', { name: '确认执行' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
   await expect(input).toBeFocused();
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
 });
@@ -1434,14 +1441,14 @@ test('polish restores configuration focus without stealing it and reports cancel
   await page.keyboard.press('Enter');
   await expect(testButton).toBeFocused();
   await expect(
-    page.getByRole('region', { name: 'AI 设置内容', exact: true }),
+    page.getByRole('region', { name: 'Pel 设置内容', exact: true }),
   ).toContainText('连接测试已取消');
   await pending!.fulfill({ json: completion(intent()) });
   pending = undefined;
   await testButton.click();
   await expect.poll(() => Boolean(pending)).toBe(true);
   const configArea = page.getByRole('region', {
-    name: 'AI 设置内容',
+    name: 'Pel 设置内容',
     exact: true,
   });
   const details = page.getByRole('button', { name: '查看详情' });
@@ -1551,7 +1558,7 @@ test('history restores readonly after close and refresh; sessions can be deleted
   await aiMenuAction(page, '新建会话');
   await expect(page.getByLabel('管理请求')).toBeVisible();
   await ask(page, '历史查询 GitHub');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
@@ -1672,7 +1679,7 @@ test('history keeps business success separate from history failure and restores 
     };
   }, PREFERENCES_KEY);
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
   await expect(page.getByRole('alert').first()).toContainText('历史未保存');
   const before = await page.evaluate(
     (key) => localStorage.getItem(key),
@@ -1695,7 +1702,7 @@ test('history keeps business success separate from history failure and restores 
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   await aiMenuAction(page, '新建会话');
   await ask(page, '再次新建追溯分类');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('失败');
   await showHistory(page);
   await expect(page.getByRole('button', { name: /^会话选项：/ })).toHaveCount(
     2,
@@ -1747,21 +1754,21 @@ test('context UI references only the live session, confirms edits and never revi
   await save(page);
   await aiMenuAction(page, '新建会话');
   await ask(page, '找到GitHub网站');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
   await ask(page, '把它改名为工作台');
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     'GitHub → 工作台',
   );
   expect(payloads[0]!.messages).toHaveLength(2);
   expect(payloads[1]!.messages).toHaveLength(3);
   expect(payloads[1]!.messages[1]!.content).not.toContain('GitHub');
   await page.getByRole('button', { name: '确认执行', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
   await ask(page, '找到刚才那个网站');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('工作台');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('工作台');
   await returnToSearch(page);
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
@@ -1770,7 +1777,9 @@ test('context UI references only the live session, confirms edits and never revi
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   await aiMenuAction(page, '新建会话');
   await ask(page, '把它删除');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('需要补充信息');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '需要补充信息',
+  );
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   expect(payloads.at(-1)!.messages[1]!.content).not.toContain('工作台');
   expect((await persistedNavigation(page)).catalog.sites[0].name).toBe(
@@ -1832,10 +1841,10 @@ test('context UI supplements a duplicate target without replacing the original o
   await open(page);
   await save(page);
   await ask(page, '将GitHub改名为工作台');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('重名');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('重名');
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   await ask(page, '日常分类里的');
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '来源分类：日常',
   );
   expect(payloads[1]!.messages[1]!.content).toContain('"action":"edit_site"');
@@ -1843,7 +1852,7 @@ test('context UI supplements a duplicate target without replacing the original o
     'https://github.com/other',
   );
   await page.getByRole('button', { name: '确认执行', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
   const after = await persistedNavigation(page);
   expect(
     after.catalog.sites.find((s: { id: string }) => s.id === 'gh').name,
@@ -1858,9 +1867,9 @@ test('context UI supplements a duplicate target without replacing the original o
   ).toBeVisible();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await ask(page, '将Missing改名为工作台');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('不存在');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('不存在');
   await page.getByRole('button', { name: '取消补充', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '已取消补充信息',
   );
   await expect(
@@ -1975,13 +1984,13 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await save(page);
   await aiMenuAction(page, '新建会话');
   await ask(page, '找到GitHub网站');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
   const before = await persistedNavigation(page);
   await ask(page, multiRequest);
-  const card = page.getByLabel('AI 结果').last();
+  const card = page.getByLabel('Pel 结果').last();
   await expect(card).toContainText('多步骤计划 · 3 项');
   await expect(card).toContainText('计划预览 · 尚未执行');
   await expect(
@@ -1997,7 +2006,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
     await page.evaluate(() => Reflect.get(window, 'aiBookmarkWrites') || 0),
   ).toBe(0);
   await ask(page, '把它改名为工作台');
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '目标网站：GitHub',
   );
   await page.getByRole('button', { name: '取消', exact: true }).click();
@@ -2039,11 +2048,11 @@ test('multi UI rejects incomplete and mixed unsupported responses without displa
   await save(page);
   const before = await persistedNavigation(page);
   await ask(page, multiRequest);
-  await expect(page.getByLabel('AI 结果').last()).toContainText('请求失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('请求失败');
   await expect(page.getByRole('list', { name: '多步骤计划' })).toHaveCount(0);
   response = multiResult();
   await ask(page, multiRequest + '，然后删除空分类');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('不支持');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('不支持');
   await expect(page.getByRole('button', { name: '确认执行' })).toHaveCount(0);
   expect(await persistedNavigation(page)).toEqual(before);
 });
@@ -2065,10 +2074,12 @@ for (const theme of ['dark', 'light'] as const)
     await save(page);
     const input = page.locator('#ai-request');
     await ask(page, multiRequest);
-    await expect(page.getByLabel('AI 结果').last()).toContainText('多步骤计划');
+    await expect(page.getByLabel('Pel 结果').last()).toContainText(
+      '多步骤计划',
+    );
     await expect(input).toBeInViewport();
     await expect(
-      page.getByRole('region', { name: 'AI 管理', exact: true }),
+      page.getByRole('region', { name: 'Pel', exact: true }),
     ).toHaveCSS(
       'color',
       theme === 'dark' ? 'oklch(0.985 0 0)' : 'oklch(0.145 0 0)',
@@ -2169,11 +2180,11 @@ for (const theme of ['dark', 'light'])
     await input.press('Shift+Enter');
     expect(await input.inputValue()).toContain('\n');
     await input.press('Enter');
-    await expect(page.getByLabel('AI 结果').last()).toContainText(
+    await expect(page.getByLabel('Pel 结果').last()).toContainText(
       '可以继续讨论',
     );
     await expect(input).toBeFocused();
-    const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+    const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
     await expect
       .poll(() =>
         area.evaluate((n) => n.scrollHeight - n.clientHeight - n.scrollTop),
@@ -2184,8 +2195,8 @@ for (const theme of ['dark', 'light'])
     });
     await expect(page.getByRole('button', { name: '查看最新' })).toBeVisible();
     await ask(page, '继续讨论，不执行');
-    await expect(page.getByLabel('AI 结果')).toHaveCount(2);
-    await expect(page.getByLabel('AI 结果').last()).toContainText(
+    await expect(page.getByLabel('Pel 结果')).toHaveCount(2);
+    await expect(page.getByLabel('Pel 结果').last()).toContainText(
       '可以继续讨论',
     );
     expect(await area.evaluate((n) => n.scrollTop)).toBe(0);
@@ -2195,7 +2206,7 @@ for (const theme of ['dark', 'light'])
     const shell = await page.getByTestId('primary-island').boundingBox();
     for (const control of [
       input,
-      page.getByRole('button', { name: '更多 AI 选项' }),
+      page.getByRole('button', { name: '更多 Pel 选项' }),
       page.getByRole('button', { name: '发送请求', exact: true }),
     ]) {
       const box = await control.boundingBox();
@@ -2289,12 +2300,12 @@ for (const theme of ['dark', 'light'])
     ).toBe(before);
     draft = null;
     await ask(page, '执行吧，确认。');
-    await expect(page.getByLabel('AI 结果')).toHaveCount(2);
-    await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+    await expect(page.getByLabel('Pel 结果')).toHaveCount(2);
+    await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
       'data-ai-state',
       'ready',
     );
-    await expect(page.getByLabel('AI 结果').last()).toContainText(
+    await expect(page.getByLabel('Pel 结果').last()).toContainText(
       '请核对最终计划。',
     );
     await expect(confirm).toBeEnabled();
@@ -2322,7 +2333,7 @@ for (const theme of ['dark', 'light'])
       path: `.output/plan-execution/narrow-${theme}-${test.info().project.name}.png`,
     });
     await confirm.press('Enter');
-    await expect(page.getByLabel('AI 结果').first()).toHaveAttribute(
+    await expect(page.getByLabel('Pel 结果').first()).toHaveAttribute(
       'data-ai-state',
       'saved',
     );
@@ -2372,9 +2383,9 @@ test('chat polish menu and examples preserve draft, focus and zero writes', asyn
   await expect(page.getByLabel('管理请求')).toBeFocused();
   expect(requests).toBe(0);
   await expect(
-    page.getByRole('region', { name: 'AI 对话', exact: true }),
+    page.getByRole('region', { name: 'Pel 对话', exact: true }),
   ).not.toContainText('8KiB');
-  const more = page.getByRole('button', { name: '更多 AI 选项', exact: true });
+  const more = page.getByRole('button', { name: '更多 Pel 选项', exact: true });
   await more.focus();
   await more.press('Enter');
   await expect(
@@ -2481,9 +2492,11 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   ).toBeEnabled();
   value = result('当前草案分类');
   await ask(page, '改为当前草案分类');
-  await expect(page.getByLabel('AI 结果')).toHaveCount(2);
-  await expect(page.getByLabel('AI 结果').last()).toContainText('当前草案分类');
-  const old = page.getByLabel('AI 结果').first();
+  await expect(page.getByLabel('Pel 结果')).toHaveCount(2);
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '当前草案分类',
+  );
+  const old = page.getByLabel('Pel 结果').first();
   const reveal = old.getByRole('button');
   await expect(reveal).toHaveAttribute('aria-expanded', 'false');
   expect((await reveal.boundingBox())!.height).toBeGreaterThanOrEqual(24);
@@ -2491,7 +2504,7 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   await page.screenshot({
     path: `.output/chat-polish/plan-${test.info().project.name}.png`,
   });
-  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+  const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
   const reading = await area.evaluate((n) => n.scrollTop);
   await reveal.click();
   await expect.poll(() => area.evaluate((n) => n.scrollTop)).toBe(reading);
@@ -2511,20 +2524,22 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   ).toBe(before);
   value = { message: '当然，可以继续聊整理方式。', draft: null, query: null };
   await ask(page, '先聊一下');
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '当然，可以继续聊整理方式。',
   );
   await expect(
-    page.getByLabel('AI 结果').last().getByRole('heading'),
+    page.getByLabel('Pel 结果').last().getByRole('heading'),
   ).toHaveCount(0);
-  await expect(page.getByLabel('AI 结果').last()).not.toContainText('讨论回复');
+  await expect(page.getByLabel('Pel 结果').last()).not.toContainText(
+    '讨论回复',
+  );
   value = {
     ...result(''),
     message: '步骤 1：先讨论分类名称。',
     draft: { ...result('').draft, status: 'needs_info', missing: ['分类名称'] },
   };
   await ask(page, '名称还没想好');
-  await expect(page.getByLabel('AI 结果').last()).toContainText(
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '步骤 1：先讨论分类名称。',
   );
   await expect(
@@ -2569,7 +2584,7 @@ for (const theme of ['dark', 'light'])
       await save(page, true);
       await aiMenuAction(page, '新建会话');
       await expect(page.getByLabel('管理请求')).toBeVisible();
-      const title = page.getByRole('heading', { name: 'AI 管理', exact: true });
+      const title = page.getByRole('heading', { name: 'Pel', exact: true });
       expect(await title.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(
         true,
       );
@@ -2583,14 +2598,14 @@ for (const theme of ['dark', 'light'])
       ).toBeVisible();
       const before = await page.getByTestId('primary-island').boundingBox();
       await page
-        .getByRole('button', { name: '更多 AI 选项', exact: true })
+        .getByRole('button', { name: '更多 Pel 选项', exact: true })
         .click();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('menu')).toBeHidden();
       await expect(
         page
-          .getByRole('region', { name: 'AI 对话', exact: true })
-          .getByRole('heading', { name: '想怎么整理你的网站？' }),
+          .getByRole('region', { name: 'Pel 对话', exact: true })
+          .getByRole('heading', { name: '想整理什么？' }),
       ).toBeInViewport();
       expect(await page.getByTestId('primary-island').boundingBox()).toEqual(
         before,
@@ -2675,7 +2690,7 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
     assistant.getByRole('button', { name: '发送请求' }),
   ).toBeDisabled();
   await expect(
-    assistant.getByRole('button', { name: '前往 AI 设置' }),
+    assistant.getByRole('button', { name: '前往 Pel 设置' }),
   ).toBeVisible();
   const area = await openAiSettings(page);
   const key = area.getByLabel('DeepSeek API Key');
@@ -2711,7 +2726,7 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
     path: info.outputPath('plan-pending.png'),
   });
   await confirm.click();
-  await expect(assistant.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(assistant.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'saved',
   );
@@ -2728,13 +2743,13 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   await page.reload();
   await open(page, true);
   await expect(
-    assistant.getByRole('button', { name: '前往 AI 设置' }),
+    assistant.getByRole('button', { name: '前往 Pel 设置' }),
   ).toHaveCount(0);
   await expect(
     assistant.getByRole('button', { name: '确认并执行' }),
   ).toHaveCount(0);
   await ask(page, '接着讨论我的网站');
-  await expect(assistant.getByLabel('AI 结果').last()).toContainText(
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
     '可以继续整理。',
   );
   expect(calls.at(-1)).toBe('discuss_navigation');
@@ -2747,7 +2762,7 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   await expect(singleMode).toBeChecked();
   await expect(composer).toHaveValue('GitHub在哪个分类');
   await assistant.getByRole('button', { name: '发送请求' }).click();
-  await expect(assistant.getByLabel('AI 结果').last()).toContainText(
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
     'GitHub · 工作',
   );
   expect(calls.at(-1)).toBe('interpret_navigation');
@@ -2777,7 +2792,7 @@ test('AI single write keeps its verified result while history persistence finish
   await page.evaluate(() => Reflect.set(window, 'holdVerifiedHistory', true));
   await ask(page, '新建保存核验分类');
   await page.getByRole('button', { name: '确认执行', exact: true }).click();
-  const result = page.getByLabel('AI 结果').last();
+  const result = page.getByLabel('Pel 结果').last();
   await expect(result).toHaveAttribute('data-ai-state', 'saved');
   await expect
     .poll(() =>
@@ -2837,7 +2852,7 @@ test('AI layout keeps config actions and failed connection feedback visible', as
   await open(page, true);
   await save(page, true);
   await openAiSettings(page);
-  const area = page.getByRole('region', { name: 'AI 设置内容', exact: true });
+  const area = page.getByRole('region', { name: 'Pel 设置内容', exact: true });
   const testButton = page.getByRole('button', {
     name: '测试连接',
     exact: true,
@@ -2933,8 +2948,8 @@ test('AI layout reviews new long plans without stealing manual reading and resto
     PREFERENCES_KEY,
   );
   await ask(page, '规划三个布局核对分类');
-  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
-  const card = page.getByLabel('AI 结果').last();
+  const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
+  const card = page.getByLabel('Pel 结果').last();
   await expect(card).toHaveAttribute('data-ai-state', 'pending');
   const bounds = (await area.boundingBox())!;
   const version = (await card.locator('[data-draft-version]').boundingBox())!;
@@ -2948,7 +2963,7 @@ test('AI layout reviews new long plans without stealing manual reading and resto
   await expect.poll(() => area.evaluate((n) => n.scrollTop)).toBe(0);
   value = layoutDraft(2);
   await ask(page, '改为两个布局核对分类');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'pending',
   );
@@ -2979,7 +2994,7 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await open(page, true);
   await save(page, true);
   await aiMenuAction(page, '新建会话');
-  const area = page.getByRole('region', { name: 'AI 对话', exact: true });
+  const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
   expect(await area.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
   await showHistory(page);
   await expect(
@@ -3041,7 +3056,7 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
   await save(page, true);
   await aiMenuAction(page, '新建会话');
   await ask(page, `在工作分类新增 Example Test，网址 ${url}`);
-  await expect(page.getByLabel('AI 结果').last()).toContainText(url);
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(url);
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toBeEnabled();
@@ -3072,10 +3087,12 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
   expect(form.y + form.height).toBeLessThanOrEqual(root.y + root.height + 1);
   expect(
     await page
-      .getByRole('heading', { name: 'AI 管理', exact: true })
+      .getByRole('heading', { name: 'Pel', exact: true })
       .evaluate((n) => n.scrollWidth <= n.clientWidth),
   ).toBe(true);
-  await page.getByRole('button', { name: '更多 AI 选项', exact: true }).click();
+  await page
+    .getByRole('button', { name: '更多 Pel 选项', exact: true })
+    .click();
   await expect(
     page.getByRole('menuitem', { name: '新建会话', exact: true }),
   ).toBeVisible();
@@ -3126,7 +3143,9 @@ test('chat sidebar continues the same history without reviving old cards or uplo
     draft: null,
   };
   await ask(page, '先解释一下，不要修改');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('可以继续讨论');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '可以继续讨论',
+  );
   const sessions = await page.evaluate(
     () => JSON.parse(localStorage.getItem('test-only-history')!).sessions,
   );
@@ -3196,9 +3215,11 @@ test('AI settings shortcut handles provider authentication, warns before leaving
   await expect(confirm).toBeEnabled();
   outcome = 'network';
   await ask(page, '继续讨论分类');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('网络连接失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '网络连接失败',
+  );
   const shortcut = page.getByRole('button', {
-    name: '前往 AI 设置',
+    name: '前往 Pel 设置',
     exact: true,
   });
   await expect(shortcut).toBeHidden();
@@ -3206,7 +3227,7 @@ test('AI settings shortcut handles provider authentication, warns before leaving
   await ask(page, '再讨论一下分类');
   await expect(shortcut).toBeVisible();
   await expect(shortcut).toHaveAccessibleDescription(
-    '离开 AI 岛会取消待确认计划。',
+    '离开 Pel 会取消待确认计划。',
   );
   await expect(confirm).toBeEnabled();
   const draft = page.getByLabel('管理请求', { exact: true });
@@ -3238,7 +3259,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   const replace = area.getByRole('button', { name: '更换 Key' });
   await open(other);
   const shortcut = other.getByRole('button', {
-    name: '前往 AI 设置',
+    name: '前往 Pel 设置',
     exact: true,
   });
   await expect(shortcut).toBeVisible();
@@ -3354,7 +3375,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   await saveKey.click();
   await expect(area).not.toContainText('连接成功');
   await expect(field).toBeHidden();
-  await expect(other.getByLabel('AI 结果').last()).toContainText(
+  await expect(other.getByLabel('Pel 结果').last()).toContainText(
     'API Key 已变化',
   );
   await expect(confirm).toHaveCount(0);
@@ -3364,7 +3385,7 @@ test('AI settings sync Key replacement and removal across tabs and invalidate an
   await deleteAiKey(page);
   await expect(area).toContainText('尚未保存 Key');
   await expect(shortcut).toBeVisible();
-  await expect(other.getByLabel('AI 结果').last()).toContainText(
+  await expect(other.getByLabel('Pel 结果').last()).toContainText(
     'API Key 已变化',
   );
   await heldRequest!.fulfill({ json: completion(intent()) });
@@ -3437,7 +3458,7 @@ test('AI session preference syncs and applies only to initial and explicitly new
     return route.fulfill({ json });
   });
   await ask(page, '查询现有网站');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
@@ -3448,7 +3469,7 @@ test('AI session preference syncs and applies only to initial and explicitly new
   await draft.fill('当前草稿');
   await expect(draft).toHaveValue('当前草稿');
   await ask(page, '继续查询网站');
-  await expect(page.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
@@ -3470,7 +3491,7 @@ test('AI session preference syncs and applies only to initial and explicitly new
     .click();
   await expect(draft).toHaveValue('');
   await ask(page, '只规划新增分类，不要执行');
-  await expect(page.getByLabel('AI 结果').last()).toContainText('只规划');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('只规划');
   expect(tools.at(-1)).toBe('discuss_navigation');
 });
 
@@ -3532,7 +3553,7 @@ test('AI history clears in settings, reports failures and preserves an execution
     )
     .toBe(true);
   await confirm.click();
-  await expect(other.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(other.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'running',
   );
@@ -3540,7 +3561,7 @@ test('AI history clears in settings, reports failures and preserves an execution
   await expect(settings.getByRole('alert')).toContainText('正在执行或等待核验');
   await expect(settings).toContainText('本机会话：1 条');
   await other.evaluate(() => Reflect.get(window, 'releaseHistoryCheck')());
-  await expect(other.getByLabel('AI 结果').last()).toHaveAttribute(
+  await expect(other.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'saved',
   );
@@ -3559,7 +3580,7 @@ test('AI history clears in settings, reports failures and preserves an execution
   await clearAllSessions(page);
   await expect(settings).toContainText('本机会话：0 条');
   await expect(settings).toContainText('已清空本地会话');
-  await expect(other.getByLabel('AI 结果')).toHaveCount(0);
+  await expect(other.getByLabel('Pel 结果')).toHaveCount(0);
   await expect(confirm).toHaveCount(0);
   expect(await persistedNavigation(other)).toEqual(updated);
   await expect(settings).toContainText('DeepSeek · 已保存 Key');

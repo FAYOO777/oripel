@@ -1001,7 +1001,7 @@ export function AiAssistant({
     if (latest?.state === 'pending' && !reviewed.current.has(latest.id)) {
       reviewed.current.add(latest.id);
       const card = content.current?.querySelector<HTMLElement>(
-        `[data-ai-turn="${latest.id}"] [aria-label="AI 结果"]`,
+        `[data-ai-turn="${latest.id}"] [aria-label="Pel 结果"]`,
       );
       if (following.current && card && card.offsetHeight > node.clientHeight) {
         node.scrollTop +=
@@ -1445,7 +1445,7 @@ export function AiAssistant({
             tabIndex={-1}
             className="min-w-0 flex-1 truncate whitespace-nowrap type-label text-muted-foreground outline-none"
           >
-            AI 管理
+            Pel
           </h1>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1453,7 +1453,7 @@ export function AiAssistant({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="更多 AI 选项"
+                aria-label="更多 Pel 选项"
                 title="更多"
                 disabled={busy}
               >
@@ -1621,7 +1621,7 @@ export function AiAssistant({
               viewportProps={{
                 ref: viewport,
                 role: 'region',
-                'aria-label': 'AI 对话',
+                'aria-label': 'Pel 对话',
                 style: { overflowAnchor: 'none' },
                 className:
                   (hasMessages
@@ -1790,7 +1790,7 @@ export function AiAssistant({
               )}
               {!hasMessages && (
                 <div className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center">
-                  <h2 className="type-display">想怎么整理你的网站？</h2>
+                  <h2 className="type-display">想整理什么？</h2>
                   <p className="type-body text-muted-foreground">
                     可以先聊想法，再一起完善计划。
                   </p>
@@ -1874,7 +1874,7 @@ export function AiAssistant({
                         {item.text}
                       </div>
                       <section
-                        aria-label="AI 结果"
+                        aria-label="Pel 结果"
                         data-ai-state={item.state}
                         className={
                           isPlanCard
@@ -1882,7 +1882,7 @@ export function AiAssistant({
                             : 'space-y-2.5'
                         }
                       >
-                        <span className="sr-only">助手：</span>
+                        <span className="sr-only">Pel：</span>
                         <AiPlanDisclosure
                           onExplore={() => {
                             following.current = false;
@@ -2475,7 +2475,7 @@ export function AiAssistant({
                       aria-describedby={pending ? `${hintId}-leave` : undefined}
                       onClick={onRequestSettings}
                     >
-                      前往 AI 设置
+                      前往 Pel 设置
                     </Button>
                   </>
                 ) : (
@@ -2495,7 +2495,7 @@ export function AiAssistant({
                   </>
                 )}
                 {pending && (
-                  <p id={`${hintId}-leave`}>离开 AI 岛会取消待确认计划。</p>
+                  <p id={`${hintId}-leave`}>离开 Pel 会取消待确认计划。</p>
                 )}
               </div>
               {(text.length >= 900 || inputNotice) && (
@@ -2542,7 +2542,7 @@ export function AiAssistant({
                   role="status"
                   className="mx-auto w-fit rounded-lg bg-muted/35 px-3.5 py-2 text-center type-meta text-muted-foreground"
                 >
-                  Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。
+                  Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。
                 </p>
               )}
             </div>

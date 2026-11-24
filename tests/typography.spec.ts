@@ -316,7 +316,10 @@ for (const themeMode of ['dark', 'light'] as const) {
     await page.setViewportSize({ width: 1440, height: 960 });
     await spacingStyle.evaluate((el) => el.parentNode?.removeChild(el));
     await returnHome(page);
-    await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+    await page
+      .locator('[data-mode-switch]')
+      .getByRole('button', { name: 'Pel', exact: true })
+      .click();
     await expect(page.getByTestId('primary-island')).toHaveAttribute(
       'data-morphing',
       'false',
@@ -327,7 +330,7 @@ for (const themeMode of ['dark', 'light'] as const) {
     await enterSettings(page);
     await page
       .getByRole('navigation', { name: '设置导航' })
-      .getByRole('button', { name: 'AI', exact: true })
+      .getByRole('button', { name: 'Pel', exact: true })
       .click();
     await role(
       page.getByRole('heading', { name: '服务连接', exact: true }),

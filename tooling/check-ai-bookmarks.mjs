@@ -91,7 +91,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
       );
   };
   const open = async () => {
-    await click('AI 助手');
+    await click('Pel');
     await until(() =>
       evaluate(
         "document.querySelector('.primary-island').dataset.mode==='ai'&&document.querySelector('.primary-island').dataset.morphing==='false'",
@@ -100,7 +100,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
   };
   const text = () =>
     evaluate(
-      "Array.from(document.querySelectorAll('[aria-label=\"AI 结果\"]')).at(-1)?.textContent||''",
+      "Array.from(document.querySelectorAll('[aria-label=\"Pel 结果\"]')).at(-1)?.textContent||''",
     );
   const ask = async (patch, instruction = '处理指定的一条原生书签') => {
     const intent = { ...emptyIntent, ...patch };

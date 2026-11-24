@@ -56,7 +56,7 @@ export async function planExecutionSuite(driver, scenario) {
     );
     await driver.reload();
     await h.ready();
-    await click('AI 助手');
+    await click('Pel');
     await mode('ai');
     await click('新建会话');
     await until(
@@ -113,7 +113,7 @@ export async function planExecutionSuite(driver, scenario) {
         ev(
           (count) =>
             document.querySelectorAll('[data-ai-turn]').length === count + 1 &&
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               ?.dataset.aiState !== 'loading',
           count,
         ),
@@ -123,7 +123,7 @@ export async function planExecutionSuite(driver, scenario) {
   const last = () =>
     ev(
       () =>
-        [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+        [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
           ?.textContent,
     );
   const buttons = () =>
@@ -142,7 +142,7 @@ export async function planExecutionSuite(driver, scenario) {
               (n) => n.dataset.aiState === 'running',
             ) === false &&
             !document.querySelector(
-              '[data-ai-assistant] button[aria-label="更多 AI 选项"]',
+              '[data-ai-assistant] button[aria-label="更多 Pel 选项"]',
             ).disabled,
         ),
       'execution settled',
@@ -325,7 +325,7 @@ export async function planExecutionSuite(driver, scenario) {
       const saved = await snapshot();
       await driver.reload();
       await h.ready();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await until(
         () =>
@@ -464,7 +464,7 @@ export async function planExecutionSuite(driver, scenario) {
       const saved = await snapshot();
       await driver.reload();
       await h.ready();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await until(
         () =>

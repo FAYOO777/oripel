@@ -333,15 +333,14 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
     await route.fulfill({ json: completion(intent(patch)) });
   });
   await page.goto('/');
-  if (
-    !(await page
-      .getByRole('button', { name: 'AI 助手', exact: true })
-      .isVisible())
-  )
+  const trigger = page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true });
+  if (!(await trigger.isVisible()))
     await page
       .getByRole('button', { name: '打开资源导航', exact: true })
       .click();
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await trigger.click();
   await expect(page.getByTestId('primary-island')).toHaveAttribute(
     'data-mode',
     'ai',
@@ -359,7 +358,7 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
         : '仅处理我指定的一条书签',
     );
   await page.getByRole('button', { name: '发送请求' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('尚未执行');
   return requests;
 }
 async function state(page: Page) {
@@ -383,8 +382,11 @@ for (const c of cases)
     const requests = await fixture(page, c.patch);
     const before = await state(page);
     expect(before.calls).toHaveLength(0);
-    await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
-    await expect(page.getByLabel('AI 结果').last()).toContainText('尚未执行');
+    await page
+      .locator('[data-mode-switch]')
+      .getByRole('button', { name: 'Pel', exact: true })
+      .click();
+    await expect(page.getByLabel('Pel 结果').last()).toContainText('尚未执行');
     expect(requests).toHaveLength(1);
     const content = JSON.stringify(requests);
     expect(content).not.toContain('example.invalid/audit');
@@ -405,7 +407,7 @@ for (const c of cases)
         b.click();
         b.click();
       });
-    await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+    await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
     const after = await state(page);
     expect(after.calls).toHaveLength(1);
     expect(after.tree).not.toEqual(before.tree);
@@ -423,7 +425,7 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
   await fixture(page, cases[2]!.patch);
   const before = await state(page);
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('已取消');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('已取消');
   expect(await state(page)).toEqual(before);
   await page
     .getByLabel('管理请求')
@@ -439,7 +441,7 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
     f.find('github').title = '外部修改';
     f.emit();
   });
-  await expect(page.getByLabel('AI 结果').last()).toContainText('过期');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('过期');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
   expect((await state(page)).calls).toHaveLength(0);
 });
@@ -457,7 +459,7 @@ test('UI surfaces failed native writes and revoked permission without success fe
     ).bookmarkTest.fail();
   });
   await page.getByRole('button', { name: '确认执行' }).click();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行失败');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行失败');
   await expect(page.getByRole('alert')).toContainText('API 写入失败');
   expect((await state(page)).tree).toEqual(before.tree);
   await page
@@ -514,10 +516,12 @@ test('issued native write waits for verification; Escape and key changes cannot 
     ),
   ).toHaveCount(1);
   await expect(
-    page.getByRole('button', { name: 'AI 助手', exact: true }),
+    page
+      .locator('[data-mode-switch]')
+      .getByRole('button', { name: 'Pel', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('region', { name: 'AI 管理', exact: true }),
+    page.getByRole('region', { name: 'Pel', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: '搜索', exact: true }),
@@ -526,20 +530,20 @@ test('issued native write waits for verification; Escape and key changes cannot 
     (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
   });
   const settingsShortcut = page.getByRole('button', {
-    name: '前往 AI 设置',
+    name: '前往 Pel 设置',
     exact: true,
   });
   await expect(settingsShortcut).toBeDisabled();
-  await expect(page.getByLabel('AI 结果').last()).toContainText('正在执行');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('正在执行');
   expect((await state(page)).calls).toHaveLength(0);
   await page.evaluate(() => {
     (window as unknown as { releaseNative: () => void }).releaseNative();
   });
-  await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
+  await expect(page.getByLabel('Pel 结果').last()).toContainText('执行成功');
   expect((await state(page)).calls).toHaveLength(1);
   await settingsShortcut.click();
   await expect(
-    page.getByRole('heading', { name: 'AI', exact: true }),
+    page.getByRole('heading', { name: 'Pel', exact: true }),
   ).toBeFocused();
 });
 
@@ -579,7 +583,7 @@ for (const theme of ['dark', 'light'])
     ).toBe(390);
     expect(
       await page
-        .getByRole('region', { name: 'AI 对话' })
+        .getByRole('region', { name: 'Pel 对话' })
         .evaluate((n) => n.scrollWidth <= n.clientWidth),
     ).toBe(true);
     await page.screenshot({

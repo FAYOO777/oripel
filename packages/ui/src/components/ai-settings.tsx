@@ -59,7 +59,7 @@ const keyStatus: Record<AiConfiguration['status'], string> = {
   configured: 'DeepSeek · 已保存 Key',
   unconfigured: '尚未保存 Key。',
   error: '无法读取本地 API Key，请重新打开新标签页重试。',
-  unavailable: 'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。',
+  unavailable: 'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。',
 };
 
 export function AiSettings({
@@ -248,7 +248,7 @@ export function AiSettings({
         { ifAvailable: true },
         (lock) => {
           if (!lock)
-            throw new Error('有 AI 操作正在执行或等待核验，请完成后再清空。');
+            throw new Error('有 Pel 操作正在执行或等待核验，请完成后再清空。');
           return history.remove(null);
         },
       );
@@ -635,7 +635,7 @@ export function AiSettings({
                   <DialogContent showCloseButton={false}>
                     <DialogTitle>清空全部会话</DialogTitle>
                     <DialogDescription>
-                      此操作将删除本机的全部 AI 会话记录，无法撤销。
+                      此操作将删除本机的全部 Pel 会话记录，无法撤销。
                     </DialogDescription>
                     <DialogFooter>
                       <DialogClose asChild>

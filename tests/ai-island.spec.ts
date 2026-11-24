@@ -5,7 +5,7 @@ import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 
 const shell = (page: Page) => page.getByTestId('primary-island');
 const ai = (page: Page) =>
-  page.getByRole('region', { name: 'AI 管理', exact: true });
+  page.getByRole('region', { name: 'Pel', exact: true });
 async function settled(page: Page, mode: string) {
   await expect(shell(page)).toHaveAttribute('data-mode', mode);
   await expect(shell(page)).toHaveAttribute('data-morphing', 'false');
@@ -15,15 +15,14 @@ async function openAi(page: Page) {
   await expect(
     page.getByRole('dialog', { name: 'FFF Start', exact: true }),
   ).toBeHidden();
-  if (
-    !(await page
-      .getByRole('button', { name: 'AI 助手', exact: true })
-      .isVisible())
-  )
+  const trigger = page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true });
+  if (!(await trigger.isVisible()))
     await page
       .getByRole('button', { name: /打开资源导航|打开设置导航/, exact: true })
       .click();
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await trigger.click();
   await settled(page, 'ai');
 }
 test.beforeEach(async ({ page }) => {
@@ -55,16 +54,25 @@ test('one shell preserves input, selection and AI instance; home restores shortc
   await openAi(page);
   await expect(ai(page)).toBeVisible();
   await expect(
-    ai(page).getByRole('heading', { name: 'AI 管理' }),
+    ai(page).getByRole('heading', { name: 'Pel', exact: true }),
   ).toBeFocused();
-  await expect(page.getByRole('dialog', { name: 'AI 管理' })).toHaveCount(0);
+  await expect(
+    ai(page).getByRole('heading', { name: '想整理什么？', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: '跳到 Pel 对话', exact: true }),
+  ).toBeAttached();
+  await expect(page.getByRole('dialog', { name: 'Pel' })).toHaveCount(0);
   await expect(page.locator('[data-slot=dialog-overlay]')).toHaveCount(0);
   await expect(input).toHaveValue('keep island selection');
   expect(await input.evaluate((n) => n.closest('[inert]') !== null)).toBe(true);
   expect(
     await page.getByRole('complementary', { name: '资源侧边栏' }).boundingBox(),
   ).toEqual(nav);
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
   await settled(page, 'ai');
   expect(await page.locator('[data-ai-assistant]').count()).toBe(1);
   // Navigation remains reachable: there is no modal focus trap.
@@ -181,7 +189,7 @@ test('rapid reversals continue from the current pose; all three views and hidden
     let one = false,
       two = false,
       three = false;
-    click('AI 助手');
+    click('Pel');
     while (performance.now() - start < 1250) {
       await new Promise(requestAnimationFrame);
       const t = performance.now() - start;
@@ -190,11 +198,11 @@ test('rapid reversals continue from the current pose; all three views and hidden
         one = true;
       }
       if (t > 245 && !two) {
-        click('AI 助手');
+        click('Pel');
         two = true;
       }
       if (t > 350 && !three) {
-        click('AI 助手');
+        click('Pel');
         three = true;
       }
       const r = island.getBoundingClientRect();
@@ -254,7 +262,10 @@ test('IME delays the latest destination; IME and consumed Escape never close AI'
 }) => {
   await page.goto('/');
   await page.locator('input[name=q]').dispatchEvent('compositionstart');
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(shell(page)).toHaveAttribute('data-mode', 'home');
   await page.locator('input[name=q]').dispatchEvent('compositionend');
@@ -322,7 +333,7 @@ for (const theme of ['dark', 'light'])
       ).toBe(viewport.width);
       expect(
         await page
-          .getByRole('region', { name: 'AI 对话' })
+          .getByRole('region', { name: 'Pel 对话' })
           .evaluate(
             (n) => n.clientHeight > 0 && n.scrollWidth <= n.clientWidth,
           ),
@@ -376,7 +387,10 @@ test('AI morph reads minified seconds as 600ms and reaches a real intermediate s
     document.documentElement.style.setProperty('--motion-island', '.6s'),
   );
   const initial = (await shell(page).boundingBox())!.width;
-  await page.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
   await expect
     .poll(() =>
       shell(page).evaluate((n) =>

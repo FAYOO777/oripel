@@ -88,7 +88,7 @@ const sections = [
     label: '使用偏好',
     items: [
       { id: 'search', label: '搜索', icon: Search },
-      { id: 'ai', label: 'AI', icon: Bot },
+      { id: 'ai', label: 'Pel', icon: Bot },
     ],
   },
   {
@@ -516,7 +516,7 @@ export function SettingsContent({
                     className: 'settings-appearance-controls',
                     role: 'region',
                     'aria-label':
-                      item.id === 'search' ? '搜索设置内容' : 'AI 设置内容',
+                      item.id === 'search' ? '搜索设置内容' : 'Pel 设置内容',
                   }}
                 >
                   <div

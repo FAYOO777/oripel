@@ -96,7 +96,7 @@ export async function core(driver, output, record) {
     try {
       if (module === 'ai' || module === 'history') {
         await home();
-        await click('AI 助手');
+        await click('Pel');
         await mode('ai');
         await h.legacy();
       }
@@ -641,7 +641,7 @@ export async function core(driver, output, record) {
   );
   await driver.selectTab(0);
   await home();
-  await click('AI 助手');
+  await click('Pel');
   await mode('ai');
   await h.legacy();
   const ask = async (intent, text) => {
@@ -696,12 +696,12 @@ export async function core(driver, output, record) {
       () =>
         ev(() => {
           const t =
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               ?.textContent || '';
           if (t.includes('请求失败')) throw Error(t);
           return (
             t.includes('尚未执行') ||
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               ?.dataset.aiState === 'ready'
           );
         }),
@@ -716,7 +716,7 @@ export async function core(driver, output, record) {
     await until(
       () =>
         ev(() =>
-          [...document.querySelectorAll('[aria-label="AI 结果"]')]
+          [...document.querySelectorAll('[aria-label="Pel 结果"]')]
             .at(-1)
             ?.textContent.includes('执行成功'),
         ),
@@ -905,7 +905,7 @@ export async function core(driver, output, record) {
       await until(
         () =>
           ev(() =>
-            [...document.querySelectorAll('[aria-label="AI 结果"]')]
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')]
               .at(-1)
               ?.textContent.includes('执行成功'),
           ),
@@ -949,7 +949,7 @@ export async function core(driver, output, record) {
       await until(
         () =>
           ev(() =>
-            [...document.querySelectorAll('[aria-label="AI 结果"]')]
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')]
               .at(-1)
               ?.textContent.includes('过期'),
           ),
@@ -975,7 +975,7 @@ export async function core(driver, output, record) {
       await home();
       await driver.reload();
       await h.ready();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       assert.equal(
@@ -1033,7 +1033,7 @@ export async function core(driver, output, record) {
         false,
       );
       await home();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       await ui('执行成功（已核验）');
@@ -1112,7 +1112,7 @@ export async function core(driver, output, record) {
         () =>
           ev(() => {
             const text =
-              [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+              [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
                 ?.textContent || '';
             return /指代|补充|明确|找不到/.test(text);
           }),
@@ -1150,7 +1150,7 @@ export async function core(driver, output, record) {
     ],
     async () => {
       await home();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       await ask(
@@ -1178,7 +1178,7 @@ export async function core(driver, output, record) {
         await until(
           () =>
             ev(() =>
-              [...document.querySelectorAll('[aria-label="AI 结果"]')]
+              [...document.querySelectorAll('[aria-label="Pel 结果"]')]
                 .at(-1)
                 ?.textContent.includes('尚未保存'),
             ),

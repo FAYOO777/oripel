@@ -79,7 +79,7 @@ export async function multiExecution(driver, scenario) {
     );
     await driver.reload();
     await h.ready();
-    await click('AI 助手');
+    await click('Pel');
     await mode('ai');
     await h.legacy();
     await click('新建会话');
@@ -112,9 +112,9 @@ export async function multiExecution(driver, scenario) {
     await until(
       () =>
         ev(() => {
-          const n = [...document.querySelectorAll('[aria-label="AI 结果"]')].at(
-            -1,
-          );
+          const n = [
+            ...document.querySelectorAll('[aria-label="Pel 结果"]'),
+          ].at(-1);
           return n && n.dataset.aiState !== 'loading';
         }),
       'multi response',
@@ -123,7 +123,7 @@ export async function multiExecution(driver, scenario) {
   const states = () =>
     ev(() =>
       [
-        ...[...document.querySelectorAll('[aria-label="AI 结果"]')]
+        ...[...document.querySelectorAll('[aria-label="Pel 结果"]')]
           .at(-1)
           .querySelectorAll('[data-step-state]'),
       ].map((n) => n.dataset.stepState),
@@ -132,9 +132,9 @@ export async function multiExecution(driver, scenario) {
     until(
       () =>
         ev(() => {
-          const s = [...document.querySelectorAll('[aria-label="AI 结果"]')].at(
-            -1,
-          )?.dataset.aiState;
+          const s = [
+            ...document.querySelectorAll('[aria-label="Pel 结果"]'),
+          ].at(-1)?.dataset.aiState;
           return s === 'saved' || s === 'failed';
         }),
       'multi finished',
@@ -209,7 +209,7 @@ export async function multiExecution(driver, scenario) {
       await driver.reload();
       await h.ready();
       assert.equal(await snapshot(), bytes);
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       assert.equal(
@@ -298,7 +298,7 @@ export async function multiExecution(driver, scenario) {
       assert.equal(
         await ev(
           () =>
-            [...document.querySelectorAll('[aria-label="AI 结果"]')].at(-1)
+            [...document.querySelectorAll('[aria-label="Pel 结果"]')].at(-1)
               .dataset.aiState,
         ),
         'failed',
@@ -363,7 +363,7 @@ export async function multiExecution(driver, scenario) {
       await driver.reload();
       await h.ready();
       assert.equal(await snapshot(), bytes);
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       assert.equal(
@@ -431,7 +431,7 @@ export async function multiExecution(driver, scenario) {
       await driver.reload();
       await h.ready();
       assert.equal(await snapshot(), bytes);
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       await until(
@@ -466,7 +466,7 @@ export async function multiExecution(driver, scenario) {
       await ev((key) => localStorage.removeItem(key), preferencesKey);
       await driver.reload();
       await h.ready();
-      await click('AI 助手');
+      await click('Pel');
       await mode('ai');
       await h.legacy();
       await click('新建会话');

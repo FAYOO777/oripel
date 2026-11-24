@@ -583,11 +583,7 @@ export function ResourceLayout({
         className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
       >
         <a href="#search-canvas">
-          {settings
-            ? '跳到设置内容'
-            : aiActive
-              ? '跳到 AI 管理内容'
-              : '跳到搜索'}
+          {settings ? '跳到设置内容' : aiActive ? '跳到 Pel 对话' : '跳到搜索'}
         </a>
       </Button>
       <Sidebar
