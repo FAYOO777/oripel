@@ -623,6 +623,7 @@
   position: relative;
   isolation: isolate;
   border-radius: var(--radius-xl);
+  box-shadow: var(--island-drop-shadow);
   transition:
     border-radius var(--motion-island) var(--motion-ease),
     box-shadow var(--motion-island) var(--motion-ease);
@@ -632,10 +633,6 @@
   z-index: 20;
   overflow: hidden;
   border-radius: var(--radius-xl);
-}
-.primary-island[data-playing='true'],
-.primary-island[data-expanded='true'] {
-  box-shadow: var(--island-drop-shadow);
 }
 .search-stage[data-island-view='settings']
   > .primary-island-slot
@@ -666,6 +663,10 @@
 .primary-island[data-playing='true'] .primary-island-surface,
 .search-stage[data-island-view='settings'] .primary-island-surface {
   visibility: visible;
+}
+.primary-home .search-island {
+  box-shadow: var(--island-inner-highlight);
+  transition: none;
 }
 .primary-island[data-playing='true'] > .primary-home .search-island,
 .search-stage[data-island-view='settings'] .primary-home .search-island {
@@ -1780,6 +1781,7 @@ html[data-theme-transition]
    color/border transitions only for the duration of the view transition. */
 html[data-theme-reveal]
   :is(
+    .primary-island,
     .primary-island-surface,
     [data-slot='sidebar-inner'],
     .search-island,
