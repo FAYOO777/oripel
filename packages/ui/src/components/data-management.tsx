@@ -105,7 +105,7 @@ export function DataManagement() {
       }}
     >
       <section
-        className="mx-auto w-full max-w-[50rem] space-y-6"
+        className="w-full max-w-[50rem] space-y-6"
         aria-labelledby="data-management-title"
       >
         <div className="settings-section-head">

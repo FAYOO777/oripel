@@ -520,7 +520,7 @@ export function SettingsContent({
                   }}
                 >
                   <div
-                    className="mx-auto w-full max-w-[50rem]"
+                    className="w-full max-w-[50rem]"
                     data-settings-single-column=""
                   >
                     {item.id === 'search' ? (

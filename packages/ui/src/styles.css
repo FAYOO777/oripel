@@ -920,7 +920,7 @@
 .management-toolbar {
   display: flex;
   width: 100%;
-  max-width: 64rem;
+  max-width: 50rem;
   align-items: start;
   justify-content: space-between;
   gap: 16px;
@@ -934,7 +934,7 @@
 }
 .management-list {
   width: 100%;
-  max-width: 64rem;
+  max-width: 50rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1106,6 +1106,9 @@
 .bookmark-management [data-slot='scroll-area-viewport'] > div {
   width: 100%;
   table-layout: fixed;
+}
+.bookmark-management .management-controls > * {
+  max-width: 50rem;
 }
 .website-management .management-toolbar {
   flex-wrap: wrap;
@@ -1364,7 +1367,7 @@
   .settings-management-controls,
   .settings-management-preview {
     --settings-columns: minmax(0, 1fr) min(40%, 24rem);
-    --settings-layout-max: 96rem;
+    --settings-layout-max: 78rem;
   }
   .settings-page-header,
   .settings-appearance-controls,
@@ -1829,54 +1832,66 @@ html[data-theme-reveal]::view-transition-new(root) {
   );
 }
 
-/* Text-only appearance presets share sizing and semantic state hierarchy. */
+/* Text-only appearance presets share flush sizing and semantic state hierarchy. */
 .appearance-segments {
-  --segment-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --segment-track: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --segment-hover: color-mix(in oklab, var(--foreground) 6.5%, transparent);
   --segment-selected: var(--background);
-  --segment-border: color-mix(in oklab, var(--foreground) 12%, transparent);
-  --segment-shadow:
-    0 1px 2px rgb(0 0 0 / 6%), inset 0 1px 0 rgb(255 255 255 / 70%);
+  --segment-divider: color-mix(in oklab, var(--border) 85%, transparent);
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   width: 100%;
   height: 34px;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border);
+  gap: 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-lg);
-  background: color-mix(in oklab, var(--foreground) 3.5%, transparent);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 4%);
+  background: transparent;
+  overflow: hidden;
+  isolation: isolate;
+}
+.appearance-segments::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .dark .appearance-segments {
-  --segment-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --segment-track: color-mix(in oklab, var(--background) 45%, transparent);
+  --segment-hover: color-mix(in oklab, var(--foreground) 5%, var(--sidebar));
   --segment-selected: color-mix(
     in oklab,
-    var(--foreground) 10%,
+    var(--foreground) 11%,
     var(--sidebar)
   );
-  --segment-border: color-mix(in oklab, var(--foreground) 14%, transparent);
-  --segment-shadow: 0 1px 2px rgb(0 0 0 / 28%), inset 0 1px 0 oklch(1 0 0 / 7%);
-  background: color-mix(in oklab, var(--background) 55%, transparent);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 24%);
+  --segment-divider: color-mix(in oklab, var(--border) 90%, transparent);
 }
 .appearance-segments > [data-slot='toggle-group-item'] {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
   min-width: 0;
   padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius-lg) - 3px);
-  background: transparent;
+  border: 0;
+  border-radius: 0;
+  background: var(--segment-track);
   color: var(--muted-foreground);
   box-shadow: none;
   transition:
     color 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+    background-color 150ms ease;
+}
+.appearance-segments
+  > [data-slot='toggle-group-item']
+  + [data-slot='toggle-group-item'] {
+  border-left: 1px solid var(--segment-divider);
 }
 .appearance-segments > [data-state='off']:hover {
   background: var(--segment-hover);
@@ -1885,13 +1900,22 @@ html[data-theme-reveal]::view-transition-new(root) {
 .appearance-segments > [data-state='on'],
 .appearance-segments > [data-state='on']:hover {
   background: var(--segment-selected);
-  border-color: var(--segment-border);
   color: var(--foreground);
-  box-shadow: var(--segment-shadow);
 }
 .appearance-segments > [data-slot='toggle-group-item']:focus-visible {
+  z-index: 1;
   outline: 2px solid var(--ring);
-  outline-offset: 1px;
+  outline-offset: -3px;
+}
+.appearance-segments
+  > [data-slot='toggle-group-item']:first-child:focus-visible {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+}
+.appearance-segments
+  > [data-slot='toggle-group-item']:last-child:focus-visible {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
 }
 
 /* Unified grouped container & row grammar for settings pages. */
