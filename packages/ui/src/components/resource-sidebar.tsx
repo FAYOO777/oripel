@@ -284,6 +284,7 @@ function ResourceNavigation({
         <BrandWordmark
           readOnly={previewMode}
           text={preferences.identity?.wordmark}
+          color={preferences.identity?.wordmarkColor}
         />
         {!previewMode && (
           <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />

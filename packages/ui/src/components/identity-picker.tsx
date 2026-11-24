@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { normalizeHex } from '@fff/core/background';
 import {
   DEFAULT_TAB_TITLE,
   DEFAULT_WORDMARK,
+  DEFAULT_WORDMARK_COLOR,
   IDENTITY_TEXT_LIMITS,
+  WORDMARK_COLOR_AUTO,
+  WORDMARK_COLOR_PRESETS,
   parseIdentitySettings,
   validateIdentityText,
   validateWordmark,
@@ -16,6 +20,12 @@ import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { DEFAULT_FAVICON_URL } from '../hooks/use-tab-identity';
 import { DraftField } from './draft-field';
 import { Button } from './button';
+import { Input } from './input';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+
+function wordmarkHexDisplay(color: string) {
+  return color === WORDMARK_COLOR_AUTO ? '' : color || DEFAULT_WORDMARK_COLOR;
+}
 
 export function IdentityPicker() {
   const [preferences, update] = usePreferences();
@@ -23,6 +33,18 @@ export function IdentityPicker() {
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
   const [resets, setResets] = useState({ tabTitle: 0, wordmark: 0 });
+  const [colorDraft, setColorDraft] = useState(() =>
+    wordmarkHexDisplay(value.wordmarkColor),
+  );
+  const [lastWordmarkColor, setLastWordmarkColor] = useState(
+    value.wordmarkColor,
+  );
+  const [colorError, setColorError] = useState('');
+  if (lastWordmarkColor !== value.wordmarkColor) {
+    setLastWordmarkColor(value.wordmarkColor);
+    setColorDraft(wordmarkHexDisplay(value.wordmarkColor));
+    setColorError('');
+  }
   const input = useRef<HTMLInputElement>(null);
   const task = useRef<AbortController | null>(null);
   const faviconKey = JSON.stringify(value.favicon);
@@ -32,6 +54,31 @@ export function IdentityPicker() {
     update((current) => ({
       identity: { ...parseIdentitySettings(current.identity), ...patch },
     }));
+  const pickerColor =
+    value.wordmarkColor && value.wordmarkColor !== WORDMARK_COLOR_AUTO
+      ? value.wordmarkColor
+      : DEFAULT_WORDMARK_COLOR;
+  const presetValue =
+    !value.wordmarkColor || value.wordmarkColor === DEFAULT_WORDMARK_COLOR
+      ? 'default'
+      : value.wordmarkColor;
+  function commitWordmarkColor() {
+    if (value.wordmarkColor === WORDMARK_COLOR_AUTO && !colorDraft.trim()) {
+      setColorError('');
+      return;
+    }
+    const hex = normalizeHex(colorDraft);
+    if (!hex) {
+      setColorError(
+        '尚未保存：请输入 #RGB 或 #RRGGBB 格式的颜色。此前有效颜色继续生效。',
+      );
+      return;
+    }
+    const stored = hex === DEFAULT_WORDMARK_COLOR ? '' : hex;
+    setColorError('');
+    setColorDraft(hex);
+    updateIdentity({ wordmarkColor: stored });
+  }
   // Another tab's replacement supersedes any local upload in flight.
   useEffect(() => {
     task.current?.abort();
@@ -281,6 +328,125 @@ export function IdentityPicker() {
               <p className="type-body text-muted-foreground">
                 已保留此前保存的文字。请按新规则修改：仅支持英文字母和空格，最多{' '}
                 {IDENTITY_TEXT_LIMITS.wordmark} 个字符。
+              </p>
+            )}
+          </div>
+          <div className="settings-group-row space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="type-label">字标颜色</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setColorDraft(DEFAULT_WORDMARK_COLOR);
+                  setColorError('');
+                  updateIdentity({ wordmarkColor: '' });
+                }}
+              >
+                恢复默认颜色
+              </Button>
+            </div>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={2}
+              value={presetValue}
+              onValueChange={(next) => {
+                if (!next) return;
+                const stored = next === 'default' ? '' : next;
+                setColorError('');
+                setColorDraft(wordmarkHexDisplay(stored));
+                updateIdentity({ wordmarkColor: stored });
+              }}
+              className="flex-wrap justify-start"
+              aria-label="字标颜色预设"
+            >
+              {WORDMARK_COLOR_PRESETS.map((option) => (
+                <ToggleGroupItem
+                  key={option.id}
+                  value={option.value || 'default'}
+                  aria-label={`使用${option.name}字标颜色`}
+                  className="h-8 px-2.5"
+                >
+                  <span
+                    aria-hidden
+                    className="size-3.5 rounded-full border border-input"
+                    style={
+                      option.swatch
+                        ? { backgroundColor: option.swatch }
+                        : {
+                            backgroundImage:
+                              'linear-gradient(135deg, #171717 50%, #fafafa 50%)',
+                          }
+                    }
+                  />
+                  {option.name}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <div className="flex items-end gap-3 border-t border-border/70 pt-3">
+              <label className="space-y-1.5 type-label">
+                <span className="block">选择颜色</span>
+                <Input
+                  type="color"
+                  aria-label="选择字标颜色"
+                  value={pickerColor}
+                  onChange={(event) => {
+                    const hex =
+                      normalizeHex(event.target.value) ??
+                      DEFAULT_WORDMARK_COLOR;
+                    const stored = hex === DEFAULT_WORDMARK_COLOR ? '' : hex;
+                    setColorError('');
+                    setColorDraft(hex);
+                    updateIdentity({ wordmarkColor: stored });
+                  }}
+                  className="w-12 cursor-pointer p-1"
+                />
+              </label>
+              <form
+                className="min-w-0 flex-1 space-y-1.5"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  commitWordmarkColor();
+                }}
+              >
+                <label
+                  htmlFor="identity-wordmark-color"
+                  className="block type-label"
+                >
+                  HEX
+                </label>
+                <Input
+                  id="identity-wordmark-color"
+                  value={colorDraft}
+                  placeholder={
+                    value.wordmarkColor === WORDMARK_COLOR_AUTO
+                      ? '跟随文字色'
+                      : DEFAULT_WORDMARK_COLOR
+                  }
+                  maxLength={7}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={!!colorError}
+                  aria-describedby="identity-wordmark-color-help"
+                  onChange={(event) => {
+                    setColorDraft(event.target.value);
+                    setColorError('');
+                  }}
+                  onBlur={commitWordmarkColor}
+                />
+              </form>
+            </div>
+            <p
+              id="identity-wordmark-color-help"
+              className="type-meta text-muted-foreground"
+            >
+              「跟随文字色」会随深浅主题自动适配；输入 HEX 后按 Enter
+              或移开焦点应用。
+            </p>
+            {colorError && (
+              <p role="alert" className="type-body text-destructive">
+                {colorError}
               </p>
             )}
           </div>

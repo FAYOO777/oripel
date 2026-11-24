@@ -107,7 +107,9 @@ test('management uses a persistent real island, bidirectional selection and safe
   await frame.evaluate((node) => {
     node.dataset.testInstance = 'original';
   });
-  await expect(preview(page).getByText('Start', { exact: true })).toBeVisible();
+  await expect(
+    preview(page).getByText('Oripel', { exact: true }),
+  ).toBeVisible();
   await expect(preview(page).getByText('书签', { exact: true })).toBeVisible();
   await expect(preview(page).getByText('设置', { exact: true })).toBeVisible();
   const categoriesScroll = manager(page).getByRole('region', {
@@ -177,7 +179,7 @@ test('management uses a persistent real island, bidirectional selection and safe
   const url = page.url();
   await preview(page).getByText('GitHub', { exact: true }).click();
   await preview(page).getByText('设置', { exact: true }).click();
-  await preview(page).getByText('Start', { exact: true }).click();
+  await preview(page).getByText('Oripel', { exact: true }).click();
   await expect(preview(page).locator('a[href]')).toHaveCount(0);
   expect(page.url()).toBe(url);
   expect(context.pages()).toHaveLength(1);

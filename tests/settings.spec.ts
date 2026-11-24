@@ -72,7 +72,7 @@ test('one persistent island morphs in both directions while the left island and 
   const home = (await shell.boundingBox())!;
   const frame = await left(page).boundingBox();
   const brand = await page
-    .getByRole('link', { name: 'Start', exact: true })
+    .getByRole('link', { name: 'Oripel', exact: true })
     .boundingBox();
   expect(await shell.evaluate((n) => n.getAnimations().length)).toBe(0);
   await togglePaused(page);
@@ -88,7 +88,7 @@ test('one persistent island morphs in both directions while the left island and 
   expect(middle.height).toBeGreaterThan(home.height);
   expect(await left(page).boundingBox()).toEqual(frame);
   expect(
-    await page.getByRole('link', { name: 'Start', exact: true }).boundingBox(),
+    await page.getByRole('link', { name: 'Oripel', exact: true }).boundingBox(),
   ).toEqual(brand);
   await expect(input(page)).not.toBeFocused();
   await finish(page, true);

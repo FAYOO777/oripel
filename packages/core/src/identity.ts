@@ -1,6 +1,28 @@
+import { normalizeHex } from './background';
+
 /** Empty overrides deliberately follow future product defaults. */
-export const DEFAULT_TAB_TITLE = 'FFF Start';
-export const DEFAULT_WORDMARK = 'Start';
+export const DEFAULT_TAB_TITLE = 'Oripel Tab';
+export const DEFAULT_WORDMARK = 'Oripel';
+export const DEFAULT_WORDMARK_COLOR = '#a93f3f';
+export const WORDMARK_COLOR_AUTO = 'foreground';
+export const WORDMARK_COLOR_PRESETS = [
+  {
+    id: 'default',
+    name: '默认砖红',
+    value: '',
+    swatch: DEFAULT_WORDMARK_COLOR,
+  },
+  {
+    id: 'foreground',
+    name: '跟随文字色',
+    value: WORDMARK_COLOR_AUTO,
+    swatch: null,
+  },
+  { id: 'ocean', name: '深海蓝', value: '#3b82a6', swatch: '#3b82a6' },
+  { id: 'pine', name: '松林绿', value: '#3d8b6e', swatch: '#3d8b6e' },
+  { id: 'amber', name: '暖琥珀', value: '#b8762c', swatch: '#b8762c' },
+  { id: 'plum', name: '暮梅紫', value: '#8d5b8f', swatch: '#8d5b8f' },
+] as const;
 export const IDENTITY_TEXT_LIMITS = { tabTitle: 60, wordmark: 24 } as const;
 export const FAVICON_SIZES = [16, 32, 48] as const;
 export type FaviconSize = (typeof FAVICON_SIZES)[number];
@@ -8,7 +30,25 @@ export type FaviconReference = Record<FaviconSize, string>;
 export interface IdentitySettings {
   tabTitle: string;
   wordmark: string;
+  wordmarkColor: string;
   favicon: FaviconReference | null;
+}
+export function parseWordmarkColor(value: unknown): string | null {
+  if (value === '') return '';
+  if (value === WORDMARK_COLOR_AUTO) return WORDMARK_COLOR_AUTO;
+  if (typeof value !== 'string') return null;
+  return normalizeHex(value);
+}
+export function isValidWordmarkColor(value: unknown): value is string {
+  return parseWordmarkColor(value) !== null;
+}
+export function resolveWordmarkColor(
+  value: string | undefined,
+): string | undefined {
+  const parsed = parseWordmarkColor(value ?? '');
+  if (!parsed) return undefined;
+  if (parsed === WORDMARK_COLOR_AUTO) return 'var(--sidebar-foreground)';
+  return parsed;
 }
 export function validateIdentityText(value: string, limit: number) {
   const valid =
@@ -52,6 +92,7 @@ export function parseIdentitySettings(value: unknown): IdentitySettings {
     ...record,
     tabTitle: text('tabTitle'),
     wordmark: text('wordmark'),
+    wordmarkColor: parseWordmarkColor(record.wordmarkColor) ?? '',
     favicon: isFaviconReference(record.favicon) ? record.favicon : null,
   };
 }

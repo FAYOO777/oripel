@@ -2,6 +2,7 @@ import {
   FAVICON_SIZES,
   IDENTITY_TEXT_LIMITS,
   isFaviconReference,
+  isValidWordmarkColor,
   validateIdentityText,
 } from './identity';
 import { SEARCH_ENGINES } from './search';
@@ -194,6 +195,12 @@ export function validatePreferences(
           validateIdentityText(identity[key], IDENTITY_TEXT_LIMITS[key]).valid,
         '名称与图标文字设置无效。',
       );
+    if (identity.wordmarkColor !== undefined) {
+      requireValue(
+        isValidWordmarkColor(identity.wordmarkColor),
+        '导航岛字标颜色设置无效。',
+      );
+    }
     if (identity.favicon !== null) {
       requireValue(
         isFaviconReference(identity.favicon),

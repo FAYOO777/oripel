@@ -5,7 +5,10 @@ import {
   parsePreferences,
 } from '../packages/core/src/preferences';
 import {
+  isValidWordmarkColor,
   parseIdentitySettings,
+  parseWordmarkColor,
+  resolveWordmarkColor,
   validateIdentityText,
   validateWordmark,
 } from '../packages/core/src/identity';
@@ -150,8 +153,18 @@ test('old preferences, nested unknown fields, Unicode limits remain compatible',
   expect(parseIdentitySettings(parsePreferences(null).identity)).toEqual({
     tabTitle: '',
     wordmark: '',
+    wordmarkColor: '',
     favicon: null,
   });
+  expect(parseWordmarkColor('')).toBe('');
+  expect(parseWordmarkColor('foreground')).toBe('foreground');
+  expect(parseWordmarkColor('#36C')).toBe('#3366cc');
+  expect(parseWordmarkColor('red')).toBeNull();
+  expect(isValidWordmarkColor('#a93f3f')).toBe(true);
+  expect(isValidWordmarkColor('javascript:alert(1)')).toBe(false);
+  expect(resolveWordmarkColor('')).toBeUndefined();
+  expect(resolveWordmarkColor('foreground')).toBe('var(--sidebar-foreground)');
+  expect(resolveWordmarkColor('#3b82a6')).toBe('#3b82a6');
   const parsed = parsePreferences(
     JSON.stringify({
       ...DEFAULT_PREFERENCES,
@@ -351,7 +364,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   await expect(wordmark).toHaveAttribute('aria-invalid', 'true');
   expect((await read(page)).identity.wordmark).toBe('  My Start  ');
   await wordmark.fill('   ');
-  await expect(brand).toHaveText('Start');
+  await expect(brand).toHaveText('Oripel');
   await wordmark.fill('');
   expect((await read(page)).identity.wordmark).toBe('');
 
@@ -386,7 +399,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     .getByRole('button', { name: '恢复名称' })
     .click();
   await expect(title).toHaveValue('');
-  await expect(page).toHaveTitle('FFF Start');
+  await expect(page).toHaveTitle('Oripel Tab');
   await title.fill('跨标签同步');
   const other = await context.newPage();
   await other.goto('/');
@@ -396,9 +409,9 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     'Shared Start',
   );
   await title.fill('');
-  await expect(other).toHaveTitle('FFF Start');
+  await expect(other).toHaveTitle('Oripel Tab');
   await page.reload();
-  await expect(page).toHaveTitle('FFF Start');
+  await expect(page).toHaveTitle('Oripel Tab');
   await open(page);
   await expect(wordmark).toHaveValue('Shared Start');
   await select(page, '网站与分类', 'sites');
@@ -410,7 +423,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     .locator('section[aria-label="导航岛顶部文字"]')
     .getByRole('button', { name: '恢复顶部文字' })
     .click();
-  await expect(brand).toHaveText('Start');
+  await expect(brand).toHaveText('Oripel');
   await expect(brand).not.toHaveClass(/brand-wordmark-custom/);
   expect((await read(page)).futureIdentity).toEqual({ preserve: true });
   await page.screenshot({ path: info.outputPath('identity-page.png') });
@@ -881,4 +894,113 @@ test('narrow personalization page retains independent scrolling and one shared p
     await viewport.evaluate((el) => el.scrollHeight > el.clientHeight),
   ).toBe(true);
   await page.screenshot({ path: info.outputPath('identity-narrow.png') });
+});
+
+test('wordmark color supports presets, auto foreground, hex validation, reset and cross-tab sync', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page);
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+
+  const previewBrand = page.locator('.home-preview-canvas .brand-wordmark');
+  const sidebarBrand = page.locator('[data-slot="sidebar"] .brand-wordmark');
+  const hexInput = controls(page).getByRole('textbox', {
+    name: 'HEX',
+    exact: true,
+  });
+  const resetColor = controls(page).getByRole('button', {
+    name: '恢复默认颜色',
+    exact: true,
+  });
+
+  await expect(previewBrand).toHaveText('Oripel');
+  await expect(previewBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  await expect(sidebarBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  await expect(hexInput).toHaveValue('#a93f3f');
+
+  // Invalid draft while already default is rejected and cleared by reset
+  await hexInput.fill('#12');
+  await hexInput.press('Enter');
+  await expect(hexInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(controls(page).getByRole('alert')).toContainText('尚未保存');
+  expect((await read(page)).identity?.wordmarkColor ?? '').toBe('');
+  await resetColor.click();
+  await expect(hexInput).toHaveValue('#a93f3f');
+  await expect(hexInput).toHaveAttribute('aria-invalid', 'false');
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+
+  // Preset swatch updates preview, sidebar and storage
+  await controls(page)
+    .getByRole('radio', { name: '使用深海蓝字标颜色', exact: true })
+    .click();
+  await expect(previewBrand).toHaveCSS('color', 'rgb(59, 130, 166)');
+  await expect(sidebarBrand).toHaveCSS('color', 'rgb(59, 130, 166)');
+  await expect(hexInput).toHaveValue('#3b82a6');
+  expect((await read(page)).identity.wordmarkColor).toBe('#3b82a6');
+
+  // Follow-foreground adapts between dark and light themes
+  await controls(page)
+    .getByRole('radio', { name: '使用跟随文字色字标颜色', exact: true })
+    .click();
+  await expect(hexInput).toHaveValue('');
+  expect((await read(page)).identity.wordmarkColor).toBe('foreground');
+  const darkAutoColor = await sidebarBrand.evaluate(
+    (node) => getComputedStyle(node).color,
+  );
+  const darkSidebarFg = await page
+    .locator('[data-slot="sidebar"]')
+    .evaluate((node) => getComputedStyle(node).color);
+  expect(darkAutoColor).toBe(darkSidebarFg);
+
+  // Focusing & blurring empty HEX in auto mode keeps 'foreground' without error
+  await hexInput.focus();
+  await hexInput.blur();
+  await expect(controls(page).getByRole('alert')).toHaveCount(0);
+  expect((await read(page)).identity.wordmarkColor).toBe('foreground');
+
+  // Custom shorthand HEX normalizes & persists across tabs and management preview
+  await hexInput.fill('#36C');
+  await hexInput.press('Enter');
+  await expect(hexInput).toHaveValue('#3366cc');
+  await expect(previewBrand).toHaveCSS('color', 'rgb(51, 102, 204)');
+  await expect(sidebarBrand).toHaveCSS('color', 'rgb(51, 102, 204)');
+  expect((await read(page)).identity.wordmarkColor).toBe('#3366cc');
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.locator('.brand-wordmark').first()).toHaveCSS(
+    'color',
+    'rgb(51, 102, 204)',
+  );
+
+  // Color picker updates live
+  await controls(page)
+    .getByLabel('选择字标颜色', { exact: true })
+    .fill('#22aa66');
+  await expect(previewBrand).toHaveCSS('color', 'rgb(34, 170, 102)');
+  await expect(other.locator('.brand-wordmark').first()).toHaveCSS(
+    'color',
+    'rgb(34, 170, 102)',
+  );
+  await other.close();
+
+  // Management navigation island preview inherits custom color
+  await select(page, '网站与分类', 'sites');
+  await expect(
+    page.locator('.management-navigation-island .brand-wordmark'),
+  ).toHaveCSS('color', 'rgb(34, 170, 102)');
+
+  // Reload persists custom color, then reset restores default brand color
+  await page.reload();
+  await expect(sidebarBrand).toHaveCSS('color', 'rgb(34, 170, 102)');
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+  await resetColor.click();
+  await expect(previewBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  await expect(sidebarBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  expect((await read(page)).identity.wordmarkColor).toBe('');
 });

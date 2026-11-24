@@ -54,7 +54,7 @@ test('brand font is local; greeting fades without moving the island or adding a 
   const frame = page.locator('.search-island');
   const greeting = page.locator('.search-greeting');
   await page.evaluate(() => document.fonts.ready);
-  const wordmark = page.getByRole('link', { name: 'Start', exact: true });
+  const wordmark = page.getByRole('link', { name: 'Oripel', exact: true });
   await expect(wordmark).toHaveCSS('font-family', '"Vampiro One", cursive');
   await expect(wordmark).toHaveCSS('font-weight', '400');
   await expect(wordmark).toHaveCSS('color', 'rgb(169, 63, 63)');

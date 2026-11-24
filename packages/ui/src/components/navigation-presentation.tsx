@@ -1,4 +1,4 @@
-import { DEFAULT_WORDMARK } from '@fff/core/identity';
+import { DEFAULT_WORDMARK, resolveWordmarkColor } from '@fff/core/identity';
 import type { ComponentProps } from 'react';
 import type { FavoriteWebsite } from '@fff/core/navigation';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
@@ -9,20 +9,24 @@ import { cn } from '../lib/utils';
 export function BrandWordmark({
   readOnly = false,
   text = '',
+  color = '',
 }: {
   readOnly?: boolean;
   text?: string | undefined;
+  color?: string | undefined;
 }) {
   const custom = text.trim();
   const label = custom || DEFAULT_WORDMARK;
+  const resolvedColor = resolveWordmarkColor(color);
+  const style = resolvedColor ? { color: resolvedColor } : undefined;
   const className =
     'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring';
   return readOnly ? (
-    <span className={className} title={label}>
+    <span className={className} style={style} title={label}>
       {label}
     </span>
   ) : (
-    <a href="/" className={className} title={label}>
+    <a href="/" className={className} style={style} title={label}>
       {label}
     </a>
   );
