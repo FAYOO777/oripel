@@ -81,7 +81,7 @@ export async function core(driver, output, record) {
     const m = await ev(
       () => document.querySelector('.primary-island').dataset.mode,
     );
-    if (m === 'ai') await click('返回搜索');
+    if (m === 'ai') await click('搜索');
     if (m === 'settings') await click('返回首页');
     await mode('home');
   };

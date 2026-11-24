@@ -272,7 +272,7 @@ export function AiSettings({
   const details = testResult?.details;
   const statusDotClass =
     configuration.status === 'configured'
-      ? 'bg-emerald-500'
+      ? 'bg-status-success'
       : configuration.status === 'error'
         ? 'bg-destructive'
         : 'bg-muted-foreground/45';
@@ -408,7 +408,7 @@ export function AiSettings({
                 ) : details ? (
                   <CheckCircle2
                     aria-hidden="true"
-                    className="mt-1 size-4 shrink-0 text-emerald-500"
+                    className="mt-1 size-4 shrink-0 text-status-success"
                   />
                 ) : (
                   <Square

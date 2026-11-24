@@ -1,5 +1,6 @@
 import {
   aiMenuAction,
+  returnToSearch,
   aiLegacy,
   deleteAiKey,
   openAiSettings,
@@ -398,6 +399,47 @@ async function ask(page: Page, text: string) {
     .getByRole('button', { name: /^(发送请求|取消待确认并发送)$/ })
     .click();
 }
+
+test('AI history sidebar starts closed and respects popup duration and reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await fixture(page, true);
+  await page.goto('/');
+  const assistant = await open(page, true);
+  const shell = assistant.locator('.ai-session-sidebar-shell');
+  const toggle = assistant.getByRole('button', {
+    name: '历史会话',
+    exact: true,
+  });
+  const close = assistant.getByRole('button', { name: '收起会话列表' });
+  const hasPopupTransition = () =>
+    shell.evaluate((element) =>
+      element
+        .getAnimations()
+        .some((animation) => animation.effect?.getTiming().duration === 350),
+    );
+  await expect(assistant).toHaveAttribute('data-sidebar-open', 'false');
+  await expect(assistant).not.toHaveAttribute('data-sidebar-animated');
+  await expect(shell).toHaveAttribute('inert', '');
+  await expect(shell).toHaveCSS('width', '0px');
+  await toggle.click();
+  await expect(assistant).toHaveAttribute('data-sidebar-animated', 'true');
+  await expect(shell).not.toHaveAttribute('inert');
+  await expect.poll(hasPopupTransition).toBe(true);
+  await expect(shell).toHaveCSS('width', '224px');
+  await expect(shell).toContainText('暂无历史会话');
+  await close.click();
+  await expect(shell).toHaveAttribute('inert', '');
+  await expect(toggle).toBeFocused();
+  await expect(shell).toHaveCSS('width', '0px');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle.click();
+  await expect(shell).toHaveCSS('transition-duration', '0s');
+  await expect(shell).toHaveCSS('width', '224px');
+  expect(await hasPopupTransition()).toBe(false);
+});
 
 test('AI UI persists isolated test key, hides saved value, queries locally and previews without writes', async ({
   page,
@@ -1224,7 +1266,7 @@ test('chat cancellation keeps the next draft, ignores late results and hides rej
     secret,
   );
   await expect(page.getByLabel('AI 结果').first()).not.toContainText('GitHub');
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   await expect(page.getByLabel('用户消息')).toHaveCount(0);
   await expect(page.getByLabel('管理请求')).toHaveValue('');
@@ -1513,7 +1555,7 @@ test('history restores readonly after close and refresh; sessions can be deleted
     'data-ai-state',
     'ready',
   );
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '历史查询 GitHub',
@@ -1590,7 +1632,7 @@ test('history failure blocks inference and retry never repeats business or model
   await ask(page, '新建历史分类');
   await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '已取消',
@@ -1645,7 +1687,7 @@ test('history keeps business success separate from history failure and restores 
     await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
   ).toBe(before);
   expect(calls).toBe(1);
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '执行成功',
@@ -1720,7 +1762,7 @@ test('context UI references only the live session, confirms edits and never revi
   await expect(page.getByLabel('AI 结果').last()).toContainText('执行成功');
   await ask(page, '找到刚才那个网站');
   await expect(page.getByLabel('AI 结果').last()).toContainText('工作台');
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '工作台',
@@ -1959,7 +2001,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
     '目标网站：GitHub',
   );
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   await expect(history).toContainText('已取消／未执行');
@@ -2293,7 +2335,7 @@ for (const theme of ['dark', 'light'])
     expect(
       saved.filter((c: { name: string }) => c.name === 'Plan 确认测试'),
     ).toHaveLength(1);
-    await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+    await returnToSearch(page);
     await page
       .getByRole('button', { name: '打开资源导航', exact: true })
       .click();
@@ -2488,7 +2530,7 @@ test('chat polish folds old Plan cards without restoring execution controls', as
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page, true);
   const history = page.getByRole('region', { name: '聊天历史', exact: true });
   await expect(history).toContainText('只读');
@@ -2624,6 +2666,9 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   await page.goto('/');
   const assistant = await open(page, true);
   const composer = assistant.getByLabel('管理请求', { exact: true });
+  const originalForm = await assistant
+    .locator('form.ai-composer')
+    .elementHandle();
   const request = '新建布局核对分类1';
   await composer.fill(request);
   await expect(
@@ -2641,9 +2686,8 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   expect(calls).toEqual([]);
   await area.getByRole('button', { name: '测试连接' }).click();
   await expect(area.getByText('本次响应模型：deepseek-fixture')).toBeVisible();
-  const screenshotDir = '.output/ai-phase0-acceptance';
   await page.screenshot({
-    path: `${screenshotDir}/${info.project.name}-settings-tested.png`,
+    path: info.outputPath('settings-tested.png'),
   });
   await openAiFromSettings(page);
   await expect(composer).toHaveValue(request);
@@ -2654,11 +2698,17 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   await assistant.getByRole('button', { name: '发送请求' }).click();
   const confirm = assistant.getByRole('button', { name: '确认并执行' });
   await expect(confirm).toBeEnabled();
+  await expect(assistant.locator('form.ai-composer')).toHaveCount(1);
+  expect(
+    await originalForm?.evaluate(
+      (form) => form === document.querySelector('.ai-composer'),
+    ),
+  ).toBe(true);
   expect(
     await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
   ).toBe(before);
   await page.screenshot({
-    path: `${screenshotDir}/${info.project.name}-plan-pending.png`,
+    path: info.outputPath('plan-pending.png'),
   });
   await confirm.click();
   await expect(assistant.getByLabel('AI 结果').last()).toHaveAttribute(
@@ -2673,7 +2723,7 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   expect(saved.catalog.sites).toEqual(compactNavigation.sites);
   expect(calls).toEqual(['interpret_navigation', 'discuss_navigation']);
   await page.screenshot({
-    path: `${screenshotDir}/${info.project.name}-result-verified.png`,
+    path: info.outputPath('result-verified.png'),
   });
   await page.reload();
   await open(page, true);
@@ -2688,13 +2738,13 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
     '可以继续整理。',
   );
   expect(calls.at(-1)).toBe('discuss_navigation');
-  const modes = assistant.getByRole('group', { name: '对话模式' });
-  const planMode = modes.getByRole('button', { name: 'Plan', exact: true });
-  const singleMode = modes.getByRole('button', { name: '单次操作' });
-  await expect(planMode).toHaveAttribute('aria-pressed', 'true');
+  const modes = assistant.getByRole('radiogroup', { name: '对话模式' });
+  const planMode = modes.getByRole('radio', { name: 'Plan', exact: true });
+  const singleMode = modes.getByRole('radio', { name: '单次操作' });
+  await expect(planMode).toBeChecked();
   await composer.fill('GitHub在哪个分类');
   await singleMode.click();
-  await expect(singleMode).toHaveAttribute('aria-pressed', 'true');
+  await expect(singleMode).toBeChecked();
   await expect(composer).toHaveValue('GitHub在哪个分类');
   await assistant.getByRole('button', { name: '发送请求' }).click();
   await expect(assistant.getByLabel('AI 结果').last()).toContainText(
@@ -2737,7 +2787,7 @@ test('AI single write keeps its verified result while history persistence finish
       ),
     )
     .toBe(true);
-  const leave = page.getByRole('button', { name: '返回搜索', exact: true });
+  const leave = page.getByRole('button', { name: '搜索', exact: true });
   await expect(
     page.getByRole('button', { name: '正在保存核验记录', exact: true }),
   ).toBeDisabled();
@@ -2747,7 +2797,13 @@ test('AI single write keeps its verified result while history persistence finish
     'data-mode',
     'ai',
   );
-  await expect(leave).toBeDisabled();
+  await expect(leave).toBeEnabled();
+  await leave.click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'ai',
+  );
+  await expect(leave).toHaveAttribute('aria-pressed', 'false');
   await expect(result).toHaveAttribute('data-ai-state', 'saved');
   await page.evaluate(() => {
     Reflect.set(window, 'holdVerifiedHistory', false);
@@ -2761,6 +2817,7 @@ test('AI single write keeps its verified result while history persistence finish
     ),
   ).toHaveLength(1);
   await leave.click();
+  await expect(leave).toHaveAttribute('aria-pressed', 'true');
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   await expect(history).toContainText('执行成功（已核验）');
@@ -2927,7 +2984,7 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await showHistory(page);
   await expect(
     page.getByRole('complementary', { name: '会话列表', exact: true }),
-  ).toContainText('暂无聊天记录');
+  ).toContainText('暂无历史会话');
   await expect(
     page.getByRole('button', { name: '清空历史', exact: true }),
   ).toHaveCount(0);
@@ -3054,7 +3111,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
     (k) => localStorage.getItem(k),
     PREFERENCES_KEY,
   );
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await open(page, true);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '规划一个布局核对分类',

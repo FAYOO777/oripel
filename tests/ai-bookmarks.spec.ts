@@ -520,8 +520,8 @@ test('issued native write waits for verification; Escape and key changes cannot 
     page.getByRole('region', { name: 'AI 管理', exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '返回搜索', exact: true }),
-  ).toBeDisabled();
+    page.getByRole('button', { name: '搜索', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
   await page.evaluate(() => {
     (window as unknown as { aiKeyChange: () => void }).aiKeyChange();
   });

@@ -40,22 +40,20 @@ import {
 } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowUp,
   ArrowUpRight,
   CheckCircle2,
-  History,
   Loader2,
   MoreHorizontal,
   Square,
   PanelLeft,
-  Sparkles,
   Trash2,
   MessageSquare,
   Plus,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
   AiAuthenticationError,
   aiNavigationVersion,
@@ -146,7 +144,7 @@ const badgeToneClass: Record<BadgeTone, string> = {
     'border-foreground/20 bg-foreground/8 text-foreground dark:border-foreground/25 dark:bg-foreground/10',
   running: 'border-foreground/15 bg-muted/70 text-foreground dark:bg-muted/60',
   saved:
-    'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+    'border-status-success-border bg-status-success-bg text-status-success-foreground',
   failed: 'border-destructive/35 bg-destructive/10 text-destructive',
   muted: 'border-border/80 bg-muted/40 text-muted-foreground',
 };
@@ -155,7 +153,7 @@ function StatusBadge({ label, tone }: { label: string; tone: BadgeTone }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 type-meta font-medium',
         badgeToneClass[tone],
       )}
     >
@@ -230,9 +228,25 @@ export function AiAssistant({
     historyRef.current = h;
   });
   const [sessionFocus, setSessionFocus] = useState(0);
-  const [historyView, setHistoryView] = useState(
-    () => window.innerWidth >= 1100,
+  const [historyView, setHistoryView] = useState(false);
+  const [sidebarAnimated, setSidebarAnimated] = useState(false);
+  const sidebarTouched = useRef(false);
+  const setSidebarOpen = useCallback(
+    (next: boolean | ((open: boolean) => boolean)) => {
+      sidebarTouched.current = true;
+      setSidebarAnimated(true);
+      setHistoryView(next);
+    },
+    [],
   );
+  const hasSavedSessions = Boolean(h.enabled && h.data?.sessions.length);
+  useLayoutEffect(() => {
+    if (!hasSavedSessions || sidebarTouched.current) return;
+    if (window.innerWidth >= 1100) {
+      sidebarTouched.current = true;
+      setHistoryView(true);
+    }
+  }, [hasSavedSessions]);
   const [confirmation, setConfirmation] = useState<{
     action: 'new' | 'select' | 'delete';
     id?: string;
@@ -893,6 +907,15 @@ export function AiAssistant({
         ?.querySelector<HTMLElement>('h1')
         ?.focus({ preventScroll: true });
   }, [service]);
+  const closeSidebar = useCallback(() => {
+    setSidebarOpen(false);
+    const trigger = root.current?.querySelector<HTMLButtonElement>(
+      'button[aria-label="历史会话"]',
+    );
+    if (trigger && !trigger.disabled && trigger.getClientRects().length)
+      trigger.focus({ preventScroll: true });
+    else focusInitial();
+  }, [focusInitial, setSidebarOpen]);
   const historyEpoch = useRef(h.data?.epoch);
   const observedEpoch = h.data?.epoch;
   useLayoutEffect(() => {
@@ -1049,17 +1072,14 @@ export function AiAssistant({
         return;
       event.preventDefault();
       if (historyView && root.current && root.current.clientWidth < 800) {
-        setHistoryView(false);
-        root.current
-          .querySelector<HTMLElement>('button[aria-label="历史会话"]')
-          ?.focus({ preventScroll: true });
+        closeSidebar();
         return;
       }
       onRequestClose();
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [active, onRequestClose, historyView]);
+  }, [active, closeSidebar, onRequestClose, historyView]);
 
   useEffect(() => {
     // Freeze each recovered card's outcome. A later write failure must not make
@@ -1144,7 +1164,7 @@ export function AiAssistant({
           ? document.activeElement
           : null;
       if (root.current && root.current.clientWidth < 800) {
-        setHistoryView(false);
+        setSidebarOpen(false);
         confirmationTrigger.current = root.current.querySelector<HTMLElement>(
           'button[aria-label="历史会话"]',
         );
@@ -1195,7 +1215,7 @@ export function AiAssistant({
             setTurns([]);
             setText('');
             if (root.current && root.current.clientWidth < 800)
-              setHistoryView(false);
+              setSidebarOpen(false);
             setVisibleCount(20);
             setSessionFocus((n) => n + 1);
             following.current = true;
@@ -1210,7 +1230,7 @@ export function AiAssistant({
         setText('');
         h.select(target);
         if (root.current && root.current.clientWidth < 800)
-          setHistoryView(false);
+          setSidebarOpen(false);
         setSessionFocus((n) => n + 1);
         following.current = true;
         setVisibleCount(20);
@@ -1280,6 +1300,7 @@ export function AiAssistant({
       data-configured={configured}
       data-history-readonly={h.readonly}
       data-sidebar-open={historyView}
+      data-sidebar-animated={sidebarAnimated || undefined}
       className="ai-assistant relative flex h-full min-h-0 min-w-0 overflow-hidden"
       onCompositionStartCapture={() => {
         composing.current = true;
@@ -1290,131 +1311,116 @@ export function AiAssistant({
     >
       {h.enabled && (
         <>
-          <aside
-            className="ai-session-sidebar flex min-h-0 w-56 shrink-0 flex-col border-r border-border bg-background/40 dark:bg-background/25"
-            aria-label="会话列表"
+          <div
+            className="ai-session-sidebar-shell"
+            aria-hidden={!historyView || undefined}
+            inert={!historyView}
           >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="新建会话"
-                className="min-w-0 flex-1 justify-start"
-                disabled={busy || Boolean(h.error) || h.saving || !h.data}
-                onClick={() => historyAction('new')}
-              >
-                <Plus />
-                新建对话
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="收起会话列表"
-                title="收起会话列表"
-                onClick={() => {
-                  setHistoryView(false);
-                  root.current
-                    ?.querySelector<HTMLElement>('[aria-label="历史会话"]')
-                    ?.focus({ preventScroll: true });
+            <aside
+              className="ai-session-sidebar flex min-h-0 flex-col border-r border-border/60 bg-muted/35 dark:bg-background/35"
+              aria-label="会话列表"
+            >
+              <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 px-2.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="新建会话"
+                  className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-sidebar-foreground"
+                  disabled={busy || Boolean(h.error) || h.saving || !h.data}
+                  onClick={() => historyAction('new')}
+                >
+                  <Plus className="size-4 text-muted-foreground" />
+                  新建会话
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="收起会话列表"
+                  title="收起会话列表"
+                  onClick={closeSidebar}
+                >
+                  <PanelLeft />
+                </Button>
+              </div>
+              <ScrollArea
+                className="min-h-0 flex-1"
+                viewportProps={{
+                  className:
+                    'py-1.5 pl-2 pr-5 [&>div]:w-full [&>div]:table-fixed',
                 }}
               >
-                <PanelLeft />
-              </Button>
-            </div>
-            <ScrollArea
-              className="min-h-0 flex-1"
-              viewportProps={{
-                className: 'px-2 py-2 [&>div]:w-full [&>div]:table-fixed',
-              }}
-            >
-              <p className="px-2.5 py-1.5 type-meta text-muted-foreground">
-                历史对话
-              </p>
-              {!h.data ? (
-                <p className="px-2.5 py-2 type-meta text-muted-foreground">
-                  {h.error ? '历史暂不可用' : '正在读取…'}
+                <p className="px-2 py-1.5 type-meta text-muted-foreground">
+                  历史会话
                 </p>
-              ) : !h.data.sessions.length ? (
-                <p className="px-2.5 py-2 type-meta text-muted-foreground">
-                  暂无聊天记录
-                </p>
-              ) : null}
-              <nav aria-label="历史会话" className="space-y-0.5">
-                {(h.data?.sessions ?? []).map((item) => (
-                  <div
-                    key={item.id}
-                    className="group flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent data-[current=true]:bg-sidebar-accent"
-                    data-current={h.selected?.id === item.id || undefined}
-                  >
-                    <Button
-                      variant="ghost"
-                      disabled={busy || h.saving}
-                      aria-current={
-                        h.selected?.id === item.id ? 'page' : undefined
-                      }
-                      className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-2.5 py-2 text-left hover:bg-transparent aria-[current=page]:bg-transparent dark:hover:bg-transparent"
-                      title={item.title}
-                      onClick={() => historyAction('select', item.id)}
+                {!h.data ? (
+                  <p className="px-2 py-2 type-meta text-muted-foreground">
+                    {h.error ? '历史暂不可用' : '正在读取…'}
+                  </p>
+                ) : !h.data.sessions.length ? (
+                  <p className="px-2 py-2 type-meta text-muted-foreground">
+                    暂无历史会话
+                  </p>
+                ) : null}
+                <nav aria-label="历史会话" className="space-y-0.5">
+                  {(h.data?.sessions ?? []).map((item) => (
+                    <div
+                      key={item.id}
+                      className="group flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent/70 data-[current=true]:bg-sidebar-accent"
+                      data-current={h.selected?.id === item.id || undefined}
                     >
-                      <MessageSquare className="size-4 shrink-0 text-muted-foreground group-data-[current=true]:text-foreground" />
-                      <span className="min-w-0 truncate">{item.title}</span>
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={`会话选项：${item.title}`}
-                          disabled={busy || h.saving}
-                          className="mr-0.5 shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 group-data-[current=true]:opacity-100 sm:opacity-0"
-                        >
-                          <MoreHorizontal />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <p className="px-2 py-1 type-meta text-muted-foreground">
-                          {new Date(item.updatedAt).toLocaleString()}
-                        </p>
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => historyAction('delete', item.id)}
-                        >
-                          <Trash2 />
-                          删除会话
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ))}
-              </nav>
-            </ScrollArea>
-          </aside>
-          {historyView && (
-            <div
-              aria-hidden="true"
-              className="ai-sidebar-backdrop"
-              onClick={() => setHistoryView(false)}
-            />
-          )}
+                      <Button
+                        variant="ghost"
+                        disabled={busy || h.saving}
+                        aria-current={
+                          h.selected?.id === item.id ? 'page' : undefined
+                        }
+                        className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-left text-sidebar-foreground hover:bg-transparent aria-[current=page]:bg-transparent dark:hover:bg-transparent"
+                        title={item.title}
+                        onClick={() => historyAction('select', item.id)}
+                      >
+                        <MessageSquare className="size-3.5 shrink-0 text-muted-foreground group-data-[current=true]:text-foreground" />
+                        <span className="min-w-0 truncate">{item.title}</span>
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={`会话选项：${item.title}`}
+                            disabled={busy || h.saving}
+                            className="mr-1 shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 group-data-[current=true]:opacity-100 sm:opacity-0"
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start">
+                          <p className="px-2 py-1 type-meta text-muted-foreground">
+                            {new Date(item.updatedAt).toLocaleString()}
+                          </p>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => historyAction('delete', item.id)}
+                          >
+                            <Trash2 />
+                            删除会话
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  ))}
+                </nav>
+              </ScrollArea>
+            </aside>
+          </div>
+          <div
+            aria-hidden="true"
+            className="ai-sidebar-backdrop"
+            onClick={closeSidebar}
+          />
         </>
       )}
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="ai-header flex h-14 shrink-0 items-center gap-2 border-b border-border px-4 sm:px-6">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="返回搜索"
-            disabled={executionProtected}
-            title={
-              executionProtected
-                ? `${executionStatus}，完成后可返回`
-                : '返回搜索'
-            }
-            onClick={onRequestClose}
-          >
-            <ArrowLeft />
-          </Button>
+        <header className="ai-header flex h-12 shrink-0 items-center gap-2 px-4 sm:px-5">
           <SidebarTrigger
             aria-label="打开资源导航"
             className="ai-resource-trigger md:hidden"
@@ -1428,15 +1434,16 @@ export function AiAssistant({
               aria-expanded={historyView}
               title="展开会话列表"
               disabled={busy}
-              onClick={() => setHistoryView((v) => !v)}
+              onClick={() => setSidebarOpen((v) => !v)}
             >
-              <History />
+              <PanelLeft className="hidden md:block" />
+              <MessageSquare className="md:hidden" />
             </Button>
           )}
           <h1
             id={titleId}
             tabIndex={-1}
-            className="min-w-0 flex-1 truncate whitespace-nowrap type-page-title outline-none"
+            className="min-w-0 flex-1 truncate whitespace-nowrap type-label text-muted-foreground outline-none"
           >
             AI 管理
           </h1>
@@ -1468,7 +1475,7 @@ export function AiAssistant({
                   <DropdownMenuItem
                     disabled={busy}
                     onSelect={() => {
-                      setHistoryView((v) => !v);
+                      setSidebarOpen((v) => !v);
                       setConfirmation(null);
                     }}
                   >
@@ -1484,6 +1491,13 @@ export function AiAssistant({
               )}
               <DropdownMenuItem className="md:hidden" onSelect={toggleSidebar}>
                 打开资源导航
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="md:hidden"
+                disabled={executionProtected}
+                onSelect={onRequestClose}
+              >
+                返回搜索
               </DropdownMenuItem>
               {away && !historyContent && (
                 <DropdownMenuItem
@@ -1589,12 +1603,21 @@ export function AiAssistant({
           </section>
         )}
         <div
-          className={historyContent ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+          className={cn(
+            historyContent ? 'hidden' : 'flex min-h-0 flex-1 flex-col',
+            !hasMessages && 'overflow-y-auto',
+          )}
           inert={historyContent}
         >
-          <div className="ai-messages relative flex min-h-0 flex-1 flex-col">
+          <div
+            data-empty={!hasMessages || undefined}
+            className={cn(
+              'ai-messages relative flex flex-col',
+              hasMessages ? 'min-h-0 flex-1' : 'mt-auto shrink-0',
+            )}
+          >
             <ScrollArea
-              className="min-h-0 flex-1"
+              className={hasMessages ? 'min-h-0 flex-1' : 'shrink-0'}
               viewportProps={{
                 ref: viewport,
                 role: 'region',
@@ -1603,7 +1626,7 @@ export function AiAssistant({
                 className:
                   (hasMessages
                     ? 'px-4 pt-5 pb-12 sm:px-6 '
-                    : 'px-4 py-3 sm:px-6 ') +
+                    : 'px-4 pt-4 pb-2 sm:px-6 ') +
                   '[&>div]:w-full [&>div]:table-fixed',
                 onScroll: (event) => {
                   const node = event.currentTarget;
@@ -1647,16 +1670,16 @@ export function AiAssistant({
                       <section
                         key={entry.id}
                         aria-label="历史消息"
-                        className="space-y-3 text-sm [overflow-wrap:anywhere]"
+                        className="space-y-3 [overflow-wrap:anywhere]"
                       >
-                        <div className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 type-body">
+                        <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
                           {entry.text}
                         </div>
                         <div
                           className={
                             entry.operation
                               ? 'settings-group opacity-90'
-                              : 'space-y-2.5 leading-7'
+                              : 'space-y-2.5'
                           }
                         >
                           {entry.operation ? (
@@ -1766,54 +1789,11 @@ export function AiAssistant({
                 </div>
               )}
               {!hasMessages && (
-                <div className="ai-empty mx-auto flex min-h-[min(22rem,40dvh)] max-w-xl flex-col items-center justify-center gap-5 py-8 text-center">
-                  <div className="ai-empty-intro flex flex-col items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="ai-empty-icon flex size-9 items-center justify-center rounded-xl border border-border/80 bg-background/60 text-muted-foreground shadow-xs dark:bg-input/30"
-                    >
-                      <Sparkles className="size-4" />
-                    </span>
-                    <div className="space-y-1">
-                      <h2 className="type-display">想怎么整理你的网站？</h2>
-                      <p className="type-body text-muted-foreground">
-                        可以先聊想法，再一起完善计划。
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {[
-                      '我有哪些开发工具网站？',
-                      '帮我规划一个 AI 工具分类。',
-                    ].map((example) => (
-                      <Button
-                        key={example}
-                        size="sm"
-                        variant="outline"
-                        disabled={!configured || !service}
-                        className="h-auto gap-1.5 rounded-lg px-3.5 py-2 whitespace-normal text-left"
-                        onClick={() => {
-                          setText(example);
-                          composer.current?.focus({ preventScroll: true });
-                        }}
-                      >
-                        <span>{example}</span>
-                        <ArrowUpRight
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                        />
-                      </Button>
-                    ))}
-                  </div>
-                  {!service && (
-                    <p
-                      role="status"
-                      className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2 type-meta text-muted-foreground"
-                    >
-                      Web 仅作开发预览。请在浏览器扩展中配置 API Key
-                      并使用助手。
-                    </p>
-                  )}
+                <div className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center">
+                  <h2 className="type-display">想怎么整理你的网站？</h2>
+                  <p className="type-body text-muted-foreground">
+                    可以先聊想法，再一起完善计划。
+                  </p>
                 </div>
               )}
               <ol ref={content} className="space-y-8" aria-label="本次会话">
@@ -1884,11 +1864,11 @@ export function AiAssistant({
                     <li
                       key={item.id}
                       data-ai-turn={item.id}
-                      className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]"
+                      className="min-w-0 space-y-3 [overflow-wrap:anywhere]"
                     >
                       <div
                         aria-label="用户消息"
-                        className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 type-body"
+                        className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45"
                       >
                         <span className="sr-only">你：</span>
                         {item.text}
@@ -1922,7 +1902,7 @@ export function AiAssistant({
                                 data-draft-version={item.draftVersion}
                               >
                                 <span className="flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded border border-border/80 bg-background/60 px-1.5 py-0.25 font-mono text-[11px] text-foreground">
+                                  <span className="rounded border border-border/80 bg-background/60 px-1.5 font-mono type-meta text-foreground">
                                     v{item.draftVersion}
                                   </span>
                                   <span>
@@ -2067,7 +2047,7 @@ export function AiAssistant({
                               )}
                               <ol
                                 aria-label="多步骤计划"
-                                className="space-y-2.5"
+                                className="-mx-4 divide-y divide-border/70 border-t border-border/70"
                               >
                                 {item.result.steps?.map((step, index) => {
                                   const state =
@@ -2079,7 +2059,7 @@ export function AiAssistant({
                                     <li
                                       key={step.key}
                                       data-step-state={state}
-                                      className="space-y-2 rounded-lg border border-border/75 bg-background/45 p-3 dark:bg-background/30"
+                                      className="space-y-2 px-4 py-3"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <h3 className="type-label text-foreground">
@@ -2277,7 +2257,10 @@ export function AiAssistant({
             )}
           </div>
           <form
-            className="ai-composer shrink-0 space-y-1.5 border-t border-border/60 px-4 pt-2 pb-2.5 sm:px-6"
+            className={cn(
+              'ai-composer shrink-0 space-y-2 px-4 pt-2 sm:px-6',
+              hasMessages ? 'pb-3.5' : 'pb-1.5',
+            )}
             onSubmit={(event) => {
               event.preventDefault();
               if (!composing.current) void ask();
@@ -2286,7 +2269,7 @@ export function AiAssistant({
             <Label htmlFor="ai-request" className="sr-only">
               管理请求
             </Label>
-            <InputGroup className="overflow-hidden rounded-xl bg-background/60 shadow-[inset_0_1px_2px_rgb(0_0_0/5%)] transition-[border-color,box-shadow] hover:border-foreground/20 dark:bg-input/25 dark:shadow-[inset_0_1px_2px_rgb(0_0_0/22%)] dark:hover:border-foreground/25">
+            <InputGroup className="ai-composer-surface overflow-hidden rounded-2xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
               <InputGroupTextarea
                 ref={composer}
                 id="ai-request"
@@ -2295,7 +2278,7 @@ export function AiAssistant({
                 disabled={!service}
                 aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
                 rows={1}
-                className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-3.5 pt-2 pb-1 [field-sizing:fixed]"
+                className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
                 placeholder={
                   planMode
                     ? '讨论你的想法，或继续修改草案…'
@@ -2335,65 +2318,52 @@ export function AiAssistant({
               />
               <InputGroupAddon
                 align="block-end"
-                className="justify-between gap-2 px-2.5 pt-1 pb-2"
+                className="justify-between gap-2 px-3 pt-1 pb-2"
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button')) return;
                   composer.current?.focus({ preventScroll: true });
                 }}
               >
-                <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
                   {service?.discuss && (
-                    <div
-                      role="group"
+                    <ToggleGroup
+                      type="single"
+                      spacing={1}
                       aria-label="对话模式"
-                      className="ai-mode-switch inline-flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                      value={planMode ? 'plan' : 'single'}
+                      disabled={busy || restriction}
+                      onValueChange={(next) => {
+                        if (!next || busy || restriction) return;
+                        if ((next === 'plan') !== planMode) switchMode();
+                      }}
+                      className="ai-mode-switch ai-mode-segments"
                     >
-                      <button
-                        type="button"
-                        aria-pressed={planMode}
-                        disabled={busy || restriction}
+                      <ToggleGroupItem
+                        value="plan"
+                        className="type-meta font-medium whitespace-nowrap"
                         title={
                           restriction
                             ? '当前仅规划模式，解除限制后可切换'
                             : '多轮讨论并完善草案，确认后执行'
                         }
-                        className={cn(
-                          'rounded-[6px] px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-                          planMode
-                            ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)] dark:bg-sidebar-accent'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                        onClick={() => {
-                          if (!planMode) switchMode();
-                        }}
                       >
                         Plan
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={!planMode}
-                        disabled={busy || restriction}
+                      </ToggleGroupItem>
+                      <ToggleGroupItem
+                        value="single"
+                        className="type-meta font-medium whitespace-nowrap"
                         title={
                           restriction
                             ? '当前仅规划模式，解除限制后可切换'
                             : '直接生成单次操作计划，确认后执行'
                         }
-                        className={cn(
-                          'rounded-[6px] px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-                          !planMode
-                            ? 'bg-background text-foreground shadow-[0_1px_2px_rgb(0_0_0/8%)] dark:bg-sidebar-accent'
-                            : 'text-muted-foreground hover:text-foreground',
-                        )}
-                        onClick={() => {
-                          if (planMode) switchMode();
-                        }}
                       >
                         单次操作
-                      </button>
-                    </div>
+                      </ToggleGroupItem>
+                    </ToggleGroup>
                   )}
                   {restriction && (
-                    <span className="rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground">
+                    <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
                       只规划
                     </span>
                   )}
@@ -2413,7 +2383,7 @@ export function AiAssistant({
                       key="stop"
                       type="button"
                       size="sm"
-                      className="h-7 rounded-lg px-2.5 text-xs font-medium"
+                      className="h-8 rounded-full px-3 type-meta font-medium"
                       variant={executionProtected ? 'secondary' : 'default'}
                       title={
                         executionProtected
@@ -2449,32 +2419,51 @@ export function AiAssistant({
                       <span>{executionProtected ? '核验中' : '停止'}</span>
                     </InputGroupButton>
                   ) : (
-                    <InputGroupButton
-                      key="send"
-                      type="submit"
-                      size="icon-sm"
-                      className="size-7 rounded-lg"
-                      aria-label={
-                        pending && !planMode ? '取消待确认并发送' : '发送请求'
-                      }
-                      title="发送（Enter）；Shift+Enter 换行"
-                      variant="default"
-                      disabled={!configured || !text.trim() || Boolean(h.error)}
-                    >
-                      <ArrowUp className="size-4" />
-                      <span className="sr-only">
-                        {pending && !planMode ? '取消待确认并发送' : '发送请求'}
-                      </span>
-                    </InputGroupButton>
+                    (() => {
+                      const canSend = Boolean(
+                        configured && text.trim() && !h.error,
+                      );
+                      return (
+                        <InputGroupButton
+                          key="send"
+                          type="submit"
+                          size="icon-sm"
+                          className={cn(
+                            'size-8 rounded-full',
+                            !canSend && 'text-muted-foreground',
+                          )}
+                          aria-label={
+                            pending && !planMode
+                              ? '取消待确认并发送'
+                              : '发送请求'
+                          }
+                          title="发送（Enter）；Shift+Enter 换行"
+                          variant={canSend ? 'default' : 'ghost'}
+                          disabled={!canSend}
+                        >
+                          <ArrowUp className="size-4" />
+                          <span className="sr-only">
+                            {pending && !planMode
+                              ? '取消待确认并发送'
+                              : '发送请求'}
+                          </span>
+                        </InputGroupButton>
+                      );
+                    })()
                   )}
                 </div>
               </InputGroupAddon>
             </InputGroup>
             <div
               id={hintId}
-              className="ai-composer-hints flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground"
+              className={cn(
+                'ai-composer-hints flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground',
+                text.length >= 900 || inputNotice
+                  ? 'justify-between'
+                  : 'justify-center text-center',
+              )}
             >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
                 {settingsHint ? (
                   <>
                     <p role="status">{settingsHint}</p>
@@ -2523,6 +2512,41 @@ export function AiAssistant({
               )}
             </div>
           </form>
+          {!hasMessages && (
+            <div className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6">
+              <div className="flex flex-wrap justify-center gap-2">
+                {['我有哪些开发工具网站？', '帮我规划一个 AI 工具分类'].map(
+                  (example) => (
+                    <Button
+                      key={example}
+                      size="sm"
+                      variant="ghost"
+                      disabled={!configured || !service}
+                      className="h-auto gap-1.5 rounded-full bg-muted/45 px-3.5 py-1.5 type-body whitespace-normal text-left text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:bg-muted/35 dark:hover:bg-muted/65"
+                      onClick={() => {
+                        setText(example);
+                        composer.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      <span>{example}</span>
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 opacity-70"
+                      />
+                    </Button>
+                  ),
+                )}
+              </div>
+              {!service && (
+                <p
+                  role="status"
+                  className="mx-auto w-fit rounded-lg bg-muted/35 px-3.5 py-2 text-center type-meta text-muted-foreground"
+                >
+                  Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用助手。
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

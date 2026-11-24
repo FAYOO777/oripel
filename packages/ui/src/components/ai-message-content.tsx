@@ -18,7 +18,7 @@ export function AiMessageLines({
   return (
     <div
       className={
-        fields ? '@container/fields space-y-1.5' : 'space-y-2.5 leading-7'
+        fields ? '@container/fields space-y-1.5' : 'space-y-2.5 type-reading'
       }
     >
       {lines.map((line, index) => {
@@ -26,9 +26,9 @@ export function AiMessageLines({
         return match ? (
           <dl
             key={index}
-            className="grid grid-cols-1 gap-x-3 gap-y-0.5 leading-6 @[22rem]/fields:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]"
+            className="grid grid-cols-1 gap-x-3 gap-y-0.5 @[22rem]/fields:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]"
           >
-            <dt className="type-meta leading-6 text-muted-foreground">
+            <dt className="type-meta leading-[1.5714285714] text-muted-foreground">
               {match[1]}：
             </dt>
             <dd className="min-w-0 type-body whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -79,7 +79,7 @@ export function AiPlanDisclosure({
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"
-          className="min-h-8 h-auto w-full justify-start gap-2 whitespace-normal p-0 text-left text-sm hover:bg-transparent [&[data-state=open]>svg]:rotate-90"
+          className="min-h-8 h-auto w-full justify-start gap-2 whitespace-normal p-0 text-left type-body hover:bg-transparent [&[data-state=open]>svg]:rotate-90"
         >
           <ChevronRight className="shrink-0" />
           {summary}

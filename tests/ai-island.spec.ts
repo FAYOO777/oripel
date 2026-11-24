@@ -1,3 +1,4 @@
+import { returnToSearch } from './ai-ui-actions';
 import { expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
@@ -150,7 +151,7 @@ test('settings and AI switch directly and retain the settings section', async ({
     page.getByRole('heading', { name: '数据与备份', exact: true }),
   ).toBeFocused();
   await openAi(page);
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await settled(page, 'home');
 });
 
@@ -241,7 +242,7 @@ test('rapid reversals continue from the current pose; all three views and hidden
       .locator('.primary-settings')
       .evaluate((n) => n.hasAttribute('inert')),
   ).toBe(true);
-  await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+  await returnToSearch(page);
   await settled(page, 'home');
   expect(
     await page.locator('.primary-ai').evaluate((n) => n.hasAttribute('inert')),
@@ -356,7 +357,7 @@ for (const theme of ['dark', 'light'])
           return Math.round(b!.y + b!.height / 2);
         })
         .toBe(300);
-      await page.getByRole('button', { name: '返回搜索', exact: true }).click();
+      await returnToSearch(page);
       await settled(page, 'home');
       await expect(page.locator('input[name=q]')).toBeFocused();
       expect(

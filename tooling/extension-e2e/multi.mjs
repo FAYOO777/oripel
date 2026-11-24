@@ -524,7 +524,7 @@ export async function multiExecution(driver, scenario) {
       await settled();
       assert.deepEqual(await states(), ['completed', 'completed']);
       await entry(edits().request);
-      await click('返回搜索');
+      await click('搜索');
       await mode('home');
     },
   );

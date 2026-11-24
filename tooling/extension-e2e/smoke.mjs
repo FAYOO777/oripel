@@ -305,7 +305,7 @@ export async function smoke(driver, output, record) {
     await ev(() => document.querySelector('#deepseek-key').value),
     '',
   );
-  await click('返回搜索');
+  await click('搜索');
   await mode('home');
   assert.equal(
     await ev(() => document.querySelector('input[name=q]').value),
@@ -546,7 +546,7 @@ export async function smoke(driver, output, record) {
   await driver.screenshot(join(output, '06-single-preview.png'));
   await click('取消');
   assert.equal(await snapshot(), original);
-  await click('返回搜索');
+  await click('搜索');
   await mode('home');
   await noErrors();
   record('single-preview-cancel', {

@@ -5,6 +5,14 @@ export async function aiMenuAction(page: Page, label: string) {
   await page.getByRole('button', { name: '更多 AI 选项', exact: true }).click();
   await page.getByRole('menuitem', { name: label, exact: true }).click();
 }
+
+export async function returnToSearch(page: Page) {
+  if (await page.evaluate(() => matchMedia('(width < 768px)').matches)) {
+    await aiMenuAction(page, '返回搜索');
+  } else {
+    await page.getByRole('button', { name: '搜索', exact: true }).click();
+  }
+}
 export async function aiLegacy(page: Page) {
   await page.getByRole('button', { name: '更多 AI 选项', exact: true }).click();
   const item = page.getByRole('menuitem', {

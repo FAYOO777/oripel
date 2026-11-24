@@ -242,9 +242,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     prefs,
   );
   // Read the actual rendered navigation tree after native onChanged/onMoved.
-  await evaluate(
-    "Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='返回搜索').click()",
-  );
+  await click('搜索');
   await until(() =>
     evaluate(
       "document.querySelector('.primary-island').dataset.mode==='home'&&document.querySelector('.primary-island').dataset.morphing==='false'",
