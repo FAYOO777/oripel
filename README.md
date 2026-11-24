@@ -6,7 +6,18 @@ FFF Start 是一个**本地优先的浏览器新标签页扩展（Extension-only
 
 默认由 Codex 独立完成规划、实现、验证、审查、本地提交和体验包交付；用户负责产品方向与实际体验验收。OpenCode 仅在用户明确要求时参与。具体开发方式、单一写入者及验证约定见 [开发规范](AGENTS.md#开发方式)。
 
-开发重心转向核心功能完善、交互细节和扩展兼容性，依次推进搜索岛、网站／分类及原生书签管理、Firefox Nightly／Zen／Chromium 实际扩展体验，并探索 DeepSeek AI 管理助手。AI 默认提供自由对话与持续 Plan 草案；完整计划通过本地校验后，在当前聊天中点击「确认并执行」才写入。「单次操作」暂留作兼容入口。AI 提供 BYOK 配置、本地查询和网站／分类及单条原生书签的操作预览，单步操作用户确认后才执行；另支持 2–5 步网站／分类计划，经整体确认后顺序执行、逐项核验、失败即停；历史只读不可重放；书签文件夹仅读取，详见 [AI 助手](packages/ui/AI.md)；优先级、BYOK、安全确认原则及暂缓事项统一见 [开发路线](docs/ROADMAP.md)。当前脚本显式构建 Firefox，Chromium 构建与打包流程仍需补齐，详见下文「检查与构建」。
+开发重点是搜索岛、内容管理、扩展实机体验和 DeepSeek AI 助手。[开发路线](docs/ROADMAP.md) 记录各阶段的交付目标。[AI 助手](packages/ui/AI.md) 记录当前能力、数据范围和确认规则。扩展可分别构建 Firefox 与 Chromium 包，Chromium 本机体验包有独立的交付和更新流程。
+
+## 工作区入口
+
+| 要找什么                           | 从哪里开始                                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 产品进度、暂缓事项和 AI 分阶段目标 | [开发路线](docs/ROADMAP.md)                                                                                                                                                    |
+| UI 组件、样式和动效                | [组件与布局](packages/ui/COMPONENTS.md)、[主题](packages/ui/THEMING.md)、[排版](packages/ui/TYPOGRAPHY.md)、[动效](packages/ui/MOTION.md)、[组件拆解台](docs/COMPONENT_LAB.md) |
+| Chrome 体验包、校验和安装          | [Chrome 体验交付](docs/PREVIEW_DELIVERY.md)                                                                                                                                    |
+| 测试与桌面验收                     | [扩展 E2E](docs/EXTENSION_E2E.md)、[Scout 桌面](docs/SCOUT_DESKTOP.md)                                                                                                         |
+
+Forge 本机的 `.output/INDEX.md` 汇总当前工作相关的包、报告和截图。每个体验批次以 `.output/deliveries/<UTC时间>-<提交短ID>/delivery.json` 为准，按提交和校验值识别。新的任务证据集中放在一个以任务命名的 `.output/` 子目录，便于回查时找到同一批日志、截图和报告。根目录的 `playwright*.config.ts` 是现有专项测试入口。
 
 ## 当前能力
 
@@ -119,7 +130,7 @@ Firefox 扩展产物为 `apps/extension/.output/firefox-mv3/`。
 在 Firefox 打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，加载产物中的 `manifest.json`，再打开新标签页。
 临时加载会在浏览器重启后移除；这里没有签名、上传或发布步骤。
 
-正式交付目标为 Firefox 和 Chromium 两种扩展包。根目录的 `build:extension` 和 `pnpm build` 仍构建 Firefox；Chromium 可通过 `pnpm --filter @fff/extension build:chromium` 单独构建到 `apps/extension/.output/chrome-mv3/`。打包及两类扩展的正式发布流程仍待补齐。构建成功不替代 Firefox Nightly／Zen／Chrome／Chromium 的实际扩展验收。
+正式交付目标为 Firefox 和 Chromium 两种扩展包。根目录的 `build:extension` 和 `pnpm build` 构建 Firefox；Chromium 可通过 `pnpm --filter @fff/extension build:chromium` 单独构建到 `apps/extension/.output/chrome-mv3/`。已建立 [Chromium 体验打包和更新流程](docs/PREVIEW_DELIVERY.md)，商店发布流程待补齐。构建和实际扩展验收分别记录。
 
 在安装了 Firefox 的开发环境中，可执行 `pnpm dev:extension` 使用 WXT 自动加载和热更新。
 Web 开发预览不需要 VM 安装 Firefox。
@@ -176,7 +187,7 @@ Google、Bing、DuckDuckGo 各使用自己的建议服务。默认开启、250ms
 
 ## 现有设置与预览
 
-个性化设置的桌面控制区／预览区按可用宽度 35%／65% 分配，内容顶部对齐，区域之间不设分隔线。控制区独立纵向滚动，预览按剩余宽高保持 16:9；窗口小于 1280px 时采用上下布局。
+宽屏下，个性化和内容管理分别按用途分配编辑区与预览区的宽度。编辑区独立纵向滚动，首页预览按可用宽高保持 16:9。窗口小于 1280px 时采用上下布局。布局规则见 [组件与布局](packages/ui/COMPONENTS.md)。
 
 设置中心保留双岛布局及首页往返转场：左岛只负责一级导航，右岛标题下提供二级胶囊标签，内容区域独立滚动。「网站与分类」已支持分类和网站增删改、分类迁移、网站排序；非空分类删除前必须先迁移网站。管理代码首次进入时按需加载，首页、设置及本地搜索共用同一份内容数据。
 个性化页面右侧为 16:9 只读桌面首页预览：复用实际壁纸、字标、网站条目、书签树和搜索输入行的展示组件，以及同一套设计变量和内容排序函数。主页面将当前偏好快照和分类传入预览，壁纸、收藏、引擎、分区比例及文件夹状态可即时同步（包含跨标签页更新及本页尚未保存的修改）。预览首次进入个性化时挂载，切换二级标签、设置页面和首页往返不会重新挂载；窄窗口改为预览在上、控制区在下，控制区独立滚动。
