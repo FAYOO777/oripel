@@ -74,9 +74,20 @@ export function HomePreview({
   backgroundScene?: BackgroundTransition;
   previewMode?: 'home' | 'ai';
 }) {
-  const aiSize: AiIslandSize = parseLayoutPreferences(
-    preferences.layout,
-  ).aiSize;
+  const layout = parseLayoutPreferences(preferences.layout);
+  const aiSize: AiIslandSize = layout.aiSize;
+  const targetSearchWidth =
+    layout.searchWidth === 'compact'
+      ? '30rem'
+      : layout.searchWidth === 'spacious'
+        ? '37.5rem'
+        : '33.75rem';
+  const targetNavWidth =
+    layout.navigationWidth === 'compact'
+      ? '15rem'
+      : layout.navigationWidth === 'spacious'
+        ? '19rem'
+        : '17rem';
   const [islandMorph, setIslandMorph] = useState(false);
   const [prevIslandKey, setPrevIslandKey] = useState({
     mode: previewMode,
@@ -308,13 +319,32 @@ export function HomePreview({
                     data-preview-mode={previewMode}
                     data-preview-ai-size={aiSize}
                     data-island-morph={islandMorph ? 'true' : undefined}
+                    style={
+                      islandMorph
+                        ? ({
+                            '--preview-target-search-width': targetSearchWidth,
+                            '--preview-target-nav-width': targetNavWidth,
+                          } as CSSProperties)
+                        : undefined
+                    }
                     onTransitionEnd={(event) => {
                       if (
-                        event.target === event.currentTarget &&
-                        event.propertyName === 'height' &&
-                        previewMode === 'home'
+                        event.target !== event.currentTarget ||
+                        previewMode !== 'home' ||
+                        (event.propertyName !== 'width' &&
+                          event.propertyName !== 'height')
                       )
-                        setIslandMorph(false);
+                        return;
+                      const stillRunning = event.currentTarget
+                        .getAnimations()
+                        .some(
+                          (animation) =>
+                            animation.playState === 'running' &&
+                            'transitionProperty' in animation &&
+                            (animation.transitionProperty === 'width' ||
+                              animation.transitionProperty === 'height'),
+                        );
+                      if (!stillRunning) setIslandMorph(false);
                     }}
                   >
                     <div
