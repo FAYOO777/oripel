@@ -37,7 +37,7 @@ async function settings(page: Page) {
       .click();
   await enterSettings(page);
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
 }
 async function nav(page: Page, name: string) {
@@ -51,7 +51,7 @@ async function nav(page: Page, name: string) {
   await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',

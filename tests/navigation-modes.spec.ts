@@ -14,7 +14,7 @@ async function settled(page: Page, mode: Mode) {
 }
 async function drawer(page: Page) {
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   if (page.viewportSize()!.width < 768) {
     await page
@@ -30,7 +30,7 @@ async function drawer(page: Page) {
       .poll(async () =>
         Math.round(
           (await page
-            .getByRole('dialog', { name: 'FFF Start', exact: true })
+            .getByRole('dialog', { name: 'Oripel', exact: true })
             .boundingBox())!.x,
         ),
       )

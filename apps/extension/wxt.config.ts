@@ -9,7 +9,7 @@ export default defineConfig({
   imports: false,
   manifestVersion: 3,
   manifest: {
-    name: 'FFF Start',
+    name: 'Oripel',
     permissions: ['storage'],
     optional_permissions: ['bookmarks'],
     host_permissions: [

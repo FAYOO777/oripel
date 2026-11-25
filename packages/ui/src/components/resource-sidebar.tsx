@@ -590,7 +590,7 @@ export function ResourceLayout({
         variant="floating"
         role="complementary"
         aria-label="资源侧边栏"
-        mobileLabel="FFF Start"
+        mobileLabel="Oripel"
       >
         <ResourceNavigation
           navigationRef={navigationRef}

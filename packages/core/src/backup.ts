@@ -448,7 +448,7 @@ export async function exportBackup(readState: ReadState, signal?: AbortSignal) {
       };
   }
   throw new Error(
-    '导出期间数据发生变化，请暂停编辑并关闭其他 FFF Start 标签页后重试。',
+    '导出期间数据发生变化，请暂停编辑并关闭其他 Oripel 标签页后重试。',
   );
 }
 

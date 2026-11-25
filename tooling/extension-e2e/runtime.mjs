@@ -333,7 +333,7 @@ export async function launchDriver(name, runtime, output, phase) {
         bookmarkDecision = allow;
       };
       assert.equal(addon.temporarilyInstalled, true);
-      assert.equal(addon.name, 'FFF Start');
+      assert.equal(addon.name, 'Oripel');
       source = new URL('newtab.html', addon.manifestURL).href;
       evidence = {
         ...addon,

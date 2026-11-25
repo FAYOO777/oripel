@@ -47,7 +47,7 @@ export async function openAiSettings(page: Page) {
       'false',
     );
     await expect(
-      page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+      page.getByRole('dialog', { name: 'Oripel', exact: true }),
     ).toBeHidden();
     if (
       !(await page
@@ -77,7 +77,7 @@ export async function openAiSettings(page: Page) {
 
 export async function openAiFromSettings(page: Page) {
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   const assistant = page
     .locator('[data-mode-switch]')
@@ -96,7 +96,7 @@ export async function openAiFromSettings(page: Page) {
     'false',
   );
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
 }
 

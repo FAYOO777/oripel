@@ -419,7 +419,7 @@ test('shared header divider follows wrapped narrow titles and enlarged text', as
   await nav.getByRole('button', { name: '网站与分类', exact: true }).click();
   await settle(page, 'sites');
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   const wrapped = await measure();
   expect(wrapped.title.height).toBeGreaterThan(wrapped.lineHeight);

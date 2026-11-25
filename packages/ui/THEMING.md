@@ -27,7 +27,7 @@ Web/PWA 和 WXT 使用同一个 `tooling/theme-bootstrap.ts` 插件，生成内�
 
 ## 配色与预览
 
-FFF Start 默认使用墨黑纯色背景，不提供内置壁纸；用户可自行上传和管理个人壁纸。背景选择与深浅主题独立，升级保留个人图片与记住的纯色。
+Oripel 默认使用墨黑纯色背景，不提供内置壁纸；用户可自行上传和管理个人壁纸。背景选择与深浅主题独立，升级保留个人图片与记住的纯色。
 
 `src/styles.css` 保留原有深色数值，浅色使用同一组 shadcn 语义变量：background、foreground、card、popover、input、border、muted、accent、sidebar 等。新增控件优先使用这些变量，不在组件里分支硬编码深浅颜色。Portal 挂到 body 时也继承 html 的主题，无需复制一份类名或偏好状态。
 

@@ -17,7 +17,7 @@ const root = (page: Page) => page.locator('.settings-content');
 async function trigger(page: Page, name: string) {
   // A closing Radix Sheet briefly remains visible before Presence unmounts it.
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   const nav = page.getByRole('navigation', { name: '设置导航', exact: true });
   if (!(await nav.isVisible()))
@@ -31,7 +31,7 @@ async function select(page: Page, name: string, id: string) {
   await expect(root(page)).toHaveAttribute('data-content-phase', 'idle');
   await expect(page.locator(`#settings-title-${id}`)).toBeFocused();
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
 }
 async function fixture(page: Page, reduce: boolean) {

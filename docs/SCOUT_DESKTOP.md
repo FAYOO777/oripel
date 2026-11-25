@@ -1,6 +1,6 @@
 # Scout 桌面操作与中文输入
 
-本文是 FFF Start 在 Scout 桌面实机检查时的持久操作约定。项目规则入口为 [AGENTS.md](../AGENTS.md)，本地 MCP 适配层的可复现源码为 [tooling/scout-desktop](../tooling/scout-desktop/)。不依赖旧聊天中对窗口 ID、进程 ID、已授权状态或当前页面的描述。
+本文是 Oripel 在 Scout 桌面实机检查时的持久操作约定。项目规则入口为 [AGENTS.md](../AGENTS.md)，本地 MCP 适配层的可复现源码为 [tooling/scout-desktop](../tooling/scout-desktop/)。不依赖旧聊天中对窗口 ID、进程 ID、已授权状态或当前页面的描述。
 
 ## 主机与会话
 
@@ -52,7 +52,7 @@ Git 中的 [utf8_proxy.py](../tooling/scout-desktop/utf8_proxy.py)、[test_utf8_
 
 部署仅更新上述三个同名运行文件，不覆盖上游程序、启动环境或私有配置。先备份现有运行文件至 `.output/` 中新的任务目录，再复制、核对字节和执行同一单元检查。首次部署时另行核对启动脚本已指向适配层；不要用重建整份 MCP 配置替代局部更新。
 
-`live_check.py` 是显式运行的诊断脚本，不会自动执行。只有当前 Chrome 的 FFF Start「管理请求」输入框已聚焦且得到用户授权时才可运行：它进行中英混合输入、英文转发及窗口聚焦检查，不发送请求；只有焦点和内容仍符合预期时才恢复原草稿与选区。无需为本次纯文档／初始化说明变更重复操作用户草稿。
+`live_check.py` 是显式运行的诊断脚本，不会自动执行。只有当前 Chrome 的 Oripel「管理请求」输入框已聚焦且得到用户授权时才可运行：它进行中英混合输入、英文转发及窗口聚焦检查，不发送请求；只有焦点和内容仍符合预期时才恢复原草稿与选区。无需为本次纯文档／初始化说明变更重复操作用户草稿。
 
 回退主机启动方式时，使用 `/usr/local/lib/scout-desktop/scout-desktop-mcp.original` 恢复 `/usr/local/bin/scout-desktop-mcp` 并保留可执行权限，再重连对应远端 MCP。源码更新的回退使用部署前的运行文件备份。仅停止确认属于本任务的进程，不停止用户的 Chrome、桌面或其他 MCP 会话。
 

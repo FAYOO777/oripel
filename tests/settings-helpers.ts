@@ -18,7 +18,7 @@ export async function enterSettings(page: Page) {
 export async function returnHome(page: Page) {
   // A closing mobile Sheet briefly retains its footer during the exit animation.
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   const search = page.getByRole('button', { name: '搜索', exact: true });
   if (!(await search.isVisible()))

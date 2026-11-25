@@ -161,7 +161,7 @@ export async function smoke(driver, output, record) {
   const identity = await native(
     'return {id:api.runtime.id,manifest:api.runtime.getManifest(),url:api.runtime.getURL("newtab.html"),bookmarksGranted:await api.permissions.contains({permissions:["bookmarks"]})};',
   );
-  assert.equal(identity.manifest.name, 'FFF Start');
+  assert.equal(identity.manifest.name, 'Oripel');
   assert.equal(identity.manifest.manifest_version, 3);
   assert.equal(identity.url, driver.source);
   assert.equal(identity.bookmarksGranted, false);

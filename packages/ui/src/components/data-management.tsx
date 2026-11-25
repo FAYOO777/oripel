@@ -122,7 +122,7 @@ export function DataManagement() {
               <p className="type-label">完整备份</p>
               <p className="type-meta text-muted-foreground">
                 导出 .fffbackup 文件，包含全部壁纸和历史上传
-                Logo。导出期间请暂停编辑，并关闭其他 FFF Start 页面。
+                Logo。导出期间请暂停编辑，并关闭其他 Oripel 页面。
               </p>
             </div>
             <Button size="sm" disabled={!!busy} onClick={() => void run()}>

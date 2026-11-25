@@ -632,7 +632,7 @@ for (const viewport of [
     const root = page.locator('.settings-content');
     const choose = async (id: string, name: string) => {
       await expect(
-        page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        page.getByRole('dialog', { name: 'Oripel', exact: true }),
       ).toBeHidden();
       if (!(await navigation(page).isVisible()))
         await page

@@ -2,7 +2,7 @@
 
 Oripel 是一个本地优先的浏览器新标签页扩展，把搜索、常用网站、原生书签和 Pel 对话放在同一个起始页。目标浏览器为 Firefox／Zen 与 Chrome／Chromium。
 
-项目内部代号是 **FFF Start**。导航岛默认显示 **Oripel**，标签页默认名为 **Oripel Tab**。当前可从源码构建和体验扩展，浏览器的扩展管理页仍显示 FFF Start。
+导航岛默认显示 **Oripel**，标签页默认名为 **Oripel Tab**，扩展清单显示名称为 **Oripel**。当前可从源码构建和体验扩展。
 
 ## 当前能力
 

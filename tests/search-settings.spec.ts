@@ -269,11 +269,11 @@ for (const width of [1440, 390]) {
     await enterSettings(page);
     if (width === 390) {
       await expect(
-        page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        page.getByRole('dialog', { name: 'Oripel', exact: true }),
       ).toBeHidden();
       await page.getByRole('button', { name: '打开设置导航' }).click();
       await expect(
-        page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+        page.getByRole('dialog', { name: 'Oripel', exact: true }),
       ).toBeVisible();
     }
     await page.getByRole('button', { name: '搜索设置', exact: true }).click();
@@ -461,7 +461,7 @@ for (const width of [1440, 390]) {
       await enterSettings(page);
       if (width === 390) {
         await expect(
-          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+          page.getByRole('dialog', { name: 'Oripel', exact: true }),
         ).toBeHidden();
         await page.getByRole('button', { name: '打开设置导航' }).click();
       }

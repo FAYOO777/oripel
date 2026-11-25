@@ -30,7 +30,7 @@ async function selectPage(page: Page, name: string) {
     'idle',
   );
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
 }
 
@@ -68,7 +68,7 @@ for (const width of [1440, 390]) {
       const home = await page.getByTestId('home-preview').elementHandle();
       if (width === 390) {
         await expect(
-          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+          page.getByRole('dialog', { name: 'Oripel', exact: true }),
         ).toBeHidden();
         await page
           .getByRole('button', { name: '打开设置导航', exact: true })

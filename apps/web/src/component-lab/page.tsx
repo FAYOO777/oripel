@@ -279,9 +279,7 @@ export function ComponentLab() {
       <div className="lab-shell">
         <header className="lab-header">
           <div>
-            <p className="type-meta text-muted-foreground">
-              FFF START / 开发参照
-            </p>
+            <p className="type-meta text-muted-foreground">ORIPEL / 开发参照</p>
             <h1 ref={heading} tabIndex={-1} className="type-display">
               组件拆解台
             </h1>

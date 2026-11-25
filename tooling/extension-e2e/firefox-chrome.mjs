@@ -89,7 +89,7 @@ export async function chromeInspector(
         })())`);
         return state.open && !state.disabled;
       }, 'Firefox authenticationInfo permission prompt');
-      assert.equal(state.name, 'FFF Start');
+      assert.equal(state.name, 'Oripel');
       assert.equal(state.button, allow ? 'Allow' : 'Deny');
       if (kind === 'authentication') {
         assert.equal(state.required, '');

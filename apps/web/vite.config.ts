@@ -19,8 +19,8 @@ export default defineConfig({
       injectRegister: 'script-defer',
       manifest: {
         id: '/',
-        name: 'FFF Start',
-        short_name: 'FFF Start',
+        name: 'Oripel',
+        short_name: 'Oripel',
         description: '轻量的个人浏览器起始页',
         lang: 'zh-CN',
         start_url: '/',

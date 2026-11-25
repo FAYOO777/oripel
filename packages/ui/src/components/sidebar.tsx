@@ -229,7 +229,7 @@ function Sidebar({
           variant === 'floating' || variant === 'inset'
             ? 'group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]'
             : 'group-data-[collapsible=icon]:w-(--sidebar-width-icon)',
-          // FFF Start: hover expansion reserves only the original icon rail.
+          // Oripel: hover expansion reserves only the original icon rail.
           temporaryOverlay && 'w-(--sidebar-width-icon)',
         )}
       />

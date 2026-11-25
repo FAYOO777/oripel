@@ -1,4 +1,4 @@
-"""Run only with the FFF Start AI draft focused; restores draft and selection."""
+"""Run only with the Oripel AI draft focused; restores draft and selection."""
 import asyncio
 import json
 import os

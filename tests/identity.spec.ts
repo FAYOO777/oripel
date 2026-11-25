@@ -18,7 +18,7 @@ import { recordContentHandoff } from './content-motion-helpers';
 const controls = (page: Page) => page.locator('#settings-page-identity');
 async function select(page: Page, name: string, id: string) {
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   if (!(await page.getByRole('navigation', { name: '设置导航' }).isVisible()))
     await page

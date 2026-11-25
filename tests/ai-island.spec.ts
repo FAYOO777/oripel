@@ -13,7 +13,7 @@ async function settled(page: Page, mode: string) {
 async function openAi(page: Page) {
   // A reduced-motion mode change can settle before the old Sheet unmounts.
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   const trigger = page
     .locator('[data-mode-switch]')
@@ -343,11 +343,11 @@ for (const theme of ['dark', 'light'])
           .getByRole('button', { name: '打开资源导航', exact: true })
           .click();
         await expect(
-          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+          page.getByRole('dialog', { name: 'Oripel', exact: true }),
         ).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(
-          page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+          page.getByRole('dialog', { name: 'Oripel', exact: true }),
         ).toBeHidden();
         await settled(page, 'ai');
         await page

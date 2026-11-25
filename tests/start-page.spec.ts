@@ -274,7 +274,7 @@ test('mobile drawer traps focus, opens folders, dismisses and handles resize', a
   await expect(page.getByRole('complementary')).toBeHidden();
   const trigger = page.getByRole('button', { name: '打开资源导航' });
   await trigger.click();
-  const dialog = page.getByRole('dialog', { name: 'FFF Start' });
+  const dialog = page.getByRole('dialog', { name: 'Oripel' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Shift+Tab');
   expect(

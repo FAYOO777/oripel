@@ -1,6 +1,6 @@
 # Chrome 体验交付
 
-用户在 KubuntuStation 使用专用 Chrome 体验 FFF Start（拟定产品名 Oripel），Firefox 继续作为主力浏览器。ForgeStation 负责开发、验证与交付，KubuntuStation 本地聊天负责安装和更新。该流程不替代 Firefox／Chromium 的正式发布及相关回归要求。
+用户在 KubuntuStation 使用专用 Chrome 体验 Oripel，Firefox 继续作为主力浏览器。ForgeStation 负责开发、验证与交付，KubuntuStation 本地聊天负责安装和更新。该流程不替代 Firefox／Chromium 的正式发布及相关回归要求。
 
 ## Forge 交付
 

@@ -367,7 +367,7 @@ async function open(page: Page, planning = false) {
   );
   // Reduced motion can settle the island before the navigation Sheet unmounts.
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   if (!planning) {
     await aiLegacy(page);

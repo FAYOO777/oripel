@@ -45,7 +45,7 @@ export async function openGreetingSettings(page: Page) {
       .click();
   await enterSettings(page);
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   if (
     (await page
@@ -65,7 +65,7 @@ export async function openGreetingSettings(page: Page) {
   );
   await expect(page.locator('#settings-title-greeting')).toBeFocused();
   await expect(
-    page.getByRole('dialog', { name: 'FFF Start', exact: true }),
+    page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
   await expect(greetingControls(page)).toBeVisible();
 }
