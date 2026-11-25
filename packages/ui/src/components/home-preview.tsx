@@ -1,4 +1,10 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { ArrowUp, X } from 'lucide-react';
 import { NavigationModeSwitch } from './navigation-mode-switch';
 import { backgroundSettings } from '@oripel/core/background';
@@ -71,6 +77,19 @@ export function HomePreview({
   const aiSize: AiIslandSize = parseLayoutPreferences(
     preferences.layout,
   ).aiSize;
+  const [islandMorph, setIslandMorph] = useState(false);
+  const [prevIslandKey, setPrevIslandKey] = useState({
+    mode: previewMode,
+    size: aiSize,
+  });
+  if (prevIslandKey.mode !== previewMode || prevIslandKey.size !== aiSize) {
+    setPrevIslandKey({ mode: previewMode, size: aiSize });
+    if (
+      prevIslandKey.mode !== previewMode ||
+      (previewMode === 'ai' && prevIslandKey.size !== aiSize)
+    )
+      setIslandMorph(true);
+  }
   const bookmarks = useBookmarks();
   // The preview never owns the accent quota and never reads the page session:
   // it just renders the current settings like a second tab opened later.
@@ -265,6 +284,7 @@ export function HomePreview({
                 <div
                   className="home-preview-main"
                   data-preview-mode={previewMode}
+                  data-island-morph={islandMorph ? 'true' : undefined}
                 >
                   <div className="search-stage space-y-6">
                     {/* Mirrors the real home: the greeting slot always keeps
@@ -277,72 +297,94 @@ export function HomePreview({
                     >
                       {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
                     </HomeGreeting>
-                    <SearchSurface>
-                      <SearchInputRow>
-                        <InputGroupInput
-                          readOnly
-                          tabIndex={-1}
-                          className="h-full pr-2 pl-2"
-                          placeholder="搜索，或输入网址"
-                        />
-                        <InputGroupAddon>
-                          <SearchEngineButton
-                            engineId={preferences.engine}
-                            tabIndex={-1}
-                          />
-                        </InputGroupAddon>
-                        <InputGroupAddon align="inline-end">
-                          <InputGroupButton
-                            size="icon-sm"
-                            className="invisible text-muted-foreground"
-                            disabled
-                          >
-                            <X />
-                          </InputGroupButton>
-                          <SearchSubmitButton type="button" disabled />
-                        </InputGroupAddon>
-                      </SearchInputRow>
-                    </SearchSurface>
+                    <div
+                      className="home-preview-island-slot"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div
-                    className="home-preview-pel"
-                    data-testid="home-preview-pel"
+                    className="home-preview-island"
+                    data-testid="home-preview-island"
+                    data-preview-mode={previewMode}
                     data-preview-ai-size={aiSize}
+                    data-island-morph={islandMorph ? 'true' : undefined}
+                    onTransitionEnd={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        event.propertyName === 'height' &&
+                        previewMode === 'home'
+                      )
+                        setIslandMorph(false);
+                    }}
                   >
                     <div
                       className="primary-island-surface"
                       aria-hidden="true"
                     />
-                    <header className="flex shrink-0 items-center px-6 pt-5 pb-3">
-                      <span className="type-label text-foreground">Pel</span>
-                    </header>
-                    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-10 pb-12">
-                      <div className="space-y-2 text-center">
-                        <p className="text-2xl font-medium tracking-tight text-foreground">
-                          想整理什么？
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          在本地帮你查找、整理网站、书签，或调整起始页设置
-                        </p>
-                      </div>
-                      <div className="flex w-full max-w-[36rem] items-center justify-between rounded-2xl border border-input bg-card px-4 py-3 shadow-xs">
-                        <span className="text-sm text-muted-foreground">
-                          给 Pel 发消息…
-                        </span>
-                        <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                          <ArrowUp className="size-4" />
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                          整理常用网站
-                        </span>
-                        <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                          调整起始页布局
-                        </span>
-                        <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                          查找我的书签
-                        </span>
+                    <div className="home-preview-search-layer">
+                      <SearchSurface>
+                        <SearchInputRow>
+                          <InputGroupInput
+                            readOnly
+                            tabIndex={-1}
+                            className="h-full pr-2 pl-2"
+                            placeholder="搜索，或输入网址"
+                          />
+                          <InputGroupAddon>
+                            <SearchEngineButton
+                              engineId={preferences.engine}
+                              tabIndex={-1}
+                            />
+                          </InputGroupAddon>
+                          <InputGroupAddon align="inline-end">
+                            <InputGroupButton
+                              size="icon-sm"
+                              className="invisible text-muted-foreground"
+                              disabled
+                            >
+                              <X />
+                            </InputGroupButton>
+                            <SearchSubmitButton type="button" disabled />
+                          </InputGroupAddon>
+                        </SearchInputRow>
+                      </SearchSurface>
+                    </div>
+                    <div
+                      className="home-preview-pel-layer"
+                      data-testid="home-preview-pel"
+                      data-preview-ai-size={aiSize}
+                    >
+                      <header className="flex shrink-0 items-center px-6 pt-5 pb-3">
+                        <span className="type-label text-foreground">Pel</span>
+                      </header>
+                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-10 pb-12">
+                        <div className="space-y-2 text-center">
+                          <p className="text-2xl font-medium tracking-tight text-foreground">
+                            想整理什么？
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            在本地帮你查找、整理网站、书签，或调整起始页设置
+                          </p>
+                        </div>
+                        <div className="flex w-full max-w-[36rem] items-center justify-between rounded-2xl border border-input bg-card px-4 py-3 shadow-xs">
+                          <span className="text-sm text-muted-foreground">
+                            给 Pel 发消息…
+                          </span>
+                          <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                            <ArrowUp className="size-4" />
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                            整理常用网站
+                          </span>
+                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                            调整起始页布局
+                          </span>
+                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                            查找我的书签
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>

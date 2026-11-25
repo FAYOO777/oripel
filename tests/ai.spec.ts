@@ -4167,6 +4167,10 @@ test('focus ring modality and Pel island size live preview in appearance setting
   await aiSizeGroup.getByRole('radio', { name: '大', exact: true }).click();
   await expect(pelPreview).toBeVisible();
   await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'large');
+  await expect(preview.getByTestId('home-preview-island')).toHaveCSS(
+    'transform',
+    'none',
+  );
   const largeBox = (await pelPreview.boundingBox())!;
 
   await aiSizeGroup.getByRole('radio', { name: '中', exact: true }).click();

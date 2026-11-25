@@ -143,3 +143,5 @@ AI 沿用同一主岛外壳的 600ms 位置／尺寸形变与 300ms 内容交接
 窗口变化沿用目标重测，稳定 AI 使用 CSS 定位随主区域改变。所有时长均通过现有 motionTiming／parseMotionDuration，禁止新增忽略单位的解析。reduced-motion 下 AI 内容及几何立即到位；不增加背景遮罩或全页压暗。
 
 聊天 UI 第二轮只调整岛内排版：消息和操作卡片直接更新，不增加气泡入场、打字或平滑滚动动画。消息跟随仅修改 ScrollArea Viewport 的原生 scrollTop，用户上翻后停止跟随；从对话前往 AI 设置走统一三态形变，保留未发送草稿。外壳及三态形变继续沿用上面的参数与秒单位解析，reduced-motion 无新增例外。
+
+Pel 岛三档大小（`medium`／`large`／`max`）在真实页面与「主题与布局」实时预览中均使用明确可插值宽高（`max` 不再依赖 `width/height: auto`）与 `--motion-island`（600ms）＋ `--motion-ease` 过渡，仅在偏好变化后生效且不与主岛 WAAPI 转场冲突；实时预览内「搜索岛 ↔ Pel 岛」复用单一物理岛壳做 600ms 几何形变与「前 300ms 旧层淡出＋延迟 300ms 后 300ms 新层淡入」的内容接替，内容层保持目标尺寸由外壳 `overflow: clip` 裁剪，禁止 `transform: scale(...)`，`prefers-reduced-motion: reduce` 下立即收敛。
