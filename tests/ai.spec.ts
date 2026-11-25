@@ -4151,7 +4151,7 @@ test('focus ring modality and Pel island size live preview in appearance setting
     'true',
   );
 
-  // 2. Appearance settings: Pel island size live preview (medium -> large -> max)
+  // 2. Appearance settings: Pel island size live preview (medium < large < max)
   await page
     .locator('[data-mode-switch]')
     .getByRole('button', { name: '设置', exact: true })
@@ -4159,14 +4159,21 @@ test('focus ring modality and Pel island size live preview in appearance setting
   await page.getByRole('button', { name: '主题与布局', exact: true }).click();
   const preview = page.getByTestId('home-preview');
   await expect(preview).toBeVisible();
-  await expect(preview.getByTestId('home-preview-pel')).toHaveCount(0);
+  await expect(preview.getByLabel('预览模式')).toHaveCount(0);
+  const pelPreview = preview.getByTestId('home-preview-pel');
+  await expect(pelPreview).toBeHidden();
 
   const aiSizeGroup = page.getByRole('region', { name: 'Pel 岛大小' });
   await aiSizeGroup.getByRole('radio', { name: '大', exact: true }).click();
-  const pelPreview = preview.getByTestId('home-preview-pel');
   await expect(pelPreview).toBeVisible();
   await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'large');
   const largeBox = (await pelPreview.boundingBox())!;
+
+  await aiSizeGroup.getByRole('radio', { name: '中', exact: true }).click();
+  await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'medium');
+  const mediumBox = (await pelPreview.boundingBox())!;
+  expect(largeBox.width).toBeGreaterThan(mediumBox.width);
+  expect(largeBox.height).toBeGreaterThan(mediumBox.height);
 
   await aiSizeGroup.getByRole('radio', { name: '最大', exact: true }).click();
   await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'max');
@@ -4174,10 +4181,17 @@ test('focus ring modality and Pel island size live preview in appearance setting
   expect(maxBox.width).toBeGreaterThan(largeBox.width);
   expect(maxBox.height).toBeGreaterThan(largeBox.height);
 
-  // Clicking home-related option switches preview back to home
+  // Changing theme preserves Pel preview
+  await page
+    .getByRole('region', { name: '主题' })
+    .getByRole('radio', { name: '深色', exact: true })
+    .click();
+  await expect(pelPreview).toBeVisible();
+
+  // Clicking home-related layout option switches preview back to home
   await page
     .getByRole('region', { name: '搜索岛宽度' })
     .getByRole('radio', { name: '宽敞', exact: true })
     .click();
-  await expect(preview.getByTestId('home-preview-pel')).toHaveCount(0);
+  await expect(pelPreview).toBeHidden();
 });

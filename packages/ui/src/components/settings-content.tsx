@@ -348,6 +348,11 @@ export function SettingsContent({
   const [managementTab, setManagementTab] = useState('categories');
   const [bookmarkLocation, setBookmarkLocation] = useState('');
   const [previewMode, setPreviewMode] = useState<'home' | 'ai'>('home');
+  const [previewModePage, setPreviewModePage] = useState<SettingsPage>(page);
+  if (previewModePage !== page) {
+    setPreviewModePage(page);
+    if (page !== 'appearance' && previewMode !== 'home') setPreviewMode('home');
+  }
   const activePreviewMode = page === 'appearance' ? previewMode : 'home';
   const handleLayoutChange = (patch: Partial<LayoutPreferences>) => {
     setPreviewMode(Object.hasOwn(patch, 'aiSize') ? 'ai' : 'home');
@@ -449,10 +454,7 @@ export function SettingsContent({
                       <>
                         <ThemePicker
                           mode={preferences.themeMode}
-                          onChange={(mode) => {
-                            setPreviewMode('home');
-                            onThemeChange(mode);
-                          }}
+                          onChange={onThemeChange}
                         />
                         <LayoutPicker
                           layout={preferences.layout}
@@ -461,10 +463,7 @@ export function SettingsContent({
                         <BackgroundPicker
                           background={backgroundSettings(preferences)}
                           active={visible && page === 'appearance'}
-                          onChange={(update) => {
-                            setPreviewMode('home');
-                            onBackgroundChange(update);
-                          }}
+                          onChange={onBackgroundChange}
                         />
                       </>
                     ) : item.id === 'identity' ? (
@@ -581,9 +580,6 @@ export function SettingsContent({
             category={previewCategory}
             wallpaperUrl={wallpaperUrl}
             previewMode={activePreviewMode}
-            onPreviewModeChange={
-              page === 'appearance' ? setPreviewMode : undefined
-            }
             {...(backgroundScene ? { backgroundScene } : {})}
           />
         ) : (
