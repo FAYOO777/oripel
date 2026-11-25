@@ -1,4 +1,8 @@
-import { AiMessageLines, AiPlanDisclosure } from './ai-message-content';
+import {
+  AiMessageLines,
+  AiPlanDisclosure,
+  AiSettledDisclosure,
+} from './ai-message-content';
 import {
   AiCompactSiteRow,
   AiSettingsPreviewCard,
@@ -200,7 +204,7 @@ function StatusBadge({ label, tone }: { label: string; tone: BadgeTone }) {
 }
 
 function stepTone(state: string): BadgeTone {
-  if (state === 'saved') return 'saved';
+  if (state === 'saved' || state === 'completed') return 'saved';
   if (state === 'failed') return 'failed';
   if (state === 'running') return 'running';
   if (state === 'waiting') return 'pending';
@@ -218,6 +222,110 @@ function historyEntryBadge(state: HistoryEntry['state']): {
   if (state === 'running' || state === 'loading')
     return { label: '未确认', tone: 'muted' };
   return { label: '未执行', tone: 'muted' };
+}
+
+function singleIntentPhrase(intent: AiPlan['intent']): string {
+  switch (intent.action) {
+    case 'create_site':
+      return intent.category
+        ? `在「${intent.category}」分类新增网站「${intent.name}」`
+        : `新增网站「${intent.name}」`;
+    case 'create_category':
+      return `新建分类「${intent.name}」`;
+    case 'rename_category':
+      return `将分类「${intent.target}」重命名为「${intent.name}」`;
+    case 'delete_category':
+      return `删除空分类「${intent.target}」`;
+    case 'edit_site':
+      return intent.name && intent.name !== intent.target
+        ? `将「${intent.target}」重命名为「${intent.name}」`
+        : `更新网站「${intent.target}」`;
+    case 'move_site':
+      return `将「${intent.target}」移动到「${intent.category}」分类`;
+    case 'delete_site':
+      return `删除网站「${intent.target}」`;
+    case 'create_bookmark':
+      return `在「${intent.category}」新增书签「${intent.name}」`;
+    case 'edit_bookmark':
+      return `更新书签「${intent.target}」`;
+    case 'move_bookmark':
+      return `将书签「${intent.target}」移动到「${intent.category}」`;
+    case 'delete_bookmark':
+      return `删除书签「${intent.target}」`;
+    default:
+      return '完成 1 项操作';
+  }
+}
+
+function summarizeSavedTurn(item: Turn): string {
+  const settingsPlan = item.result?.settingsPlan;
+  const plan = item.result?.plan;
+  const steps = item.draft?.steps ?? [];
+  const resultSteps = item.result?.steps ?? [];
+
+  if (resultSteps.length > 0) {
+    const createSites = steps.filter(
+      (step) => step.intent.action === 'create_site',
+    );
+    if (
+      !settingsPlan &&
+      createSites.length === steps.length &&
+      createSites.length > 0
+    ) {
+      const cat = createSites[0]!.intent.category;
+      if (cat && createSites.every((s) => s.intent.category === cat)) {
+        const names = createSites.map((s) => s.intent.name).filter(Boolean);
+        if (names.length > 0) {
+          return names.length <= 3
+            ? `已在「${cat}」分类新增 ${names.join('、')} 共 ${names.length} 个网站。`
+            : `已在「${cat}」分类新增 ${names.slice(0, 3).join('、')} 等 ${names.length} 个网站。`;
+        }
+      }
+    }
+    if (settingsPlan) {
+      return `已更新 ${settingsPlan.changes.length} 项设置，并完成 ${resultSteps.length} 项导航操作。`;
+    }
+    return `已完成 ${resultSteps.length} 项修改并保存。`;
+  }
+
+  if (plan && settingsPlan) {
+    return `已更新 ${settingsPlan.changes.length} 项设置，并${singleIntentPhrase(plan.intent)}。`;
+  }
+  if (plan) {
+    return `已${singleIntentPhrase(plan.intent)}。`;
+  }
+  if (settingsPlan) {
+    const items = settingsPlan.items;
+    if (items.length > 0) {
+      const text = items
+        .slice(0, 3)
+        .map((entry) => `${entry.label}改为${entry.to}`)
+        .join('、');
+      return items.length <= 3
+        ? `已更新设置：${text}。`
+        : `已更新设置：${text} 等 ${items.length} 项。`;
+    }
+    return `已更新 ${settingsPlan.changes.length} 项设置并保存。`;
+  }
+  return `已完成 ${item.result?.total ?? 1} 项修改并保存。`;
+}
+
+function formatCardTitle(item: Turn): string {
+  const raw = item.result?.title ?? '';
+  const cleaned = raw.replace(/^最终计划 v\d+ · /u, '');
+  const settled = ['saved', 'unsaved', 'failed', 'cancelled'].includes(
+    item.state,
+  );
+  if (/^多步骤计划 · /u.test(cleaned)) {
+    return cleaned.replace(
+      /^多步骤计划 · /u,
+      settled ? '操作详情 · ' : '待确认操作 · ',
+    );
+  }
+  if (settled && /^待确认操作 · /u.test(cleaned)) {
+    return cleaned.replace(/^待确认操作 · /u, '操作详情 · ');
+  }
+  return cleaned;
 }
 
 export function AiAssistant({
@@ -2007,7 +2115,7 @@ export function AiAssistant({
                         : item.state === 'running'
                           ? { label: '执行中', tone: 'running' }
                           : item.state === 'saved'
-                            ? { label: '已核验保存', tone: 'saved' }
+                            ? { label: '已保存', tone: 'saved' }
                             : item.state === 'unsaved'
                               ? { label: '待保存', tone: 'failed' }
                               : item.state === 'failed'
@@ -2030,6 +2138,414 @@ export function AiAssistant({
                           ? 'opacity-85'
                           : undefined
                     : undefined;
+                  const isSupersededDraft = Boolean(
+                    !isZeroOpDraft &&
+                    item.draftVersion &&
+                    planning.current.draft !== item.draft &&
+                    item.state === 'ready',
+                  );
+                  const isSettledCompact = Boolean(
+                    isPlanCard &&
+                    (item.state === 'saved' || item.state === 'cancelled'),
+                  );
+                  const bodyNodes = (
+                    <>
+                      {item.result &&
+                        item.result.title !== '管理讨论' &&
+                        !isZeroOpDraft &&
+                        !isSettledCompact && (
+                          <div
+                            className={cn(
+                              'flex flex-wrap items-center justify-between gap-2',
+                              isPlanCard && 'border-b border-border/70 pb-2.5',
+                            )}
+                            {...(item.draftVersion
+                              ? { 'data-draft-version': item.draftVersion }
+                              : {})}
+                          >
+                            <h2 className="type-label text-foreground">
+                              {formatCardTitle(item)}
+                            </h2>
+                            {cardBadge && (
+                              <StatusBadge
+                                label={cardBadge.label}
+                                tone={cardBadge.tone}
+                              />
+                            )}
+                          </div>
+                        )}
+                      {(hasSubstantiveAction ||
+                        !['ready'].includes(item.state)) &&
+                        !isSettledCompact && (
+                          <p
+                            className={cn(
+                              'type-body',
+                              item.state === 'loading'
+                                ? 'flex items-center gap-2 text-muted-foreground'
+                                : isStale
+                                  ? 'text-destructive'
+                                  : 'text-muted-foreground',
+                            )}
+                          >
+                            {item.state === 'loading' && (
+                              <Loader2
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                              />
+                            )}
+                            <span>{status(item)}</span>
+                          </p>
+                        )}
+                      {item.draftVersion &&
+                        restriction &&
+                        planning.current.draft === item.draft &&
+                        item.state === 'ready' && (
+                          <div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy || Boolean(h.error)}
+                              onClick={() => {
+                                if (
+                                  job.current ||
+                                  planning.current.draft !== item.draft ||
+                                  !item.draft
+                                )
+                                  return;
+                                planning.current.allowConfirmation();
+                                setRestriction(false);
+                                const prepared = prepareDraft(
+                                  item.draft,
+                                  item.draftVersion!,
+                                  item.result!,
+                                );
+                                updateTurns((items) =>
+                                  items.map((t) =>
+                                    t.id === item.id
+                                      ? { ...t, ...prepared }
+                                      : t,
+                                  ),
+                                );
+                              }}
+                            >
+                              解除只规划限制（不执行）
+                            </Button>
+                          </div>
+                        )}
+                      {item.result?.kind === 'multi' &&
+                        item.result.settingsPlan && (
+                          <AiSettingsPreviewCard
+                            settingsPlan={item.result.settingsPlan}
+                            allItems={item.settingsCandidates}
+                            editable={canConfirmMulti && !isStale}
+                            hasNavOperations
+                            onToggleKey={(key, checked) =>
+                              toggleSettingItem(item.id, key, checked)
+                            }
+                          />
+                        )}
+                      {item.result &&
+                      (item.result.kind === 'multi' ||
+                        (item.draftVersion &&
+                          Boolean(item.result.steps?.length))) ? (
+                        <div className="space-y-3">
+                          {item.result.kind !== 'multi' && (
+                            <AiMessageLines
+                              lines={item.result.lines.filter(
+                                (line) =>
+                                  !item.result?.steps?.some(
+                                    (step, index) =>
+                                      line ===
+                                      [
+                                        `步骤 ${index + 1}：${step.title}`,
+                                        ...step.lines,
+                                      ].join('\n'),
+                                  ) &&
+                                  !line.startsWith(
+                                    `草案 v${item.draftVersion} · 只读记录；`,
+                                  ) &&
+                                  line !==
+                                    `草案操作数量：${item.draft?.steps.length}` &&
+                                  line !==
+                                    '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                  !Object.values(draftLabels).some(
+                                    (label) => label === line,
+                                  ),
+                              )}
+                            />
+                          )}
+                          <ol
+                            aria-label="多步骤计划"
+                            className="-mx-4 divide-y divide-border/70 border-t border-border/70"
+                          >
+                            {item.result.steps?.map((step, index) => {
+                              const state =
+                                item.multiOutcomes?.[index]?.state ??
+                                (item.state === 'pending'
+                                  ? 'waiting'
+                                  : 'not_run');
+                              const outcomeMessage =
+                                item.multiOutcomes?.[index]?.message;
+                              const outcomeAt = item.multiOutcomes?.[index]?.at;
+                              const depBadge =
+                                step.dependsOn.length > 0 ? (
+                                  <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                                    依赖：
+                                    {step.dependsOn
+                                      .map((key) => `步骤 ${key.slice(1)}`)
+                                      .join('、')}
+                                  </span>
+                                ) : null;
+                              const stepBadge =
+                                item.result?.kind === 'multi' ? (
+                                  <StatusBadge
+                                    label={
+                                      state === 'completed' &&
+                                      item.state === 'saved'
+                                        ? '已保存'
+                                        : multiStepLabel(state)
+                                    }
+                                    tone={stepTone(state)}
+                                  />
+                                ) : null;
+                              const stepBadges =
+                                depBadge || stepBadge ? (
+                                  <>
+                                    {depBadge}
+                                    {stepBadge}
+                                  </>
+                                ) : null;
+                              const categoryLine = step.lines.find((line) =>
+                                /^(?:所属分类|目标分类)：/u.test(line),
+                              );
+                              const categoryName = categoryLine
+                                ? categoryLine.replace(
+                                    /^(?:所属分类|目标分类)：/u,
+                                    '',
+                                  )
+                                : undefined;
+                              const filteredLines = step.lines.filter(
+                                (line) => !/^预计影响：(?!.*删除)/u.test(line),
+                              );
+                              return (
+                                <li
+                                  key={step.key}
+                                  data-step-state={state}
+                                  className="space-y-1.5 px-4 py-2.5"
+                                >
+                                  {step.sitePreview ? (
+                                    <AiCompactSiteRow
+                                      sitePreview={step.sitePreview}
+                                      categoryName={categoryName}
+                                      actionLabel={step.title}
+                                      hideSuggestedBadge={
+                                        item.state === 'saved'
+                                      }
+                                      badges={stepBadges}
+                                    />
+                                  ) : (
+                                    <>
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="type-label text-foreground">
+                                          步骤 {index + 1}：{step.title}
+                                        </h3>
+                                        {stepBadges && (
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            {stepBadges}
+                                          </div>
+                                        )}
+                                      </div>
+                                      {filteredLines.length > 0 && (
+                                        <AiMessageLines
+                                          lines={filteredLines}
+                                          fields
+                                        />
+                                      )}
+                                    </>
+                                  )}
+                                  {outcomeMessage && state !== 'completed' && (
+                                    <p className="type-meta text-muted-foreground">
+                                      {outcomeMessage}
+                                    </p>
+                                  )}
+                                  {outcomeAt && state !== 'completed' && (
+                                    <time className="block type-meta text-muted-foreground">
+                                      {new Date(outcomeAt).toLocaleString()}
+                                    </time>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        </div>
+                      ) : (
+                        item.result &&
+                        (item.result.settingsPlan ||
+                        (item.result.sitePreview &&
+                          item.result.plan?.intent.action === 'create_site') ? (
+                          <div className="space-y-2.5">
+                            {item.result.settingsPlan && (
+                              <AiSettingsPreviewCard
+                                settingsPlan={item.result.settingsPlan}
+                                allItems={item.settingsCandidates}
+                                editable={canConfirmSingle && !isStale}
+                                hasNavOperations={Boolean(item.result.plan)}
+                                onToggleKey={(key, checked) =>
+                                  toggleSettingItem(item.id, key, checked)
+                                }
+                              />
+                            )}
+                            {item.result.sitePreview &&
+                            item.result.plan?.intent.action ===
+                              'create_site' ? (
+                              <AiSitePreviewCard
+                                sitePreview={item.result.sitePreview}
+                                categoryName={item.result.plan.intent.category}
+                                categories={orderedCategories(
+                                  preferences.navigation.categoryOrder,
+                                  favoriteCatalog(preferences.navigation)
+                                    .categories,
+                                )}
+                                canEditCategory={canConfirmSingle && !isStale}
+                                hideSuggestedBadge={item.state === 'saved'}
+                                onChangeCategory={(categoryName) =>
+                                  changeSiteCategory(item.id, categoryName)
+                                }
+                              />
+                            ) : item.result.plan ? (
+                              <AiMessageLines
+                                lines={item.result.lines}
+                                fields
+                                sitePreview={item.result.sitePreview}
+                                hideSuggestedBadge={item.state === 'saved'}
+                              />
+                            ) : null}
+                          </div>
+                        ) : (
+                          <AiMessageLines
+                            lines={
+                              isZeroOpDraft
+                                ? item.result.lines.filter(
+                                    (line) =>
+                                      !line.startsWith(
+                                        `草案 v${item.draftVersion} · 只读记录；`,
+                                      ) &&
+                                      line !== '草案操作数量：0' &&
+                                      line !==
+                                        '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                      !Object.values(draftLabels).some(
+                                        (label) => label === line,
+                                      ),
+                                  )
+                                : item.result.lines
+                            }
+                            fields={Boolean(item.result.plan)}
+                            sitePreview={item.result.sitePreview}
+                            hideSuggestedBadge={item.state === 'saved'}
+                          />
+                        ))
+                      )}
+                      {item.note &&
+                        item.state !== 'saved' &&
+                        item.result?.kind !== 'multi' && (
+                          <p className="type-meta text-muted-foreground">
+                            {item.note}
+                          </p>
+                        )}
+                      {item.error && (
+                        <p
+                          role="alert"
+                          className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
+                        >
+                          <AlertCircle
+                            aria-hidden="true"
+                            className="mt-1 size-4 shrink-0"
+                          />
+                          <span>{item.error}</span>
+                        </p>
+                      )}
+                      {(canConfirmMulti || canConfirmSingle) && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/75 pt-3">
+                          <p className="type-meta text-muted-foreground">
+                            {isStale
+                              ? '数据已变化，请重新生成计划。'
+                              : item.result?.kind === 'multi'
+                                ? '按顺序执行；中途失败会停止，已保存的修改保留。'
+                                : '确认后才会写入本地数据。'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => {
+                                cancelPlan(item.id);
+                                composer.current?.focus({
+                                  preventScroll: true,
+                                });
+                              }}
+                            >
+                              取消
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={
+                                busy ||
+                                !configured ||
+                                Boolean(h.error) ||
+                                isStale
+                              }
+                              onClick={() => {
+                                composer.current?.focus({
+                                  preventScroll: true,
+                                });
+                                if (canConfirmMulti) void confirmMulti(item.id);
+                                else void confirmPlan(item.id);
+                              }}
+                            >
+                              {item.draftVersion ? '确认并执行' : '确认执行'}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      {item.result?.kind === 'multi' &&
+                        item.state === 'failed' &&
+                        saveStatus.state !== 'saved' && (
+                          <div className="space-y-2 border-t border-border/75 pt-3">
+                            <p className="type-body text-muted-foreground">
+                              本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                            </p>
+                            <PreferenceSaveNotice />
+                          </div>
+                        )}
+                      {item.suggestCatalogShare &&
+                        !preferences.aiShareCatalog && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
+                            <span>
+                              未向模型共享本地目录，Pel
+                              无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={onRequestSettings}
+                            >
+                              前往 Pel 设置
+                            </Button>
+                          </div>
+                        )}
+                      {item.state === 'unsaved' && <PreferenceSaveNotice />}
+                      {item.result && item.result.total > 100 && (
+                        <p className="type-meta text-muted-foreground">
+                          仅展示前 100 项，共 {item.result.total}{' '}
+                          项。请缩小查询范围。
+                        </p>
+                      )}
+                    </>
+                  );
                   return (
                     <li
                       key={item.id}
@@ -2053,49 +2569,62 @@ export function AiAssistant({
                         }
                       >
                         <span className="sr-only">Pel：</span>
-                        <AiPlanDisclosure
-                          onExplore={() => {
-                            following.current = false;
-                            scrollPosition.current =
-                              viewport.current?.scrollTop ?? 0;
-                            setAway(true);
-                          }}
-                          collapsed={Boolean(
-                            !isZeroOpDraft &&
-                            item.draftVersion &&
-                            planning.current.draft !== item.draft &&
-                            ['ready', 'cancelled'].includes(item.state),
-                          )}
-                          summary={
-                            item.draftVersion && !isZeroOpDraft ? (
-                              <span
-                                className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta text-muted-foreground"
-                                data-draft-version={item.draftVersion}
-                              >
-                                <span className="flex flex-wrap items-center gap-1.5">
-                                  <span className="rounded border border-border/80 bg-background/60 px-1.5 font-mono type-meta text-foreground">
-                                    v{item.draftVersion}
-                                  </span>
-                                  <span>
-                                    草案 v{item.draftVersion} ·{' '}
-                                    {isDraftCurrent
-                                      ? '当前有效版本'
-                                      : ['saved', 'unsaved', 'failed'].includes(
-                                            item.state,
-                                          )
-                                        ? '已处理版本，不可重复执行'
-                                        : item.state === 'cancelled'
-                                          ? '已取消，版本已失效'
-                                          : '历史版本，已失效'}
-                                  </span>
-                                </span>
-                                <span className="flex items-center gap-2">
-                                  <span>
-                                    操作数量：
-                                    {item.result?.total ??
-                                      item.draft?.steps.length ??
-                                      0}
-                                  </span>
+                        {isSettledCompact ? (
+                          <AiSettledDisclosure
+                            onExplore={() => {
+                              following.current = false;
+                              scrollPosition.current =
+                                viewport.current?.scrollTop ?? 0;
+                              setAway(true);
+                            }}
+                            summary={
+                              item.state === 'saved' ? (
+                                <div
+                                  className="flex items-start gap-2 type-body text-foreground"
+                                  {...(item.draftVersion
+                                    ? {
+                                        'data-draft-version': item.draftVersion,
+                                      }
+                                    : {})}
+                                >
+                                  <CheckCircle2
+                                    aria-hidden="true"
+                                    className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                  />
+                                  <span>{summarizeSavedTurn(item)}</span>
+                                </div>
+                              ) : (
+                                <div
+                                  className="type-body text-muted-foreground"
+                                  {...(item.draftVersion
+                                    ? {
+                                        'data-draft-version': item.draftVersion,
+                                      }
+                                    : {})}
+                                >
+                                  已取消 · 未修改数据
+                                </div>
+                              )
+                            }
+                          >
+                            {bodyNodes}
+                          </AiSettledDisclosure>
+                        ) : (
+                          <AiPlanDisclosure
+                            onExplore={() => {
+                              following.current = false;
+                              scrollPosition.current =
+                                viewport.current?.scrollTop ?? 0;
+                              setAway(true);
+                            }}
+                            collapsed={isSupersededDraft}
+                            summary={
+                              isSupersededDraft ? (
+                                <span
+                                  className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
+                                  data-draft-version={item.draftVersion}
+                                >
+                                  <span>历史方案 · 已更新</span>
                                   {cardBadge && (
                                     <StatusBadge
                                       label={cardBadge.label}
@@ -2103,415 +2632,12 @@ export function AiAssistant({
                                     />
                                   )}
                                 </span>
-                              </span>
-                            ) : null
-                          }
-                        >
-                          {item.result &&
-                            item.result.title !== '管理讨论' &&
-                            !isZeroOpDraft && (
-                              <div
-                                className={cn(
-                                  'flex flex-wrap items-center justify-between gap-2',
-                                  isPlanCard &&
-                                    !item.draftVersion &&
-                                    'border-b border-border/70 pb-2.5',
-                                )}
-                              >
-                                <h2 className="type-label text-foreground">
-                                  {item.draftVersion
-                                    ? item.result.title
-                                        .replace(
-                                          /^最终计划 v\d+ · 多步骤计划 · /u,
-                                          '待确认操作 · ',
-                                        )
-                                        .replace(
-                                          /^最终计划 v\d+ · /u,
-                                          '最终计划 · ',
-                                        )
-                                    : item.result.title.replace(
-                                        /^多步骤计划 · /u,
-                                        '待确认操作 · ',
-                                      )}
-                                </h2>
-                                {!item.draftVersion && cardBadge && (
-                                  <StatusBadge
-                                    label={cardBadge.label}
-                                    tone={cardBadge.tone}
-                                  />
-                                )}
-                              </div>
-                            )}
-                          {(hasSubstantiveAction ||
-                            !['ready'].includes(item.state)) && (
-                            <p
-                              className={cn(
-                                'type-body',
-                                item.state === 'loading'
-                                  ? 'flex items-center gap-2 text-muted-foreground'
-                                  : isStale
-                                    ? 'text-destructive'
-                                    : 'text-muted-foreground',
-                              )}
-                            >
-                              {item.state === 'loading' && (
-                                <Loader2
-                                  aria-hidden="true"
-                                  className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                                />
-                              )}
-                              <span>{status(item)}</span>
-                            </p>
-                          )}
-                          {item.draftVersion &&
-                            restriction &&
-                            planning.current.draft === item.draft &&
-                            item.state === 'ready' && (
-                              <div>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy || Boolean(h.error)}
-                                  onClick={() => {
-                                    if (
-                                      job.current ||
-                                      planning.current.draft !== item.draft ||
-                                      !item.draft
-                                    )
-                                      return;
-                                    planning.current.allowConfirmation();
-                                    setRestriction(false);
-                                    const prepared = prepareDraft(
-                                      item.draft,
-                                      item.draftVersion!,
-                                      item.result!,
-                                    );
-                                    updateTurns((items) =>
-                                      items.map((t) =>
-                                        t.id === item.id
-                                          ? { ...t, ...prepared }
-                                          : t,
-                                      ),
-                                    );
-                                  }}
-                                >
-                                  解除只规划限制（不执行）
-                                </Button>
-                              </div>
-                            )}
-                          {item.result?.kind === 'multi' &&
-                            item.result.settingsPlan && (
-                              <AiSettingsPreviewCard
-                                settingsPlan={item.result.settingsPlan}
-                                allItems={item.settingsCandidates}
-                                editable={canConfirmMulti && !isStale}
-                                hasNavOperations
-                                onToggleKey={(key, checked) =>
-                                  toggleSettingItem(item.id, key, checked)
-                                }
-                              />
-                            )}
-                          {item.result &&
-                          (item.result.kind === 'multi' ||
-                            (item.draftVersion &&
-                              Boolean(item.result.steps?.length))) ? (
-                            <div className="space-y-3">
-                              {item.result.kind !== 'multi' && (
-                                <AiMessageLines
-                                  lines={item.result.lines.filter(
-                                    (line) =>
-                                      !item.result?.steps?.some(
-                                        (step, index) =>
-                                          line ===
-                                          [
-                                            `步骤 ${index + 1}：${step.title}`,
-                                            ...step.lines,
-                                          ].join('\n'),
-                                      ) &&
-                                      !line.startsWith(
-                                        `草案 v${item.draftVersion} · 只读记录；`,
-                                      ) &&
-                                      line !==
-                                        `草案操作数量：${item.draft?.steps.length}` &&
-                                      line !==
-                                        '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                      !Object.values(draftLabels).some(
-                                        (label) => label === line,
-                                      ),
-                                  )}
-                                />
-                              )}
-                              <ol
-                                aria-label="多步骤计划"
-                                className="-mx-4 divide-y divide-border/70 border-t border-border/70"
-                              >
-                                {item.result.steps?.map((step, index) => {
-                                  const state =
-                                    item.multiOutcomes?.[index]?.state ??
-                                    (item.state === 'pending'
-                                      ? 'waiting'
-                                      : 'not_run');
-                                  const outcomeMessage =
-                                    item.multiOutcomes?.[index]?.message;
-                                  const outcomeAt =
-                                    item.multiOutcomes?.[index]?.at;
-                                  const depBadge =
-                                    step.dependsOn.length > 0 ? (
-                                      <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                                        依赖：
-                                        {step.dependsOn
-                                          .map((key) => `步骤 ${key.slice(1)}`)
-                                          .join('、')}
-                                      </span>
-                                    ) : null;
-                                  const stepBadge =
-                                    item.result?.kind === 'multi' ? (
-                                      <StatusBadge
-                                        label={multiStepLabel(state)}
-                                        tone={stepTone(state)}
-                                      />
-                                    ) : null;
-                                  const stepBadges =
-                                    depBadge || stepBadge ? (
-                                      <>
-                                        {depBadge}
-                                        {stepBadge}
-                                      </>
-                                    ) : null;
-                                  const categoryLine = step.lines.find((line) =>
-                                    /^(?:所属分类|目标分类)：/u.test(line),
-                                  );
-                                  const categoryName = categoryLine
-                                    ? categoryLine.replace(
-                                        /^(?:所属分类|目标分类)：/u,
-                                        '',
-                                      )
-                                    : undefined;
-                                  const filteredLines = step.lines.filter(
-                                    (line) =>
-                                      !/^预计影响：(?!.*删除)/u.test(line),
-                                  );
-                                  return (
-                                    <li
-                                      key={step.key}
-                                      data-step-state={state}
-                                      className="space-y-1.5 px-4 py-2.5"
-                                    >
-                                      {step.sitePreview ? (
-                                        <AiCompactSiteRow
-                                          sitePreview={step.sitePreview}
-                                          categoryName={categoryName}
-                                          actionLabel={step.title}
-                                          badges={stepBadges}
-                                        />
-                                      ) : (
-                                        <>
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <h3 className="type-label text-foreground">
-                                              步骤 {index + 1}：{step.title}
-                                            </h3>
-                                            {stepBadges && (
-                                              <div className="flex flex-wrap items-center gap-2">
-                                                {stepBadges}
-                                              </div>
-                                            )}
-                                          </div>
-                                          {filteredLines.length > 0 && (
-                                            <AiMessageLines
-                                              lines={filteredLines}
-                                              fields
-                                            />
-                                          )}
-                                        </>
-                                      )}
-                                      {outcomeMessage &&
-                                        state !== 'completed' && (
-                                          <p className="type-meta text-muted-foreground">
-                                            {outcomeMessage}
-                                          </p>
-                                        )}
-                                      {outcomeAt && state !== 'completed' && (
-                                        <time className="block type-meta text-muted-foreground">
-                                          {new Date(outcomeAt).toLocaleString()}
-                                        </time>
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                              </ol>
-                            </div>
-                          ) : (
-                            item.result &&
-                            (item.result.settingsPlan ||
-                            (item.result.sitePreview &&
-                              item.result.plan?.intent.action ===
-                                'create_site') ? (
-                              <div className="space-y-2.5">
-                                {item.result.settingsPlan && (
-                                  <AiSettingsPreviewCard
-                                    settingsPlan={item.result.settingsPlan}
-                                    allItems={item.settingsCandidates}
-                                    editable={canConfirmSingle && !isStale}
-                                    hasNavOperations={Boolean(item.result.plan)}
-                                    onToggleKey={(key, checked) =>
-                                      toggleSettingItem(item.id, key, checked)
-                                    }
-                                  />
-                                )}
-                                {item.result.sitePreview &&
-                                item.result.plan?.intent.action ===
-                                  'create_site' ? (
-                                  <AiSitePreviewCard
-                                    sitePreview={item.result.sitePreview}
-                                    categoryName={
-                                      item.result.plan.intent.category
-                                    }
-                                    categories={orderedCategories(
-                                      preferences.navigation.categoryOrder,
-                                      favoriteCatalog(preferences.navigation)
-                                        .categories,
-                                    )}
-                                    canEditCategory={
-                                      canConfirmSingle && !isStale
-                                    }
-                                    onChangeCategory={(categoryName) =>
-                                      changeSiteCategory(item.id, categoryName)
-                                    }
-                                  />
-                                ) : item.result.plan ? (
-                                  <AiMessageLines
-                                    lines={item.result.lines}
-                                    fields
-                                    sitePreview={item.result.sitePreview}
-                                  />
-                                ) : null}
-                              </div>
-                            ) : (
-                              <AiMessageLines
-                                lines={
-                                  isZeroOpDraft
-                                    ? item.result.lines.filter(
-                                        (line) =>
-                                          !line.startsWith(
-                                            `草案 v${item.draftVersion} · 只读记录；`,
-                                          ) &&
-                                          line !== '草案操作数量：0' &&
-                                          line !==
-                                            '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                          !Object.values(draftLabels).some(
-                                            (label) => label === line,
-                                          ),
-                                      )
-                                    : item.result.lines
-                                }
-                                fields={Boolean(item.result.plan)}
-                                sitePreview={item.result.sitePreview}
-                              />
-                            ))
-                          )}
-                          {item.note &&
-                            item.state !== 'saved' &&
-                            item.result?.kind !== 'multi' && (
-                              <p className="type-meta text-muted-foreground">
-                                {item.note}
-                              </p>
-                            )}
-                          {item.error && (
-                            <p
-                              role="alert"
-                              className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
-                            >
-                              <AlertCircle
-                                aria-hidden="true"
-                                className="mt-1 size-4 shrink-0"
-                              />
-                              <span>{item.error}</span>
-                            </p>
-                          )}
-                          {(canConfirmMulti || canConfirmSingle) && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/75 pt-3">
-                              <p className="type-meta text-muted-foreground">
-                                {isStale
-                                  ? '数据已变化，请重新生成计划。'
-                                  : item.result?.kind === 'multi'
-                                    ? '按顺序执行；中途失败会停止，已保存的修改保留。'
-                                    : '确认后才会写入本地数据。'}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    cancelPlan(item.id);
-                                    composer.current?.focus({
-                                      preventScroll: true,
-                                    });
-                                  }}
-                                >
-                                  取消
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  disabled={
-                                    busy ||
-                                    !configured ||
-                                    Boolean(h.error) ||
-                                    isStale
-                                  }
-                                  onClick={() => {
-                                    composer.current?.focus({
-                                      preventScroll: true,
-                                    });
-                                    if (canConfirmMulti)
-                                      void confirmMulti(item.id);
-                                    else void confirmPlan(item.id);
-                                  }}
-                                >
-                                  {item.draftVersion
-                                    ? '确认并执行'
-                                    : '确认执行'}
-                                </Button>
-                              </div>
-                            </div>
-                          )}
-                          {item.result?.kind === 'multi' &&
-                            item.state === 'failed' &&
-                            saveStatus.state !== 'saved' && (
-                              <div className="space-y-2 border-t border-border/75 pt-3">
-                                <p className="type-body text-muted-foreground">
-                                  本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
-                                </p>
-                                <PreferenceSaveNotice />
-                              </div>
-                            )}
-                          {item.suggestCatalogShare &&
-                            !preferences.aiShareCatalog && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
-                                <span>
-                                  未向模型共享本地目录，Pel
-                                  无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
-                                </span>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={onRequestSettings}
-                                >
-                                  前往 Pel 设置
-                                </Button>
-                              </div>
-                            )}
-                          {item.state === 'unsaved' && <PreferenceSaveNotice />}
-                          {item.result && item.result.total > 100 && (
-                            <p className="type-meta text-muted-foreground">
-                              仅展示前 100 项，共 {item.result.total}{' '}
-                              项。请缩小查询范围。
-                            </p>
-                          )}
-                        </AiPlanDisclosure>
+                              ) : null
+                            }
+                          >
+                            {bodyNodes}
+                          </AiPlanDisclosure>
+                        )}
                       </section>
                     </li>
                   );

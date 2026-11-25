@@ -14,10 +14,12 @@ export function AiMessageLines({
   lines,
   fields = false,
   sitePreview,
+  hideSuggestedBadge = false,
 }: {
   lines: string[];
   fields?: boolean;
   sitePreview?: AiSitePreview | undefined;
+  hideSuggestedBadge?: boolean;
 }) {
   return (
     <div
@@ -66,7 +68,7 @@ export function AiMessageLines({
                   >
                     {value}
                   </a>
-                  {sitePreview?.suggestedUrl && (
+                  {sitePreview?.suggestedUrl && !hideSuggestedBadge && (
                     <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
                       Pel 建议网址 · 请核对
                     </span>
@@ -121,6 +123,45 @@ export function AiPlanDisclosure({
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+export function AiSettledDisclosure({
+  summary,
+  children,
+  onExplore,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  onExplore?: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Collapsible
+      open={expanded}
+      onOpenChange={(next) => {
+        if (next) onExplore?.();
+        setExpanded(next);
+      }}
+      className="space-y-3"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">{summary}</div>
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 shrink-0 px-2 type-meta text-muted-foreground hover:text-foreground"
+          >
+            {expanded ? '收起' : '详情'}
+          </Button>
+        </CollapsibleTrigger>
+      </div>
+      <CollapsibleContent className="space-y-3 border-t border-border/70 pt-3">
+        {children}
+      </CollapsibleContent>
     </Collapsible>
   );
 }

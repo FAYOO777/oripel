@@ -27,12 +27,14 @@ export function AiSitePreviewCard({
   categoryName,
   categories,
   canEditCategory = false,
+  hideSuggestedBadge = false,
   onChangeCategory,
 }: {
   sitePreview: AiSitePreview;
   categoryName: string;
   categories?: { id: string; name: string }[] | undefined;
   canEditCategory?: boolean;
+  hideSuggestedBadge?: boolean;
   onChangeCategory?: (categoryName: string) => void;
 }) {
   const showCategorySelect =
@@ -99,7 +101,7 @@ export function AiSitePreviewCard({
         >
           {sitePreview.url}
         </a>
-        {sitePreview.suggestedUrl && (
+        {sitePreview.suggestedUrl && !hideSuggestedBadge && (
           <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
             Pel 建议网址 · 请核对
           </span>
@@ -208,11 +210,13 @@ export function AiCompactSiteRow({
   sitePreview,
   categoryName,
   actionLabel,
+  hideSuggestedBadge = false,
   badges,
 }: {
   sitePreview: AiSitePreview;
   categoryName?: string | undefined;
   actionLabel?: string | undefined;
+  hideSuggestedBadge?: boolean;
   badges?: ReactNode;
 }) {
   return (
@@ -250,7 +254,7 @@ export function AiCompactSiteRow({
         >
           {sitePreview.url}
         </a>
-        {sitePreview.suggestedUrl && (
+        {sitePreview.suggestedUrl && !hideSuggestedBadge && (
           <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
             Pel 建议网址 · 请核对
           </span>

@@ -2093,6 +2093,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await ask(page, multiRequest);
   const card = page.getByLabel('Pel 结果').last();
   await expect(card).toContainText('待确认操作 · 3 项');
+  await expect(card).not.toContainText('草案 v1');
   await expect(card).not.toContainText('临时对象');
   await expect(card).not.toContainText('依赖：无');
   await expect(
@@ -4002,6 +4003,15 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
     .getByRole('button', { name: '确认并执行', exact: true })
     .click();
   await expect(siteCard).toHaveAttribute('data-ai-state', 'saved');
+  await expect(siteCard).toContainText(
+    '已在「AI 工具」分类新增网站「GitHub」。',
+  );
+  await expect(siteCard).not.toContainText('草案 v1');
+  await expect(siteCard.getByTestId('ai-site-preview-card')).toBeHidden();
+  await siteCard.getByRole('button', { name: '详情', exact: true }).click();
+  await expect(siteCard.getByTestId('ai-site-preview-card')).toBeVisible();
+  await siteCard.getByRole('button', { name: '收起', exact: true }).click();
+  await expect(siteCard.getByTestId('ai-site-preview-card')).toBeHidden();
   const savedNav = await persistedNavigation(page);
   const githubSite = savedNav.catalog.sites.find(
     (s: { name: string }) => s.name === 'GitHub',
@@ -4029,6 +4039,8 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
     .getByRole('button', { name: '确认并执行', exact: true })
     .click();
   await expect(settingsCard).toHaveAttribute('data-ai-state', 'saved');
+  await expect(settingsCard).toContainText('已更新设置：主题改为浅色。');
+  await expect(settingsCard).not.toContainText('待确认操作');
   const prefs = await page.evaluate((key) => {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
