@@ -359,7 +359,7 @@ export interface AiRequestContext {
   pending?: AiIntent;
 }
 export const AI_CONTEXT_BYTES = 4096;
-export const AI_CATALOG_CONTEXT_BYTES = 4096;
+export const AI_CATALOG_CONTEXT_BYTES = 16384;
 export interface AiConnectionTestResult {
   responseModel?: string;
   durationMs?: number;

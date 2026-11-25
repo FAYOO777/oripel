@@ -588,7 +588,7 @@ export function AiSettings({
                 className="type-meta text-muted-foreground"
               >
                 默认关闭。开启后，对话时会向 DeepSeek
-                发送现有分类名称、网站名称与网址（受 4 KiB / 200
+                发送现有分类名称、网站名称与网址（受 16 KiB / 200
                 条上限保护），用于自动归类与查重；仍不发送原生书签全量树、API
                 Key、上传图片及备份数据。
               </p>
@@ -691,7 +691,7 @@ export function AiSettings({
                 </p>
                 <p>
                   关闭「向模型发送分类与网站列表」时，不向模型发送本地分类与网站清单；开启后仅附带精简的分类名称、网站名称与网址（最多
-                  4 KiB 或 200 条），不含业务 ID、图标或上传图片。
+                  16 KiB 或 200 条），不含业务 ID、图标或上传图片。
                 </p>
               </CollapsibleContent>
             </Collapsible>

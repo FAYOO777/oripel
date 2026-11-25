@@ -372,7 +372,7 @@ export function inspectDraft(
             ? '组合草案 · 只读'
             : d.settings
               ? '设置草案 · 只读'
-              : 'Plan 草案 · 只读',
+              : '操作草案 · 只读',
         lines,
         total: steps.length + settingsLines.length,
         steps,

@@ -3943,6 +3943,19 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
         ),
       });
     }
+    if (text.includes('批量删除')) {
+      return route.fulfill({
+        json: completion({
+          message: '不支持批量删除所有书签文件夹。',
+          draft: {
+            status: 'incomplete',
+            missing: [],
+            unhandled: ['批量删除所有书签文件夹'],
+            steps: [],
+          },
+        }),
+      });
+    }
     return route.fulfill({
       json: completion({
         message: '已生成设置调整草案。',
@@ -4000,6 +4013,8 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   await expect(
     settingsCard.getByTestId('ai-settings-preview-card'),
   ).toBeVisible();
+  await expect(settingsCard).toContainText('执行状态：尚未执行 · 待确认');
+  await expect(settingsCard).not.toContainText('查询完成。');
   const searchWidthBox = settingsCard.getByRole('checkbox', {
     name: '启用 搜索岛宽度',
   });
@@ -4019,4 +4034,11 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   }, PREFERENCES_KEY);
   expect(prefs?.themeMode).toBe('light');
   expect(prefs?.layout?.searchWidth).toBe('standard');
+
+  // 4. Zero-op rejection renders lightly without heavy draft card shell
+  await ask(page, '批量删除所有书签文件夹');
+  const zeroOpResult = assistant.getByLabel('Pel 结果').last();
+  await expect(zeroOpResult).toContainText('不支持批量删除所有书签文件夹。');
+  await expect(zeroOpResult).not.toContainText('操作数量：0');
+  await expect(zeroOpResult).not.toHaveClass(/settings-group/);
 });

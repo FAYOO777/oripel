@@ -295,6 +295,7 @@ export function AiAssistant({
   const [task, setTask] = useState<Job | null>(null);
   const handledPlans = useRef(new WeakSet<AiPlan>());
   const handledSettingsPlans = useRef(new WeakSet<AiSettingsPlan>());
+  const shownCatalogTruncation = useRef('');
   const [preferences] = usePreferences();
   const [saveStatus] = usePreferencePersistence();
   const bookmarks = useBookmarks();
@@ -641,9 +642,14 @@ export function AiAssistant({
           /分类|目标|未找到|不存在|提供.*(?:分类|名称|网址)/u.test(
             response.message,
           ));
-      const catalogNote = catalogContext?.truncated
-        ? `本地目录已按 4 KiB 上限截断（已发送 ${catalogContext.includedSites}/${catalogContext.totalSites} 个网站）。`
+      const catalogSummary = catalogContext?.truncated
+        ? `${catalogContext.includedSites}/${catalogContext.totalSites}`
         : '';
+      const catalogNote =
+        catalogSummary && shownCatalogTruncation.current !== catalogSummary
+          ? `本地目录较长，本次已发送 ${catalogSummary} 个网站。`
+          : '';
+      if (catalogSummary) shownCatalogTruncation.current = catalogSummary;
       updateTurns((items) =>
         items.map((item) =>
           item.id === id
@@ -1092,6 +1098,7 @@ export function AiAssistant({
     if (!previous || previous === observedEpoch) return;
     cancel();
     planning.current.clear(true);
+    shownCatalogTruncation.current = '';
     setRestriction(false);
     setConfirmation(null);
     updateTurns(() => []);
@@ -1102,6 +1109,7 @@ export function AiAssistant({
       if (hasProtectedExecution(job.current, turnsRef.current)) return false;
       cancel();
       planning.current.clear(true);
+      shownCatalogTruncation.current = '';
       setRestriction(planning.current.restricted);
 
       // Keep the unsent draft across island modes; pending plans still expire below.
@@ -1286,17 +1294,25 @@ export function AiAssistant({
       return saveStatus.state === 'saved'
         ? '修改已通过重试保存；此计划已处理，请勿重复执行。'
         : '保存失败：修改已应用到本页但尚未保存，请处理未保存提示，勿重复执行。';
+    const hasExecutablePlan = Boolean(
+      item.result?.plan || item.result?.settingsPlan,
+    );
     if (item.state === 'failed')
-      return item.result?.plan
+      return hasExecutablePlan
         ? '执行失败，请检查当前数据后重新生成计划。'
         : '请求失败。';
     if (item.state === 'cancelled')
-      return item.result?.plan ? '已取消，未修改数据。' : '请求已取消。';
+      return hasExecutablePlan ? '已取消，未修改数据。' : '请求已取消。';
     if (item.state === 'running') return '正在执行，请勿重复提交。';
-    if (item.state === 'pending' && item.result?.plan)
-      return stale(item.result.plan)
+    if (item.state === 'pending' && hasExecutablePlan) {
+      const planStale = Boolean(
+        (item.result?.plan && stale(item.result.plan)) ||
+        (item.result?.settingsPlan && staleSettings(item.result.settingsPlan)),
+      );
+      return planStale
         ? '数据已变化，计划已过期，请重新生成。'
         : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。';
+    }
     if (item.result?.title === '需要补充信息') return '本条未执行修改。';
     return '查询完成。';
   }
@@ -1329,6 +1345,7 @@ export function AiAssistant({
       return;
     }
     planning.current.clear(true);
+    shownCatalogTruncation.current = '';
     setRestriction(planning.current.restricted);
     if (action === 'delete') {
       void h.remove(id!).then((removed) => {
@@ -1931,11 +1948,22 @@ export function AiAssistant({
               )}
               <ol ref={content} className="space-y-8" aria-label="本次会话">
                 {turns.map((item) => {
+                  const hasSubstantiveAction = Boolean(
+                    (item.draft?.steps.length ?? 0) > 0 ||
+                    Boolean(item.draft?.settings) ||
+                    Boolean(item.result?.plan) ||
+                    Boolean(item.result?.settingsPlan) ||
+                    item.result?.kind === 'multi',
+                  );
+                  const isZeroOpDraft = Boolean(
+                    item.draftVersion && !hasSubstantiveAction,
+                  );
                   const isPlanCard = Boolean(
-                    item.draftVersion ||
-                    item.result?.kind === 'multi' ||
-                    item.result?.plan ||
-                    item.result?.settingsPlan,
+                    hasSubstantiveAction &&
+                    (item.draftVersion ||
+                      item.result?.kind === 'multi' ||
+                      item.result?.plan ||
+                      item.result?.settingsPlan),
                   );
                   const isDraftCurrent =
                     Boolean(item.draftVersion) &&
@@ -2029,12 +2057,13 @@ export function AiAssistant({
                             setAway(true);
                           }}
                           collapsed={Boolean(
+                            !isZeroOpDraft &&
                             item.draftVersion &&
                             planning.current.draft !== item.draft &&
                             ['ready', 'cancelled'].includes(item.state),
                           )}
                           summary={
-                            item.draftVersion ? (
+                            item.draftVersion && !isZeroOpDraft ? (
                               <span
                                 className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta text-muted-foreground"
                                 data-draft-version={item.draftVersion}
@@ -2074,34 +2103,34 @@ export function AiAssistant({
                             ) : null
                           }
                         >
-                          {item.result && item.result.title !== '管理讨论' && (
-                            <div
-                              className={cn(
-                                'flex flex-wrap items-center justify-between gap-2',
-                                isPlanCard &&
-                                  !item.draftVersion &&
-                                  'border-b border-border/70 pb-2.5',
-                              )}
-                            >
-                              <h2 className="type-label text-foreground">
-                                {item.draftVersion
-                                  ? item.result.title.replace(
-                                      /^最终计划 v\d+ · /u,
-                                      '最终计划 · ',
-                                    )
-                                  : item.result.title}
-                              </h2>
-                              {!item.draftVersion && cardBadge && (
-                                <StatusBadge
-                                  label={cardBadge.label}
-                                  tone={cardBadge.tone}
-                                />
-                              )}
-                            </div>
-                          )}
-                          {(item.draftVersion ||
-                            item.result?.plan ||
-                            item.result?.kind === 'multi' ||
+                          {item.result &&
+                            item.result.title !== '管理讨论' &&
+                            !isZeroOpDraft && (
+                              <div
+                                className={cn(
+                                  'flex flex-wrap items-center justify-between gap-2',
+                                  isPlanCard &&
+                                    !item.draftVersion &&
+                                    'border-b border-border/70 pb-2.5',
+                                )}
+                              >
+                                <h2 className="type-label text-foreground">
+                                  {item.draftVersion
+                                    ? item.result.title.replace(
+                                        /^最终计划 v\d+ · /u,
+                                        '最终计划 · ',
+                                      )
+                                    : item.result.title}
+                                </h2>
+                                {!item.draftVersion && cardBadge && (
+                                  <StatusBadge
+                                    label={cardBadge.label}
+                                    tone={cardBadge.tone}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          {(hasSubstantiveAction ||
                             !['ready'].includes(item.state)) && (
                             <p
                               className={cn(
@@ -2170,8 +2199,10 @@ export function AiAssistant({
                                 }
                               />
                             )}
-                          {item.result?.kind === 'multi' ||
-                          (item.draftVersion && item.result?.steps) ? (
+                          {item.result &&
+                          (item.result.kind === 'multi' ||
+                            (item.draftVersion &&
+                              Boolean(item.result.steps?.length))) ? (
                             <div className="space-y-3">
                               {item.result.kind !== 'multi' && (
                                 <AiMessageLines
@@ -2312,7 +2343,22 @@ export function AiAssistant({
                               </div>
                             ) : (
                               <AiMessageLines
-                                lines={item.result.lines}
+                                lines={
+                                  isZeroOpDraft
+                                    ? item.result.lines.filter(
+                                        (line) =>
+                                          !line.startsWith(
+                                            `草案 v${item.draftVersion} · 只读记录；`,
+                                          ) &&
+                                          line !== '草案操作数量：0' &&
+                                          line !==
+                                            '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                          !Object.values(draftLabels).some(
+                                            (label) => label === line,
+                                          ),
+                                      )
+                                    : item.result.lines
+                                }
                                 fields={Boolean(item.result.plan)}
                                 sitePreview={item.result.sitePreview}
                               />

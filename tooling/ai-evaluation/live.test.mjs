@@ -335,6 +335,34 @@ test('Stage 3 compileDraft supports combined settings with single site, multi-st
         ),
       /无需修改/,
     );
+
+    // 5. 85 sites fit inside 16 KiB AI_CATALOG_CONTEXT_BYTES without truncation
+    const { buildCatalogContext } = await server.ssrLoadModule(
+      '/packages/core/src/ai-discussion.ts',
+    );
+    const largeSites = Array.from({ length: 85 }, (_, i) => ({
+      id: `site-${i}`,
+      name: `开发工具站点 ${i}`,
+      category: 'tools',
+      url: `https://tool-${i}.example.com/workspace`,
+      order: i,
+    }));
+    const largeNav = parsePreferences(
+      JSON.stringify({
+        navigation: {
+          categoryOrder: ['tools'],
+          siteOrder: { tools: largeSites.map((s) => s.id) },
+          catalog: {
+            categories: [{ id: 'tools', name: '工具区', order: 0 }],
+            sites: largeSites,
+          },
+        },
+      }),
+    ).navigation;
+    const built = buildCatalogContext(largeNav);
+    assert.equal(built.truncated, false);
+    assert.equal(built.includedSites, 85);
+    assert.equal(built.totalSites, 85);
   } finally {
     await server.close();
   }
