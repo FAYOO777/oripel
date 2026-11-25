@@ -30,7 +30,7 @@ const variants = {
     rate: { input: 0.3, output: 1.2 },
   },
 } as const;
-type Variant = keyof typeof variants;
+export type Variant = keyof typeof variants;
 type Capture = {
   body?: unknown;
   status?: number;
@@ -38,6 +38,14 @@ type Capture = {
   timeout?: boolean;
 };
 export type Replay = Record<string, Capture>;
+export interface EvaluateOptions {
+  live?: {
+    apiKey: string;
+    fetchImpl?: typeof fetch;
+  };
+  profiles?: readonly Variant[];
+  caseIds?: readonly string[];
+}
 const data = {
   navigation: parsePreferences(
     JSON.stringify({
@@ -81,20 +89,52 @@ function count(value: unknown) {
     : undefined;
 }
 
-export async function evaluate(replay?: Replay, emitRequests = false) {
+function sanitizeLiveBody(body: unknown, apiKey: string): unknown {
+  if (typeof body === 'string') return body.replaceAll(apiKey, '[REDACTED]');
+  if (!body || typeof body !== 'object') return body;
+  const clone = structuredClone(body) as {
+    choices?: { message?: { reasoning_content?: unknown } }[];
+  };
+  if (Array.isArray(clone.choices)) {
+    for (const choice of clone.choices) {
+      if (choice?.message && 'reasoning_content' in choice.message)
+        delete choice.message.reasoning_content;
+    }
+  }
+  const serialized = JSON.stringify(clone);
+  if (serialized.includes(apiKey))
+    return JSON.parse(serialized.replaceAll(apiKey, '[REDACTED]'));
+  return clone;
+}
+
+export async function evaluate(
+  replay?: Replay,
+  emitRequests = false,
+  options?: EvaluateOptions,
+) {
   const results = [];
   const requests: Record<string, unknown> = {};
+  const captures: Replay = {};
+  const live = options?.live;
   const originalFetch = globalThis.fetch;
+  const selectedVariants = (
+    options?.profiles?.length
+      ? options.profiles
+      : live
+        ? (['flash-off'] as const)
+        : (Object.keys(variants) as Variant[])
+  ).map((name) => [name, variants[name]] as const);
+  const caseFilter = options?.caseIds?.length ? new Set(options.caseIds) : null;
   try {
-    for (const [name, variant] of Object.entries(variants) as [
-      Variant,
-      (typeof variants)[Variant],
-    ][]) {
-      const scenarios = replay ? cases : [...cases, ...probes];
+    for (const [name, variant] of selectedVariants) {
+      const baseScenarios = replay || live ? cases : [...cases, ...probes];
+      const scenarios = caseFilter
+        ? baseScenarios.filter((s) => caseFilter.has(s.id))
+        : baseScenarios;
       for (const scenario of scenarios) {
         const planning = new PlanningConversation();
         const service = createAiService({
-          read: async () => localKey,
+          read: async () => (live ? live.apiKey : localKey),
           save: async () => {},
           remove: async () => {},
           subscribe: () => () => {},
@@ -111,6 +151,7 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
           let inputTokens: number | undefined;
           let outputTokens: number | undefined;
           let responseModel: string | undefined;
+          let elapsedMs: number | undefined = count(capture?.elapsedMs);
           let sent = false;
           globalThis.fetch = async (endpoint, init) => {
             if (endpoint !== AI_ENDPOINT || !init?.signal)
@@ -125,6 +166,61 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
             }
             if (emitRequests) requests[id] = body;
             sent = true;
+            if (live) {
+              const started = performance.now();
+              const transport = live.fetchImpl ?? originalFetch;
+              try {
+                const upstream = await transport(AI_ENDPOINT, {
+                  ...init,
+                  body: JSON.stringify(body),
+                });
+                const rawText = await upstream.text();
+                elapsedMs = Math.round(performance.now() - started);
+                let parsedBody: unknown = rawText;
+                try {
+                  parsedBody = JSON.parse(rawText);
+                } catch {
+                  /* Keep non-JSON text for capture diagnostics. */
+                }
+                const sanitized = sanitizeLiveBody(parsedBody, live.apiKey);
+                captures[id] = {
+                  body: sanitized,
+                  status: upstream.status,
+                  elapsedMs,
+                };
+                if (sanitized && typeof sanitized === 'object') {
+                  const envelope = sanitized as {
+                    model?: unknown;
+                    usage?: {
+                      prompt_tokens?: unknown;
+                      completion_tokens?: unknown;
+                    };
+                  };
+                  if (
+                    typeof envelope.model === 'string' &&
+                    /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(envelope.model)
+                  )
+                    responseModel = envelope.model;
+                  inputTokens = count(envelope.usage?.prompt_tokens);
+                  outputTokens = count(envelope.usage?.completion_tokens);
+                }
+                return new Response(
+                  typeof sanitized === 'string'
+                    ? sanitized
+                    : JSON.stringify(sanitized),
+                  { status: upstream.status },
+                );
+              } catch (error) {
+                elapsedMs = Math.round(performance.now() - started);
+                if (
+                  error instanceof DOMException &&
+                  (error.name === 'TimeoutError' || error.name === 'AbortError')
+                ) {
+                  captures[id] = { timeout: true, elapsedMs };
+                }
+                throw error;
+              }
+            }
             if (missingCapture) throw new Error('Awaiting captured response');
             if (timedOut)
               throw new DOMException('Captured timeout', 'TimeoutError');
@@ -271,7 +367,7 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
             modelClarified,
             clarification,
             pass,
-            elapsedMs: count(capture?.elapsedMs),
+            elapsedMs,
             responseModel,
             inputTokens,
             outputTokens,
@@ -290,8 +386,13 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
     globalThis.fetch = originalFetch;
   }
   return {
-    source: replay ? 'provided-replay' : 'synthetic-fixtures',
+    source: live
+      ? 'live-deepseek'
+      : replay
+        ? 'provided-replay'
+        : 'synthetic-fixtures',
     results,
     ...(emitRequests ? { requests } : {}),
+    ...(live ? { captures } : {}),
   };
 }
