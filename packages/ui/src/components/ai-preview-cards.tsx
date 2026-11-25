@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type {
   AiSettingsPatch,
@@ -199,6 +200,62 @@ export function AiSettingsPreviewCard({
           至少保留 1 项设置变更，或直接点击下方取消。
         </p>
       )}
+    </div>
+  );
+}
+
+export function AiCompactSiteRow({
+  sitePreview,
+  categoryName,
+  actionLabel,
+  badges,
+}: {
+  sitePreview: AiSitePreview;
+  categoryName?: string | undefined;
+  actionLabel?: string | undefined;
+  badges?: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <WebsiteIcon
+            site={{ name: sitePreview.name, logo: sitePreview.logo }}
+            className="size-4 shrink-0 text-foreground"
+          />
+          <span className="truncate type-label text-foreground">
+            {sitePreview.name}
+          </span>
+          {categoryName && (
+            <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+              {categoryName}
+            </span>
+          )}
+          {actionLabel && (
+            <span className="shrink-0 type-meta text-muted-foreground">
+              {actionLabel}
+            </span>
+          )}
+        </div>
+        {badges && (
+          <div className="flex flex-wrap items-center gap-1.5">{badges}</div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pl-6 type-meta">
+        <a
+          href={sitePreview.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="truncate text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        >
+          {sitePreview.url}
+        </a>
+        {sitePreview.suggestedUrl && (
+          <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
+            Pel 建议网址 · 请核对
+          </span>
+        )}
+      </div>
     </div>
   );
 }

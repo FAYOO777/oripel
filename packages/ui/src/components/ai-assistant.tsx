@@ -1,5 +1,9 @@
 import { AiMessageLines, AiPlanDisclosure } from './ai-message-content';
-import { AiSettingsPreviewCard, AiSitePreviewCard } from './ai-preview-cards';
+import {
+  AiCompactSiteRow,
+  AiSettingsPreviewCard,
+  AiSitePreviewCard,
+} from './ai-preview-cards';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -2116,11 +2120,19 @@ export function AiAssistant({
                               >
                                 <h2 className="type-label text-foreground">
                                   {item.draftVersion
-                                    ? item.result.title.replace(
-                                        /^最终计划 v\d+ · /u,
-                                        '最终计划 · ',
-                                      )
-                                    : item.result.title}
+                                    ? item.result.title
+                                        .replace(
+                                          /^最终计划 v\d+ · 多步骤计划 · /u,
+                                          '待确认操作 · ',
+                                        )
+                                        .replace(
+                                          /^最终计划 v\d+ · /u,
+                                          '最终计划 · ',
+                                        )
+                                    : item.result.title.replace(
+                                        /^多步骤计划 · /u,
+                                        '待确认操作 · ',
+                                      )}
                                 </h2>
                                 {!item.draftVersion && cardBadge && (
                                   <StatusBadge
@@ -2239,55 +2251,88 @@ export function AiAssistant({
                                     (item.state === 'pending'
                                       ? 'waiting'
                                       : 'not_run');
+                                  const outcomeMessage =
+                                    item.multiOutcomes?.[index]?.message;
+                                  const outcomeAt =
+                                    item.multiOutcomes?.[index]?.at;
+                                  const depBadge =
+                                    step.dependsOn.length > 0 ? (
+                                      <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                                        依赖：
+                                        {step.dependsOn
+                                          .map((key) => `步骤 ${key.slice(1)}`)
+                                          .join('、')}
+                                      </span>
+                                    ) : null;
+                                  const stepBadge =
+                                    item.result?.kind === 'multi' ? (
+                                      <StatusBadge
+                                        label={multiStepLabel(state)}
+                                        tone={stepTone(state)}
+                                      />
+                                    ) : null;
+                                  const stepBadges =
+                                    depBadge || stepBadge ? (
+                                      <>
+                                        {depBadge}
+                                        {stepBadge}
+                                      </>
+                                    ) : null;
+                                  const categoryLine = step.lines.find((line) =>
+                                    /^(?:所属分类|目标分类)：/u.test(line),
+                                  );
+                                  const categoryName = categoryLine
+                                    ? categoryLine.replace(
+                                        /^(?:所属分类|目标分类)：/u,
+                                        '',
+                                      )
+                                    : undefined;
+                                  const filteredLines = step.lines.filter(
+                                    (line) =>
+                                      !/^预计影响：(?!.*删除)/u.test(line),
+                                  );
                                   return (
                                     <li
                                       key={step.key}
                                       data-step-state={state}
-                                      className="space-y-2 px-4 py-3"
+                                      className="space-y-1.5 px-4 py-2.5"
                                     >
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h3 className="type-label text-foreground">
-                                          步骤 {index + 1}：{step.title}
-                                        </h3>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          {step.dependsOn.length > 0 ? (
-                                            <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                                              依赖：
-                                              {step.dependsOn
-                                                .map(
-                                                  (key) =>
-                                                    `步骤 ${key.slice(1)}`,
-                                                )
-                                                .join('、')}
-                                            </span>
-                                          ) : (
-                                            <span className="type-meta text-muted-foreground/70">
-                                              依赖：无
-                                            </span>
-                                          )}
-                                          {item.result?.kind === 'multi' && (
-                                            <StatusBadge
-                                              label={multiStepLabel(state)}
-                                              tone={stepTone(state)}
+                                      {step.sitePreview ? (
+                                        <AiCompactSiteRow
+                                          sitePreview={step.sitePreview}
+                                          categoryName={categoryName}
+                                          actionLabel={step.title}
+                                          badges={stepBadges}
+                                        />
+                                      ) : (
+                                        <>
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <h3 className="type-label text-foreground">
+                                              步骤 {index + 1}：{step.title}
+                                            </h3>
+                                            {stepBadges && (
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                {stepBadges}
+                                              </div>
+                                            )}
+                                          </div>
+                                          {filteredLines.length > 0 && (
+                                            <AiMessageLines
+                                              lines={filteredLines}
+                                              fields
                                             />
                                           )}
-                                        </div>
-                                      </div>
-                                      {item.multiOutcomes?.[index]?.message && (
-                                        <p className="type-meta text-muted-foreground">
-                                          {item.multiOutcomes[index]!.message}
-                                        </p>
+                                        </>
                                       )}
-                                      <AiMessageLines
-                                        lines={step.lines}
-                                        fields
-                                        sitePreview={step.sitePreview}
-                                      />
-                                      {item.multiOutcomes?.[index]?.at && (
+                                      {outcomeMessage &&
+                                        state !== 'completed' && (
+                                          <p className="type-meta text-muted-foreground">
+                                            {outcomeMessage}
+                                          </p>
+                                        )}
+                                      {outcomeAt && state !== 'completed' && (
                                         <time className="block type-meta text-muted-foreground">
-                                          {new Date(
-                                            item.multiOutcomes[index]!.at!,
-                                          ).toLocaleString()}
+                                          {new Date(outcomeAt).toLocaleString()}
                                         </time>
                                       )}
                                     </li>

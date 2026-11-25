@@ -2092,13 +2092,14 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   const before = await persistedNavigation(page);
   await ask(page, multiRequest);
   const card = page.getByLabel('Pel 结果').last();
-  await expect(card).toContainText('多步骤计划 · 3 项');
-  await expect(card).toContainText('最终计划 · 多步骤计划');
+  await expect(card).toContainText('待确认操作 · 3 项');
+  await expect(card).not.toContainText('临时对象');
+  await expect(card).not.toContainText('依赖：无');
   await expect(
     card.getByRole('list', { name: '多步骤计划' }).locator(':scope > li'),
   ).toHaveCount(3);
   await expect(card).toContainText('依赖：步骤 1');
-  await expect(card).toContainText('@step:s1');
+  await expect(card).not.toContainText('@step:s1');
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toBeEnabled();
@@ -2125,7 +2126,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   );
   expect(stored).not.toMatch(/baseNavigation|createdId|targetId|dependsOn/);
   expect(await persistedNavigation(page)).toEqual(before);
-  expect(bodies[1]!.messages).toHaveLength(3);
+  expect(bodies[1]!.messages).toHaveLength(4);
   await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
@@ -2189,7 +2190,7 @@ for (const theme of ['dark', 'light'] as const)
     const input = page.locator('#ai-request');
     await ask(page, multiRequest);
     await expect(page.getByLabel('Pel 结果').last()).toContainText(
-      '多步骤计划',
+      '待确认操作',
     );
     await expect(input).toBeInViewport();
     await expect(page.locator('[data-ai-assistant]')).toHaveCSS(
@@ -3269,7 +3270,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
   expect(sessions).toHaveLength(1);
   expect(sessions[0].entries).toHaveLength(2);
   expect(bodies).toHaveLength(2);
-  expect(bodies[1]!.messages).toHaveLength(3);
+  expect(bodies[1]!.messages).toHaveLength(4);
   expect(JSON.stringify(bodies[1])).not.toContain('"entries"');
   expect(JSON.stringify(bodies[1])).toContain('不可重放');
   expect(

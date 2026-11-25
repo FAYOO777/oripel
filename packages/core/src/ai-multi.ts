@@ -353,15 +353,7 @@ function compileSteps(
     summaries.push({
       key: step.key,
       title: preview.title,
-      lines: [
-        ...preview.lines,
-        ...(i.action.startsWith('create_')
-          ? [`临时对象：@step:${step.key}（仅计划内，实际创建以执行结果为准）`]
-          : []),
-        ...[step.intent.target, step.intent.category]
-          .filter((s) => s.startsWith('@step:'))
-          .map((s) => `临时引用：${s}（仅计划内引用，实际绑定以执行结果为准）`),
-      ],
+      lines: preview.lines,
       dependsOn: [...deps].sort(),
       ...(preview.sitePreview ? { sitePreview: preview.sitePreview } : {}),
     });
@@ -389,7 +381,11 @@ function compileSteps(
     '计划待确认 · 尚未执行；确认整体计划后按序执行。',
     ...summaries.flatMap((s, index) => [
       `步骤 ${index + 1}：${s.title}`,
-      `依赖：${s.dependsOn.length ? s.dependsOn.map((key) => `步骤 ${key.slice(1)}`).join('、') : '无'}`,
+      ...(s.dependsOn.length
+        ? [
+            `依赖：${s.dependsOn.map((key) => `步骤 ${key.slice(1)}`).join('、')}`,
+          ]
+        : []),
       ...s.lines,
     ]),
   ];

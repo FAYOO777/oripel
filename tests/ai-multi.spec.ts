@@ -101,7 +101,8 @@ test('multi projects dependencies in memory and returns display-only steps witho
   expect(result.kind).toBe('multi');
   expect(result.steps).toHaveLength(3);
   expect(result.steps![1]!.dependsOn).toEqual(['s1']);
-  expect(result.lines.join()).toContain('@step:s1');
+  expect(result.lines.join()).toContain('依赖：步骤 1');
+  expect(result.lines.join()).not.toContain('@step:s1');
   expect(result.plan).toBeUndefined();
   expect(JSON.stringify(result)).not.toMatch(
     /baseNavigation|createdId|targetId|bookmark/,
