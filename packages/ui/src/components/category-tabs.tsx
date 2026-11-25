@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import type { FavoriteCategory } from '@fff/core/navigation';
+import type { FavoriteCategory } from '@oripel/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';

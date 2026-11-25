@@ -1,4 +1,4 @@
-import { bookmarkLinks } from '@fff/core/bookmarks';
+import { bookmarkLinks } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { Button } from './button';
 

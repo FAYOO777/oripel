@@ -1,5 +1,8 @@
-declare const __FFF_COMPONENT_LAB__: boolean;
-if (typeof __FFF_COMPONENT_LAB__ === 'undefined' || !__FFF_COMPONENT_LAB__)
+declare const __ORIPEL_COMPONENT_LAB__: boolean;
+if (
+  typeof __ORIPEL_COMPONENT_LAB__ === 'undefined' ||
+  !__ORIPEL_COMPONENT_LAB__
+)
   throw new Error('请使用 dev:lab 启动组件拆解台；普通入口不提供演示隔离。');
 
 // Install boundaries before dynamically importing any product module. Do not

@@ -53,7 +53,7 @@
 在 `/root/fff-start` 运行：
 
 ```sh
-pnpm --filter @fff/web dev:lab
+pnpm --filter @oripel/web dev:lab
 ```
 
 访问 <http://127.0.0.1:5187/component-lab.html>（服务根地址也会跳转到此隔离入口）。服务仅监听 Forge 本机 loopback；从已有 `forge` SSH 别名的电脑访问：
@@ -76,7 +76,7 @@ ssh -N -L 5187:127.0.0.1:5187 forge
 
 ## 覆盖清单
 
-盘点以 `StartPage` 的静态引用（含 lazy import 与 `@fff/ui` 别名）为起点，再检查导出是否实际被调用；仅模块可达不等于界面可见。此次完整引用图保存在本轮 `.output/component-lab-20261110/inventory.json`。页面按视觉单元组织，以下是源码与样本的对应关系。
+盘点以 `StartPage` 的静态引用（含 lazy import 与 `@oripel/ui` 别名）为起点，再检查导出是否实际被调用；仅模块可达不等于界面可见。此次完整引用图保存在本轮 `.output/component-lab-20261110/inventory.json`。页面按视觉单元组织，以下是源码与样本的对应关系。
 
 | 视觉单元                                   | 页面位置与展示方式                   | 来源／组成                                                                                                                                                   |
 | ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -119,7 +119,7 @@ ssh -N -L 5187:127.0.0.1:5187 forge
 
 ## 验证与扩展样本
 
-在启动拆解台和独立普通预览（`pnpm --filter @fff/web dev --host 127.0.0.1 --port 5188`）后，分批单 worker 运行：
+在启动拆解台和独立普通预览（`pnpm --filter @oripel/web dev --host 127.0.0.1 --port 5188`）后，分批单 worker 运行：
 
 ```sh
 pnpm exec playwright test --config playwright.lab.config.ts --project chromium
@@ -128,7 +128,7 @@ pnpm exec playwright test --config playwright.lab.config.ts --project firefox
 
 测试覆盖代表性输入、选择、真实弹层 Portal／焦点／Escape、保存失败与重试、拖动分类／分区、书签展开与单条编辑、AI 确认、深浅主题、实际窄宽度、reduced-motion、原生 Storage 哨兵未变、外部请求拦截与正式首页入口。实际运行结果和失败记录以本轮证据报告为准，不能将此测试意图当作通过证明。
 
-添加样本：在 `src/component-lab/page.tsx` 选择现有分类，使用 `Sample` 说明中文名、实际位置及来源，直接导入真实组件；依赖状态时先使用已有注入通道。新状态应有可操作触发方式，同时更新本表及页面覆盖说明。若新增服务、存储或导航路径，先扩充隔离和代表性测试。不要把演示入口导出到 `@fff/ui` 的产品入口。
+添加样本：在 `src/component-lab/page.tsx` 选择现有分类，使用 `Sample` 说明中文名、实际位置及来源，直接导入真实组件；依赖状态时先使用已有注入通道。新状态应有可操作触发方式，同时更新本表及页面覆盖说明。若新增服务、存储或导航路径，先扩充隔离和代表性测试。不要把演示入口导出到 `@oripel/ui` 的产品入口。
 
 字体、主题、动效、滚动区域继续引用 [TYPOGRAPHY](../packages/ui/TYPOGRAPHY.md)、[THEMING](../packages/ui/THEMING.md)、[MOTION](../packages/ui/MOTION.md)、[COMPONENTS](../packages/ui/COMPONENTS.md)，不维护第二套参数。现状包括旧字号类、规范品牌色与 `--brand` 的差异；另实测移动导航的 Sidebar 将 SheetContent 的 `data-slot` 覆写为 `sidebar`，绕开了现有按 `sheet-content` 匹配的时长和 reduced-motion 规则：移动导航仍有默认进入动画，而直接 Sheet 样本正确响应减少动效。本任务记录这个既有偏差，不修改产品组件。
 

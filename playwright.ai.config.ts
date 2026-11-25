@@ -28,7 +28,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'pnpm --filter @fff/web dev --host 127.0.0.1 --port 5192 --strictPort',
+      'pnpm --filter @oripel/web dev --host 127.0.0.1 --port 5192 --strictPort',
     url: 'http://127.0.0.1:5192',
     reuseExistingServer: false,
     timeout: 30_000,

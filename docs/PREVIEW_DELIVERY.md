@@ -6,7 +6,7 @@
 
 每轮需要体验的功能、界面或修复开发完成后，由 Codex 审核并提交，再从明确的提交构建 Chromium 产物。开始和结束时核对 HEAD 与工作区，确保交付源码可追溯。已有构建目录可能过时，不能直接称为最新交付。
 
-- 构建入口：`pnpm --filter @fff/extension build:chromium`，工作目录为 `/root/fff-start`。
+- 构建入口：`pnpm --filter @oripel/extension build:chromium`，工作目录为 `/root/fff-start`。
 - 构建产物：`/root/fff-start/apps/extension/.output/chrome-mv3/`。
 - 交付按批次保存在 `/root/fff-start/.output/deliveries/<UTC时间>-<提交短ID>/`，不覆盖已交付批次。
 - ZIP 根目录直接包含 `manifest.json` 与完整扩展文件；只打包扩展产物，不包含浏览器配置、用户数据或密钥。

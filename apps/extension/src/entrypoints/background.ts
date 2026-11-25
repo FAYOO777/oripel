@@ -2,7 +2,7 @@ import {
   createHistoryRepository,
   AI_HISTORY_KEY,
   type HistoryCommand,
-} from '@fff/core/ai-history';
+} from '@oripel/core/ai-history';
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 

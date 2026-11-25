@@ -12,25 +12,28 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { Button } from '@fff/ui/components/button';
-import { Input } from '@fff/ui/components/input';
-import { Textarea } from '@fff/ui/components/textarea';
-import { Label } from '@fff/ui/components/label';
-import { Switch } from '@fff/ui/components/switch';
-import { Slider } from '@fff/ui/components/slider';
-import { ThemePicker } from '@fff/ui/components/theme-picker';
-import { LayoutPicker } from '@fff/ui/components/layout-picker';
-import { BackgroundPicker } from '@fff/ui/components/background-picker';
-import { DraftField } from '@fff/ui/components/draft-field';
-import { SearchBox } from '@fff/ui/components/search-box';
+import { Button } from '@oripel/ui/components/button';
+import { Input } from '@oripel/ui/components/input';
+import { Textarea } from '@oripel/ui/components/textarea';
+import { Label } from '@oripel/ui/components/label';
+import { Switch } from '@oripel/ui/components/switch';
+import { Slider } from '@oripel/ui/components/slider';
+import { ThemePicker } from '@oripel/ui/components/theme-picker';
+import { LayoutPicker } from '@oripel/ui/components/layout-picker';
+import { BackgroundPicker } from '@oripel/ui/components/background-picker';
+import { DraftField } from '@oripel/ui/components/draft-field';
+import { SearchBox } from '@oripel/ui/components/search-box';
 import { BookmarkProvider } from '../../../../packages/ui/src/lib/bookmark-provider';
-import { NavigationIslandPreview } from '@fff/ui/components/resource-sidebar';
-import { SidebarProvider, SidebarMenuButton } from '@fff/ui/components/sidebar';
-import { CategoryTabs } from '@fff/ui/components/category-tabs';
-import { Tabs } from '@fff/ui/components/tabs';
-import { SettingsTabs } from '@fff/ui/components/settings-tabs';
-import { Separator } from '@fff/ui/components/separator';
-import { ScrollArea } from '@fff/ui/components/scroll-area';
+import { NavigationIslandPreview } from '@oripel/ui/components/resource-sidebar';
+import {
+  SidebarProvider,
+  SidebarMenuButton,
+} from '@oripel/ui/components/sidebar';
+import { CategoryTabs } from '@oripel/ui/components/category-tabs';
+import { Tabs } from '@oripel/ui/components/tabs';
+import { SettingsTabs } from '@oripel/ui/components/settings-tabs';
+import { Separator } from '@oripel/ui/components/separator';
+import { ScrollArea } from '@oripel/ui/components/scroll-area';
 import {
   Dialog,
   DialogContent,
@@ -40,7 +43,7 @@ import {
   DialogTrigger,
   DialogFooter,
   DialogClose,
-} from '@fff/ui/components/dialog';
+} from '@oripel/ui/components/dialog';
 import {
   Sheet,
   SheetTrigger,
@@ -48,51 +51,51 @@ import {
   SheetHeader,
   SheetTitle,
   SheetDescription,
-} from '@fff/ui/components/sheet';
+} from '@oripel/ui/components/sheet';
 import {
   Select,
   SelectTrigger,
   SelectContent,
   SelectItem,
   SelectValue,
-} from '@fff/ui/components/select';
+} from '@oripel/ui/components/select';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-} from '@fff/ui/components/dropdown-menu';
+} from '@oripel/ui/components/dropdown-menu';
 import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-} from '@fff/ui/components/popover';
+} from '@oripel/ui/components/popover';
 import {
   Tooltip,
   TooltipProvider,
   TooltipTrigger,
   TooltipContent,
-} from '@fff/ui/components/tooltip';
+} from '@oripel/ui/components/tooltip';
 import {
   WebsiteLogoPicker,
   type LogoDraft,
-} from '@fff/ui/components/website-logo-picker';
-import { PreferenceSaveNotice } from '@fff/ui/components/preference-save-notice';
-import { Skeleton } from '@fff/ui/components/skeleton';
-import { BookmarkStatus } from '@fff/ui/components/bookmark-status';
+} from '@oripel/ui/components/website-logo-picker';
+import { PreferenceSaveNotice } from '@oripel/ui/components/preference-save-notice';
+import { Skeleton } from '@oripel/ui/components/skeleton';
+import { BookmarkStatus } from '@oripel/ui/components/bookmark-status';
 import {
   AiMessageLines,
   AiPlanDisclosure,
-} from '@fff/ui/components/ai-message-content';
-import { usePreferences } from '@fff/ui/lib/use-preferences';
-import { useThemeReveal } from '@fff/ui/hooks/use-theme-reveal';
-import { applyDocumentTheme } from '@fff/ui/lib/theme';
-import { backgroundSettings } from '@fff/core/background';
-import { THEME_ENVIRONMENT } from '@fff/core/theme';
-import { favoriteCatalog } from '@fff/core/favorite-catalog';
-import { validateWebsiteUrl } from '@fff/core/favorite-catalog';
-import { parseLayoutPreferences } from '@fff/core/preferences';
+} from '@oripel/ui/components/ai-message-content';
+import { usePreferences } from '@oripel/ui/lib/use-preferences';
+import { useThemeReveal } from '@oripel/ui/hooks/use-theme-reveal';
+import { applyDocumentTheme } from '@oripel/ui/lib/theme';
+import { backgroundSettings } from '@oripel/core/background';
+import { THEME_ENVIRONMENT } from '@oripel/core/theme';
+import { favoriteCatalog } from '@oripel/core/favorite-catalog';
+import { validateWebsiteUrl } from '@oripel/core/favorite-catalog';
+import { parseLayoutPreferences } from '@oripel/core/preferences';
 import { createDemoBookmarks } from './fixtures';
 import { StyleExperiments } from './style-experiments';
 import { styles, type LabStyle } from './style-contract';

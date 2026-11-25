@@ -2,7 +2,7 @@ import {
   parseLayoutPreferences,
   type LayoutPreferences,
   type WidthPreset,
-} from '@fff/core/preferences';
+} from '@oripel/core/preferences';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
 const PRESETS: { id: WidthPreset; label: string }[] = [

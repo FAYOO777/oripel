@@ -12,8 +12,8 @@
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "ui": "@fff/ui/components",
-    "utils": "@fff/ui/lib/utils",
+    "ui": "@oripel/ui/components",
+    "utils": "@oripel/ui/lib/utils",
     "lib": "@/lib",
     "hooks": "@/hooks"
   }

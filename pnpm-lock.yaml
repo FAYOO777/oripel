@@ -77,10 +77,10 @@ importers:
 
   apps/extension:
     dependencies:
-      '@fff/core':
+      '@oripel/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@fff/ui':
+      '@oripel/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       react:
@@ -108,10 +108,10 @@ importers:
 
   apps/web:
     dependencies:
-      '@fff/core':
+      '@oripel/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@fff/ui':
+      '@oripel/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       lucide-react:
@@ -154,7 +154,7 @@ importers:
       '@dnd-kit/core':
         specifier: 6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fff/core':
+      '@oripel/core':
         specifier: workspace:*
         version: link:../core
       class-variance-authority:

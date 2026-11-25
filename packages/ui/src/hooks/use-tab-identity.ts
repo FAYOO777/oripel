@@ -4,8 +4,8 @@ import {
   DEFAULT_TAB_TITLE,
   FAVICON_SIZES,
   parseIdentitySettings,
-} from '@fff/core/identity';
-import type { Preferences } from '@fff/core/preferences';
+} from '@oripel/core/identity';
+import type { Preferences } from '@oripel/core/preferences';
 import { useWebsiteIcon } from './use-website-icon';
 
 // Capture the shipped page icon before taking ownership of rel=icon nodes.

@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { createAiService } from '@fff/core/ai';
+import { createAiService } from '@oripel/core/ai';
 
 // Dedicated extension-local secret; never enters preferences, sync or backups.
 const KEY = 'fff-start:deepseek-key:v1';

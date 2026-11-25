@@ -1,16 +1,16 @@
-import { saveWallpaper } from '@fff/core/wallpapers';
+import { saveWallpaper } from '@oripel/core/wallpapers';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   type Preferences,
-} from '@fff/core/preferences';
-import type { AiService, AiIntent } from '@fff/core/ai';
+} from '@oripel/core/preferences';
+import type { AiService, AiIntent } from '@oripel/core/ai';
 import {
   createHistoryRepository,
   type HistoryData,
   type AiHistoryService,
-} from '@fff/core/ai-history';
-import type { BookmarkSource, NativeBookmark } from '@fff/core/bookmarks';
+} from '@oripel/core/ai-history';
+import type { BookmarkSource, NativeBookmark } from '@oripel/core/bookmarks';
 
 export function seedDemo() {
   localStorage.setItem(

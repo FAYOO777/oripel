@@ -3,8 +3,8 @@ import {
   canRequestSuggestions,
   fetchOnlineSuggestions,
   type SuggestionTransport,
-} from '@fff/core/online-suggestions';
-import type { SearchEngineId } from '@fff/core/search';
+} from '@oripel/core/online-suggestions';
+import type { SearchEngineId } from '@oripel/core/search';
 
 const EMPTY: string[] = [];
 

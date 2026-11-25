@@ -183,11 +183,11 @@ Web 与 WXT 仍共用 `StartPage`、主题和核心逻辑。
 
 ```sh
 # 原实验：17 个组件和 use-mobile hook
-pnpm --filter @fff/ui ui add sidebar input-group collapsible dropdown-menu popover toggle-group avatar aspect-ratio kbd --yes
+pnpm --filter @oripel/ui ui add sidebar input-group collapsible dropdown-menu popover toggle-group avatar aspect-ratio kbd --yes
 # 前轮追加：Tabs 与 Resizable，共 19 个组件文件
-pnpm --filter @fff/ui ui add tabs resizable --yes
+pnpm --filter @oripel/ui ui add tabs resizable --yes
 # 搜索交互：Command 和其依赖 Dialog，共 21 个组件文件
-pnpm --filter @fff/ui ui add command --yes
+pnpm --filter @oripel/ui ui add command --yes
 ```
 
 来源：<https://ui.shadcn.com/r/styles/new-york-v4/tabs.json>、<https://ui.shadcn.com/r/styles/new-york-v4/resizable.json>，其余同一官方 registry。
@@ -200,7 +200,7 @@ CLI 源码仅按项目格式化；Fast Refresh 精确允许官方的 variants �
 ## 搜索岛交互原型
 
 - `InputGroup` 保留外观与唯一外边框，顶部输入行固定，只有下方 `CommandList` 改变高度并滚动。
-- 结果按在线搜索建议（模拟）、常用网站、书签排序；空分组隐藏。本地匹配和模拟建议集中在 `@fff/core/search`，复用现有网站与书签数据。
+- 结果按在线搜索建议（模拟）、常用网站、书签排序；空分组隐藏。本地匹配和模拟建议集中在 `@oripel/core/search`，复用现有网站与书签数据。
 - 继续使用现有 InputGroupInput，并补全 combobox 的 ARIA 关系。Command 使用 `shouldFilter={false}` 与 `CommandGroup forceMount`：由核心模块筛选结果，避免组件自动首选；方向键选择和自动滚入视野仍由 cmdk 负责。
 - `asChild` 组合为列表和结果设置稳定 ID。列表使用无额外 DOM 的组件子节点，以兼容当前 cmdk 的 list sizer 组合方式。
 - 默认聚焦不展开；编辑非空文字才展开。没有选中项时回车执行原搜索或网址跳转；选中后执行对应结果。Esc 保留输入，编辑或方向键可再次展开。

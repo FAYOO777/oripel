@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { db, liveQuery } from '@fff/core/storage';
+import { db, liveQuery } from '@oripel/core/storage';
 import {
   forgetWallpaperSample,
   rememberWallpaperSample,

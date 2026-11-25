@@ -11,7 +11,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@fff/ui/components/dialog';
+} from '@oripel/ui/components/dialog';
 
 function Command({
   className,

@@ -7,8 +7,8 @@ import {
   Triangle,
   type LucideIcon,
 } from 'lucide-react';
-import type { Website } from '@fff/core/navigation';
-import { isWebsiteLogo } from '@fff/core/navigation';
+import type { Website } from '@oripel/core/navigation';
+import { isWebsiteLogo } from '@oripel/core/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { brandPath, genericLogo } from '../lib/website-logos';
 import { useWebsiteIcon } from '../hooks/use-website-icon';

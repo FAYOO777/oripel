@@ -1,6 +1,6 @@
-import { DEFAULT_WORDMARK, resolveWordmarkColor } from '@fff/core/identity';
+import { DEFAULT_WORDMARK, resolveWordmarkColor } from '@oripel/core/identity';
 import type { ComponentProps } from 'react';
-import type { FavoriteWebsite } from '@fff/core/navigation';
+import type { FavoriteWebsite } from '@oripel/core/navigation';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 import { WebsiteIcon } from './website-icon';
 import { TabsTrigger } from './tabs';

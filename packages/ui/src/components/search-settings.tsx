@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { parseEngineOrder } from '@fff/core/preferences';
-import { SEARCH_ENGINES } from '@fff/core/search';
+import { parseEngineOrder } from '@oripel/core/preferences';
+import { SEARCH_ENGINES } from '@oripel/core/search';
 import { usePreferences } from '../lib/use-preferences';
 import { Button } from './button';
 import { Label } from './label';

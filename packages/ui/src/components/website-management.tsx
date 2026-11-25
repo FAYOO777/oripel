@@ -1,4 +1,4 @@
-import { beginDataWrite } from '@fff/core/data-activity';
+import { beginDataWrite } from '@oripel/core/data-activity';
 import {
   useCallback,
   useEffect,
@@ -20,9 +20,12 @@ import {
   type NavigationPreferences,
   type WebsiteLogo,
   isWebsiteLogo,
-} from '@fff/core/navigation';
-import { saveWebsiteIcon, discardWebsiteIcon } from '@fff/core/website-icons';
-import { wallpaperError } from '@fff/core/wallpapers';
+} from '@oripel/core/navigation';
+import {
+  saveWebsiteIcon,
+  discardWebsiteIcon,
+} from '@oripel/core/website-icons';
+import { wallpaperError } from '@oripel/core/wallpapers';
 import {
   addCategory,
   renameCategory,
@@ -32,8 +35,8 @@ import {
   deleteWebsite,
   favoriteCatalog,
   reorderWebsites,
-} from '@fff/core/favorite-catalog';
-import { formatResultUrl } from '@fff/core/search';
+} from '@oripel/core/favorite-catalog';
+import { formatResultUrl } from '@oripel/core/search';
 import {
   usePreferences,
   usePreferencePersistence,

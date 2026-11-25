@@ -4,7 +4,7 @@ import {
   exportBackup,
   inspectBackup,
   type BackupSummary,
-} from '@fff/core/backup';
+} from '@oripel/core/backup';
 import { readPreferenceBackupState } from '../lib/use-preferences';
 import { Button } from './button';
 import { ScrollArea } from './scroll-area';

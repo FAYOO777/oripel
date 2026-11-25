@@ -8,32 +8,35 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Button } from '@fff/ui/components/button';
-import { Input } from '@fff/ui/components/input';
-import { Label } from '@fff/ui/components/label';
-import { Switch } from '@fff/ui/components/switch';
-import { ToggleGroup, ToggleGroupItem } from '@fff/ui/components/toggle-group';
+import { Button } from '@oripel/ui/components/button';
+import { Input } from '@oripel/ui/components/input';
+import { Label } from '@oripel/ui/components/label';
+import { Switch } from '@oripel/ui/components/switch';
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@oripel/ui/components/toggle-group';
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-} from '@fff/ui/components/sidebar';
-import { BrandWordmark } from '@fff/ui/components/navigation-presentation';
+} from '@oripel/ui/components/sidebar';
+import { BrandWordmark } from '@oripel/ui/components/navigation-presentation';
 import {
   SearchSurface,
   SearchInputRow,
   SearchEngineButton,
   SearchSubmitButton,
-} from '@fff/ui/components/search-input-row';
-import { InputGroupInput } from '@fff/ui/components/input-group';
+} from '@oripel/ui/components/search-input-row';
+import { InputGroupInput } from '@oripel/ui/components/input-group';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@fff/ui/components/select';
+} from '@oripel/ui/components/select';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,18 +44,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@fff/ui/components/dropdown-menu';
+} from '@oripel/ui/components/dropdown-menu';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from '@fff/ui/components/popover';
+} from '@oripel/ui/components/popover';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@fff/ui/components/tooltip';
+} from '@oripel/ui/components/tooltip';
 import {
   Dialog,
   DialogClose,
@@ -62,8 +65,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@fff/ui/components/dialog';
-import { validateWebsiteUrl } from '@fff/core/favorite-catalog';
+} from '@oripel/ui/components/dialog';
+import { validateWebsiteUrl } from '@oripel/core/favorite-catalog';
 import {
   initialSample,
   isSampleState,

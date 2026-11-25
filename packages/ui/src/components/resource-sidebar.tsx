@@ -14,8 +14,8 @@ import {
   visibleCategories,
   type FavoriteCategory,
   type FavoriteWebsite,
-} from '@fff/core/navigation';
-import { favoriteCatalog } from '@fff/core/favorite-catalog';
+} from '@oripel/core/navigation';
+import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { useGroupRef } from 'react-resizable-panels';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
@@ -43,7 +43,7 @@ import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
-import { bookmarkRoots } from '@fff/core/bookmarks';
+import { bookmarkRoots } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import { usePreferences } from '../lib/use-preferences';

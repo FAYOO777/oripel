@@ -6,7 +6,7 @@
 
 `preferences.identity` 使用 v2 偏好的既有保存、迁移、未知字段保留、失败重试及跨标签同步通道。旧记录缺少字段时使用默认。`tabTitle`、`wordmark`、`wordmarkColor` 的空字符串是「跟随产品默认」，不把默认品牌复制成用户覆盖；因此未来更改默认品牌时能保留自定义内容。各项分别更新，不自动联动。
 
-文字上限以 `@fff/core/identity` 的 `IDENTITY_TEXT_LIMITS` 为准，按 Unicode 码点计数，不截断 surrogate pair；拒绝控制字符及换行。复用欢迎语提取出的 DraftField：编辑有效时自动提交，超限草稿留在输入框并就近提示；IME 组合期间不校验或保存，结束后处理完整内容。单项恢复默认也清除无效草稿。保存失败由共享 PreferenceSaveNotice 提示并支持重试。
+文字上限以 `@oripel/core/identity` 的 `IDENTITY_TEXT_LIMITS` 为准，按 Unicode 码点计数，不截断 surrogate pair；拒绝控制字符及换行。复用欢迎语提取出的 DraftField：编辑有效时自动提交，超限草稿留在输入框并就近提示；IME 组合期间不校验或保存，结束后处理完整内容。单项恢复默认也清除无效草稿。保存失败由共享 PreferenceSaveNotice 提示并支持重试。
 
 导航字标使用同一 BrandWordmark，覆盖真实首页、设置侧栏、HomePreview、管理导航岛预览。默认字标为 `Oripel`，默认与自定义统一使用 Vampiro One，沿用字标的字号与行高；固定品牌行、单行省略，title 保留完整文字。字标颜色默认使用 `--brand`（`#a93f3f`），支持精选色板（含随深浅主题自动适配的「跟随文字色」`foreground`）、取色器与 HEX（`#RGB` / `#RRGGBB`）自定义，及单项「恢复默认颜色」清除无效草稿并回到默认。标题默认为 `Oripel Tab`，默认图标沿用现有产品 PNG 视觉；favicon 与扩展 manifest 产品图标职责独立，不修改权限或 manifest 图标。
 
@@ -18,7 +18,7 @@
 
 ## 本产品的上传规则
 
-接受 SVG、ICO、PNG，最大 1 MB。具体资源边界集中于 `@fff/core/favicon` 的 `FAVICON_LIMITS`，不把规则描述成浏览器通用要求。
+接受 SVG、ICO、PNG，最大 1 MB。具体资源边界集中于 `@oripel/core/favicon` 的 `FAVICON_LIMITS`，不把规则描述成浏览器通用要求。
 
 - SVG：正方形画布、有效正方形 viewBox，静态、自包含。支持静态路径、基本图形、内部渐变、裁剪、遮罩及受限内部 use 引用；文字请转为路径。拒绝脚本、事件、图片／字体依赖、实体、动态元素、外部资源、复杂 CSS 或嵌套 use。保留内部合法引用，不清洗后宣称成功；不支持的元素及样式明确报错。只在独立 XML 文档中校验，作为图片解码，不插入页面 DOM。按输出画布生成透明 PNG，保持 viewBox 比例及颜色。
 - ICO：实际帧中必须存在要求的三个尺寸，可有其他可用尺寸。逐帧检查目录边界、实际 PNG／DIB 尺寸、像素数据及浏览器解码；常规未压缩 DIB 支持调色板和 24／32 位，其他编码明确拒绝。可重复尺寸均校验，优先选择色深较高的一帧。同一尺寸直接使用对应帧，绝不统一取最大帧缩放替代。缺失或损坏错误包含具体尺寸。

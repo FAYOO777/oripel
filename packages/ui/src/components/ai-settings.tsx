@@ -11,7 +11,7 @@ import {
   AI_REQUEST_OPTIONS,
   type AiConnectionTestResult,
   type AiService,
-} from '@fff/core/ai';
+} from '@oripel/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 import {
   AI_HISTORY_EXECUTION_LOCK,

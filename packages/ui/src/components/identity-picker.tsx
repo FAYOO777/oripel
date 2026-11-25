@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { normalizeHex } from '@fff/core/background';
+import { normalizeHex } from '@oripel/core/background';
 import {
   DEFAULT_TAB_TITLE,
   DEFAULT_WORDMARK,
@@ -11,10 +11,14 @@ import {
   validateIdentityText,
   validateWordmark,
   type IdentitySettings,
-} from '@fff/core/identity';
-import { prepareFavicon, saveFavicon, discardFavicon } from '@fff/core/favicon';
-import { beginDataWrite } from '@fff/core/data-activity';
-import { wallpaperError } from '@fff/core/wallpapers';
+} from '@oripel/core/identity';
+import {
+  prepareFavicon,
+  saveFavicon,
+  discardFavicon,
+} from '@oripel/core/favicon';
+import { beginDataWrite } from '@oripel/core/data-activity';
+import { wallpaperError } from '@oripel/core/wallpapers';
 import { usePreferences } from '../lib/use-preferences';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { DEFAULT_FAVICON_URL } from '../hooks/use-tab-identity';

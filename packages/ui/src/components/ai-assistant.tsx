@@ -6,20 +6,20 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from './dropdown-menu';
-import { compileDraft } from '@fff/core/ai-plan';
+import { compileDraft } from '@oripel/core/ai-plan';
 import {
   PlanningConversation,
   inspectDraft,
   mayShareQuery,
   draftLabels,
   type Draft,
-} from '@fff/core/ai-discussion';
-import type { HistoryEntry } from '@fff/core/ai-history';
+} from '@oripel/core/ai-discussion';
+import type { HistoryEntry } from '@oripel/core/ai-history';
 import {
   AI_HISTORY_EXECUTION_LOCK,
   type useAiHistory,
 } from '../lib/use-ai-history';
-import { AiConversation, type AiContextData } from '@fff/core/ai-context';
+import { AiConversation, type AiContextData } from '@oripel/core/ai-context';
 import {
   previewAiMulti,
   getAiMultiPlan,
@@ -27,7 +27,7 @@ import {
   multiNavigationVersion,
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
-} from '@fff/core/ai-multi';
+} from '@oripel/core/ai-multi';
 import {
   useCallback,
   useEffect,
@@ -61,9 +61,9 @@ import {
   type AiPreview,
   type AiPlan,
   type AiService,
-} from '@fff/core/ai';
+} from '@oripel/core/ai';
 import { useBookmarks } from '../lib/bookmark-context';
-import { bookmarkPlanVersion } from '@fff/core/bookmarks';
+import { bookmarkPlanVersion } from '@oripel/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
   executeAiPlan,

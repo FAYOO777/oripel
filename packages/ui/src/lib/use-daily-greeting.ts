@@ -4,7 +4,7 @@ import {
   isoDateString,
   parseGreetingState,
   resolveGreeting,
-} from '@fff/core/greeting';
+} from '@oripel/core/greeting';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const DAILY_KEY = 'fff-start:greeting:daily';

@@ -1,12 +1,12 @@
-import { applyAiPlan } from '@fff/core/ai';
+import { applyAiPlan } from '@oripel/core/ai';
 import {
   materializeAiMultiStep,
   multiNavigationVersion,
   validateAiMultiPlan,
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
-} from '@fff/core/ai-multi';
-import type { NavigationPreferences } from '@fff/core/navigation';
+} from '@oripel/core/ai-multi';
+import type { NavigationPreferences } from '@oripel/core/navigation';
 
 export interface MultiExecutionIo {
   read(): NavigationPreferences;

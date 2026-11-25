@@ -28,7 +28,7 @@ import {
   type BookmarkDirectory,
   type BookmarkMutation,
   type BookmarkNode,
-} from '@fff/core/bookmarks';
+} from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { usePreferences } from '../lib/use-preferences';
 import { BookmarkStatus } from './bookmark-status';

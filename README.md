@@ -21,7 +21,7 @@ Oripel 是一个本地优先的浏览器新标签页扩展，把搜索、常用�
 ```sh
 pnpm install --frozen-lockfile
 pnpm build:extension
-pnpm --filter @fff/extension build:chromium
+pnpm --filter @oripel/extension build:chromium
 ```
 
 | 浏览器           | 本地加载方法                                                                                                           |
@@ -54,10 +54,10 @@ docs/            开发路线和工作流程
 在仓库根目录启动本机 Web 预览：
 
 ```sh
-pnpm --filter @fff/web dev --host 127.0.0.1
+pnpm --filter @oripel/web dev --host 127.0.0.1
 ```
 
-访问终端显示的地址。查看共享组件时，可执行 `pnpm --filter @fff/web dev:lab`，入口和隔离规则见[组件拆解台](docs/COMPONENT_LAB.md)。
+访问终端显示的地址。查看共享组件时，可执行 `pnpm --filter @oripel/web dev:lab`，入口和隔离规则见[组件拆解台](docs/COMPONENT_LAB.md)。
 
 ## 检查与构建
 

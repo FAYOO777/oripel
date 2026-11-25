@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Button } from '@fff/ui/components/button';
-import { Label } from '@fff/ui/components/label';
-import { Switch } from '@fff/ui/components/switch';
+import { Button } from '@oripel/ui/components/button';
+import { Label } from '@oripel/ui/components/label';
+import { Switch } from '@oripel/ui/components/switch';
 
 export function ButtonDepthExperiment() {
   const [disabled, setDisabled] = useState(false);

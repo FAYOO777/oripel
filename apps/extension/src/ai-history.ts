@@ -3,7 +3,7 @@ import {
   AI_HISTORY_KEY,
   type AiHistoryService,
   type HistoryData,
-} from '@fff/core/ai-history';
+} from '@oripel/core/ai-history';
 export const aiHistory: AiHistoryService = {
   async request(command) {
     const result = (await browser.runtime.sendMessage({

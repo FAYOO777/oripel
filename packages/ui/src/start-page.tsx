@@ -1,10 +1,10 @@
 import { useTabIdentity } from './hooks/use-tab-identity';
-import type { AiHistoryService } from '@fff/core/ai-history';
+import type { AiHistoryService } from '@oripel/core/ai-history';
 import { useAiHistory } from './lib/use-ai-history';
 import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
-import type { AiService } from '@fff/core/ai';
+import type { AiService } from '@oripel/core/ai';
 import { useAiConfiguration } from './lib/use-ai-configuration';
-import type { BookmarkSource } from '@fff/core/bookmarks';
+import type { BookmarkSource } from '@oripel/core/bookmarks';
 import { BookmarkProvider } from './lib/bookmark-provider';
 import {
   useCallback,
@@ -13,9 +13,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { SuggestionTransport } from '@fff/core/online-suggestions';
-import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
-import { parseLayoutPreferences } from '@fff/core/preferences';
+import type { SuggestionTransport } from '@oripel/core/online-suggestions';
+import { THEME_ENVIRONMENT, type ThemeMode } from '@oripel/core/theme';
+import { parseLayoutPreferences } from '@oripel/core/preferences';
 import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
@@ -30,7 +30,7 @@ import { SidebarTrigger } from './components/sidebar';
 import { NavigationModeSwitch } from './components/navigation-mode-switch';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
-import { backgroundSettings, legacyBackground } from '@fff/core/background';
+import { backgroundSettings, legacyBackground } from '@oripel/core/background';
 import { useWallpaper } from './hooks/use-wallpaper';
 import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';

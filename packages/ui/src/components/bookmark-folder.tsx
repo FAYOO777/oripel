@@ -3,7 +3,7 @@ import {
   canOpenBookmark,
   type BookmarkDirectory,
   type BookmarkNode,
-} from '@fff/core/bookmarks';
+} from '@oripel/core/bookmarks';
 import { ChevronRight, Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {

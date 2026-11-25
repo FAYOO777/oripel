@@ -1,4 +1,4 @@
-import type { ThemeMode, THEME_ENVIRONMENT } from '@fff/core/theme';
+import type { ThemeMode, THEME_ENVIRONMENT } from '@oripel/core/theme';
 
 // Also serialized into the small parser-blocking startup asset. Keep this
 // function self-contained: no React, preference writes, imports or network work.

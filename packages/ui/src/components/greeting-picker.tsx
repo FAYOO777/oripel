@@ -7,7 +7,7 @@ import {
   type GreetingSettings,
   validateCustomText,
   validateNickname,
-} from '@fff/core/greeting';
+} from '@oripel/core/greeting';
 import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';

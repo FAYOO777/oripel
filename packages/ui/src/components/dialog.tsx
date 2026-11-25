@@ -3,7 +3,7 @@ import { cn } from 'cn';
 import { XIcon } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 
-import { Button } from '@fff/ui/components/button';
+import { Button } from '@oripel/ui/components/button';
 
 function Dialog({
   ...props

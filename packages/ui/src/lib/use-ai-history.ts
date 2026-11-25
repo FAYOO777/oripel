@@ -6,9 +6,12 @@ import type {
   HistorySession,
   HistoryEntry,
   HistoryState,
-} from '@fff/core/ai-history';
-import { multiHistoryLines, type MultiStepOutcome } from '@fff/core/ai-multi';
-import type { AiPreview } from '@fff/core/ai';
+} from '@oripel/core/ai-history';
+import {
+  multiHistoryLines,
+  type MultiStepOutcome,
+} from '@oripel/core/ai-multi';
+import type { AiPreview } from '@oripel/core/ai';
 type Input = {
   id: number;
   text: string;

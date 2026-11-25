@@ -21,7 +21,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'pnpm --filter @fff/web exec vite --host 127.0.0.1 --port 5188 --strictPort',
+      'pnpm --filter @oripel/web exec vite --host 127.0.0.1 --port 5188 --strictPort',
     url: 'http://127.0.0.1:5188',
     reuseExistingServer: false,
     timeout: 30000,

@@ -1,5 +1,5 @@
 {
-  "name": "@fff/web",
+  "name": "@oripel/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,10 @@
     "build:lab": "tsc --noEmit && vite build --config vite.lab.config.ts"
   },
   "dependencies": {
-    "@fff/ui": "workspace:*",
+    "@oripel/ui": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "@fff/core": "workspace:*",
+    "@oripel/core": "workspace:*",
     "lucide-react": "1.57.0"
   },
   "devDependencies": {

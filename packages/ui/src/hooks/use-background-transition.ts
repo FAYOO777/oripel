@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cubicBezier } from 'motion';
-import { solidForeground, type BackgroundSettings } from '@fff/core/background';
+import {
+  solidForeground,
+  type BackgroundSettings,
+} from '@oripel/core/background';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionCurve, motionTiming } from '../lib/motion';
 import type { RetainWallpaper } from './use-wallpaper';

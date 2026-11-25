@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@fff/core/theme';
+import type { ThemeMode } from '@oripel/core/theme';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
 const MODES = [

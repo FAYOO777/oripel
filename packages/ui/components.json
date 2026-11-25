@@ -11,10 +11,10 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@fff/ui/components",
-    "ui": "@fff/ui/components",
-    "utils": "@fff/ui/lib/utils",
-    "lib": "@fff/ui/lib",
-    "hooks": "@fff/ui/hooks"
+    "components": "@oripel/ui/components",
+    "ui": "@oripel/ui/components",
+    "utils": "@oripel/ui/lib/utils",
+    "lib": "@oripel/ui/lib",
+    "hooks": "@oripel/ui/hooks"
   }
 }

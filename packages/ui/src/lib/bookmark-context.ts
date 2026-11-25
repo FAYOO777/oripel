@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { createBookmarkStore } from '@fff/core/bookmarks';
+import { createBookmarkStore } from '@oripel/core/bookmarks';
 
 export const BookmarkContext = createContext(createBookmarkStore());
 

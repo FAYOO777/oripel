@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { db, liveQuery } from '@fff/core/storage';
+import { db, liveQuery } from '@oripel/core/storage';
 
 const empty = { url: '', error: '' };
 type Entry = {

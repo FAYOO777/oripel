@@ -17,12 +17,12 @@ import {
   MessageSquare,
   Bot,
 } from 'lucide-react';
-import type { LayoutPreferences, Preferences } from '@fff/core/preferences';
-import type { GreetingSettings } from '@fff/core/greeting';
+import type { LayoutPreferences, Preferences } from '@oripel/core/preferences';
+import type { GreetingSettings } from '@oripel/core/greeting';
 import {
   backgroundSettings,
   type BackgroundUpdate,
-} from '@fff/core/background';
+} from '@oripel/core/background';
 import { IdentityPicker } from './identity-picker';
 import { HomePreview } from './home-preview';
 import { NavigationIslandPreview } from './resource-sidebar';
@@ -32,7 +32,7 @@ import { LayoutPicker } from './layout-picker';
 import { GreetingPicker } from './greeting-picker';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { ScrollArea } from './scroll-area';
-import type { ThemeMode } from '@fff/core/theme';
+import type { ThemeMode } from '@oripel/core/theme';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -62,7 +62,7 @@ import { Button } from './button';
 import { SearchSettings } from './search-settings';
 import type { useAiHistory } from '../lib/use-ai-history';
 import { AiSettings } from './ai-settings';
-import type { AiService } from '@fff/core/ai';
+import type { AiService } from '@oripel/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 
 export type SettingsPage =

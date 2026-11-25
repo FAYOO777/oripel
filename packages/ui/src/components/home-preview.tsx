@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import { NavigationModeSwitch } from './navigation-mode-switch';
-import { backgroundSettings } from '@fff/core/background';
-import type { Preferences } from '@fff/core/preferences';
-import { favoriteCatalog } from '@fff/core/favorite-catalog';
-import { categorySites, visibleCategories } from '@fff/core/navigation';
+import { backgroundSettings } from '@oripel/core/background';
+import type { Preferences } from '@oripel/core/preferences';
+import { favoriteCatalog } from '@oripel/core/favorite-catalog';
+import { categorySites, visibleCategories } from '@oripel/core/navigation';
 import { AspectRatio } from './aspect-ratio';
 import { HomeCanvas, HomeGreeting } from './home-canvas';
 import {
@@ -14,7 +14,7 @@ import {
 } from './navigation-presentation';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
-import { bookmarkRoots } from '@fff/core/bookmarks';
+import { bookmarkRoots } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { Tabs, TabsList } from './tabs';
 import {

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 // Virtual modules keep the complete catalog local without putting its index or
 // every SVG path in the homepage entry. Both Web/PWA and MV3 use this plugin.
 export function brandIcons(): Plugin {
-  const prefix = 'virtual:fff-brand-';
+  const prefix = 'virtual:oripel-brand-';
   const icons = Object.values(collection).sort((a, b) =>
     a.slug.localeCompare(b.slug),
   );
@@ -19,7 +19,7 @@ export function brandIcons(): Plugin {
     groups.set(key, group);
   }
   return {
-    name: 'fff-local-brand-icons',
+    name: 'oripel-local-brand-icons',
     resolveId(id) {
       if (id.startsWith(prefix)) return `\0${id}`;
     },

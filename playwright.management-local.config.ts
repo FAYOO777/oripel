@@ -19,7 +19,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      'pnpm --filter @fff/web dev --host 127.0.0.1 --port 5190 --strictPort',
+      'pnpm --filter @oripel/web dev --host 127.0.0.1 --port 5190 --strictPort',
     url: 'http://127.0.0.1:5190',
     reuseExistingServer: false,
   },

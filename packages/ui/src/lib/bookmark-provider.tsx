@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { createBookmarkStore, type BookmarkSource } from '@fff/core/bookmarks';
+import {
+  createBookmarkStore,
+  type BookmarkSource,
+} from '@oripel/core/bookmarks';
 import { BookmarkContext } from './bookmark-context';
 
 export function BookmarkProvider({

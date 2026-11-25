@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { BookmarkSource } from '@fff/core/bookmarks';
+import type { BookmarkSource } from '@oripel/core/bookmarks';
 
 export const nativeBookmarks: BookmarkSource = {
   kind: 'extension',

@@ -68,7 +68,7 @@ try {
           'pnpm',
           [
             '--filter',
-            '@fff/extension',
+            '@oripel/extension',
             `build:${name === 'chromium' ? 'chromium' : 'firefox'}`,
           ],
           {

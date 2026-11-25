@@ -1,4 +1,4 @@
-import type { SearchEngineId } from '@fff/core/search';
+import type { SearchEngineId } from '@oripel/core/search';
 
 // Simple Icons 11.15.0, CC0-1.0; source and license in assets/ATTRIBUTION.md.
 const PATHS: Record<SearchEngineId, string> = {

@@ -8,7 +8,7 @@ pnpm test:e2e:extension:firefox
 pnpm test:e2e:extension             # Chromium 完成并退出后，再执行 Firefox
 ```
 
-每次运行先进行只读环境预检，通过后才构建对应扩展。预检失败不会构建、创建运行锁、复制浏览器或启动图形环境。仅单独构建 Chromium 时使用 `pnpm --filter @fff/extension build:chromium`，产物为 `apps/extension/.output/chrome-mv3/`；Firefox 沿用 `pnpm build:extension`。现有 `pnpm build` 的职责保持不变。
+每次运行先进行只读环境预检，通过后才构建对应扩展。预检失败不会构建、创建运行锁、复制浏览器或启动图形环境。仅单独构建 Chromium 时使用 `pnpm --filter @oripel/extension build:chromium`，产物为 `apps/extension/.output/chrome-mv3/`；Firefox 沿用 `pnpm build:extension`。现有 `pnpm build` 的职责保持不变。
 
 ## 先选择验证路径
 

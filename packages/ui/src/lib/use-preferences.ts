@@ -1,25 +1,25 @@
-import { aiNavigationVersion, applyAiPlan, type AiPlan } from '@fff/core/ai';
+import { aiNavigationVersion, applyAiPlan, type AiPlan } from '@oripel/core/ai';
 import {
   assertDataIdle,
   beginDataWrite,
   registerBackupGuard,
-} from '@fff/core/data-activity';
+} from '@oripel/core/data-activity';
 import { useSyncExternalStore } from 'react';
 import { runAiMulti, type MultiExecutionIo } from './execute-ai-multi';
 import {
   multiNavigationVersion,
   type AiMultiExecutionPlan,
-} from '@fff/core/ai-multi';
+} from '@oripel/core/ai-multi';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   type Preferences,
   parsePreferences,
-} from '@fff/core/preferences';
+} from '@oripel/core/preferences';
 import {
   createPreferencesStore,
   DEFAULT_SAVE_STATUS,
-} from '@fff/core/preferences-storage';
+} from '@oripel/core/preferences-storage';
 
 const store = createPreferencesStore(() => localStorage);
 registerBackupGuard(() => store.peek().status.state !== 'saved');

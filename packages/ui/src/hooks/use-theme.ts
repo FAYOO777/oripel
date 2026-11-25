@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { THEME_ENVIRONMENT, type ThemeMode } from '@fff/core/theme';
+import { THEME_ENVIRONMENT, type ThemeMode } from '@oripel/core/theme';
 import { parseMotionDuration } from '../lib/motion';
 import { applyDocumentTheme } from '../lib/theme';
 

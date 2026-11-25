@@ -26,7 +26,7 @@ import {
   bookmarkEntries,
   type BookmarkMutation,
   type BookmarkNode,
-} from '@fff/core/bookmarks';
+} from '@oripel/core/bookmarks';
 import { Button } from './button';
 
 type Edge = 'before' | 'inside' | 'after';

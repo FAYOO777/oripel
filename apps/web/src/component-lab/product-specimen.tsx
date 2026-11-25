@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StartPage } from '@fff/ui/start-page';
+import { StartPage } from '@oripel/ui/start-page';
 import { createDemoBookmarks, demoAi, demoHistory } from './fixtures';
 
 export function ProductSpecimen() {

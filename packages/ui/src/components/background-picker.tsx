@@ -1,4 +1,4 @@
-import { beginDataWrite } from '@fff/core/data-activity';
+import { beginDataWrite } from '@oripel/core/data-activity';
 import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
@@ -10,13 +10,13 @@ import {
   normalizeHex,
   type BackgroundSettings,
   type BackgroundUpdate,
-} from '@fff/core/background';
-import { db, liveQuery, type Wallpaper } from '@fff/core/storage';
+} from '@oripel/core/background';
+import { db, liveQuery, type Wallpaper } from '@oripel/core/storage';
 import {
   deleteWallpaper,
   saveWallpaper,
   wallpaperError,
-} from '@fff/core/wallpapers';
+} from '@oripel/core/wallpapers';
 import { AspectRatio } from './aspect-ratio';
 import { Button } from './button';
 import { Input } from './input';

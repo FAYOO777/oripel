@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import type { SearchEngineId } from '@fff/core/search';
+import type { SearchEngineId } from '@oripel/core/search';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { InputGroup, InputGroupButton } from './input-group';
 import { SearchEngineIcon } from './search-engine-icon';

@@ -6,13 +6,13 @@ import {
   type ComponentProps,
   type CSSProperties,
 } from 'react';
-import type { BackgroundId } from '@fff/core/preferences';
+import type { BackgroundId } from '@oripel/core/preferences';
 import {
   WALLPAPER_OVERLAY_MAX,
   parseBackgroundSettings,
   solidForeground,
   type BackgroundSettings,
-} from '@fff/core/background';
+} from '@oripel/core/background';
 import { cn } from '../lib/utils';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 

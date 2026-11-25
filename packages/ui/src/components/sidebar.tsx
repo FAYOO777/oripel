@@ -6,24 +6,24 @@ import { cn } from 'cn';
 import { PanelLeftIcon } from 'lucide-react';
 import { Slot } from 'radix-ui';
 
-import { useIsMobile } from '@fff/ui/hooks/use-mobile';
-import { Button } from '@fff/ui/components/button';
-import { Input } from '@fff/ui/components/input';
-import { Separator } from '@fff/ui/components/separator';
+import { useIsMobile } from '@oripel/ui/hooks/use-mobile';
+import { Button } from '@oripel/ui/components/button';
+import { Input } from '@oripel/ui/components/input';
+import { Separator } from '@oripel/ui/components/separator';
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from '@fff/ui/components/sheet';
-import { Skeleton } from '@fff/ui/components/skeleton';
+} from '@oripel/ui/components/sheet';
+import { Skeleton } from '@oripel/ui/components/skeleton';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@fff/ui/components/tooltip';
+} from '@oripel/ui/components/tooltip';
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;

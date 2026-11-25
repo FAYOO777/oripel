@@ -20,7 +20,7 @@ import {
   Triangle,
   Wrench,
 } from 'lucide-react';
-import { loadBrandIcon } from 'virtual:fff-brand-loader';
+import { loadBrandIcon } from 'virtual:oripel-brand-loader';
 
 export const genericLogos = {
   globe: { title: '网站 / Globe', Icon: Globe },

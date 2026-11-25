@@ -3,7 +3,7 @@
   "compilerOptions": {
     "types": ["react", "react-dom"],
     "baseUrl": ".",
-    "paths": { "@fff/ui/*": ["./src/*"] }
+    "paths": { "@oripel/ui/*": ["./src/*"] }
   },
   "include": ["src"]
 }

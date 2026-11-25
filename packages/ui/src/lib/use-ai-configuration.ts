@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AiService } from '@fff/core/ai';
+import type { AiService } from '@oripel/core/ai';
 
 export interface AiConfiguration {
   status: 'loading' | 'configured' | 'unconfigured' | 'error' | 'unavailable';

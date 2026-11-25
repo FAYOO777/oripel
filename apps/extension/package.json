@@ -1,5 +1,5 @@
 {
-  "name": "@fff/extension",
+  "name": "@oripel/extension",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,8 @@
     "build:chromium": "wxt prepare && tsc --noEmit && wxt build -b chrome"
   },
   "dependencies": {
-    "@fff/core": "workspace:*",
-    "@fff/ui": "workspace:*",
+    "@oripel/core": "workspace:*",
+    "@oripel/ui": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

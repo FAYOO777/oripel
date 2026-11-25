@@ -40,7 +40,7 @@ export default defineConfig({
   projects: [{ name: browser, use: { browserName: browser } }],
   webServer: {
     command:
-      'pnpm --filter @fff/web dev --host 127.0.0.1 --port 5199 --strictPort',
+      'pnpm --filter @oripel/web dev --host 127.0.0.1 --port 5199 --strictPort',
     url: 'http://127.0.0.1:5199',
     reuseExistingServer: false,
     timeout: 30_000,

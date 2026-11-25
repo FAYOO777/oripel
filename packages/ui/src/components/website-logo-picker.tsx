@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Website, WebsiteLogo } from '@fff/core/navigation';
-import { isWebsiteLogo } from '@fff/core/navigation';
-import { prepareWebsiteIcon } from '@fff/core/website-icons';
+import type { Website, WebsiteLogo } from '@oripel/core/navigation';
+import { isWebsiteLogo } from '@oripel/core/navigation';
+import { prepareWebsiteIcon } from '@oripel/core/website-icons';
 import { genericLogos } from '../lib/website-logos';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { WebsiteIcon } from './website-icon';
@@ -48,7 +48,7 @@ export function WebsiteLogoPicker({
   useEffect(() => {
     if (!open || index) return;
     let active = true;
-    void import('virtual:fff-brand-index').then(
+    void import('virtual:oripel-brand-index').then(
       (module) => {
         if (!active) return;
         setIndex([

@@ -7,7 +7,7 @@ import { brandIcons } from '../../tooling/brand-icons';
 
 // This config is opt-in. Neither the normal web nor WXT build imports it.
 export default defineConfig({
-  define: { __FFF_COMPONENT_LAB__: 'true' },
+  define: { __ORIPEL_COMPONENT_LAB__: 'true' },
   plugins: [
     {
       name: 'component-lab-isolation',

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@fff/ui/components/button';
+import { Button } from '@oripel/ui/components/button';
 import { initialSample, isSampleState, styles } from './style-contract';
 
 export function StyleExperiments({ theme }: { theme: 'dark' | 'light' }) {

@@ -26,9 +26,9 @@ import {
   type SearchEngineId,
   type SearchSuggestion,
   type SearchSuggestionGroup,
-} from '@fff/core/search';
-import type { SuggestionTransport } from '@fff/core/online-suggestions';
-import { favoriteCatalog } from '@fff/core/favorite-catalog';
+} from '@oripel/core/search';
+import type { SuggestionTransport } from '@oripel/core/online-suggestions';
+import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { usePreferences } from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { SearchEngineIcon } from './search-engine-icon';

@@ -1,5 +1,5 @@
 {
-  "name": "fff-start",
+  "name": "oripel",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,12 +9,12 @@
     "pnpm": ">=10 <11"
   },
   "scripts": {
-    "dev": "pnpm --filter @fff/web dev",
-    "dev:extension": "pnpm --filter @fff/extension dev:firefox",
+    "dev": "pnpm --filter @oripel/web dev",
+    "dev:extension": "pnpm --filter @oripel/extension dev:firefox",
     "build": "pnpm build:web && pnpm build:extension",
-    "build:web": "pnpm --filter @fff/web build",
-    "build:extension": "pnpm --filter @fff/extension build:firefox",
-    "preview": "pnpm --filter @fff/web preview",
+    "build:web": "pnpm --filter @oripel/web build",
+    "build:extension": "pnpm --filter @oripel/extension build:firefox",
+    "preview": "pnpm --filter @oripel/web preview",
     "typecheck": "pnpm -r typecheck && pnpm typecheck:tools",
     "typecheck:tools": "tsc -p tsconfig.tooling.json",
     "test:e2e": "playwright test",
