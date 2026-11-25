@@ -3895,3 +3895,128 @@ test('Pel Stage 1: catalog privacy toggle, gentle guidance, protocol-less URLs, 
     logo: { type: 'brand', id: 'deepseek' },
   });
 });
+
+test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        themeMode: 'dark',
+        layout: { searchWidth: 'standard', navigationWidth: 'standard' },
+        navigation: {
+          categoryOrder: ['work', 'ai'],
+          siteOrder: { work: [], ai: [] },
+          catalog: {
+            categories: [
+              { id: 'work', name: '工作', order: 0 },
+              { id: 'ai', name: 'AI 工具', order: 1 },
+            ],
+            sites: [],
+          },
+        },
+      }),
+    );
+  }, PREFERENCES_KEY);
+
+  let requests = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    requests++;
+    const body = route.request().postDataJSON();
+    const text = String(body?.messages?.at(-1)?.content ?? '');
+    if (text.includes('GitHub')) {
+      return route.fulfill({
+        json: completion(
+          discuss(
+            intent({
+              action: 'create_site',
+              target: '',
+              name: 'GitHub',
+              category: '工作',
+              url: 'https://github.com',
+            }),
+          ),
+        ),
+      });
+    }
+    return route.fulfill({
+      json: completion({
+        message: '已生成设置调整草案。',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: {
+            themeMode: 'light',
+            searchWidth: 'spacious',
+          },
+        },
+      }),
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  // 1. Cold-start quick prompt pill only fills input without sending
+  const quickPill = assistant.getByRole('button', {
+    name: '加一个 GitHub 网站',
+    exact: true,
+  });
+  await expect(quickPill).toBeVisible();
+  await quickPill.click();
+  await expect(page.getByLabel('管理请求')).toHaveValue('加一个 GitHub 网站');
+  await expect(page.getByLabel('管理请求')).toBeFocused();
+  expect(requests).toBe(0);
+
+  // 2. Interactive create_site category switching in preview card
+  await ask(page, '加一个 GitHub 网站');
+  const siteCard = assistant.getByLabel('Pel 结果').last();
+  await expect(siteCard.getByTestId('ai-site-preview-card')).toBeVisible();
+  const categorySelect = siteCard.getByRole('combobox', {
+    name: '目标分类',
+  });
+  await categorySelect.click();
+  await page.getByRole('option', { name: 'AI 工具', exact: true }).click();
+  await siteCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(siteCard).toHaveAttribute('data-ai-state', 'saved');
+  const savedNav = await persistedNavigation(page);
+  const githubSite = savedNav.catalog.sites.find(
+    (s: { name: string }) => s.name === 'GitHub',
+  );
+  expect(githubSite?.category).toBe('ai');
+
+  // 3. Interactive settings checkbox toggling in preview card
+  await ask(page, '换浅色模式并调宽搜索岛');
+  const settingsCard = assistant.getByLabel('Pel 结果').last();
+  await expect(
+    settingsCard.getByTestId('ai-settings-preview-card'),
+  ).toBeVisible();
+  const searchWidthBox = settingsCard.getByRole('checkbox', {
+    name: '启用 搜索岛宽度',
+  });
+  await expect(searchWidthBox).toBeChecked();
+  await searchWidthBox.uncheck();
+  await expect(searchWidthBox).not.toBeChecked();
+  await expect(
+    settingsCard.getByRole('checkbox', { name: '启用 主题' }),
+  ).toBeDisabled();
+  await settingsCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(settingsCard).toHaveAttribute('data-ai-state', 'saved');
+  const prefs = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  }, PREFERENCES_KEY);
+  expect(prefs?.themeMode).toBe('light');
+  expect(prefs?.layout?.searchWidth).toBe('standard');
+});

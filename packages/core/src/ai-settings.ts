@@ -40,10 +40,20 @@ export interface AiSettingsPatch {
   greetingTimeOfDayEnabled?: boolean;
 }
 
+export interface AiSettingsPlanItem {
+  key: keyof AiSettingsPatch;
+  label: string;
+  from: string;
+  to: string;
+  fromSwatch?: string;
+  toSwatch?: string;
+}
+
 export interface AiSettingsPlan {
   patch: AiSettingsPatch;
   baseSettings: string;
   changes: string[];
+  items: AiSettingsPlanItem[];
 }
 
 export const AI_SETTINGS_CONTEXT_BYTES = 1024;
@@ -99,6 +109,12 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   dark: '深色',
   light: '浅色',
   system: '跟随系统',
+};
+
+const THEME_SWATCHES: Record<ThemeMode, string> = {
+  dark: '#151819',
+  light: '#ffffff',
+  system: '#64748b',
 };
 
 const WIDTH_LABELS: Record<WidthPreset, string> = {
@@ -255,6 +271,7 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
 function currentBackgroundState(preferences: Preferences): {
   id: string;
   label: string;
+  swatch?: string;
 } {
   const bg = backgroundSettings(preferences);
   if (bg.mode === 'wallpaper') {
@@ -262,8 +279,8 @@ function currentBackgroundState(preferences: Preferences): {
   }
   const preset = SOLID_BACKGROUNDS.find((item) => item.color === bg.color);
   return preset
-    ? { id: preset.id, label: preset.name }
-    : { id: bg.color, label: bg.color };
+    ? { id: preset.id, label: preset.name, swatch: preset.color }
+    : { id: bg.color, label: bg.color, swatch: bg.color };
 }
 
 function engineLabel(id: SearchEngineId): string {
@@ -350,14 +367,24 @@ export function previewAiSettingsPlan(
 ): { title: string; lines: string[]; plan: AiSettingsPlan } {
   const patch = parseAiSettingsPatch(rawPatch);
   const changes: string[] = [];
+  const items: AiSettingsPlanItem[] = [];
+  const push = (item: AiSettingsPlanItem, line?: string) => {
+    items.push(item);
+    changes.push(line ?? `${item.label}：${item.from} → ${item.to}`);
+  };
 
   if (
     patch.themeMode !== undefined &&
     patch.themeMode !== preferences.themeMode
   ) {
-    changes.push(
-      `主题：${THEME_LABELS[preferences.themeMode]} → ${THEME_LABELS[patch.themeMode]}`,
-    );
+    push({
+      key: 'themeMode',
+      label: '主题',
+      from: THEME_LABELS[preferences.themeMode],
+      to: THEME_LABELS[patch.themeMode],
+      fromSwatch: THEME_SWATCHES[preferences.themeMode],
+      toSwatch: THEME_SWATCHES[patch.themeMode],
+    });
   }
   if (patch.background !== undefined) {
     const currentBg = currentBackgroundState(preferences);
@@ -365,7 +392,14 @@ export function previewAiSettingsPlan(
       (item) => item.id === patch.background,
     )!;
     if (currentBg.id !== preset.id) {
-      changes.push(`背景：${currentBg.label} → ${preset.name}`);
+      push({
+        key: 'background',
+        label: '背景',
+        from: currentBg.label,
+        to: preset.name,
+        ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
+        toSwatch: preset.color,
+      });
     }
   }
   const currentSearchWidth = preferences.layout?.searchWidth ?? 'standard';
@@ -373,23 +407,37 @@ export function previewAiSettingsPlan(
     patch.searchWidth !== undefined &&
     patch.searchWidth !== currentSearchWidth
   ) {
-    changes.push(
-      `搜索岛宽度：${WIDTH_LABELS[currentSearchWidth]} → ${WIDTH_LABELS[patch.searchWidth]}`,
-    );
+    push({
+      key: 'searchWidth',
+      label: '搜索岛宽度',
+      from: WIDTH_LABELS[currentSearchWidth],
+      to: WIDTH_LABELS[patch.searchWidth],
+    });
   }
   const currentNavWidth = preferences.layout?.navigationWidth ?? 'standard';
   if (
     patch.navigationWidth !== undefined &&
     patch.navigationWidth !== currentNavWidth
   ) {
-    changes.push(
-      `网站区宽度：${WIDTH_LABELS[currentNavWidth]} → ${WIDTH_LABELS[patch.navigationWidth]}`,
-    );
+    push({
+      key: 'navigationWidth',
+      label: '网站区宽度',
+      from: WIDTH_LABELS[currentNavWidth],
+      to: WIDTH_LABELS[patch.navigationWidth],
+    });
   }
   if (patch.engine !== undefined && patch.engine !== preferences.engine) {
     const willEnable = !preferences.enabledEngineIds.includes(patch.engine);
-    changes.push(
-      `默认搜索引擎：${engineLabel(preferences.engine)} → ${engineLabel(patch.engine)}${willEnable ? `（将同时启用 ${engineLabel(patch.engine)}）` : ''}`,
+    const from = engineLabel(preferences.engine);
+    const to = engineLabel(patch.engine);
+    push(
+      {
+        key: 'engine',
+        label: '默认搜索引擎',
+        from,
+        to: willEnable ? `${to}（将同时启用）` : to,
+      },
+      `默认搜索引擎：${from} → ${to}${willEnable ? `（将同时启用 ${to}）` : ''}`,
     );
   }
   const currentOpenMode = preferences.searchOpenMode ?? 'current';
@@ -397,51 +445,80 @@ export function previewAiSettingsPlan(
     patch.searchOpenMode !== undefined &&
     patch.searchOpenMode !== currentOpenMode
   ) {
-    changes.push(
-      `搜索结果打开方式：${OPEN_MODE_LABELS[currentOpenMode]} → ${OPEN_MODE_LABELS[patch.searchOpenMode]}`,
-    );
+    push({
+      key: 'searchOpenMode',
+      label: '搜索结果打开方式',
+      from: OPEN_MODE_LABELS[currentOpenMode],
+      to: OPEN_MODE_LABELS[patch.searchOpenMode],
+    });
   }
   if (
     patch.onlineSuggestions !== undefined &&
     patch.onlineSuggestions !== preferences.onlineSuggestions
   ) {
-    changes.push(
-      `在线搜索建议：${boolLabel(preferences.onlineSuggestions)} → ${boolLabel(patch.onlineSuggestions)}`,
-    );
+    push({
+      key: 'onlineSuggestions',
+      label: '在线搜索建议',
+      from: boolLabel(preferences.onlineSuggestions),
+      to: boolLabel(patch.onlineSuggestions),
+    });
   }
 
   const currentGreeting = parseGreetingSettings(preferences.greetingSettings);
   const nextGreeting = resolveGreetingUpdates(patch, currentGreeting);
   if (nextGreeting.enabled !== currentGreeting.enabled) {
-    changes.push(
-      `问候语显示：${boolLabel(currentGreeting.enabled)} → ${boolLabel(nextGreeting.enabled)}`,
-    );
+    push({
+      key: 'greetingEnabled',
+      label: '问候语显示',
+      from: boolLabel(currentGreeting.enabled),
+      to: boolLabel(nextGreeting.enabled),
+    });
   }
   if (nextGreeting.mode !== currentGreeting.mode) {
-    changes.push(
-      `问候语模式：${GREETING_MODE_LABELS[currentGreeting.mode]} → ${GREETING_MODE_LABELS[nextGreeting.mode]}`,
-    );
+    push({
+      key: 'greetingMode',
+      label: '问候语模式',
+      from: GREETING_MODE_LABELS[currentGreeting.mode],
+      to: GREETING_MODE_LABELS[nextGreeting.mode],
+    });
   }
   if (
     patch.greetingCustomText !== undefined &&
     nextGreeting.customText !== currentGreeting.customText
   ) {
-    changes.push(`自定义问候语：更新为“${nextGreeting.customText}”`);
+    push(
+      {
+        key: 'greetingCustomText',
+        label: '自定义问候语',
+        from: currentGreeting.customText || '未设置',
+        to: nextGreeting.customText,
+      },
+      `自定义问候语：更新为“${nextGreeting.customText}”`,
+    );
   }
   if (
     patch.greetingNickname !== undefined &&
     nextGreeting.nickname !== currentGreeting.nickname
   ) {
-    changes.push(
+    push(
+      {
+        key: 'greetingNickname',
+        label: '问候语昵称',
+        from: currentGreeting.nickname || '未设置',
+        to: nextGreeting.nickname || '已清空',
+      },
       nextGreeting.nickname
         ? `问候语昵称：${currentGreeting.nickname ? `“${currentGreeting.nickname}”` : '未设置'} → “${nextGreeting.nickname}”`
         : `问候语昵称：“${currentGreeting.nickname}” → 已清空`,
     );
   }
   if (nextGreeting.timeOfDayEnabled !== currentGreeting.timeOfDayEnabled) {
-    changes.push(
-      `时段问候：${boolLabel(currentGreeting.timeOfDayEnabled)} → ${boolLabel(nextGreeting.timeOfDayEnabled)}`,
-    );
+    push({
+      key: 'greetingTimeOfDayEnabled',
+      label: '时段问候',
+      from: boolLabel(currentGreeting.timeOfDayEnabled),
+      to: boolLabel(nextGreeting.timeOfDayEnabled),
+    });
   }
 
   if (!changes.length) {
@@ -455,6 +532,7 @@ export function previewAiSettingsPlan(
       patch,
       baseSettings: aiSettingsVersion(preferences),
       changes,
+      items,
     },
   };
 }

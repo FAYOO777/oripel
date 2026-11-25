@@ -1,4 +1,5 @@
 import { AiMessageLines, AiPlanDisclosure } from './ai-message-content';
+import { AiSettingsPreviewCard, AiSitePreviewCard } from './ai-preview-cards';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -6,10 +7,15 @@ import {
   DropdownMenuItem,
 } from './dropdown-menu';
 import { compileDraft } from '@oripel/core/ai-plan';
+import { favoriteCatalog } from '@oripel/core/favorite-catalog';
+import { orderedCategories } from '@oripel/core/navigation';
 import {
   aiSettingsVersion,
   buildSettingsContext,
+  previewAiSettingsPlan,
+  type AiSettingsPatch,
   type AiSettingsPlan,
+  type AiSettingsPlanItem,
 } from '@oripel/core/ai-settings';
 import {
   PlanningConversation,
@@ -119,6 +125,8 @@ interface Turn {
   verifiedAt?: number;
   multiPlan?: AiMultiExecutionPlan | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
+  settingsCandidates?: AiSettingsPlanItem[] | undefined;
+  settingsBasePatch?: AiSettingsPatch | undefined;
 }
 interface Job {
   controller: AbortController;
@@ -356,6 +364,8 @@ export function AiAssistant({
       return {
         result,
         multiPlan: getAiMultiPlan(result),
+        settingsCandidates: result.settingsPlan?.items,
+        settingsBasePatch: result.settingsPlan?.patch,
         state: 'pending' as const,
         draftBlocked: '',
       };
@@ -370,6 +380,116 @@ export function AiAssistant({
           : message,
       };
     }
+  }
+  function changeSiteCategory(turnId: number, categoryName: string) {
+    const item = turnsRef.current.find((entry) => entry.id === turnId);
+    if (
+      !item ||
+      item.state !== 'pending' ||
+      !item.draft ||
+      !item.draftVersion ||
+      !currentDraft(item) ||
+      job.current
+    )
+      return;
+    const nextDraft: Draft = {
+      ...item.draft,
+      steps: item.draft.steps.map((step, index) =>
+        index === 0
+          ? { ...step, intent: { ...step.intent, category: categoryName } }
+          : step,
+      ),
+    };
+    const compiled = compileDraft(
+      nextDraft,
+      contextData(),
+      planning.current.urls,
+      { brandIndex: brandIndexRef.current },
+    );
+    compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
+    planning.current.draft = nextDraft;
+    updateTurns((items) =>
+      items.map((entry) =>
+        entry.id === turnId
+          ? {
+              ...entry,
+              draft: nextDraft,
+              result: compiled,
+              multiPlan: getAiMultiPlan(compiled),
+              error: '',
+            }
+          : entry,
+      ),
+    );
+  }
+  function toggleSettingItem(
+    turnId: number,
+    key: keyof AiSettingsPatch,
+    checked: boolean,
+  ) {
+    const item = turnsRef.current.find((entry) => entry.id === turnId);
+    if (
+      !item ||
+      item.state !== 'pending' ||
+      !item.result?.settingsPlan ||
+      !item.settingsBasePatch ||
+      job.current
+    )
+      return;
+    const nextPatch: AiSettingsPatch = { ...item.result.settingsPlan.patch };
+    if (checked) {
+      const value = item.settingsBasePatch[key];
+      if (value === undefined) return;
+      (nextPatch as Record<string, unknown>)[key] = value;
+    } else {
+      delete nextPatch[key];
+    }
+    if (!Object.keys(nextPatch).length) return;
+    if (item.draft && item.draftVersion && currentDraft(item)) {
+      const nextDraft: Draft = {
+        ...item.draft,
+        settings: nextPatch,
+      };
+      const compiled = compileDraft(
+        nextDraft,
+        contextData(),
+        planning.current.urls,
+        { brandIndex: brandIndexRef.current },
+      );
+      compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
+      planning.current.draft = nextDraft;
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === turnId
+            ? {
+                ...entry,
+                draft: nextDraft,
+                result: compiled,
+                multiPlan: getAiMultiPlan(compiled),
+                error: '',
+              }
+            : entry,
+        ),
+      );
+      return;
+    }
+    const sp = previewAiSettingsPlan(nextPatch, current.current.preferences);
+    updateTurns((items) =>
+      items.map((entry) =>
+        entry.id === turnId && entry.result
+          ? {
+              ...entry,
+              result: {
+                ...entry.result,
+                lines: sp.lines,
+                total: sp.plan.changes.length,
+                settingsPlan: sp.plan,
+              },
+              error: '',
+            }
+          : entry,
+      ),
+    );
   }
   function finishDraft(item: Turn) {
     if (
@@ -1938,7 +2058,10 @@ export function AiAssistant({
                                 </span>
                                 <span className="flex items-center gap-2">
                                   <span>
-                                    操作数量：{item.draft?.steps.length}
+                                    操作数量：
+                                    {item.result?.total ??
+                                      item.draft?.steps.length ??
+                                      0}
                                   </span>
                                   {cardBadge && (
                                     <StatusBadge
@@ -2037,11 +2160,14 @@ export function AiAssistant({
                             )}
                           {item.result?.kind === 'multi' &&
                             item.result.settingsPlan && (
-                              <AiMessageLines
-                                lines={[
-                                  '设置调整：',
-                                  ...item.result.settingsPlan.changes,
-                                ]}
+                              <AiSettingsPreviewCard
+                                settingsPlan={item.result.settingsPlan}
+                                allItems={item.settingsCandidates}
+                                editable={canConfirmMulti && !isStale}
+                                hasNavOperations
+                                onToggleKey={(key, checked) =>
+                                  toggleSettingItem(item.id, key, checked)
+                                }
                               />
                             )}
                           {item.result?.kind === 'multi' ||
@@ -2139,13 +2265,58 @@ export function AiAssistant({
                               </ol>
                             </div>
                           ) : (
-                            item.result && (
+                            item.result &&
+                            (item.result.settingsPlan ||
+                            (item.result.sitePreview &&
+                              item.result.plan?.intent.action ===
+                                'create_site') ? (
+                              <div className="space-y-2.5">
+                                {item.result.settingsPlan && (
+                                  <AiSettingsPreviewCard
+                                    settingsPlan={item.result.settingsPlan}
+                                    allItems={item.settingsCandidates}
+                                    editable={canConfirmSingle && !isStale}
+                                    hasNavOperations={Boolean(item.result.plan)}
+                                    onToggleKey={(key, checked) =>
+                                      toggleSettingItem(item.id, key, checked)
+                                    }
+                                  />
+                                )}
+                                {item.result.sitePreview &&
+                                item.result.plan?.intent.action ===
+                                  'create_site' ? (
+                                  <AiSitePreviewCard
+                                    sitePreview={item.result.sitePreview}
+                                    categoryName={
+                                      item.result.plan.intent.category
+                                    }
+                                    categories={orderedCategories(
+                                      preferences.navigation.categoryOrder,
+                                      favoriteCatalog(preferences.navigation)
+                                        .categories,
+                                    )}
+                                    canEditCategory={
+                                      canConfirmSingle && !isStale
+                                    }
+                                    onChangeCategory={(categoryName) =>
+                                      changeSiteCategory(item.id, categoryName)
+                                    }
+                                  />
+                                ) : item.result.plan ? (
+                                  <AiMessageLines
+                                    lines={item.result.lines}
+                                    fields
+                                    sitePreview={item.result.sitePreview}
+                                  />
+                                ) : null}
+                              </div>
+                            ) : (
                               <AiMessageLines
                                 lines={item.result.lines}
                                 fields={Boolean(item.result.plan)}
                                 sitePreview={item.result.sitePreview}
                               />
-                            )
+                            ))
                           )}
                           {item.note &&
                             item.state !== 'saved' &&
@@ -2475,14 +2646,19 @@ export function AiAssistant({
           </form>
           {!hasMessages && (
             <div className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6">
-              <div className="flex flex-wrap justify-center gap-2">
-                {['我有哪些开发工具网站？', '帮我规划一个 AI 工具分类'].map(
-                  (example) => (
+              {configured && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {[
+                    '我有哪些开发工具网站？',
+                    '加一个 GitHub 网站',
+                    '换浅色模式并调宽搜索岛',
+                    '搜索结果改成新标签页打开',
+                  ].map((example) => (
                     <Button
                       key={example}
                       size="sm"
                       variant="ghost"
-                      disabled={!configured || !service}
+                      disabled={!service}
                       className="h-auto gap-1.5 rounded-full bg-muted/45 px-3.5 py-1.5 type-body whitespace-normal text-left text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:bg-muted/35 dark:hover:bg-muted/65"
                       onClick={() => {
                         setText(example);
@@ -2495,9 +2671,9 @@ export function AiAssistant({
                         className="size-3.5 shrink-0 opacity-70"
                       />
                     </Button>
-                  ),
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
               {!service && (
                 <p
                   role="status"
