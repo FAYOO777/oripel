@@ -16,6 +16,8 @@ import {
 } from './greeting';
 import {
   parseEngineOrder,
+  parseLayoutPreferences,
+  type AiIslandSize,
   type BackgroundId,
   type Preferences,
   type WidthPreset,
@@ -30,6 +32,7 @@ export interface AiSettingsPatch {
   background?: SolidPresetId;
   searchWidth?: WidthPreset;
   navigationWidth?: WidthPreset;
+  aiSize?: AiIslandSize;
   engine?: SearchEngineId;
   searchOpenMode?: 'current' | 'new-tab';
   onlineSuggestions?: boolean;
@@ -63,6 +66,7 @@ const SETTINGS_KEYS = [
   'background',
   'searchWidth',
   'navigationWidth',
+  'aiSize',
   'engine',
   'searchOpenMode',
   'onlineSuggestions',
@@ -75,6 +79,7 @@ const SETTINGS_KEYS = [
 
 const THEME_MODES = ['dark', 'light', 'system'] as const;
 const WIDTH_PRESETS = ['compact', 'standard', 'spacious'] as const;
+const AI_SIZE_PRESETS = ['medium', 'large', 'max'] as const;
 const BACKGROUND_IDS = SOLID_BACKGROUNDS.map(
   (item) => item.id,
 ) as readonly SolidPresetId[];
@@ -94,6 +99,7 @@ export const AI_SETTINGS_SCHEMA = {
     background: { type: 'string', enum: [...BACKGROUND_IDS] },
     searchWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     navigationWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
+    aiSize: { type: 'string', enum: [...AI_SIZE_PRESETS] },
     engine: { type: 'string', enum: [...ENGINE_IDS] },
     searchOpenMode: { type: 'string', enum: [...SEARCH_OPEN_MODES] },
     onlineSuggestions: { type: 'boolean' },
@@ -121,6 +127,12 @@ const WIDTH_LABELS: Record<WidthPreset, string> = {
   compact: '紧凑',
   standard: '标准',
   spacious: '宽敞',
+};
+
+const AI_SIZE_LABELS: Record<AiIslandSize, string> = {
+  medium: '中',
+  large: '大',
+  max: '最大',
 };
 
 const OPEN_MODE_LABELS: Record<'current' | 'new-tab', string> = {
@@ -189,6 +201,9 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
       WIDTH_PRESETS,
       '网站区宽度',
     );
+  }
+  if (Object.hasOwn(record, 'aiSize') && record.aiSize !== undefined) {
+    patch.aiSize = asEnum(record.aiSize, AI_SIZE_PRESETS, 'Pel 岛大小');
   }
   if (Object.hasOwn(record, 'engine') && record.engine !== undefined) {
     patch.engine = asEnum(record.engine, ENGINE_IDS, '默认搜索引擎');
@@ -294,11 +309,13 @@ function boolLabel(value: boolean): string {
 export function buildSettingsContext(preferences: Preferences): string {
   const greeting = parseGreetingSettings(preferences.greetingSettings);
   const bg = currentBackgroundState(preferences);
+  const layout = parseLayoutPreferences(preferences.layout);
   return JSON.stringify({
     themeMode: preferences.themeMode,
     background: bg.id,
-    searchWidth: preferences.layout?.searchWidth ?? 'standard',
-    navigationWidth: preferences.layout?.navigationWidth ?? 'standard',
+    searchWidth: layout.searchWidth,
+    navigationWidth: layout.navigationWidth,
+    aiSize: layout.aiSize,
     engine: preferences.engine,
     searchOpenMode: preferences.searchOpenMode ?? 'current',
     onlineSuggestions: preferences.onlineSuggestions,
@@ -310,13 +327,15 @@ export function buildSettingsContext(preferences: Preferences): string {
 
 export function aiSettingsVersion(preferences: Preferences): string {
   const greeting = parseGreetingSettings(preferences.greetingSettings);
+  const layout = parseLayoutPreferences(preferences.layout);
   return JSON.stringify({
     themeMode: preferences.themeMode,
     background: preferences.background,
     backgroundSettings: backgroundSettings(preferences),
     layout: {
-      searchWidth: preferences.layout?.searchWidth ?? 'standard',
-      navigationWidth: preferences.layout?.navigationWidth ?? 'standard',
+      searchWidth: layout.searchWidth,
+      navigationWidth: layout.navigationWidth,
+      aiSize: layout.aiSize,
     },
     engine: preferences.engine,
     enabledEngineIds: preferences.enabledEngineIds,
@@ -424,6 +443,15 @@ export function previewAiSettingsPlan(
       label: '网站区宽度',
       from: WIDTH_LABELS[currentNavWidth],
       to: WIDTH_LABELS[patch.navigationWidth],
+    });
+  }
+  const currentAiSize = parseLayoutPreferences(preferences.layout).aiSize;
+  if (patch.aiSize !== undefined && patch.aiSize !== currentAiSize) {
+    push({
+      key: 'aiSize',
+      label: 'Pel 岛大小',
+      from: AI_SIZE_LABELS[currentAiSize],
+      to: AI_SIZE_LABELS[patch.aiSize],
     });
   }
   if (patch.engine !== undefined && patch.engine !== preferences.engine) {
@@ -563,18 +591,17 @@ export function applyAiSettingsPlan(
     next.backgroundSettings = nextBg;
     next.background = legacyBackground(nextBg) as BackgroundId;
   }
-  if (patch.searchWidth !== undefined || patch.navigationWidth !== undefined) {
+  if (
+    patch.searchWidth !== undefined ||
+    patch.navigationWidth !== undefined ||
+    patch.aiSize !== undefined
+  ) {
+    const currentLayout = parseLayoutPreferences(preferences.layout);
     next.layout = {
-      ...(preferences.layout ?? {
-        searchWidth: 'standard',
-        navigationWidth: 'standard',
-      }),
-      searchWidth:
-        patch.searchWidth ?? preferences.layout?.searchWidth ?? 'standard',
-      navigationWidth:
-        patch.navigationWidth ??
-        preferences.layout?.navigationWidth ??
-        'standard',
+      ...currentLayout,
+      searchWidth: patch.searchWidth ?? currentLayout.searchWidth,
+      navigationWidth: patch.navigationWidth ?? currentLayout.navigationWidth,
+      aiSize: patch.aiSize ?? currentLayout.aiSize,
     };
   }
   if (patch.engine !== undefined) {

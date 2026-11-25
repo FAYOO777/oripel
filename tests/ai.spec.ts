@@ -3945,6 +3945,34 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
         ),
       });
     }
+    if (text.includes('最大')) {
+      return route.fulfill({
+        json: completion({
+          message: '已准备将 Pel 窗口调到最大。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: { aiSize: 'max' },
+          },
+        }),
+      });
+    }
+    if (text.includes('大一点')) {
+      return route.fulfill({
+        json: completion({
+          message: '已准备将 Pel 窗口调到大号。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: { aiSize: 'large' },
+          },
+        }),
+      });
+    }
     if (text.includes('批量删除')) {
       return route.fulfill({
         json: completion({
@@ -4054,4 +4082,24 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   await expect(zeroOpResult).toContainText('不支持批量删除所有书签文件夹。');
   await expect(zeroOpResult).not.toContainText('操作数量：0');
   await expect(zeroOpResult).not.toHaveClass(/settings-group/);
+
+  // 5. Pel island size (medium -> large -> max) syncs documentElement.dataset.aiSize
+  await expect(page.locator('html')).toHaveAttribute('data-ai-size', 'medium');
+  await ask(page, '把 Pel 窗口调大一点');
+  const largeCard = assistant.getByLabel('Pel 结果').last();
+  await largeCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(largeCard).toHaveAttribute('data-ai-state', 'saved');
+  await expect(largeCard).toContainText('已更新设置：Pel 岛大小改为大。');
+  await expect(page.locator('html')).toHaveAttribute('data-ai-size', 'large');
+
+  await ask(page, '把 Pel 窗口调到最大');
+  const maxCard = assistant.getByLabel('Pel 结果').last();
+  await maxCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(maxCard).toHaveAttribute('data-ai-state', 'saved');
+  await expect(maxCard).toContainText('已更新设置：Pel 岛大小改为最大。');
+  await expect(page.locator('html')).toHaveAttribute('data-ai-size', 'max');
 });

@@ -13,6 +13,7 @@ test('search width changes preview / homepage without moving expanded settings',
   expect(parseLayoutPreferences(null)).toEqual({
     navigationWidth: 'standard',
     searchWidth: 'standard',
+    aiSize: 'medium',
   });
   expect(
     parsePreferences(
@@ -159,6 +160,7 @@ test('search width changes preview / homepage without moving expanded settings',
   expect(saved.layout).toEqual({
     navigationWidth: 'spacious',
     searchWidth: 'spacious',
+    aiSize: 'medium',
   });
   expect(saved.schemaVersion).toBe(2);
   expect(saved.future).toBe(42);

@@ -44,7 +44,7 @@ export function AiSitePreviewCard({
 
   return (
     <div
-      className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2.5"
+      className="rounded-xl border border-border/50 bg-background/50 p-3 space-y-2.5"
       data-testid="ai-site-preview-card"
     >
       <div className="flex items-center justify-between gap-3">
@@ -92,7 +92,7 @@ export function AiSitePreviewCard({
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 type-meta">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 type-meta">
         <a
           href={sitePreview.url}
           target="_blank"
@@ -130,10 +130,10 @@ export function AiSettingsPreviewCard({
 
   return (
     <div
-      className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2"
+      className="rounded-xl border border-border/50 bg-background/50 p-3 space-y-2"
       data-testid="ai-settings-preview-card"
     >
-      <ul className="divide-y divide-border/60">
+      <ul className="divide-y divide-border/50">
         {rows.map((item) => {
           const checked = Boolean(
             settingsPlan.items.some((active) => active.key === item.key),

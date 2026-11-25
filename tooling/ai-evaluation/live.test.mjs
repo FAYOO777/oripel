@@ -363,6 +363,33 @@ test('Stage 3 compileDraft supports combined settings with single site, multi-st
     assert.equal(built.truncated, false);
     assert.equal(built.includedSites, 85);
     assert.equal(built.totalSites, 85);
+
+    // 6. aiSize layout defaults, invalid fallback, unknown fields & AI settings patch
+    const { parseLayoutPreferences } = await server.ssrLoadModule(
+      '/packages/core/src/preferences.ts',
+    );
+    const {
+      previewAiSettingsPlan: previewSettings,
+      applyAiSettingsPlan: applySettings,
+      buildSettingsContext: buildSettingsCtx,
+    } = await server.ssrLoadModule('/packages/core/src/ai-settings.ts');
+    assert.equal(parseLayoutPreferences(null).aiSize, 'medium');
+    assert.deepEqual(parseLayoutPreferences({ aiSize: 'huge', extraFlag: 1 }), {
+      navigationWidth: 'standard',
+      searchWidth: 'standard',
+      aiSize: 'medium',
+      extraFlag: 1,
+    });
+    assert.equal(parseLayoutPreferences({ aiSize: 'large' }).aiSize, 'large');
+    assert.equal(parseLayoutPreferences({ aiSize: 'max' }).aiSize, 'max');
+
+    const sizePreview = previewSettings({ aiSize: 'max' }, prefs);
+    assert.ok(
+      sizePreview.lines.some((l) => l.includes('Pel 岛大小：中 → 最大')),
+    );
+    const sizeUpdated = applySettings(sizePreview.plan, prefs);
+    assert.equal(sizeUpdated.layout.aiSize, 'max');
+    assert.equal(JSON.parse(buildSettingsCtx(sizeUpdated)).aiSize, 'max');
   } finally {
     await server.close();
   }

@@ -13,9 +13,11 @@ import {
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
 export type WidthPreset = 'compact' | 'standard' | 'spacious';
+export type AiIslandSize = 'medium' | 'large' | 'max';
 export interface LayoutPreferences {
   navigationWidth: WidthPreset;
   searchWidth: WidthPreset;
+  aiSize: AiIslandSize;
 }
 
 export function parseLayoutPreferences(value: unknown): LayoutPreferences {
@@ -25,10 +27,13 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
       : {};
   const preset = (value: unknown): WidthPreset =>
     value === 'compact' || value === 'spacious' ? value : 'standard';
+  const aiSize = (value: unknown): AiIslandSize =>
+    value === 'large' || value === 'max' ? value : 'medium';
   return {
     ...record,
     navigationWidth: preset(record.navigationWidth),
     searchWidth: preset(record.searchWidth),
+    aiSize: aiSize(record.aiSize),
   };
 }
 

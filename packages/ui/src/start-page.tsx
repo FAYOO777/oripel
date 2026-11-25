@@ -86,21 +86,25 @@ function StartPageContent({
     // on first mount must not animate from the stylesheet's standard default.
     if (
       previousLayout.current.navigationWidth !== layout.navigationWidth ||
-      previousLayout.current.searchWidth !== layout.searchWidth
+      previousLayout.current.searchWidth !== layout.searchWidth ||
+      previousLayout.current.aiSize !== layout.aiSize
     )
       root.setAttribute('data-layout-motion', '');
     root.dataset.navigationWidth = layout.navigationWidth;
     root.dataset.searchWidth = layout.searchWidth;
+    root.dataset.aiSize = layout.aiSize;
     previousLayout.current = {
       navigationWidth: layout.navigationWidth,
       searchWidth: layout.searchWidth,
+      aiSize: layout.aiSize,
     };
-  }, [layout.navigationWidth, layout.searchWidth]);
+  }, [layout.navigationWidth, layout.searchWidth, layout.aiSize]);
   useLayoutEffect(
     () => () => {
       const root = document.documentElement;
       delete root.dataset.navigationWidth;
       delete root.dataset.searchWidth;
+      delete root.dataset.aiSize;
       delete root.dataset.layoutMotion;
     },
     [],

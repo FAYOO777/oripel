@@ -2157,7 +2157,7 @@ export function AiAssistant({
                           <div
                             className={cn(
                               'flex flex-wrap items-center justify-between gap-2',
-                              isPlanCard && 'border-b border-border/70 pb-2.5',
+                              isPlanCard && 'border-b border-border/50 pb-2.5',
                             )}
                             {...(item.draftVersion
                               ? { 'data-draft-version': item.draftVersion }
@@ -2276,7 +2276,10 @@ export function AiAssistant({
                           )}
                           <ol
                             aria-label="多步骤计划"
-                            className="-mx-4 divide-y divide-border/70 border-t border-border/70"
+                            className={cn(
+                              '-mx-4 divide-y divide-border/50',
+                              !isSettledCompact && 'border-t border-border/50',
+                            )}
                           >
                             {item.result.steps?.map((step, index) => {
                               const state =
@@ -2465,7 +2468,7 @@ export function AiAssistant({
                         </p>
                       )}
                       {(canConfirmMulti || canConfirmSingle) && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/75 pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
                           <p className="type-meta text-muted-foreground">
                             {isStale
                               ? '数据已变化，请重新生成计划。'
@@ -2564,7 +2567,11 @@ export function AiAssistant({
                         data-ai-state={item.state}
                         className={
                           isPlanCard
-                            ? cn('settings-group p-4', cardBorderTone)
+                            ? cn(
+                                'settings-group',
+                                isSettledCompact ? 'px-4 py-3' : 'p-4',
+                                cardBorderTone,
+                              )
                             : 'space-y-2.5'
                         }
                       >
@@ -2580,7 +2587,7 @@ export function AiAssistant({
                             summary={
                               item.state === 'saved' ? (
                                 <div
-                                  className="flex items-start gap-2 type-body text-foreground"
+                                  className="flex items-center gap-2 type-body text-foreground"
                                   {...(item.draftVersion
                                     ? {
                                         'data-draft-version': item.draftVersion,
@@ -2589,7 +2596,7 @@ export function AiAssistant({
                                 >
                                   <CheckCircle2
                                     aria-hidden="true"
-                                    className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                                   />
                                   <span>{summarizeSavedTurn(item)}</span>
                                 </div>
