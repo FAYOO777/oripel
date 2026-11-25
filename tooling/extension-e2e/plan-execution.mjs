@@ -339,7 +339,7 @@ export async function planExecutionSuite(driver, scenario) {
       assert.equal(await buttons(), 0);
       assert.equal(await snapshot(), saved);
       const record = await native(
-        "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.text==='新建分类，然后移动两个网站。').at(-1);",
+        "return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.text==='新建分类，然后移动两个网站。').at(-1);",
       );
       assert.equal(record.state, 'saved');
       assert.ok(record.executionAt);

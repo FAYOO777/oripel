@@ -96,13 +96,13 @@ async function fixture(page: Page) {
         },
       },
     };
-    localStorage.setItem('fff-start:preferences:v2', JSON.stringify(p));
+    localStorage.setItem('oripel:preferences:v2', JSON.stringify(p));
     localStorage.setItem(
-      'fff-start:preferences:v1',
+      'oripel:preferences:v1',
       'untouched historical backup',
     );
     await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('fff-start', 30);
+      const open = indexedDB.open('oripel', 30);
       open.onupgradeneeded = () => {
         for (const name of [
           'settings',
@@ -161,7 +161,7 @@ async function exportFixture(page: Page) {
     );
     const result = await exportBackup(() => ({
       preferences: parsePreferences(
-        localStorage.getItem('fff-start:preferences:v2'),
+        localStorage.getItem('oripel:preferences:v2'),
       ),
       status: DEFAULT_SAVE_STATUS,
     }));
@@ -194,7 +194,7 @@ async function fingerprint(page: Page) {
   return page.evaluate(async () => {
     const rows: Record<string, unknown> = { local: { ...localStorage } };
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('fff-start');
+      const request = indexedDB.open('oripel');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -291,7 +291,10 @@ test('complete export, deduplication, SHA-256, unknown fields and zero storage w
   );
   expect(verification.p.navigation.openFolderIds).toBeUndefined();
   expect(await fingerprint(page)).toEqual(before);
-  await writeFile('.output/backup/sample.fffbackup', Buffer.from(result.bytes));
+  await writeFile(
+    '.output/backup/sample.oripelbackup',
+    Buffer.from(result.bytes),
+  );
   await writeFile(
     '.output/backup/sample-summary.json',
     JSON.stringify(
@@ -527,12 +530,12 @@ test('readonly export materializes defaults, retains old DB schema and refuses p
     const { DEFAULT_SAVE_STATUS } = await import(
       path + 'preferences-storage.ts'
     );
-    const p = JSON.parse(localStorage.getItem('fff-start:preferences:v2')!);
+    const p = JSON.parse(localStorage.getItem('oripel:preferences:v2')!);
     delete p.navigation.catalog;
-    localStorage.setItem('fff-start:preferences:v2', JSON.stringify(p));
+    localStorage.setItem('oripel:preferences:v2', JSON.stringify(p));
     const state = () => ({
       preferences: parsePreferences(
-        localStorage.getItem('fff-start:preferences:v2'),
+        localStorage.getItem('oripel:preferences:v2'),
       ),
       status: DEFAULT_SAVE_STATUS,
     });
@@ -593,21 +596,21 @@ test('UI export and preflight show summary only; failed checks and closing never
   // that initialization, retaining the full storage fingerprint assertion.
   await expect
     .poll(() =>
-      page.evaluate(() => localStorage.getItem('fff-start:greeting:daily')),
+      page.evaluate(() => localStorage.getItem('oripel:greeting:daily')),
     )
     .not.toBeNull();
   const before = await fingerprint(page);
   const downloaded = page.waitForEvent('download');
   await exportButton.click();
   const download = await downloaded;
-  await download.saveAs('.output/backup/ui-export.fffbackup');
+  await download.saveAs('.output/backup/ui-export.oripelbackup');
   expect(
-    (await readFile('.output/backup/ui-export.fffbackup')).length,
+    (await readFile('.output/backup/ui-export.oripelbackup')).length,
   ).toBeGreaterThan(500);
   await expect(exportButton).toBeEnabled();
   await page.screenshot({ path: '.output/backup/data-management.png' });
   await page.getByLabel('选择备份文件').setInputFiles({
-    name: 'sample.fffbackup',
+    name: 'sample.oripelbackup',
     mimeType: 'application/zip',
     buffer: Buffer.from(backup.bytes),
   });
@@ -629,7 +632,7 @@ test('UI export and preflight show summary only; failed checks and closing never
   await page.screenshot({ path: '.output/backup/preflight-summary.png' });
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByLabel('选择备份文件').setInputFiles({
-    name: 'bad.fffbackup',
+    name: 'bad.oripelbackup',
     mimeType: 'application/zip',
     buffer: Buffer.from('broken'),
   });
@@ -664,7 +667,7 @@ test('no database creation or upgrade; export detects peers and changing snapsho
       before,
       after: await indexedDB.databases(),
       summary: result.summary,
-      prefs: localStorage.getItem('fff-start:preferences:v2'),
+      prefs: localStorage.getItem('oripel:preferences:v2'),
     };
   });
   expect(absent.after).toEqual(absent.before);
@@ -672,7 +675,7 @@ test('no database creation or upgrade; export detects peers and changing snapsho
   expect(absent.summary.websites).toBeGreaterThan(0);
   await page.evaluate(async () => {
     await new Promise<void>((resolve) => {
-      const open = indexedDB.open('fff-start', 10);
+      const open = indexedDB.open('oripel', 10);
       open.onupgradeneeded = () =>
         open.result.createObjectStore('settings', { keyPath: 'key' });
       open.onsuccess = () => {
@@ -694,7 +697,7 @@ test('no database creation or upgrade; export detects peers and changing snapsho
   expect(
     await page.evaluate(
       async () =>
-        (await indexedDB.databases()).find((db) => db.name === 'fff-start')
+        (await indexedDB.databases()).find((db) => db.name === 'oripel')
           ?.version,
     ),
   ).toBe(10);
@@ -740,11 +743,11 @@ test('no database creation or upgrade; export detects peers and changing snapsho
       const result = await original.call(this);
       if (
         this.type === '' &&
-        new TextDecoder().decode(result).includes('"format":"fff-start-backup"')
+        new TextDecoder().decode(result).includes('"format":"oripel-backup"')
       ) {
         changes++;
         localStorage.setItem(
-          'fff-start:preferences:v2',
+          'oripel:preferences:v2',
           JSON.stringify({ schemaVersion: 2, testRevision: changes }),
         );
       }
@@ -753,7 +756,7 @@ test('no database creation or upgrade; export detects peers and changing snapsho
     try {
       await exportBackup(() => ({
         preferences: parsePreferences(
-          localStorage.getItem('fff-start:preferences:v2'),
+          localStorage.getItem('oripel:preferences:v2'),
         ),
         status: DEFAULT_SAVE_STATUS,
       }));

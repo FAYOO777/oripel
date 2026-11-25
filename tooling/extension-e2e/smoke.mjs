@@ -331,11 +331,11 @@ export async function smoke(driver, output, record) {
   // Write only the fixture key using the real extension storage API. This does
   // not claim to test Firefox's OS/browser permission/consent prompt.
   await native(
-    `await api.storage.local.set({"fff-e2e:probe":{value:42},"fff-start:deepseek-key:v1":${JSON.stringify(fakeKey)}});return true;`,
+    `await api.storage.local.set({"oripel-e2e:probe":{value:42},"oripel:deepseek-key:v1":${JSON.stringify(fakeKey)}});return true;`,
   );
   assert.deepEqual(
     await native(
-      'return (await api.storage.local.get("fff-e2e:probe"))["fff-e2e:probe"];',
+      'return (await api.storage.local.get("oripel-e2e:probe"))["oripel-e2e:probe"];',
     ),
     { value: 42 },
   );
@@ -493,7 +493,7 @@ export async function smoke(driver, output, record) {
   assert.equal(await snapshot(), original);
   assert.deepEqual(
     await native(
-      'return (await api.storage.local.get("fff-e2e:probe"))["fff-e2e:probe"];',
+      'return (await api.storage.local.get("oripel-e2e:probe"))["oripel-e2e:probe"];',
     ),
     { value: 42 },
   );
@@ -601,14 +601,14 @@ export async function verifyRestart(
   );
   assert.deepEqual(
     await h.native(
-      'return (await api.storage.local.get("fff-e2e:probe"))["fff-e2e:probe"];',
+      'return (await api.storage.local.get("oripel-e2e:probe"))["oripel-e2e:probe"];',
     ),
     { value: 42 },
   );
   await h.click('Pel');
   await h.mode('ai');
   const stored = await h.native(`
-    const data=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];
+    const data=(await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'];
     const session=data.sessions.find(s=>s.entries.length===4&&s.entries.every((e,i)=>e.title==='多步骤计划 · '+(i+2)+' 项'));
     if(!session)throw Error('Missing multi-preview history after restart');
     return {title:session.title,position:data.sessions.filter(s=>s.title===session.title).findIndex(s=>s.id===session.id),entries:session.entries.map(e=>({title:e.title,executionAt:e.executionAt,state:e.state})),serialized:JSON.stringify(data)};
@@ -628,7 +628,7 @@ export async function verifyRestart(
   );
   if (full) {
     const completed = await h.native(
-      "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.title==='多步骤计划 · 2 项'&&e.state==='saved');",
+      "return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.title==='多步骤计划 · 2 项'&&e.state==='saved');",
     );
     assert.ok(
       completed.length > 0,

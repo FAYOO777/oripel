@@ -1,5 +1,5 @@
 // Only synthetic data; used inside disposable, real extension profiles.
-export const preferencesKey = 'fff-start:preferences:v2';
+export const preferencesKey = 'oripel:preferences:v2';
 export const fakeKey = 'fff-e2e-fake-key-never-send';
 export const preferences = {
   schemaVersion: 2,

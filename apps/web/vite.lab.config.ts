@@ -42,12 +42,12 @@ export default defineConfig({
           );
         }
         if (id.endsWith('/core/src/storage.ts')) {
-          if (!code.includes("super('fff-start')"))
+          if (!code.includes("super('oripel')"))
             throw new Error('数据库边界已变化，请更新拆解台隔离规则。');
           // Each document has a fresh namespace; no real database is opened.
           return code.replace(
-            "super('fff-start')",
-            "super('fff-start-component-lab-' + globalThis.crypto.randomUUID())",
+            "super('oripel')",
+            "super('oripel-component-lab-' + globalThis.crypto.randomUUID())",
           );
         }
       },

@@ -17,7 +17,7 @@ function connect() {
   if (channel || typeof window === 'undefined' || !globalThis.BroadcastChannel)
     return;
   try {
-    channel = new BroadcastChannel('fff-start:backup-activity');
+    channel = new BroadcastChannel('oripel:backup-activity');
   } catch {
     // Optional coordination must never break ordinary preference updates.
     return;

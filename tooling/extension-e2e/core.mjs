@@ -1010,7 +1010,7 @@ export async function core(driver, output, record) {
       const last = await ev(() => window.__modelBodies.at(-1));
       assert.equal(last.messages.length, 2);
       const sessions = await native(
-        "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions;",
+        "return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions;",
       );
       const saved = sessions.find((s) =>
         s.entries.some((entry) => entry.state === 'saved'),
@@ -1058,7 +1058,7 @@ export async function core(driver, output, record) {
         async () =>
           (
             await native(
-              "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions;",
+              "return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions;",
             )
           ).length ===
           sessions.length - 1,
@@ -1165,7 +1165,7 @@ export async function core(driver, output, record) {
       await ev(() => {
         window.__originalSetItem = window.Storage.prototype.setItem;
         window.Storage.prototype.setItem = function (key, value) {
-          if (key === 'fff-start:preferences:v2')
+          if (key === 'oripel:preferences:v2')
             throw new window.DOMException(
               'Injected isolated preference failure',
               'QuotaExceededError',
@@ -1186,7 +1186,7 @@ export async function core(driver, output, record) {
         );
         assert.equal(await snapshot(), before);
         const entry = await native(
-          "const data=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];return data.sessions.flatMap(s=>s.entries).find(e=>e.text==='新建Fault Candidate分类');",
+          "const data=(await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'];return data.sessions.flatMap(s=>s.entries).find(e=>e.text==='新建Fault Candidate分类');",
         );
         assert.equal(entry.state, 'unsaved');
         await driver.screenshot(

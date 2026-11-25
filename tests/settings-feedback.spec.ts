@@ -120,7 +120,7 @@ test('feedback distinguishes invalid drafts and persistence; default-valued indi
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('isolated quota', 'QuotaExceededError');
       original.call(this, key, value);
     };
@@ -532,7 +532,7 @@ test('completed wallpaper processing never claims preference persistence after a
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('test quota', 'QuotaExceededError');
       return original.call(this, key, value);
     };

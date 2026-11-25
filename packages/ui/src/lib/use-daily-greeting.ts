@@ -7,8 +7,8 @@ import {
 } from '@oripel/core/greeting';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const DAILY_KEY = 'fff-start:greeting:daily';
-const SESSION_KEY = 'fff-start:greeting:page';
+const DAILY_KEY = 'oripel:greeting:daily';
+const SESSION_KEY = 'oripel:greeting:page';
 
 export interface UseDailyGreetingOptions {
   settings: GreetingSettings | undefined;
@@ -381,7 +381,7 @@ export function useDailyGreeting(
       return;
     }
     navigator.locks
-      .request(`fff-start:greeting:accent:${today}`, run)
+      .request(`oripel:greeting:accent:${today}`, run)
       .catch(() => {
         release();
       });

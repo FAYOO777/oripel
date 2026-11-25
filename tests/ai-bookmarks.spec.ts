@@ -371,7 +371,7 @@ async function state(page: Page) {
     return {
       tree: f.tree,
       calls: f.calls,
-      prefs: localStorage.getItem('fff-start:preferences:v2'),
+      prefs: localStorage.getItem('oripel:preferences:v2'),
     };
   });
 }

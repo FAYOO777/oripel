@@ -111,7 +111,7 @@ ssh -N -L 5187:127.0.0.1:5187 forge
 
 `bootstrap.ts` 在动态加载任何产品模块之前，用新 Map 替换当前文档的 localStorage / sessionStorage，不读取原生 getter。每个文档各有一份演示状态，刷新重置。书签通过已有 Provider 注入；内存来源采用 `kind: extension` 的能力契约以启用正式写入入口，所有方法均为内存模拟，不接触浏览器 API；AI 通过已有 service / history 参数注入。
 
-专用 Vite 插件只在拆解台中将 SearchBox 的两处导航改成演示事件，将共享数据库名改为每个文档独有的 `fff-start-component-lab-<UUID>`。bootstrap 拒绝打开其他数据库。原组件源码及业务规则没有复制或拆分。数据库只存演示图像，pagehide 尝试删除；浏览器崩溃或数据库连接未及时关闭可能留下带上述前缀的演示库，绝不清理真实 `fff-start` 库。
+专用 Vite 插件只在拆解台中将 SearchBox 的两处导航改成演示事件，将共享数据库名改为每个文档独有的 `oripel-component-lab-<UUID>`。bootstrap 拒绝打开其他数据库。原组件源码及业务规则没有复制或拆分。数据库只存演示图像，pagehide 尝试删除；浏览器崩溃或数据库连接未及时关闭可能留下带上述前缀的演示库，绝不清理真实 `oripel` 库。
 
 捕获链接点击／中键点击并禁用链接的外部上下文菜单，禁用 window.open，fetch 拒绝外部 origin，开发响应 CSP 额外限制图片、连接和表单目标；不启用建议转发、PWA 注册或主题预读插件。搜索导航转换有源代码形态检查，源组件变化时应更新隔离规则和测试。
 

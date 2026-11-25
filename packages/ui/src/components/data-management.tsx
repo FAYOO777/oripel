@@ -121,7 +121,7 @@ export function DataManagement() {
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="type-label">完整备份</p>
               <p className="type-meta text-muted-foreground">
-                导出 .fffbackup 文件，包含全部壁纸和历史上传
+                导出 .oripelbackup 文件，包含全部壁纸和历史上传
                 Logo。导出期间请暂停编辑，并关闭其他 Oripel 页面。
               </p>
             </div>
@@ -150,7 +150,7 @@ export function DataManagement() {
             <input
               ref={input}
               type="file"
-              accept=".fffbackup,application/zip"
+              accept=".oripelbackup,application/zip"
               className="hidden"
               aria-label="选择备份文件"
               disabled={!!busy}

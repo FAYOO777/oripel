@@ -6,7 +6,7 @@
 
 ## 格式 1
 
-文件扩展名 `.fffbackup`，标准 ZIP 容器。使用 STORE 保存已经压缩的图片，避免再次压缩占用 CPU；预检同时接受普通 DEFLATE。拒绝分卷、加密、ZIP64、自解压前缀、额外路径、重复条目及重叠文件。不包含应用字体、图标库、v1 原文、原生书签内容、书签展开标识、权限和扩展的配置文件 scope。
+文件扩展名 `.oripelbackup`，标准 ZIP 容器。使用 STORE 保存已经压缩的图片，避免再次压缩占用 CPU；预检同时接受普通 DEFLATE。拒绝分卷、加密、ZIP64、自解压前缀、额外路径、重复条目及重叠文件。不包含应用字体、图标库、v1 原文、原生书签内容、书签展开标识、权限和扩展的配置文件 scope。
 
 ```text
 manifest.json
@@ -19,7 +19,7 @@ Manifest 的主要字段：
 
 ```json
 {
-  "format": "fff-start-backup",
+  "format": "oripel-backup",
   "formatVersion": 1,
   "preferencesSchemaVersion": 2,
   "createdAt": "2026-10-21T00:00:00.000Z",

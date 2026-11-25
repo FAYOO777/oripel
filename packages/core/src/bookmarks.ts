@@ -840,7 +840,7 @@ export function createBookmarkStore(source?: BookmarkSource) {
       if (!globalThis.navigator?.locks)
         throw new Error('当前环境不支持安全执行锁，请使用书签管理界面。');
       await navigator.locks.request(
-        'fff-start:ai-bookmarks',
+        'oripel:ai-bookmarks',
         { signal },
         async () => {
           signal.throwIfAborted();

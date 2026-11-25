@@ -101,7 +101,7 @@ export async function executeAiPlan(
   // Serialize AI confirmations across tabs. Ordinary management keeps its existing
   // synchronous update path; always re-read within that path before projecting.
   return navigator.locks.request(
-    'fff-start:ai-navigation',
+    'oripel:ai-navigation',
     { signal },
     async () => {
       await assertDataIdle();
@@ -124,7 +124,7 @@ export async function executeAiMulti(
 ) {
   if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
   return navigator.locks.request(
-    'fff-start:ai-navigation',
+    'oripel:ai-navigation',
     { signal },
     async () => {
       await assertDataIdle();

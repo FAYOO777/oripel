@@ -11,7 +11,7 @@ export async function verifyNativeHistoryQuota(
   const before = await snapshot();
   const modelCalls = await ev(() => window.__modelBodies?.length || 0);
   const result = await native(`
-    const key='fff-start:ai-history:v1';
+    const key='oripel:ai-history:v1';
     const filler='fff-e2e-native-quota-fill';
     const request=command=>api.runtime.sendMessage({type:'fff-ai-history',command});
     const read=await request({action:'read'});

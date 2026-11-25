@@ -58,7 +58,7 @@ async function upload(page: Page, name: string, type = 'image/png') {
 }
 async function databaseCounts(page: Page) {
   return page.evaluate(async () => {
-    const request = indexedDB.open('fff-start');
+    const request = indexedDB.open('oripel');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -160,20 +160,23 @@ test('solid presets, native color and HEX remember their value independently of 
     'color',
     'rgb(0, 0, 0)',
   );
-  await page.getByLabel('HEX', { exact: true }).fill('#abc');
-  await page.getByLabel('HEX', { exact: true }).press('Enter');
+  const hex = page
+    .locator('#settings-page-appearance')
+    .getByLabel('HEX', { exact: true });
+  await hex.fill('#abc');
+  await hex.press('Enter');
   await expect(preview(page)).toHaveCSS(
     'background-color',
     'rgb(170, 187, 204)',
   );
-  await page.getByLabel('HEX', { exact: true }).fill('#zzzzzz');
-  await page.getByLabel('HEX', { exact: true }).press('Enter');
+  await hex.fill('#zzzzzz');
+  await hex.press('Enter');
   await expect(
     page.getByText('请输入 #RGB 或 #RRGGBB 格式的颜色。'),
   ).toBeVisible();
   expect((await saved(page)).backgroundSettings.color).toBe('#aabbcc');
-  await page.getByLabel('HEX', { exact: true }).fill('#aabbcc');
-  await page.getByLabel('HEX', { exact: true }).press('Enter');
+  await hex.fill('#aabbcc');
+  await hex.press('Enter');
   await page.getByLabel('选择背景颜色').fill('#f2e4ce');
   await expect(preview(page)).toHaveCSS(
     'background-color',
@@ -354,7 +357,7 @@ test('IndexedDB quota failure is explicit and transactional; preference failures
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('quota', 'QuotaExceededError');
       return original.call(this, key, value);
     };
@@ -459,7 +462,7 @@ test('database upgrade preserves old settings; missing binary records use a visi
   await page.goto('/');
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('fff-start', 10);
+      const request = indexedDB.open('oripel', 10);
       request.onupgradeneeded = () =>
         request.result.createObjectStore('settings', { keyPath: 'key' });
       request.onerror = () => reject(request.error);
@@ -480,7 +483,7 @@ test('database upgrade preserves old settings; missing binary records use a visi
   expect(await databaseCounts(page)).toEqual([0, 0]);
   expect(
     await page.evaluate(async () => {
-      const request = indexedDB.open('fff-start');
+      const request = indexedDB.open('oripel');
       return new Promise((resolve) => {
         request.onsuccess = () => {
           const db = request.result;
@@ -547,7 +550,7 @@ test('oversized dimensions and animated images are rejected before decoding; lib
     page.getByText('暂不支持动态图片，请上传静态壁纸。'),
   ).toBeVisible();
   await page.evaluate(async () => {
-    const request = indexedDB.open('fff-start');
+    const request = indexedDB.open('oripel');
     await new Promise<void>((resolve) => {
       request.onsuccess = () => {
         const db = request.result;
@@ -728,7 +731,7 @@ test('blocked IndexedDB reads are visible and a real retry recovers without rese
     const open = IDBFactory.prototype.open;
     Reflect.set(window, 'denyWallpaperRead', true);
     IDBFactory.prototype.open = function (...args) {
-      if (args[0] === 'fff-start' && Reflect.get(window, 'denyWallpaperRead'))
+      if (args[0] === 'oripel' && Reflect.get(window, 'denyWallpaperRead'))
         throw new DOMException('blocked', 'SecurityError');
       return open.apply(this, args);
     };
@@ -762,10 +765,7 @@ test('saved custom wallpaper read failure has a visible home retry and recovers 
     const open = IDBFactory.prototype.open;
     Reflect.set(window, 'denyHomeWallpaperRead', true);
     IDBFactory.prototype.open = function (...args) {
-      if (
-        args[0] === 'fff-start' &&
-        Reflect.get(window, 'denyHomeWallpaperRead')
-      )
+      if (args[0] === 'oripel' && Reflect.get(window, 'denyHomeWallpaperRead'))
         throw new DOMException('blocked', 'SecurityError');
       return open.apply(this, args);
     };

@@ -973,7 +973,7 @@ test('queued execution can be cancelled and freshly re-read targets are checked 
   await page.evaluate(() => {
     Reflect.set(window, 'aiLockEntered', false);
     void navigator.locks.request(
-      'fff-start:ai-navigation',
+      'oripel:ai-navigation',
       () =>
         new Promise<void>((resolve) => {
           Reflect.set(window, 'releaseAiLock', resolve);
@@ -1022,7 +1022,7 @@ test('two confirmed AI plans across tabs serialize and never create duplicate ca
   await page.evaluate(() => {
     Reflect.set(window, 'aiLockEntered', false);
     void navigator.locks.request(
-      'fff-start:ai-navigation',
+      'oripel:ai-navigation',
       () =>
         new Promise<void>((resolve) => {
           Reflect.set(window, 'releaseAiLock', resolve);
@@ -3540,7 +3540,7 @@ test('AI history clears in settings, reports failures and preserves an execution
 
   await other.evaluate(() => {
     void navigator.locks.request(
-      'fff-start:ai-navigation',
+      'oripel:ai-navigation',
       () =>
         new Promise<void>((resolve) => {
           Reflect.set(window, 'releaseHistoryCheck', resolve);
@@ -3571,7 +3571,7 @@ test('AI history clears in settings, reports failures and preserves an execution
       other.evaluate(
         async () =>
           (await navigator.locks.query()).held?.some(
-            ({ name }) => name === 'fff-start:ai-history-execution',
+            ({ name }) => name === 'oripel:ai-history-execution',
           ) ?? false,
       ),
     )

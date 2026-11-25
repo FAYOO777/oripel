@@ -260,7 +260,7 @@ test('online preference can disable requests without disabling local search', as
   await page.clock.install();
   await page.addInitScript(() =>
     localStorage.setItem(
-      'fff-start:preferences:v1',
+      'oripel:preferences:v1',
       JSON.stringify({ onlineSuggestions: false }),
     ),
   );
@@ -368,10 +368,7 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
     page,
   }) => {
     await page.addInitScript((engine) => {
-      localStorage.setItem(
-        'fff-start:preferences:v1',
-        JSON.stringify({ engine }),
-      );
+      localStorage.setItem('oripel:preferences:v1', JSON.stringify({ engine }));
     }, engine);
     const values = ['t z', 't a', 't y', 't b', 't x'];
     await page.route('**/__fff/suggestions/**', (route) => {

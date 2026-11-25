@@ -73,7 +73,7 @@ document.addEventListener(
 const opened = new Set<string>();
 const openDatabase = indexedDB.open.bind(indexedDB);
 indexedDB.open = (name, version) => {
-  if (!name.startsWith('fff-start-component-lab-'))
+  if (!name.startsWith('oripel-component-lab-'))
     throw new Error('拆解台禁止打开业务数据库。');
   opened.add(name);
   return version === undefined

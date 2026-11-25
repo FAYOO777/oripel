@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { createAiService } from '@oripel/core/ai';
 
 // Dedicated extension-local secret; never enters preferences, sync or backups.
-const KEY = 'fff-start:deepseek-key:v1';
+const KEY = 'oripel:deepseek-key:v1';
 export const aiService = createAiService({
   authorize: () => {
     if (import.meta.env.BROWSER !== 'firefox') return Promise.resolve(true);

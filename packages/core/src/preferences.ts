@@ -119,8 +119,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
 };
 
-export const LEGACY_PREFERENCES_KEY = 'fff-start:preferences:v1';
-export const PREFERENCES_KEY = 'fff-start:preferences:v2';
+export const LEGACY_PREFERENCES_KEY = 'oripel:preferences:v1';
+export const PREFERENCES_KEY = 'oripel:preferences:v2';
 export const PREFERENCES_SCHEMA_VERSION = 2;
 
 export function parsePreferences(raw: string | null): Preferences {

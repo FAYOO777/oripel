@@ -143,7 +143,7 @@ export async function multiExecution(driver, scenario) {
     let result;
     await until(async () => {
       result = await native(
-        `return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.text===${JSON.stringify(text)}).sort((a,b)=>b.updatedAt-a.updatedAt)[0];`,
+        `return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.text===${JSON.stringify(text)}).sort((a,b)=>b.updatedAt-a.updatedAt)[0];`,
       );
       return (
         result && !['running', 'pending', 'loading'].includes(result.state)
@@ -176,7 +176,7 @@ export async function multiExecution(driver, scenario) {
         window.__multiWrites = 0;
         const set = window.Storage.prototype.setItem;
         window.Storage.prototype.setItem = function (key, value) {
-          if (key === 'fff-start:preferences:v2') window.__multiWrites++;
+          if (key === 'oripel:preferences:v2') window.__multiWrites++;
           return set.call(this, key, value);
         };
       });
@@ -201,7 +201,7 @@ export async function multiExecution(driver, scenario) {
       // The second turn shares the request text; select it explicitly, not the cancelled turn.
       await until(async () => {
         const lines = await native(
-          "return (await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.state==='saved'&&e.title==='多步骤计划 · 3 项').map(e=>e.lines.join(' '));",
+          "return (await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'].sessions.flatMap(s=>s.entries).filter(e=>e.state==='saved'&&e.title==='多步骤计划 · 3 项').map(e=>e.lines.join(' '));",
         );
         return lines.some((l) => l.includes('已完成（已核验保存）'));
       }, 'verified multi history');
@@ -330,10 +330,7 @@ export async function multiExecution(driver, scenario) {
         window.__multiWrites = 0;
         const set = window.Storage.prototype.setItem;
         window.Storage.prototype.setItem = function (key, value) {
-          if (
-            key === 'fff-start:preferences:v2' &&
-            ++window.__multiWrites === 2
-          )
+          if (key === 'oripel:preferences:v2' && ++window.__multiWrites === 2)
             throw new window.DOMException(
               'Isolated second-step fault',
               'QuotaExceededError',

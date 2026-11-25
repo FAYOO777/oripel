@@ -204,7 +204,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
 }, info) => {
   await seed(page);
   await page.evaluate(() => {
-    const key = 'fff-start:preferences:v2';
+    const key = 'oripel:preferences:v2';
     const saved = JSON.parse(localStorage.getItem(key)!);
     saved.identity = {
       tabTitle: '',
@@ -216,12 +216,12 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   });
   await page.reload();
   const legacyRaw = await page.evaluate(() =>
-    localStorage.getItem('fff-start:preferences:v2'),
+    localStorage.getItem('oripel:preferences:v2'),
   );
   await expect(page.locator('.brand-wordmark').first()).toHaveText('历史中文');
   await open(page);
   expect(
-    await page.evaluate(() => localStorage.getItem('fff-start:preferences:v2')),
+    await page.evaluate(() => localStorage.getItem('oripel:preferences:v2')),
   ).toBe(legacyRaw);
   const title = controls(page).getByRole('textbox', {
       name: '标签页名称',
@@ -247,13 +247,13 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     const { DEFAULT_SAVE_STATUS } = await import(
       base + 'preferences-storage.ts'
     );
-    const raw = localStorage.getItem('fff-start:preferences:v2');
+    const raw = localStorage.getItem('oripel:preferences:v2');
     const result = await exportBackup(() => ({
       preferences: parsePreferences(raw),
       status: DEFAULT_SAVE_STATUS,
     }));
     await inspectBackup(result.blob);
-    return raw === localStorage.getItem('fff-start:preferences:v2');
+    return raw === localStorage.getItem('oripel:preferences:v2');
   });
   expect(backup).toBe(true);
   await wordmark.fill('W'.repeat(24));
@@ -534,7 +534,7 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
   const colors = await page.evaluate(async () => {
     const modulePath = '/@fs/root/fff-start/packages/core/src/';
     const { db } = await import(modulePath + 'storage.ts');
-    const p = JSON.parse(localStorage.getItem('fff-start:preferences:v2')!);
+    const p = JSON.parse(localStorage.getItem('oripel:preferences:v2')!);
     const result = [];
     for (const size of [16, 32, 48]) {
       const { blob } = await db.websiteIcons.get(p.identity.favicon[size]);
@@ -560,7 +560,7 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
     const core = '/@fs/root/fff-start/packages/core/src/';
     const { exportBackup, inspectBackup } = await import(core + 'backup.ts');
     const { parsePreferences } = await import(core + 'preferences.ts');
-    const raw = localStorage.getItem('fff-start:preferences:v2');
+    const raw = localStorage.getItem('oripel:preferences:v2');
     const state = () => ({
       preferences: parsePreferences(raw),
       status: {
@@ -575,13 +575,13 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
     const summary = await inspectBackup(result.blob);
     return {
       summary,
-      unchanged: raw === localStorage.getItem('fff-start:preferences:v2'),
+      unchanged: raw === localStorage.getItem('oripel:preferences:v2'),
       bytes: [...new Uint8Array(await result.blob.arrayBuffer())],
     };
   });
   expect(backup.unchanged).toBe(true);
   expect(backup.summary.logos).toBe(12);
-  await info.attach('identity.fffbackup', {
+  await info.attach('identity.oripelbackup', {
     body: Buffer.from(backup.bytes),
     contentType: 'application/zip',
   });
@@ -649,7 +649,7 @@ test('superseded upload and restore cannot publish late frames; save failure ret
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('test quota', 'QuotaExceededError');
       original.call(this, key, value);
     };
@@ -742,7 +742,7 @@ test('resource boundaries, transparent SVG pixels and strict backup references',
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
       bitmap.close();
       const alpha = canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[3];
-      const saved = localStorage.getItem('fff-start:preferences:v2');
+      const saved = localStorage.getItem('oripel:preferences:v2');
       const backup = await exportBackup(() => ({
         preferences: parsePreferences(saved),
         status: DEFAULT_SAVE_STATUS,
@@ -814,7 +814,7 @@ test('resource boundaries, transparent SVG pixels and strict backup references',
         alpha,
         referenceError,
         dimensionError,
-        unchanged: saved === localStorage.getItem('fff-start:preferences:v2'),
+        unchanged: saved === localStorage.getItem('oripel:preferences:v2'),
       };
     },
     { data, svg },

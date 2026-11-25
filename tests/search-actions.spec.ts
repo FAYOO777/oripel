@@ -743,7 +743,7 @@ test.describe('keyboard focus contract', () => {
     await expect(online).toBeFocused();
     const disableOnline = () =>
       page.evaluate(() => {
-        const key = 'fff-start:preferences:v2';
+        const key = 'oripel:preferences:v2';
         localStorage.setItem(
           key,
           JSON.stringify({
@@ -765,7 +765,7 @@ test.describe('keyboard focus contract', () => {
     const outside = page.getByRole('button', { name: '设置', exact: true });
     await outside.focus();
     await page.evaluate(() => {
-      const key = 'fff-start:preferences:v2';
+      const key = 'oripel:preferences:v2';
       const record = JSON.parse(localStorage.getItem(key)!);
       record.navigation = {
         ...record.navigation,
@@ -788,7 +788,7 @@ test.describe('keyboard focus contract', () => {
     await waitForResults(page, 'focus-only');
     await tabToFirstResult(page);
     await page.evaluate(() => {
-      const key = 'fff-start:preferences:v2';
+      const key = 'oripel:preferences:v2';
       localStorage.setItem(
         key,
         JSON.stringify({ schemaVersion: 2, onlineSuggestions: false }),
@@ -813,7 +813,7 @@ test.describe('keyboard focus contract', () => {
       await page.addInitScript(
         (mode) =>
           localStorage.setItem(
-            'fff-start:preferences:v2',
+            'oripel:preferences:v2',
             JSON.stringify({ schemaVersion: 2, themeMode: mode }),
           ),
         themeMode,

@@ -67,7 +67,7 @@ async function picker(page: Page) {
 }
 async function assetCount(page: Page) {
   return page.evaluate(async () => {
-    const request = indexedDB.open('fff-start');
+    const request = indexedDB.open('oripel');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -412,7 +412,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('full', 'QuotaExceededError');
       return set.call(this, key, value);
     };
@@ -610,7 +610,7 @@ test('binary database upgrade preserves wallpaper data; oversized and cancelled 
   await page.unroute('**/');
   const file = await picture(page);
   await page.evaluate(async (bytes) => {
-    const request = indexedDB.open('fff-start', 20);
+    const request = indexedDB.open('oripel', 20);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('settings', { keyPath: 'key' });
       request.result
@@ -651,7 +651,7 @@ test('binary database upgrade preserves wallpaper data; oversized and cancelled 
   await page.goto('/');
   await management(page);
   const migrated = await page.evaluate(async () => {
-    const request = indexedDB.open('fff-start');
+    const request = indexedDB.open('oripel');
     const db = await new Promise<IDBDatabase>((resolve) => {
       request.onsuccess = () => resolve(request.result);
     });

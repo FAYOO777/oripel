@@ -1,4 +1,4 @@
-export const AI_HISTORY_EXECUTION_LOCK = 'fff-start:ai-history-execution';
+export const AI_HISTORY_EXECUTION_LOCK = 'oripel:ai-history-execution';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type {
   AiHistoryService,

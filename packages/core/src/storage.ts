@@ -33,7 +33,7 @@ class StartDatabase extends Dexie {
   websiteIcons!: Table<WebsiteIconImage, string>;
 
   constructor() {
-    super('fff-start');
+    super('oripel');
     this.version(1).stores({ settings: 'key' });
     this.version(2).stores({
       settings: 'key',

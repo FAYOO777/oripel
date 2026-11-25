@@ -394,7 +394,7 @@ test('search saves report quota failure, retain pending choices and synchronize 
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'fff-start:preferences:v2')
+      if (key === 'oripel:preferences:v2')
         throw new DOMException('Isolated quota failure', 'QuotaExceededError');
       return set.call(this, key, value);
     };
@@ -432,7 +432,7 @@ test('stale home engine list cannot select an engine just disabled by another ta
   // Commit a peer change and activate the old row in the same JS turn, before
   // React can repaint the list. The preference update must re-read storage.
   await bing.evaluate((node) => {
-    const key = 'fff-start:preferences:v2';
+    const key = 'oripel:preferences:v2';
     const next = JSON.parse(localStorage.getItem(key)!);
     localStorage.setItem(
       key,

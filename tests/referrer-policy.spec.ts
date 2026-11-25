@@ -370,7 +370,7 @@ test('installed Firefox new-tab extension sends no referrer through its native l
       resolve('apps/extension/.output/firefox-mv3'),
       false,
     );
-    const addon = await remote.getInstalledAddon('fff-start@local.invalid');
+    const addon = await remote.getInstalledAddon('oripel@local.invalid');
     const source = new URL('newtab.html', addon.manifestURL).href;
     const { tabs } = await remote.client.request<{
       tabs: { actor: string }[];
@@ -394,7 +394,7 @@ test('installed Firefox new-tab extension sends no referrer through its native l
         to: frame.webExtensionInspectedWindowActor,
         type: 'eval',
         webExtensionCallerInfo: {
-          addonId: 'fff-start@local.invalid',
+          addonId: 'oripel@local.invalid',
           url: addon.manifestURL,
         },
         expression,

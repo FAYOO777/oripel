@@ -99,7 +99,7 @@ test('v1 migration copies all custom collections and preferences without rewriti
   expect(snapshot).toEqual({
     ...legacy,
     themeMode: 'dark',
-    identity: { favicon: null, tabTitle: '', wordmark: '' },
+    identity: { favicon: null, tabTitle: '', wordmark: '', wordmarkColor: '' },
     engineOrder: ['duckduckgo', 'bing', 'google'],
     searchOpenMode: 'current',
     layout: { navigationWidth: 'standard', searchWidth: 'standard' },
@@ -466,6 +466,7 @@ test('browser migration keeps home, management and local search on the same cata
   ).toHaveAttribute('href', legacy.navigation.catalog.sites[0]!.url);
   await input.fill('');
   await openManager(page);
+  await page.getByRole('tab', { name: '分类管理', exact: true }).click();
   await expect(page.getByRole('list', { name: '分类列表' })).toContainText(
     '保留空分类',
   );

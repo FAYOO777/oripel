@@ -46,7 +46,7 @@ test('default solid canvas spans the viewport and the fixed island does not shif
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.addInitScript(() => {
     localStorage.setItem(
-      'fff-start:preferences:v1',
+      'oripel:preferences:v1',
       JSON.stringify({ sidebarMode: 'collapsed' }),
     );
   });

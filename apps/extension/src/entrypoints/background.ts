@@ -16,8 +16,8 @@ export default defineBackground(() => {
       await browser.storage.local.set({ [AI_HISTORY_KEY]: data });
     },
     key: async () => {
-      const v = (await browser.storage.local.get('fff-start:deepseek-key:v1'))[
-        'fff-start:deepseek-key:v1'
+      const v = (await browser.storage.local.get('oripel:deepseek-key:v1'))[
+        'oripel:deepseek-key:v1'
       ];
       return typeof v === 'string' ? v : '';
     },

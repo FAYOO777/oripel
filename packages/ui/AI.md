@@ -70,7 +70,7 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 
 ## Key 与扩展边界
 
-- 扩展 `src/ai.ts` 将 Key 存在独立的 `browser.storage.local['fff-start:deepseek-key:v1']`；不使用 storage.sync、localStorage 或业务偏好。现有备份只读偏好及业务资源，不读取这个存储项。密钥属于浏览器本地存储，未宣称系统钥匙串级加密保护。
+- 扩展 `src/ai.ts` 将 Key 存在独立的 `browser.storage.local['oripel:deepseek-key:v1']`；不使用 storage.sync、localStorage 或业务偏好。现有备份只读偏好及业务资源，不读取这个存储项。密钥属于浏览器本地存储，未宣称系统钥匙串级加密保护。
 - 配置框为 password，不提供显示按钮；保存后清空，不将已保存 Key 回填到界面。AIService 仅向 UI 暴露是否配置，实际 Key 只在请求适配层读取并放入官方 API 的 Authorization Header。不打印日志或遥测。
 - 存储失败有明确反馈；Key 变化通知所有打开的助手取消可取消的旧请求及待确认计划，保留本次会话中已完成的记录；正在核对的原生写入不被中断。删除后无法继续发送。
 - 只增加 `https://api.deepseek.com/*` host_permission；沿用 MV3 自身脚本 CSP，不加入远程脚本、eval 或全站权限。
@@ -97,7 +97,7 @@ pnpm exec playwright test --config playwright.ai.config.ts --project firefox
 
 ## 本地历史与操作追溯第四轮
 
-正式扩展通过独立 AiHistoryService 使用 browser.storage.local 的 `fff-start:ai-history:v1`，不进同步存储、业务偏好或现有备份；Web 无正式存储回退。后台串行读改写最新数据。版本、删除代际及会话墓碑阻止迟到写入复活记录，未知版本／损坏数据不自动重置。
+正式扩展通过独立 AiHistoryService 使用 browser.storage.local 的 `oripel:ai-history:v1`，不进同步存储、业务偏好或现有备份；Web 无正式存储回退。后台串行读改写最新数据。版本、删除代际及会话墓碑阻止迟到写入复活记录，未知版本／损坏数据不自动重置。
 
 左侧固定会话列表提供新建、切换、单会话删除及清空，窄屏收起并可在岛内展开。关闭后保留记录，可在同一会话继续聊天；旧操作卡片只读，不恢复批准或业务保存重试。删除及放弃未确认计划需岛内确认。历史消息分 20 轮加载。仅保存指令、展示摘要、真实时间和状态，不保存 AiPlan、导航基线、原生命令、Key 或认证信息；写入边界拒绝含当前 Key 的指令并遮蔽摘要中的匹配内容。
 

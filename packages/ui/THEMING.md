@@ -6,7 +6,7 @@
 
 ## 数据与应用范围
 
-- `Preferences.themeMode` 是现有 `fff-start:preferences:v2` 中的一个顶层字段，继续使用 `schemaVersion: 2`。不另设主题存储键，不修改 v1 备份或迁移算法。
+- `Preferences.themeMode` 是现有 `oripel:preferences:v2` 中的一个顶层字段，继续使用 `schemaVersion: 2`。不另设主题存储键，不修改 v1 备份或迁移算法。
 - 通过现有 `usePreferences` 保存；保存失败仍应用本页内存选择，并由共用未保存提示告知用户，恢复写入后可重试。
 - 跨标签页沿用现有 storage 同步，系统配色改变只改变解析后的外观，不将 `system` 改写为 `dark / light`。
 - 系统跟随的是浏览器提供的 `(prefers-color-scheme: dark)`，浏览器自身的配色覆盖也会影响该值。

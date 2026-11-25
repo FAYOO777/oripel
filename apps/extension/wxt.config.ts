@@ -21,7 +21,7 @@ export default defineConfig({
     description: '轻量的个人浏览器起始页',
     browser_specific_settings: {
       gecko: {
-        id: 'fff-start@local.invalid',
+        id: 'oripel@local.invalid',
         data_collection_permissions: {
           required: ['searchTerms'],
           optional: ['authenticationInfo'],

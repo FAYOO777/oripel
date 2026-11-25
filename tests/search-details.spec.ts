@@ -241,7 +241,7 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
     await page.addInitScript(
       (engine) =>
         localStorage.setItem(
-          'fff-start:preferences:v1',
+          'oripel:preferences:v1',
           JSON.stringify({ engine }),
         ),
       engine,

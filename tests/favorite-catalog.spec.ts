@@ -185,7 +185,7 @@ test('reordering merges concurrent additions and ignores stale IDs; reload retai
   ).toEqual(['b', 'a', 'c']);
   expect(restored.engine).toBe('bing');
   expect(restored.background).toBe('pine');
-  expect(PREFERENCES_KEY).toBe('fff-start:preferences:v2');
+  expect(PREFERENCES_KEY).toBe('oripel:preferences:v2');
 });
 
 test('duplicate URLs remain distinct stored sites while search only deduplicates presentation', () => {

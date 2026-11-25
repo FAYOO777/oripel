@@ -33,7 +33,7 @@ export interface BackupWallpaper {
   [key: string]: unknown;
 }
 export interface BackupManifest {
-  format: 'fff-start-backup';
+  format: 'oripel-backup';
   formatVersion: 1;
   preferencesSchemaVersion: 2;
   createdAt: string;
@@ -307,7 +307,7 @@ export function validateSettings(value: unknown) {
 export function validateManifest(value: unknown): BackupManifest {
   const m = record(value);
   requireValue(
-    m.format === 'fff-start-backup' &&
+    m.format === 'oripel-backup' &&
       m.formatVersion === 1 &&
       m.preferencesSchemaVersion === 2,
     '不支持的备份格式或版本。',

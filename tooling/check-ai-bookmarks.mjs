@@ -172,9 +172,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
       "document.querySelector('[data-ai-assistant]').dataset.configured==='true'",
     ),
   );
-  const prefs = await evaluate(
-    "localStorage.getItem('fff-start:preferences:v2')",
-  );
+  const prefs = await evaluate("localStorage.getItem('oripel:preferences:v2')");
   const create = {
     action: 'create_bookmark',
     name: 'DeepSeek isolated',
@@ -238,7 +236,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     3,
   );
   assert.equal(
-    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    await evaluate("localStorage.getItem('oripel:preferences:v2')"),
     prefs,
   );
   // Read the actual rendered navigation tree after native onChanged/onMoved.
@@ -259,13 +257,13 @@ async function workflow(evaluate, visit, browser, setIntent) {
     ),
   );
   const historyState = await native(
-    `const d=(await api.storage.local.get('fff-start:ai-history:v1'))['fff-start:ai-history:v1'];return {count:d.sessions.length,saved:d.sessions.flatMap(s=>s.entries).filter(e=>e.state==='saved').length,serialized:JSON.stringify(d).includes('baseNavigation')};`,
+    `const d=(await api.storage.local.get('oripel:ai-history:v1'))['oripel:ai-history:v1'];return {count:d.sessions.length,saved:d.sessions.flatMap(s=>s.entries).filter(e=>e.state==='saved').length,serialized:JSON.stringify(d).includes('baseNavigation')};`,
   );
   assert.equal(historyState.count, 1);
   assert.equal(historyState.saved, 3);
   assert.equal(historyState.serialized, false);
   const browsingPrefs = await evaluate(
-    "localStorage.getItem('fff-start:preferences:v2')",
+    "localStorage.getItem('oripel:preferences:v2')",
   );
   await load();
   await mock();
@@ -322,7 +320,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
   assert.equal(audit.url, fixture.audit.url);
   assert.equal(audit.parentId, fixture.work.id);
   assert.equal(
-    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    await evaluate("localStorage.getItem('oripel:preferences:v2')"),
     browsingPrefs,
   );
   await load();
@@ -381,7 +379,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     `window.aiCompletion=${JSON.stringify(completion(multiIntent))}`,
   );
   const previewPreferences = await evaluate(
-    "localStorage.getItem('fff-start:preferences:v2')",
+    "localStorage.getItem('oripel:preferences:v2')",
   );
   const previewBookmarks = await flatten();
   await fill('#ai-request', previewRequest);
@@ -404,7 +402,7 @@ async function workflow(evaluate, visit, browser, setIntent) {
     false,
   );
   assert.equal(
-    await evaluate("localStorage.getItem('fff-start:preferences:v2')"),
+    await evaluate("localStorage.getItem('oripel:preferences:v2')"),
     previewPreferences,
   );
   assert.deepEqual(await flatten(), previewBookmarks);
@@ -528,7 +526,7 @@ for (const browser of ['chromium', 'firefox']) {
       );
       remote = await module.connectWithMaxRetries({ port, maxRetries: 10 });
       await remote.installTemporaryAddon(extension, false);
-      const addon = await remote.getInstalledAddon('fff-start@local.invalid');
+      const addon = await remote.getInstalledAddon('oripel@local.invalid');
       const url = new URL('newtab.html', addon.manifestURL).href;
       const request = async (message) => {
         let timer;
@@ -577,7 +575,7 @@ for (const browser of ['chromium', 'firefox']) {
           to: frame.webExtensionInspectedWindowActor,
           type: 'eval',
           webExtensionCallerInfo: {
-            addonId: 'fff-start@local.invalid',
+            addonId: 'oripel@local.invalid',
             url: addon.manifestURL,
           },
           expression,

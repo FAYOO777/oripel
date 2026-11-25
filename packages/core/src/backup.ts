@@ -39,7 +39,7 @@ const tableNames = [
 /** Native readonly connection: do not let Dexie create/upgrade an absent/old DB. */
 async function readTables(): Promise<Tables> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('fff-start');
+    const request = indexedDB.open('oripel');
     let absent = false;
     request.onupgradeneeded = () => {
       absent = true;
@@ -381,7 +381,7 @@ async function assemble(
     } as BackupManifest['logos'][number]);
   }
   const manifest = validateManifest({
-    format: 'fff-start-backup',
+    format: 'oripel-backup',
     formatVersion: 1,
     preferencesSchemaVersion: 2,
     createdAt: new Date().toISOString(),
@@ -444,7 +444,7 @@ export async function exportBackup(readState: ReadState, signal?: AbortSignal) {
       return {
         blob,
         summary,
-        filename: `fff-start-${summary.createdAt.replaceAll(/[:.]/g, '-')}.fffbackup`,
+        filename: `oripel-${summary.createdAt.replaceAll(/[:.]/g, '-')}.oripelbackup`,
       };
   }
   throw new Error(

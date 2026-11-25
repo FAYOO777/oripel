@@ -86,7 +86,7 @@ test('enabled engines retain configured order and exclude disabled choices', asy
 }) => {
   await page.addInitScript(() =>
     localStorage.setItem(
-      'fff-start:preferences:v1',
+      'oripel:preferences:v1',
       JSON.stringify({
         engine: 'bing',
         enabledEngineIds: ['duckduckgo', 'bing'],
@@ -115,7 +115,7 @@ test('engine expansion keeps heading anchored, never scrolls a short list, and h
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.addInitScript(() =>
     localStorage.setItem(
-      'fff-start:preferences:v1',
+      'oripel:preferences:v1',
       JSON.stringify({ engine: 'duckduckgo' }),
     ),
   );

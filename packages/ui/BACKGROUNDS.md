@@ -4,7 +4,7 @@
 
 ## 偏好与兼容
 
-`fff-start:preferences:v2` / `schemaVersion: 2` 不变。可选 `backgroundSettings` 保存 `mode: wallpaper | solid`、`wallpaperId: string | null`（null 表示未选择图片）、`color: #rrggbb`，以及只作用于壁纸的 `wallpaperOverlay`（0–80，默认 50）和 `wallpaperBlur`（0–20px，默认 0）。默认使用墨黑 `#151819` 纯色，不提供内置壁纸；模式切换保留另一个模式的选择。无图片时允许查看壁纸上传区域，该界面状态不写入偏好，实际背景继续使用纯色；没有有效壁纸时不显示壁纸效果控件。
+`oripel:preferences:v2` / `schemaVersion: 2` 不变。可选 `backgroundSettings` 保存 `mode: wallpaper | solid`、`wallpaperId: string | null`（null 表示未选择图片）、`color: #rrggbb`，以及只作用于壁纸的 `wallpaperOverlay`（0–80，默认 50）和 `wallpaperBlur`（0–20px，默认 0）。默认使用墨黑 `#151819` 纯色，不提供内置壁纸；模式切换保留另一个模式的选择。无图片时允许查看壁纸上传区域，该界面状态不写入偏好，实际背景继续使用纯色；没有有效壁纸时不显示壁纸效果控件。
 
 旧记录缺少效果字段时读取为 `50` 和 `0`，非法、超出范围、`NaN`、`Infinity` 或非数值回退到合法范围；未知字段继续保留。效果参数与壁纸选择分离，切换纯色不会删除或重置它们，切回壁纸继续使用上次值。
 
@@ -14,7 +14,7 @@
 
 ## 图片存储与边界
 
-复用现有 Dexie 数据库 `fff-start`，从逻辑版本 1 升级至 2，保留 settings 表及其数据（Dexie 底层原生 IndexedDB 版本号为 10、20）。新增：
+复用现有 Dexie 数据库 `oripel`，从逻辑版本 1 升级至 2，保留 settings 表及其数据（Dexie 底层原生 IndexedDB 版本号为 10、20）。新增：
 
 - `wallpapers`：ID、原文件名、时间、大小、尺寸和小尺寸缩略图。
 - `wallpaperImages`：ID 与原始图片 Blob。

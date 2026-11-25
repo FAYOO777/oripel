@@ -364,7 +364,7 @@ test('内存隔离、搜索导航拦截与正式首页入口', async ({ context,
   await page.goto('/__storage-probe');
   await page.evaluate(() => {
     localStorage.setItem(
-      'fff-start:preferences:v2',
+      'oripel:preferences:v2',
       JSON.stringify({
         schemaVersion: 2,
         secretMarker: 'untouched',
@@ -373,7 +373,7 @@ test('内存隔离、搜索导航拦截与正式首页入口', async ({ context,
     );
   });
   const sentinel = await page.evaluate(() =>
-    localStorage.getItem('fff-start:preferences:v2'),
+    localStorage.getItem('oripel:preferences:v2'),
   );
   await page.goto('/component-lab.html');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -404,7 +404,7 @@ test('内存隔离、搜索导航拦截与正式首页入口', async ({ context,
   await nativePage.goto('/__storage-probe');
   expect(
     await nativePage.evaluate(() =>
-      localStorage.getItem('fff-start:preferences:v2'),
+      localStorage.getItem('oripel:preferences:v2'),
     ),
   ).toBe(sentinel);
   await nativePage.close();

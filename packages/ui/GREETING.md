@@ -58,7 +58,7 @@
 
 ## 边界策略
 
-- **每日选择**：以本地日期 `YYYY-MM-DD` 为种子做确定性选择；若与昨日相同则顺移一句。日常文案索引写入 `localStorage`（`fff-start:greeting:daily`），保证同天各标签页一致。
+- **每日选择**：以本地日期 `YYYY-MM-DD` 为种子做确定性选择；若与昨日相同则顺移一句。日常文案索引写入 `localStorage`（`oripel:greeting:daily`），保证同天各标签页一致。
 - **点缀消费**：生日 → 已启用元旦 → 时段问候 → 当天日常文案。真实首页可见时通过 `navigator.locks` 尝试原子claim（不支持时仅显示日常文案，不消费点缀）；claim 成功后写入 daily state，并在 `sessionStorage` 记录本页本次文案，保证同日刷新保留、之后新开标签页回归日常文案。
 - **预览不消费**：设置预览使用 `consumeAccent: false`，不读取本页 session 中的点缀文案，也不参与 claim 或写入每日运行状态。
 - **跨日与时区**：以 `Date.getFullYear/Month/Date/Hours` 读取本地时间；每个已打开页面保留本次本地日期与文案，不轮询换字；新开或刷新采用新一天。旧页面及设置预览不得回写较新日期的共享状态。

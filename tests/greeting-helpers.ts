@@ -12,7 +12,7 @@ export async function setFixedGreeting(
   text: string = '欢迎回来。',
 ) {
   await page.addInitScript((greetingText) => {
-    const key = 'fff-start:preferences:v2';
+    const key = 'oripel:preferences:v2';
     const raw = localStorage.getItem(key);
     const prefs = raw ? JSON.parse(raw) : { schemaVersion: 2 };
     prefs.greetingSettings = {

@@ -18,7 +18,7 @@ import { greetingControls, openGreetingSettings } from './greeting-helpers';
 // device-local dates (Asia/Shanghai), matching the documented contract.
 test.use({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai' });
 
-const DAILY_RUNTIME_KEY = 'fff-start:greeting:daily';
+const DAILY_RUNTIME_KEY = 'oripel:greeting:daily';
 const heading = (page: Page) =>
   page.locator('[data-search-background] > [data-home-greeting]');
 const preview = (page: Page) =>
@@ -99,7 +99,7 @@ async function savedGreeting(page: Page) {
 
 async function savedRuntime(page: Page) {
   const raw = await page.evaluate(
-    () => localStorage.getItem('fff-start:greeting:daily') ?? 'null',
+    () => localStorage.getItem('oripel:greeting:daily') ?? 'null',
     null,
   );
   return JSON.parse(raw);
@@ -457,7 +457,7 @@ test('old home and settings preview cannot roll back the next day shared state',
     .poll(async () => (await savedRuntime(other))?.date)
     .toBe('2026-11-08');
   await other.evaluate(() => {
-    const key = 'fff-start:greeting:daily';
+    const key = 'oripel:greeting:daily';
     const state = JSON.parse(localStorage.getItem(key)!);
     localStorage.setItem(
       key,
@@ -670,7 +670,7 @@ test('malformed runtime state never blanks the greeting and is re-established', 
     ({ preferencesKey, defaults }) => {
       window.__fff_greeting_now = new Date('2026-11-07T09:00:00');
       localStorage.setItem(preferencesKey, JSON.stringify(defaults));
-      localStorage.setItem('fff-start:greeting:daily', 'not-json{');
+      localStorage.setItem('oripel:greeting:daily', 'not-json{');
     },
     {
       preferencesKey: PREFERENCES_KEY,

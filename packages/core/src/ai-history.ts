@@ -1,5 +1,5 @@
 // View-only records: executable plans and navigation baselines never cross here.
-export const AI_HISTORY_KEY = 'fff-start:ai-history:v1';
+export const AI_HISTORY_KEY = 'oripel:ai-history:v1';
 export type HistoryState =
   | 'loading'
   | 'ready'
