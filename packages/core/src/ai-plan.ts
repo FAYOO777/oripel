@@ -1,5 +1,6 @@
 import { includesRequestUrl } from './ai-request-urls';
 import { parseDiscussion, type Draft } from './ai-discussion';
+import { previewAiSettingsPlan } from './ai-settings';
 import { previewAiIntent, type AiPreview, type AiPreviewOptions } from './ai';
 import { previewAiStructuredSteps } from './ai-multi';
 import type { AiContextData } from './ai-context';
@@ -24,6 +25,22 @@ export function compileDraft(
     draft.unhandled.length
   )
     throw Error('草案尚未完整，请先补充缺失信息或未处理要求。');
+  if (draft.settings) {
+    if (draft.steps.length) {
+      throw Error('同一草案同时包含设置调整和导航管理步骤，请先分步确认。');
+    }
+    if (!data.preferences) {
+      throw Error('当前无法读取设置上下文，请重试。');
+    }
+    const sp = previewAiSettingsPlan(draft.settings, data.preferences);
+    return {
+      kind: 'plan',
+      title: sp.title,
+      lines: sp.lines,
+      total: sp.plan.changes.length,
+      settingsPlan: sp.plan,
+    };
+  }
   if (!draft.steps.length || draft.steps.length > 5)
     throw Error(
       '当前执行能力为单步或 2–5 步，请通过对话拆分整份草案；不会只执行其中一部分。',

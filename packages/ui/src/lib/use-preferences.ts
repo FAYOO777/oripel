@@ -1,5 +1,9 @@
 import { aiNavigationVersion, applyAiPlan, type AiPlan } from '@oripel/core/ai';
 import {
+  applyAiSettingsPlan,
+  type AiSettingsPlan,
+} from '@oripel/core/ai-settings';
+import {
   assertDataIdle,
   beginDataWrite,
   registerBackupGuard,
@@ -88,6 +92,34 @@ export function usePreferencePersistence() {
 
 // One attempt per locally generated plan, including queued/cancelled/failed writes.
 const attemptedAiPlans = new WeakSet<AiPlan>();
+const attemptedAiSettingsPlans = new WeakSet<AiSettingsPlan>();
+
+export async function applyAiSettings(
+  plan: AiSettingsPlan,
+  signal: AbortSignal,
+): Promise<boolean> {
+  signal.throwIfAborted();
+  if (attemptedAiSettingsPlans.has(plan))
+    throw new Error('该设置计划已处理，请重新生成计划。');
+  attemptedAiSettingsPlans.add(plan);
+  if (!navigator.locks)
+    throw new Error('当前环境不支持安全执行，请使用现有设置页面。');
+  return navigator.locks.request(
+    'oripel:ai-navigation',
+    { signal },
+    async () => {
+      await assertDataIdle();
+      signal.throwIfAborted();
+      return updatePreferences((current) => {
+        if (store.peek().status.state !== 'saved')
+          throw new Error(
+            '当前数据尚未保存或无法读取，请先处理未保存提示，再重新生成计划。',
+          );
+        return applyAiSettingsPlan(plan, current);
+      });
+    },
+  );
+}
 export async function executeAiPlan(
   plan: AiPlan,
   signal: AbortSignal,

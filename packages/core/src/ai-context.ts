@@ -13,6 +13,7 @@ import {
 import { favoriteCatalog } from './favorite-catalog';
 import { bookmarkEntries, type BookmarkNode } from './bookmarks';
 import type { NavigationPreferences } from './navigation';
+import type { Preferences } from './preferences';
 
 type Kind = 'sites' | 'categories' | 'bookmarks' | 'folders';
 interface Reference {
@@ -24,6 +25,7 @@ export interface AiContextData {
   navigation: NavigationPreferences;
   bookmarks: readonly BookmarkNode[];
   ready: boolean;
+  preferences?: Preferences;
 }
 type Candidate = {
   kind: Kind;

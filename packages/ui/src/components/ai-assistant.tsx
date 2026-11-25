@@ -7,6 +7,11 @@ import {
 } from './dropdown-menu';
 import { compileDraft } from '@oripel/core/ai-plan';
 import {
+  aiSettingsVersion,
+  buildSettingsContext,
+  type AiSettingsPlan,
+} from '@oripel/core/ai-settings';
+import {
   PlanningConversation,
   buildCatalogContext,
   inspectDraft,
@@ -65,6 +70,7 @@ import { useBookmarks } from '../lib/bookmark-context';
 import { bookmarkPlanVersion } from '@oripel/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
+  applyAiSettings,
   executeAiPlan,
   executeAiMulti,
   usePreferencePersistence,
@@ -279,6 +285,7 @@ export function AiAssistant({
   const job = useRef<Job | null>(null);
   const [task, setTask] = useState<Job | null>(null);
   const handledPlans = useRef(new WeakSet<AiPlan>());
+  const handledSettingsPlans = useRef(new WeakSet<AiSettingsPlan>());
   const [preferences] = usePreferences();
   const [saveStatus] = usePreferencePersistence();
   const bookmarks = useBookmarks();
@@ -325,6 +332,7 @@ export function AiAssistant({
       navigation: latest.preferences.navigation,
       bookmarks: latest.bookmarks.nodes,
       ready: latest.bookmarks.status === 'ready',
+      preferences: latest.preferences,
     };
   }
   function currentDraft(item: Turn) {
@@ -465,6 +473,7 @@ export function AiAssistant({
         running.controller.signal,
         planning.current.context(),
         catalogContext?.json,
+        buildSettingsContext(current.current.preferences),
       );
       if (!isJob(running)) return;
       setAuthenticationError('');
@@ -563,6 +572,9 @@ export function AiAssistant({
       if (job.current === running) changeJob(null);
     }
   }
+  function staleSettings(plan: AiSettingsPlan, latest = { preferences }) {
+    return plan.baseSettings !== aiSettingsVersion(latest.preferences);
+  }
   function stale(plan: AiPlan, latest = { preferences, bookmarks }) {
     if (!plan.bookmark)
       return (
@@ -620,16 +632,19 @@ export function AiAssistant({
   async function confirmPlan(id: number) {
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.result?.plan;
+    const settingsPlan = item?.result?.settingsPlan;
     if (
-      !plan ||
+      (!plan && !settingsPlan) ||
       item?.result?.kind !== 'plan' ||
       item.state !== 'pending' ||
       (Boolean(item.draftVersion) && !currentDraft(item)) ||
       job.current ||
-      handledPlans.current.has(plan) ||
+      (plan && handledPlans.current.has(plan)) ||
+      (settingsPlan && handledSettingsPlans.current.has(settingsPlan)) ||
       !configured ||
       !active ||
-      stale(plan, current.current) ||
+      (plan && stale(plan, current.current)) ||
+      (settingsPlan && staleSettings(settingsPlan, current.current)) ||
       historyRef.current.isRemoving() ||
       (historyRef.current.enabled &&
         (historyRef.current.readonly ||
@@ -642,7 +657,7 @@ export function AiAssistant({
       controller: new AbortController(),
       action: 'execute',
       turnId: id,
-      native: Boolean(plan.bookmark),
+      native: Boolean(plan?.bookmark),
     };
     await runConfirmation(running, async () => {
       updateTurns((items) =>
@@ -655,12 +670,15 @@ export function AiAssistant({
       try {
         await historyRef.current.flush();
         if (!isJob(running)) return;
-        handledPlans.current.add(plan);
-        const saved = plan.bookmark
-          ? await bookmarks
-              .executePlan(plan.bookmark, running.controller.signal)
-              .then(() => true)
-          : await executeAiPlan(plan, running.controller.signal);
+        if (plan) handledPlans.current.add(plan);
+        if (settingsPlan) handledSettingsPlans.current.add(settingsPlan);
+        const saved = settingsPlan
+          ? await applyAiSettings(settingsPlan, running.controller.signal)
+          : plan!.bookmark
+            ? await bookmarks
+                .executePlan(plan!.bookmark, running.controller.signal)
+                .then(() => true)
+            : await executeAiPlan(plan!, running.controller.signal);
         if (job.current === running) {
           if (!saved && !item.draftVersion) {
             planning.current.clear();
@@ -1718,7 +1736,8 @@ export function AiAssistant({
                   const isPlanCard = Boolean(
                     item.draftVersion ||
                     item.result?.kind === 'multi' ||
-                    item.result?.plan,
+                    item.result?.plan ||
+                    item.result?.settingsPlan,
                   );
                   const isDraftCurrent =
                     Boolean(item.draftVersion) &&
@@ -1732,9 +1751,11 @@ export function AiAssistant({
                       multiNavigationVersion(preferences.navigation);
                   const isStaleSingle =
                     item.result?.kind === 'plan' &&
-                    Boolean(item.result.plan) &&
+                    Boolean(item.result.plan || item.result.settingsPlan) &&
                     item.state === 'pending' &&
-                    stale(item.result.plan!);
+                    (item.result.settingsPlan
+                      ? staleSettings(item.result.settingsPlan)
+                      : stale(item.result.plan!));
                   const isStale = isStaleMulti || isStaleSingle;
                   const canConfirmMulti =
                     item.result?.kind === 'multi' &&
@@ -1742,7 +1763,7 @@ export function AiAssistant({
                     (!item.draftVersion || currentDraft(item));
                   const canConfirmSingle =
                     item.result?.kind === 'plan' &&
-                    Boolean(item.result.plan) &&
+                    Boolean(item.result.plan || item.result.settingsPlan) &&
                     item.state === 'pending' &&
                     (!item.draftVersion || currentDraft(item));
                   const cardBadge: { label: string; tone: BadgeTone } | null =

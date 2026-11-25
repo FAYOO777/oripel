@@ -11,6 +11,7 @@ import {
 } from '../../packages/core/src/ai-discussion';
 import { compileDraft } from '../../packages/core/src/ai-plan';
 import { includesRequestUrl } from '../../packages/core/src/ai-request-urls';
+import { buildSettingsContext } from '../../packages/core/src/ai-settings';
 import { parsePreferences } from '../../packages/core/src/preferences';
 import { cases, probes } from './cases';
 
@@ -47,37 +48,39 @@ export interface EvaluateOptions {
   profiles?: readonly Variant[];
   caseIds?: readonly string[];
 }
-const data = {
-  navigation: parsePreferences(
-    JSON.stringify({
-      navigation: {
-        catalog: {
-          categories: [
-            { id: 'tools', name: '工具区', order: 0 },
-            { id: 'briefs', name: '简报区', order: 1 },
-          ],
-          sites: [
-            {
-              id: 'tools-paper',
-              name: '晨报',
-              category: 'tools',
-              url: 'https://tools-paper.example.invalid/',
-              order: 0,
-            },
-            {
-              id: 'briefs-paper',
-              name: '晨报',
-              category: 'briefs',
-              url: 'https://briefs-paper.example.invalid/',
-              order: 0,
-            },
-          ],
-        },
+const evaluatedPreferences = parsePreferences(
+  JSON.stringify({
+    navigation: {
+      catalog: {
+        categories: [
+          { id: 'tools', name: '工具区', order: 0 },
+          { id: 'briefs', name: '简报区', order: 1 },
+        ],
+        sites: [
+          {
+            id: 'tools-paper',
+            name: '晨报',
+            category: 'tools',
+            url: 'https://tools-paper.example.invalid/',
+            order: 0,
+          },
+          {
+            id: 'briefs-paper',
+            name: '晨报',
+            category: 'briefs',
+            url: 'https://briefs-paper.example.invalid/',
+            order: 0,
+          },
+        ],
       },
-    }),
-  ).navigation,
+    },
+  }),
+);
+const data = {
+  navigation: evaluatedPreferences.navigation,
   bookmarks: [],
   ready: true,
+  preferences: evaluatedPreferences,
 };
 const localKey = 'offline-evaluation-placeholder';
 const matches = (actual: AiIntent, expected: Partial<AiIntent>) =>
@@ -301,6 +304,7 @@ export async function evaluate(
               signal,
               planning.context(),
               catalog,
+              buildSettingsContext(data.preferences),
             );
             parsed = true;
             const checked = inspectDraft(reply, data, planning.urls);
@@ -324,7 +328,10 @@ export async function evaluate(
             covered =
               omitted === 0 &&
               (!turn.required || intents.length === turn.required.length);
-            valid = !turn.validate || turn.validate(intents);
+            valid =
+              (!turn.validate || turn.validate(intents)) &&
+              (!turn.validateSettings ||
+                turn.validateSettings(reply.draft?.settings));
             const localFeedback =
               checked.status === 'needs_info' ? checked.feedback : [];
             modelClarified = Boolean(

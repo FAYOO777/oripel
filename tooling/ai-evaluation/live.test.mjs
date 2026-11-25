@@ -151,3 +151,137 @@ test('userRequestUrls extracts CJK-adjacent bare domains without matching emails
     await server.close();
   }
 });
+
+test('ai-settings validates whitelist, builds privacy-safe context, previews diffs, and applies preserving v2 fields', async () => {
+  const server = await createServer({
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const {
+      parseAiSettingsPatch,
+      buildSettingsContext,
+      previewAiSettingsPlan,
+      applyAiSettingsPlan,
+    } = await server.ssrLoadModule('/packages/core/src/ai-settings.ts');
+    const { parseDiscussion } = await server.ssrLoadModule(
+      '/packages/core/src/ai-discussion.ts',
+    );
+    const { parsePreferences } = await server.ssrLoadModule(
+      '/packages/core/src/preferences.ts',
+    );
+
+    // Reject unknown/sensitive keys, empty object, invalid enums, control chars
+    assert.throws(() => parseAiSettingsPatch({ aiShareCatalog: true }));
+    assert.throws(() => parseAiSettingsPatch({}));
+    assert.throws(() => parseAiSettingsPatch({ themeMode: 'neon' }));
+    assert.throws(() =>
+      parseAiSettingsPatch({ greetingNickname: 'bad\u0007name' }),
+    );
+
+    const prefs = parsePreferences(
+      JSON.stringify({
+        schemaVersion: 2,
+        unknownFutureField: 'keep-me',
+        aiShareCatalog: true,
+        themeMode: 'dark',
+        engine: 'google',
+        enabledEngineIds: ['google'],
+        backgroundSettings: {
+          mode: 'wallpaper',
+          wallpaperId: 'wp-123',
+          color: '#151819',
+          wallpaperOverlay: 65,
+          wallpaperBlur: 8,
+        },
+        greetingSettings: {
+          enabled: false,
+          mode: 'daily',
+          customText: '旧文案',
+          nickname: '秘密昵称',
+          timeOfDayEnabled: true,
+        },
+      }),
+    );
+
+    // Context must exclude nickname, customText, aiShareCatalog
+    const ctx = buildSettingsContext(prefs);
+    assert.equal(ctx.includes('秘密昵称'), false);
+    assert.equal(ctx.includes('旧文案'), false);
+    assert.equal(ctx.includes('aiShareCatalog'), false);
+    assert.equal(JSON.parse(ctx).background, 'wallpaper');
+
+    // No-op throws
+    assert.throws(
+      () => previewAiSettingsPlan({ themeMode: 'dark' }, prefs),
+      /无需修改/,
+    );
+
+    // Diff + auto-enable engine + auto-custom greeting + solid preset keeping wallpaperId
+    const preview = previewAiSettingsPlan(
+      {
+        themeMode: 'light',
+        background: 'sand',
+        engine: 'bing',
+        greetingCustomText: '专注工作',
+      },
+      prefs,
+    );
+    assert.ok(preview.lines.some((l) => l.includes('深色 → 浅色')));
+    assert.ok(preview.lines.some((l) => l.includes('将同时启用 Bing')));
+
+    const updated = applyAiSettingsPlan(preview.plan, prefs);
+    assert.equal(updated.themeMode, 'light');
+    assert.equal(updated.engine, 'bing');
+    assert.equal(updated.enabledEngineIds.includes('bing'), true);
+    assert.equal(updated.backgroundSettings.mode, 'solid');
+    assert.equal(updated.backgroundSettings.wallpaperId, 'wp-123');
+    assert.equal(updated.backgroundSettings.wallpaperOverlay, 65);
+    assert.equal(updated.backgroundSettings.wallpaperBlur, 8);
+    assert.equal(updated.greetingSettings.mode, 'custom');
+    assert.equal(updated.greetingSettings.enabled, true);
+    assert.equal(updated.greetingSettings.customText, '专注工作');
+    assert.equal(updated.unknownFutureField, 'keep-me');
+    assert.equal(updated.aiShareCatalog, true);
+
+    // Stale baseline throws
+    assert.throws(
+      () => applyAiSettingsPlan(preview.plan, updated),
+      /已发生变化/,
+    );
+
+    // parseDiscussion allows omitting draft and query, and parses draft.settings
+    const minimal = parseDiscussion({ message: '你好' });
+    assert.equal(minimal.draft, null);
+    assert.equal(minimal.query, null);
+
+    const withEmptySettings = parseDiscussion({
+      message: 'ok',
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [],
+        settings: {},
+      },
+    });
+    assert.equal(withEmptySettings.draft?.settings, undefined);
+
+    const withSettings = parseDiscussion({
+      message: '已生成设置草案',
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [],
+        settings: { themeMode: 'light' },
+      },
+    });
+    assert.equal(withSettings.draft?.settings?.themeMode, 'light');
+    assert.equal(withSettings.query, null);
+  } finally {
+    await server.close();
+  }
+});

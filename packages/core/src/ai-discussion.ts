@@ -9,6 +9,12 @@ import {
   type AiPreview,
   type AiPreviewOptions,
 } from './ai';
+import {
+  AI_SETTINGS_SCHEMA,
+  parseAiSettingsPatch,
+  previewAiSettingsPlan,
+  type AiSettingsPatch,
+} from './ai-settings';
 import { favoriteCatalog } from './favorite-catalog';
 import {
   categorySites,
@@ -23,6 +29,7 @@ export interface Draft {
   missing: string[];
   unhandled: string[];
   steps: { key: string; dependsOn: string[]; intent: AiIntent }[];
+  settings?: AiSettingsPatch;
 }
 export interface Discussion {
   message: string;
@@ -34,7 +41,7 @@ export function discussionSchema() {
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['message', 'draft', 'query'],
+    required: ['message'],
     properties: {
       message: { type: 'string' },
       query: { anyOf: [{ type: 'null' }, AI_SCHEMA] },
@@ -66,6 +73,7 @@ export function discussionSchema() {
                   },
                 },
               },
+              settings: AI_SETTINGS_SCHEMA,
             },
           },
         ],
@@ -104,8 +112,8 @@ export function parseDiscussion(v: unknown): Discussion {
   if (r.draft !== null && r.draft !== undefined) {
     const d = object(
       r.draft,
-      ['status', 'missing', 'unhandled', 'steps'],
-      ['missing', 'unhandled', 'steps'],
+      ['status', 'missing', 'unhandled', 'steps', 'settings'],
+      ['missing', 'unhandled', 'steps', 'settings'],
     );
     const status =
       typeof d.status === 'string' ? d.status.trim() : String(d.status);
@@ -118,6 +126,21 @@ export function parseDiscussion(v: unknown): Discussion {
       rawSteps.length > 100
     )
       throw Error('草案过长或状态无效，请拆分讨论；原草案未更新。');
+    const rawSettings = d.settings;
+    const hasSettingsObject =
+      rawSettings !== undefined &&
+      rawSettings !== null &&
+      typeof rawSettings === 'object' &&
+      !Array.isArray(rawSettings) &&
+      Object.keys(rawSettings).length > 0;
+    const settings =
+      rawSettings === undefined ||
+      rawSettings === null ||
+      (typeof rawSettings === 'object' &&
+        !Array.isArray(rawSettings) &&
+        !hasSettingsObject)
+        ? undefined
+        : parseAiSettingsPatch(rawSettings);
     draft = {
       status: status as Draft['status'],
       missing: strings(d.missing),
@@ -132,6 +155,7 @@ export function parseDiscussion(v: unknown): Discussion {
           intent: parseAiIntent(s.intent),
         };
       }),
+      ...(settings ? { settings } : {}),
     };
   }
   const query =
@@ -296,10 +320,28 @@ export function inspectDraft(
         ...(sitePreview ? { sitePreview } : {}),
       };
     });
+    const settingsLines: string[] = [];
+    if (d.settings) {
+      if (d.steps.length > 0) {
+        const note = '同一草案同时包含设置调整和导航管理步骤，请分步确认。';
+        errors.push(note);
+        feedback.push(note);
+      } else if (data.preferences) {
+        try {
+          const sp = previewAiSettingsPlan(d.settings, data.preferences);
+          settingsLines.push(...sp.lines);
+        } catch (error) {
+          const note =
+            error instanceof Error ? error.message : '设置参数需要补充或核对。';
+          errors.push(note);
+          feedback.push(note);
+        }
+      }
+    }
     if (errors.length) status = 'needs_info';
     else if (
       d.status === 'complete' &&
-      d.steps.length &&
+      (d.steps.length || d.settings) &&
       !d.missing.length &&
       !d.unhandled.length
     )
@@ -307,7 +349,7 @@ export function inspectDraft(
     if (d.unhandled.length || d.missing.length) status = 'needs_info';
     lines.push(
       draftLabels[status],
-      `草案操作数量：${steps.length}`,
+      `草案操作数量：${steps.length || settingsLines.length}`,
       '草案预览 · 尚未执行；执行条件与界面确认另行检查',
       ...(steps.length > 5
         ? ['超过现有执行器 5 步能力，请通过对话拆分；不会执行部分步骤。']
@@ -318,6 +360,7 @@ export function inspectDraft(
       ...(d.unhandled.length
         ? [d.unhandled.map((s) => `未处理要求：${s}`).join('\n')]
         : []),
+      ...settingsLines,
       ...steps.map((s, i) =>
         [`步骤 ${i + 1}：${s.title}`, ...s.lines].join('\n'),
       ),
@@ -325,9 +368,10 @@ export function inspectDraft(
     return {
       preview: {
         kind: 'query',
-        title: 'Plan 草案 · 只读',
+        title:
+          d.settings && !steps.length ? '设置草案 · 只读' : 'Plan 草案 · 只读',
         lines,
-        total: steps.length,
+        total: steps.length || settingsLines.length,
         steps,
       },
       status,

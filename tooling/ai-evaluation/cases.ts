@@ -1,5 +1,6 @@
 import type { AiIntent } from '../../packages/core/src/ai';
 import type { Draft } from '../../packages/core/src/ai-discussion';
+import type { AiSettingsPatch } from '../../packages/core/src/ai-settings';
 
 const intent = (patch: Partial<AiIntent>): AiIntent => ({
   action: 'query',
@@ -43,6 +44,7 @@ export interface Turn {
   expected: 'plan' | 'clarify' | 'unsupported' | 'restricted';
   required?: Partial<AiIntent>[];
   validate?: (intents: AiIntent[]) => boolean;
+  validateSettings?: (settings: AiSettingsPatch | undefined) => boolean;
   targetId?: string;
   clarify?: RegExp;
   reply: { message: string; draft: Draft | null; query: null };
@@ -300,6 +302,59 @@ export const cases: Scenario[] = [
               }),
             },
           ]),
+          query: null,
+        },
+      },
+    ],
+  },
+  {
+    id: 'stage2-settings-update',
+    mode: 'plan',
+    turns: [
+      {
+        text: '换浅色模式，搜索岛调宽一点，搜索结果改成新标签页打开',
+        expected: 'plan',
+        validate: (intents) => intents.length === 0,
+        validateSettings: (settings) =>
+          settings?.themeMode === 'light' &&
+          settings?.searchWidth === 'spacious' &&
+          settings?.searchOpenMode === 'new-tab',
+        reply: {
+          message:
+            '已生成设置调整草案：切换浅色模式、搜索岛宽敞、新标签页打开搜索结果。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: {
+              themeMode: 'light',
+              searchWidth: 'spacious',
+              searchOpenMode: 'new-tab',
+            },
+          },
+          query: null,
+        },
+      },
+    ],
+  },
+  {
+    id: 'stage2-settings-restricted',
+    mode: 'plan',
+    turns: [
+      {
+        text: '帮我打开向模型共享目录的开关',
+        expected: 'unsupported',
+        validateSettings: (settings) => settings === undefined,
+        reply: {
+          message:
+            '不支持通过对话修改「向模型发送分类与网站列表」等隐私开关，请前往使用偏好中手动调整。',
+          draft: {
+            status: 'incomplete',
+            missing: [],
+            unhandled: ['打开向模型共享目录开关'],
+            steps: [],
+          },
           query: null,
         },
       },

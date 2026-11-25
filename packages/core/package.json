@@ -26,6 +26,7 @@
     "./ai-multi": "./src/ai-multi.ts",
     "./ai-discussion": "./src/ai-discussion.ts",
     "./ai-plan": "./src/ai-plan.ts",
+    "./ai-settings": "./src/ai-settings.ts",
     "./brand-match": "./src/brand-match.ts",
     "./identity": "./src/identity.ts",
     "./favicon": "./src/favicon.ts"
