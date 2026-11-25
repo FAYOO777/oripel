@@ -152,6 +152,194 @@ test('userRequestUrls extracts CJK-adjacent bare domains without matching emails
   }
 });
 
+test('Stage 3 compileDraft supports combined settings with single site, multi-step nav, and single bookmark', async () => {
+  const server = await createServer({
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const { compileDraft } = await server.ssrLoadModule(
+      '/packages/core/src/ai-plan.ts',
+    );
+    const { getAiMultiPlan } = await server.ssrLoadModule(
+      '/packages/core/src/ai-multi.ts',
+    );
+    const { applyAiSettingsPlan } = await server.ssrLoadModule(
+      '/packages/core/src/ai-settings.ts',
+    );
+    const { applyAiPlan } = await server.ssrLoadModule(
+      '/packages/core/src/ai.ts',
+    );
+    const { parsePreferences } = await server.ssrLoadModule(
+      '/packages/core/src/preferences.ts',
+    );
+    const { userRequestUrls } = await server.ssrLoadModule(
+      '/packages/core/src/ai-request-urls.ts',
+    );
+
+    const prefs = parsePreferences(
+      JSON.stringify({
+        schemaVersion: 2,
+        themeMode: 'dark',
+        navigation: {
+          catalog: {
+            categories: [{ id: 'tools', name: '工具区', order: 0 }],
+            sites: [],
+          },
+        },
+      }),
+    );
+    const data = {
+      navigation: prefs.navigation,
+      bookmarks: [
+        {
+          id: 'root',
+          kind: 'folder',
+          name: '',
+          children: [
+            {
+              id: 'bm-bar',
+              parentId: 'root',
+              kind: 'folder',
+              name: '书签栏',
+              children: [],
+            },
+          ],
+        },
+      ],
+      ready: true,
+      preferences: prefs,
+    };
+    const emptyIntent = {
+      action: 'create_site',
+      scope: 'sites',
+      target: '',
+      category: '工具区',
+      name: 'DeepSeek',
+      url: 'https://www.deepseek.com',
+      emptyOnly: false,
+    };
+
+    // 1. Settings + single site -> atomic combined preview
+    const singleCombined = compileDraft(
+      {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        settings: { themeMode: 'light', searchWidth: 'spacious' },
+        steps: [{ key: 's1', dependsOn: [], intent: emptyIntent }],
+      },
+      data,
+      userRequestUrls('换浅色模式，在工具区加 DeepSeek'),
+    );
+    assert.equal(singleCombined.kind, 'plan');
+    assert.equal(singleCombined.title, '组合调整（设置与导航）');
+    assert.ok(singleCombined.plan);
+    assert.ok(singleCombined.settingsPlan);
+    assert.equal(singleCombined.total, 3);
+
+    const nextNav = applyAiPlan(singleCombined.plan, prefs.navigation);
+    const nextPrefs = applyAiSettingsPlan(singleCombined.settingsPlan, {
+      ...prefs,
+      navigation: nextNav,
+    });
+    assert.equal(nextPrefs.themeMode, 'light');
+    assert.equal(nextPrefs.layout.searchWidth, 'spacious');
+    assert.equal(nextPrefs.navigation.catalog.sites.length, 1);
+
+    // 2. Settings + multi-step nav -> retains WeakMap multiPlan association
+    const multiCombined = compileDraft(
+      {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        settings: { themeMode: 'light' },
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: {
+              action: 'create_category',
+              scope: 'categories',
+              target: '',
+              category: '',
+              name: 'AI',
+              url: '',
+              emptyOnly: false,
+            },
+          },
+          {
+            key: 's2',
+            dependsOn: ['s1'],
+            intent: {
+              ...emptyIntent,
+              category: '@step:s1',
+            },
+          },
+        ],
+      },
+      data,
+      new Set(),
+    );
+    assert.equal(multiCombined.kind, 'multi');
+    assert.equal(multiCombined.title, '组合调整（设置与导航）');
+    assert.ok(multiCombined.settingsPlan);
+    assert.ok(getAiMultiPlan(multiCombined));
+
+    // 3. Settings + single bookmark
+    const bookmarkCombined = compileDraft(
+      {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        settings: { themeMode: 'light' },
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: {
+              action: 'create_bookmark',
+              scope: 'bookmarks',
+              target: '',
+              category: '书签栏',
+              name: 'DeepSeek',
+              url: 'https://www.deepseek.com',
+              emptyOnly: false,
+            },
+          },
+        ],
+      },
+      data,
+      userRequestUrls('换浅色模式并收藏 https://www.deepseek.com 到书签栏'),
+    );
+    assert.equal(bookmarkCombined.kind, 'plan');
+    assert.equal(bookmarkCombined.title, '组合调整（设置与书签）');
+    assert.ok(bookmarkCombined.plan?.bookmark);
+    assert.ok(bookmarkCombined.settingsPlan);
+
+    // 4. Rejects when settings is a no-op
+    assert.throws(
+      () =>
+        compileDraft(
+          {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            settings: { themeMode: 'dark' },
+            steps: [{ key: 's1', dependsOn: [], intent: emptyIntent }],
+          },
+          data,
+          new Set(),
+        ),
+      /无需修改/,
+    );
+  } finally {
+    await server.close();
+  }
+});
+
 test('ai-settings validates whitelist, builds privacy-safe context, previews diffs, and applies preserving v2 fields', async () => {
   const server = await createServer({
     configFile: false,

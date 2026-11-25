@@ -25,10 +25,7 @@ export function compileDraft(
     draft.unhandled.length
   )
     throw Error('草案尚未完整，请先补充缺失信息或未处理要求。');
-  if (draft.settings) {
-    if (draft.steps.length) {
-      throw Error('同一草案同时包含设置调整和导航管理步骤，请先分步确认。');
-    }
+  if (draft.settings && !draft.steps.length) {
     if (!data.preferences) {
       throw Error('当前无法读取设置上下文，请重试。');
     }
@@ -54,24 +51,50 @@ export function compileDraft(
     )
       throw Error('请在对话中提供或确认准确的书签网址，再生成最终计划。');
   }
+  const settingsPreview = draft.settings
+    ? (() => {
+        if (!data.preferences) {
+          throw Error('当前无法读取设置上下文，请重试。');
+        }
+        return previewAiSettingsPlan(draft.settings, data.preferences);
+      })()
+    : null;
   const previewOptions: AiPreviewOptions = { ...options, userUrls: urls };
-  if (draft.steps.length > 1)
-    return previewAiStructuredSteps(draft.steps, data, previewOptions);
-  const step = draft.steps[0]!;
-  if (
-    step.dependsOn.length ||
-    [step.intent.target, step.intent.category].some((s) => s.startsWith('@'))
-  )
-    throw Error('单步目标或依赖未明确，请补充准确对象。');
-  const preview = previewAiIntent(
-    step.intent,
-    data.navigation,
-    data.bookmarks,
-    data.ready,
-    {},
-    previewOptions,
-  );
-  if (preview.kind !== 'plan' || !preview.plan)
-    throw Error('此草案尚无可执行的业务修改，请继续讨论。');
-  return preview;
+  let navPreview: AiPreview;
+  if (draft.steps.length > 1) {
+    navPreview = previewAiStructuredSteps(draft.steps, data, previewOptions);
+  } else {
+    const step = draft.steps[0]!;
+    if (
+      step.dependsOn.length ||
+      [step.intent.target, step.intent.category].some((s) => s.startsWith('@'))
+    )
+      throw Error('单步目标或依赖未明确，请补充准确对象。');
+    navPreview = previewAiIntent(
+      step.intent,
+      data.navigation,
+      data.bookmarks,
+      data.ready,
+      {},
+      previewOptions,
+    );
+    if (navPreview.kind !== 'plan' || !navPreview.plan)
+      throw Error('此草案尚无可执行的业务修改，请继续讨论。');
+  }
+  if (!settingsPreview) return navPreview;
+  const hasBookmark = Boolean(navPreview.plan?.bookmark);
+  // Mutate in-place so WeakMap-keyed multi-step approvals remain associated with navPreview.
+  navPreview.settingsPlan = settingsPreview.plan;
+  navPreview.title = hasBookmark
+    ? '组合调整（设置与书签）'
+    : '组合调整（设置与导航）';
+  navPreview.lines = [
+    '设置调整：',
+    ...settingsPreview.lines,
+    hasBookmark ? '书签操作：' : '导航操作：',
+    ...navPreview.lines,
+  ];
+  navPreview.total =
+    settingsPreview.plan.changes.length + (navPreview.steps?.length ?? 1);
+  return navPreview;
 }

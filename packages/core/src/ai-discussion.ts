@@ -321,21 +321,15 @@ export function inspectDraft(
       };
     });
     const settingsLines: string[] = [];
-    if (d.settings) {
-      if (d.steps.length > 0) {
-        const note = '同一草案同时包含设置调整和导航管理步骤，请分步确认。';
+    if (d.settings && data.preferences) {
+      try {
+        const sp = previewAiSettingsPlan(d.settings, data.preferences);
+        settingsLines.push(...sp.lines);
+      } catch (error) {
+        const note =
+          error instanceof Error ? error.message : '设置参数需要补充或核对。';
         errors.push(note);
         feedback.push(note);
-      } else if (data.preferences) {
-        try {
-          const sp = previewAiSettingsPlan(d.settings, data.preferences);
-          settingsLines.push(...sp.lines);
-        } catch (error) {
-          const note =
-            error instanceof Error ? error.message : '设置参数需要补充或核对。';
-          errors.push(note);
-          feedback.push(note);
-        }
       }
     }
     if (errors.length) status = 'needs_info';
@@ -349,7 +343,7 @@ export function inspectDraft(
     if (d.unhandled.length || d.missing.length) status = 'needs_info';
     lines.push(
       draftLabels[status],
-      `草案操作数量：${steps.length || settingsLines.length}`,
+      `草案操作数量：${steps.length + settingsLines.length}`,
       '草案预览 · 尚未执行；执行条件与界面确认另行检查',
       ...(steps.length > 5
         ? ['超过现有执行器 5 步能力，请通过对话拆分；不会执行部分步骤。']
@@ -360,7 +354,12 @@ export function inspectDraft(
       ...(d.unhandled.length
         ? [d.unhandled.map((s) => `未处理要求：${s}`).join('\n')]
         : []),
-      ...settingsLines,
+      ...(settingsLines.length
+        ? steps.length
+          ? ['设置变更：', ...settingsLines]
+          : settingsLines
+        : []),
+      ...(steps.length && settingsLines.length ? ['导航／书签步骤：'] : []),
       ...steps.map((s, i) =>
         [`步骤 ${i + 1}：${s.title}`, ...s.lines].join('\n'),
       ),
@@ -369,9 +368,13 @@ export function inspectDraft(
       preview: {
         kind: 'query',
         title:
-          d.settings && !steps.length ? '设置草案 · 只读' : 'Plan 草案 · 只读',
+          d.settings && steps.length
+            ? '组合草案 · 只读'
+            : d.settings
+              ? '设置草案 · 只读'
+              : 'Plan 草案 · 只读',
         lines,
-        total: steps.length || settingsLines.length,
+        total: steps.length + settingsLines.length,
         steps,
       },
       status,

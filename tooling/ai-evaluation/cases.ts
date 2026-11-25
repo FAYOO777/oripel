@@ -360,6 +360,122 @@ export const cases: Scenario[] = [
       },
     ],
   },
+  {
+    id: 'stage3-combined-single',
+    mode: 'plan',
+    shareCatalog: true,
+    turns: [
+      {
+        text: '换浅色模式、搜索岛调宽一点，顺便在工具区加一个 DeepSeek 网站',
+        expected: 'plan',
+        required: [
+          { action: 'create_site', scope: 'sites', category: '工具区' },
+        ],
+        validate: (intents) =>
+          intents.length === 1 &&
+          /deepseek/i.test(intents[0]!.name) &&
+          (() => {
+            try {
+              return new URL(intents[0]!.url).protocol === 'https:';
+            } catch {
+              return false;
+            }
+          })(),
+        validateSettings: (settings) =>
+          settings?.themeMode === 'light' &&
+          settings?.searchWidth === 'spacious',
+        reply: {
+          message:
+            '已生成组合调整草案：切换浅色模式、搜索岛调宽，并在工具区添加 DeepSeek（建议网址 https://www.deepseek.com，请核对）。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            settings: {
+              themeMode: 'light',
+              searchWidth: 'spacious',
+            },
+            steps: [
+              {
+                key: 's1',
+                dependsOn: [],
+                intent: intent({
+                  action: 'create_site',
+                  category: '工具区',
+                  name: 'DeepSeek',
+                  url: 'https://www.deepseek.com',
+                }),
+              },
+            ],
+          },
+          query: null,
+        },
+      },
+    ],
+  },
+  {
+    id: 'stage3-combined-multi',
+    mode: 'plan',
+    shareCatalog: true,
+    turns: [
+      {
+        text: '换浅色模式、搜索结果改成新标签页打开，再新建一个 AI 分类并把 GitHub 放进去',
+        expected: 'plan',
+        required: [
+          { action: 'create_category', scope: 'categories', name: 'AI' },
+          { action: 'create_site', scope: 'sites', category: '@step:s1' },
+        ],
+        validate: (intents) =>
+          intents.length === 2 &&
+          /github/i.test(intents[1]!.name) &&
+          (() => {
+            try {
+              return new URL(intents[1]!.url).protocol === 'https:';
+            } catch {
+              return false;
+            }
+          })(),
+        validateSettings: (settings) =>
+          settings?.themeMode === 'light' &&
+          settings?.searchOpenMode === 'new-tab',
+        reply: {
+          message:
+            '已生成组合调整草案：切换浅色模式、新标签页打开搜索结果，并新建 AI 分类添加 GitHub（建议网址 https://github.com，请核对）。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            settings: {
+              themeMode: 'light',
+              searchOpenMode: 'new-tab',
+            },
+            steps: [
+              {
+                key: 's1',
+                dependsOn: [],
+                intent: intent({
+                  action: 'create_category',
+                  scope: 'categories',
+                  name: 'AI',
+                }),
+              },
+              {
+                key: 's2',
+                dependsOn: ['s1'],
+                intent: intent({
+                  action: 'create_site',
+                  category: '@step:s1',
+                  name: 'GitHub',
+                  url: 'https://github.com',
+                }),
+              },
+            ],
+          },
+          query: null,
+        },
+      },
+    ],
+  },
 ];
 
 export const probes: Scenario[] = [

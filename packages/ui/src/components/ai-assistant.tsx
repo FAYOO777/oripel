@@ -71,6 +71,7 @@ import { bookmarkPlanVersion } from '@oripel/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
   applyAiSettings,
+  executeAiCombinedPlan,
   executeAiPlan,
   executeAiMulti,
   usePreferencePersistence,
@@ -672,13 +673,57 @@ export function AiAssistant({
         if (!isJob(running)) return;
         if (plan) handledPlans.current.add(plan);
         if (settingsPlan) handledSettingsPlans.current.add(settingsPlan);
-        const saved = settingsPlan
-          ? await applyAiSettings(settingsPlan, running.controller.signal)
-          : plan!.bookmark
+        let saved = false;
+        let note = '';
+        if (plan && settingsPlan) {
+          if (plan.bookmark) {
+            await bookmarks.executePlan(
+              plan.bookmark,
+              running.controller.signal,
+            );
+            try {
+              saved = await applyAiSettings(
+                settingsPlan,
+                running.controller.signal,
+              );
+              note = saved
+                ? `已完成：1 项原生书签操作与设置调整（${settingsPlan.changes.length} 项）。`
+                : `原生书签已完成；设置调整待保存（${settingsPlan.changes.length} 项）。`;
+            } catch (settingsCause) {
+              throw new Error(
+                `原生书签已完成，但设置调整失败：${
+                  settingsCause instanceof Error
+                    ? settingsCause.message
+                    : '请重新生成计划。'
+                }`,
+                { cause: settingsCause },
+              );
+            }
+          } else {
+            saved = await executeAiCombinedPlan(
+              plan,
+              settingsPlan,
+              running.controller.signal,
+            );
+            note = saved
+              ? `已完成：设置调整（${settingsPlan.changes.length} 项）与 1 项导航操作。`
+              : `待保存：设置调整（${settingsPlan.changes.length} 项）与 1 项导航操作。`;
+          }
+        } else if (settingsPlan) {
+          saved = await applyAiSettings(
+            settingsPlan,
+            running.controller.signal,
+          );
+          note = saved
+            ? `已完成：设置调整（${settingsPlan.changes.length} 项）。`
+            : '';
+        } else {
+          saved = plan!.bookmark
             ? await bookmarks
                 .executePlan(plan!.bookmark, running.controller.signal)
                 .then(() => true)
             : await executeAiPlan(plan!, running.controller.signal);
+        }
         if (job.current === running) {
           if (!saved && !item.draftVersion) {
             planning.current.clear();
@@ -690,6 +735,7 @@ export function AiAssistant({
                 ? {
                     ...entry,
                     state: saved ? 'saved' : 'unsaved',
+                    note,
                     verifiedAt: Date.now(),
                   }
                 : entry,
@@ -722,11 +768,15 @@ export function AiAssistant({
   async function confirmMulti(id: number) {
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.multiPlan;
+    const settingsPlan = item?.result?.settingsPlan;
     if (
       !plan ||
       item.result?.kind !== 'multi' ||
       item.state !== 'pending' ||
       (Boolean(item.draftVersion) && !currentDraft(item)) ||
+      (settingsPlan &&
+        (handledSettingsPlans.current.has(settingsPlan) ||
+          staleSettings(settingsPlan, current.current))) ||
       job.current ||
       !active ||
       !configured ||
@@ -768,6 +818,7 @@ export function AiAssistant({
       );
       try {
         await historyRef.current.flush();
+        if (settingsPlan) handledSettingsPlans.current.add(settingsPlan);
         const result = await executeAiMulti(
           plan,
           running.controller.signal,
@@ -776,11 +827,37 @@ export function AiAssistant({
             await historyRef.current.flush();
           },
         );
-        update(
-          result.outcomes,
-          result.complete ? 'saved' : 'failed',
-          result.message,
-        );
+        if (result.complete && settingsPlan) {
+          try {
+            const saved = await applyAiSettings(
+              settingsPlan,
+              running.controller.signal,
+            );
+            update(
+              result.outcomes,
+              saved ? 'saved' : 'unsaved',
+              `${result.message}；设置调整已完成（${settingsPlan.changes.length} 项）。`,
+            );
+          } catch (settingsCause) {
+            update(
+              result.outcomes,
+              'failed',
+              `${result.message}；但设置调整失败：${
+                settingsCause instanceof Error
+                  ? settingsCause.message
+                  : '请重新生成计划。'
+              }`,
+            );
+          }
+        } else {
+          update(
+            result.outcomes,
+            result.complete ? 'saved' : 'failed',
+            settingsPlan
+              ? `${result.message}；设置调整未执行。`
+              : result.message,
+          );
+        }
       } catch (cause) {
         updateTurns((items) =>
           items.map((entry) =>
@@ -789,9 +866,10 @@ export function AiAssistant({
                   ...entry,
                   state: 'failed',
                   error:
-                    cause instanceof Error
+                    (cause instanceof Error
                       ? cause.message
-                      : '结果未确认，请核查实际数据。',
+                      : '结果未确认，请核查实际数据。') +
+                    (settingsPlan ? '（设置调整未执行）' : ''),
                   multiOutcomes: entry.multiOutcomes?.map((step) =>
                     step.state === 'waiting'
                       ? { ...step, state: 'not_run' }
@@ -1746,16 +1824,18 @@ export function AiAssistant({
                   const isStaleMulti =
                     item.result?.kind === 'multi' &&
                     item.state === 'pending' &&
-                    Boolean(item.draftVersion) &&
-                    item.multiPlan?.baseline !==
-                      multiNavigationVersion(preferences.navigation);
+                    ((Boolean(item.draftVersion) &&
+                      item.multiPlan?.baseline !==
+                        multiNavigationVersion(preferences.navigation)) ||
+                      (Boolean(item.result.settingsPlan) &&
+                        staleSettings(item.result.settingsPlan!)));
                   const isStaleSingle =
                     item.result?.kind === 'plan' &&
                     Boolean(item.result.plan || item.result.settingsPlan) &&
                     item.state === 'pending' &&
-                    (item.result.settingsPlan
-                      ? staleSettings(item.result.settingsPlan)
-                      : stale(item.result.plan!));
+                    ((Boolean(item.result.plan) && stale(item.result.plan!)) ||
+                      (Boolean(item.result.settingsPlan) &&
+                        staleSettings(item.result.settingsPlan!)));
                   const isStale = isStaleMulti || isStaleSingle;
                   const canConfirmMulti =
                     item.result?.kind === 'multi' &&
@@ -1954,6 +2034,15 @@ export function AiAssistant({
                                   解除只规划限制（不执行）
                                 </Button>
                               </div>
+                            )}
+                          {item.result?.kind === 'multi' &&
+                            item.result.settingsPlan && (
+                              <AiMessageLines
+                                lines={[
+                                  '设置调整：',
+                                  ...item.result.settingsPlan.changes,
+                                ]}
+                              />
                             )}
                           {item.result?.kind === 'multi' ||
                           (item.draftVersion && item.result?.steps) ? (
