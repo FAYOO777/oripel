@@ -11,7 +11,16 @@ import {
   type RefObject,
 } from 'react';
 import { motion, Reorder, useDragControls } from 'motion/react';
-import { Check, GripVertical, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  Check,
+  FolderOpen,
+  Globe,
+  GripVertical,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import {
   categorySites,
   mergeCategoryOrder,
@@ -225,19 +234,21 @@ export function WebsiteManagement({
       )}
     </div>
   );
-  const toggleSelection = (empty: boolean, current: boolean) => (
-    <Button
-      size="sm"
-      variant="outline"
-      disabled={empty && !current}
-      onClick={() => {
-        setError('');
-        setSelection(current ? null : []);
-      }}
-    >
-      {current ? '退出多选' : '多选'}
-    </Button>
-  );
+  const toggleSelection = (empty: boolean, current: boolean) => {
+    if (empty && !current) return null;
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setError('');
+          setSelection(current ? null : []);
+        }}
+      >
+        {current ? '退出多选' : '多选'}
+      </Button>
+    );
+  };
   const manageCategory = (id: string) => {
     setViewing(id);
     setTab('websites');
@@ -335,9 +346,13 @@ export function WebsiteManagement({
                       }
                     />
                   ) : (
-                    <p className="py-8 text-sm text-muted-foreground">
-                      还没有分类，新增分类后即可添加网站。
-                    </p>
+                    <div className="w-full max-w-[50rem] overflow-hidden rounded-xl border border-dashed border-border/70">
+                      <ManagementEmptyState
+                        icon={FolderOpen}
+                        title="还没有分类"
+                        description="新增分类后即可添加网站。"
+                      />
+                    </div>
                   )}
                 </motion.div>
               </ScrollArea>
@@ -1132,7 +1147,11 @@ function WebsiteOrder({
           setDraft(ids);
         }}
         aria-label="网站列表"
-        className="management-list"
+        className={
+          sites.length
+            ? 'management-list'
+            : 'm-0 w-full max-w-[50rem] list-none overflow-hidden rounded-xl border border-dashed border-border/70 p-0'
+        }
       >
         {ids.map((id, index) => {
           const site = sites.find((s) => s.id === id)!;
@@ -1160,8 +1179,12 @@ function WebsiteOrder({
           );
         })}
         {!sites.length && (
-          <li className="py-8 text-sm text-muted-foreground">
-            该分类还没有网站。
+          <li>
+            <ManagementEmptyState
+              icon={Globe}
+              title="该分类还没有网站"
+              description="点击右上角「新增网站」添加常用链接。"
+            />
           </li>
         )}
       </Reorder.Group>
@@ -1414,5 +1437,27 @@ function BatchConfirmation({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** Shared empty state block for category and website management lists. */
+function ManagementEmptyState({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: typeof Globe;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center">
+      <Icon
+        aria-hidden="true"
+        className="mb-0.5 size-5 text-muted-foreground/50"
+      />
+      <p className="text-sm font-medium text-foreground/85">{title}</p>
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </div>
   );
 }
