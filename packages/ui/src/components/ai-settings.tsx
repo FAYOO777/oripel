@@ -32,7 +32,7 @@ import {
 } from './dropdown-menu';
 import { Input } from './input';
 import { Label } from './label';
-import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import { Switch } from './switch';
 import {
   Dialog,
   DialogClose,
@@ -571,31 +571,6 @@ export function AiSettings({
               </dd>
             </div>
           </dl>
-          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4 border-t border-border">
-            <div className="min-w-0 space-y-0.5">
-              <p id="ai-default-mode-label" className="type-label">
-                新会话默认模式
-              </p>
-              <p className="type-meta text-muted-foreground">
-                Plan 对话用于多轮讨论和调整草案，独立于模型的深度思考设置。
-              </p>
-            </div>
-            <div className="w-full max-w-[14rem] shrink-0">
-              <ToggleGroup
-                type="single"
-                value={preferences.aiDefaultMode ?? 'plan'}
-                aria-labelledby="ai-default-mode-label"
-                className="appearance-segments"
-                onValueChange={(value) => {
-                  if (value === 'plan' || value === 'single')
-                    updatePreferences({ aiDefaultMode: value });
-                }}
-              >
-                <ToggleGroupItem value="plan">Plan 对话</ToggleGroupItem>
-                <ToggleGroupItem value="single">单次操作</ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-          </div>
         </div>
       </section>
       <section aria-labelledby="ai-privacy-title">
@@ -605,6 +580,28 @@ export function AiSettings({
           </h2>
         </div>
         <div className="settings-group">
+          <div className="settings-group-row flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-0.5">
+              <Label htmlFor="ai-share-catalog">向模型发送分类与网站列表</Label>
+              <p
+                id="ai-share-catalog-description"
+                className="type-meta text-muted-foreground"
+              >
+                默认关闭。开启后，对话时会向 DeepSeek
+                发送现有分类名称、网站名称与网址（受 4 KiB / 200
+                条上限保护），用于自动归类与查重；仍不发送原生书签全量树、API
+                Key、上传图片及备份数据。
+              </p>
+            </div>
+            <Switch
+              id="ai-share-catalog"
+              aria-describedby="ai-share-catalog-description"
+              checked={Boolean(preferences.aiShareCatalog)}
+              onCheckedChange={(aiShareCatalog) =>
+                updatePreferences({ aiShareCatalog })
+              }
+            />
+          </div>
           {history.enabled && (
             <div className="settings-group-row space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -688,10 +685,13 @@ export function AiSettings({
               <CollapsibleContent className="mt-3 space-y-2 border-t border-border/70 pt-3 type-meta text-muted-foreground">
                 <p>Key 不回填，也不进入备份、同步、日志或会话。</p>
                 <p>
-                  指代或补充时仅发送最多 4 KiB 的必要类型或待补充指令摘要。 Plan
                   对话使用最多 8 KiB
                   的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
-                  行），不发送完整历史或数据树。
+                  行），不发送完整历史或原生书签全量树。
+                </p>
+                <p>
+                  关闭「向模型发送分类与网站列表」时，不向模型发送本地分类与网站清单；开启后仅附带精简的分类名称、网站名称与网址（最多
+                  4 KiB 或 200 条），不含业务 ID、图标或上传图片。
                 </p>
               </CollapsibleContent>
             </Collapsible>

@@ -1,4 +1,3 @@
-import { aiLegacy } from './ai-ui-actions';
 import { expect, test, type Page } from '@playwright/test';
 import {
   parseAiIntent,
@@ -298,8 +297,21 @@ const completion = (value: AiIntent) => ({
           {
             type: 'function',
             function: {
-              name: 'interpret_navigation',
-              arguments: JSON.stringify(value),
+              name: 'discuss_navigation',
+              arguments: JSON.stringify(
+                value.action === 'query'
+                  ? { message: '已查询。', draft: null, query: value }
+                  : {
+                      message: '已生成操作草案。',
+                      draft: {
+                        status: 'complete',
+                        missing: [],
+                        unhandled: [],
+                        steps: [{ key: 's1', dependsOn: [], intent: value }],
+                      },
+                      query: null,
+                    },
+              ),
             },
           },
         ],
@@ -349,7 +361,6 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
     'data-morphing',
     'false',
   );
-  await aiLegacy(page);
   await page
     .getByLabel('管理请求', { exact: true })
     .fill(
@@ -402,7 +413,7 @@ for (const c of cases)
     if (c.patch.url)
       expect(request.messages.at(-1)?.content).toContain(c.patch.url);
     await page
-      .getByRole('button', { name: '确认执行' })
+      .getByRole('button', { name: '确认并执行' })
       .evaluate((b: HTMLButtonElement) => {
         b.click();
         b.click();
@@ -431,7 +442,7 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
     .getByLabel('管理请求')
     .fill(`再次处理指定的一条书签，网址为 ${cases[0]!.patch.url}`);
   await page.getByRole('button', { name: '发送请求' }).click();
-  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '确认并执行' })).toBeEnabled();
   await page.evaluate(() => {
     const f = (
       window as unknown as {
@@ -442,7 +453,7 @@ test('UI cancellation leaves native fixture untouched; events expire stale plan 
     f.emit();
   });
   await expect(page.getByLabel('Pel 结果').last()).toContainText('过期');
-  await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '确认并执行' })).toBeDisabled();
   expect((await state(page)).calls).toHaveLength(0);
 });
 
@@ -458,7 +469,7 @@ test('UI surfaces failed native writes and revoked permission without success fe
       }
     ).bookmarkTest.fail();
   });
-  await page.getByRole('button', { name: '确认执行' }).click();
+  await page.getByRole('button', { name: '确认并执行' }).click();
   await expect(page.getByLabel('Pel 结果').last()).toContainText('执行失败');
   await expect(page.getByRole('alert')).toContainText('API 写入失败');
   expect((await state(page)).tree).toEqual(before.tree);
@@ -466,7 +477,7 @@ test('UI surfaces failed native writes and revoked permission without success fe
     .getByLabel('管理请求')
     .fill(`再次处理指定的一条书签，网址为 ${cases[0]!.patch.url}`);
   await page.getByRole('button', { name: '发送请求' }).click();
-  await expect(page.getByRole('button', { name: '确认执行' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '确认并执行' })).toBeEnabled();
   await page.evaluate(() => {
     (
       window as unknown as {
@@ -474,7 +485,7 @@ test('UI surfaces failed native writes and revoked permission without success fe
       }
     ).bookmarkTest.revoke();
   });
-  await expect(page.getByRole('button', { name: '确认执行' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '确认并执行' })).toBeDisabled();
   expect((await state(page)).calls).toHaveLength(1);
 });
 
@@ -495,7 +506,7 @@ test('issued native write waits for verification; Escape and key changes cannot 
       return update(...args);
     };
   });
-  await page.getByRole('button', { name: '确认执行' }).click();
+  await page.getByRole('button', { name: '确认并执行' }).click();
   await expect(
     page.getByRole('button', { name: '正在核对书签结果' }),
   ).toBeDisabled();
@@ -569,7 +580,7 @@ for (const theme of ['dark', 'light'])
       ...cases[0]!.patch,
       url: `https://example.invalid/${'longpath'.repeat(80)}`,
     });
-    const confirm = page.getByRole('button', { name: '确认执行' });
+    const confirm = page.getByRole('button', { name: '确认并执行' });
     await confirm.scrollIntoViewIfNeeded();
     await confirm.focus();
     await page.keyboard.press('Tab');

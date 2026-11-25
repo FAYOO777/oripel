@@ -155,6 +155,11 @@ export function validatePreferences(
   );
   if (p.aiDefaultMode !== undefined)
     member(p.aiDefaultMode, ['plan', 'single']);
+  if (p.aiShareCatalog !== undefined)
+    requireValue(
+      typeof p.aiShareCatalog === 'boolean',
+      'Pel 目录共享设置无效。',
+    );
   if (p.searchOpenMode !== undefined)
     member(p.searchOpenMode, ['current', 'new-tab']);
   if (p.engineOrder !== undefined) {

@@ -15,18 +15,6 @@ export async function returnToSearch(page: Page) {
     await page.getByRole('button', { name: '搜索', exact: true }).click();
   }
 }
-export async function aiLegacy(page: Page) {
-  await page
-    .getByRole('button', { name: '更多 Pel 选项', exact: true })
-    .click();
-  const item = page.getByRole('menuitem', {
-    name: '切换到单次操作',
-    exact: true,
-  });
-  if ((await item.count()) && (await item.isEnabled())) await item.click();
-  else await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toBeHidden();
-}
 
 export async function openAiSettings(page: Page) {
   const shortcut = page.getByRole('button', {

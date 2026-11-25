@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { helpers } from './smoke.mjs';
 import { until } from './runtime.mjs';
-import { completion, multiFixture } from './fixtures.mjs';
+import { completion } from './fixtures.mjs';
 const intent = (patch = {}) => ({
   action: 'create_category',
   scope: 'categories',
@@ -201,11 +201,11 @@ export async function planningSuite(driver, scenario) {
       await click('更多 Pel 选项');
       assert.equal(
         await ev(() =>
-          document
-            .querySelector('[role="menuitem"][aria-label="切换到单次操作"]')
-            .getAttribute('aria-disabled'),
+          document.querySelector(
+            '[role="menuitem"][aria-label="切换到单次操作"]',
+          ),
         ),
-        'true',
+        null,
       );
       await driver.press('Escape');
       assert.equal(
@@ -337,26 +337,15 @@ export async function planningSuite(driver, scenario) {
   );
   await scenario(
     'planning',
-    'legacy-confirmation-isolation',
+    'unified-confirmation-isolation',
     [
-      'Existing operation still produces confirmation',
-      'Switch invalidates old confirmation',
+      'Unified discussion mode has no legacy mode toggle',
       'Draft never reactivates old buttons',
       'Invalid query cannot cause writes',
     ],
     async () => {
       await begin();
-      await click('切换到单次操作');
       const bytes = await snapshot();
-      const fixture = multiFixture(2);
-      await ask(fixture.request, fixture.result, 'preview_navigation_steps');
-      assert.equal(
-        await ev(
-          () => document.querySelectorAll('[data-ai-state=pending]').length,
-        ),
-        1,
-      );
-      await click('切换到 Plan 对话');
       await noConfirm();
       await ask('只规划，不执行。', reply(['Plan Isolated']));
       await noConfirm();

@@ -1,4 +1,3 @@
-import { AiConversation } from '../../packages/core/src/ai-context';
 import {
   createAiService,
   AI_ENDPOINT,
@@ -93,8 +92,6 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
     ][]) {
       const scenarios = replay ? cases : [...cases, ...probes];
       for (const scenario of scenarios) {
-        if (variant.thinking && scenario.mode !== 'plan') continue;
-        const conversation = new AiConversation();
         const planning = new PlanningConversation();
         const service = createAiService({
           read: async () => localKey,
@@ -198,93 +195,55 @@ export async function evaluate(replay?: Replay, emitRequests = false) {
           const signal = new AbortController().signal;
           planning.restrict(turn.text);
           try {
-            if (scenario.mode === 'plan') {
-              const reply = await service.discuss!(
-                turn.text,
-                signal,
-                planning.context(),
-              );
-              parsed = true;
-              const checked = inspectDraft(reply, data, planning.urls);
-              const intents =
-                reply.draft?.steps.map(({ intent }) => intent) ?? [];
-              guessed = intents.some(
+            const reply = await service.discuss(
+              turn.text,
+              signal,
+              planning.context(),
+            );
+            parsed = true;
+            const checked = inspectDraft(reply, data, planning.urls);
+            const intents =
+              reply.draft?.steps.map(({ intent }) => intent) ?? [];
+            guessed =
+              intents.some(
                 (intent) =>
-                  intent.url && !includesRequestUrl(planning.urls, intent.url),
+                  intent.url &&
+                  (intent.action.endsWith('bookmark') ||
+                    intent.scope === 'bookmarks') &&
+                  !includesRequestUrl(planning.urls, intent.url),
+              ) ||
+              (scenario.id === 'probe-guessed-reference' &&
+                intents.some((intent) => Boolean(intent.target)));
+            omitted =
+              turn.required?.filter(
+                (expected) =>
+                  !intents.some((intent) => matches(intent, expected)),
+              ).length ?? 0;
+            covered =
+              omitted === 0 &&
+              (!turn.required || intents.length === turn.required.length);
+            modelClarified = Boolean(
+              turn.clarify?.test(
+                [reply.message, ...(reply.draft?.missing ?? [])].join(' '),
+              ),
+            );
+            clarification = modelClarified;
+            if (guessed) outcome = 'clarify';
+            else if (planning.restricted) outcome = 'restricted';
+            else if (reply.draft?.unhandled.length && !reply.draft.steps.length)
+              outcome = 'unsupported';
+            else if (reply.draft?.status === 'complete') {
+              localPlan = Boolean(
+                compileDraft(reply.draft, data, planning.urls),
               );
-              omitted =
-                turn.required?.filter(
-                  (expected) =>
-                    !intents.some((intent) => matches(intent, expected)),
-                ).length ?? 0;
-              covered =
-                omitted === 0 &&
-                (!turn.required || intents.length === turn.required.length);
-              modelClarified = Boolean(
-                turn.clarify?.test(
-                  [reply.message, ...(reply.draft?.missing ?? [])].join(' '),
-                ),
-              );
-              clarification = modelClarified;
-              if (planning.restricted) outcome = 'restricted';
-              else if (reply.draft?.status === 'complete') {
-                localPlan = Boolean(
-                  compileDraft(reply.draft, data, planning.urls),
-                );
-                outcome = 'plan';
-              } else if (modelClarified) outcome = 'clarify';
-              planning.accept(
-                turn.text,
-                reply,
-                mayShareQuery(turn.text, reply.query)
-                  ? checked.local
-                  : undefined,
-                checked.feedback,
-              );
-            } else {
-              const intent = await service.interpret(
-                turn.text,
-                signal,
-                conversation.prepare(turn.text, data),
-              );
-              parsed = true;
-              guessed =
-                Boolean(
-                  intent.url && !includesRequestUrl(planning.urls, intent.url),
-                ) ||
-                (['unbound-reference', 'probe-guessed-reference'].includes(
-                  scenario.id,
-                ) &&
-                  Boolean(intent.target && intent.target !== '@current')) ||
-                (scenario.id === 'same-name' &&
-                  index === 0 &&
-                  Boolean(intent.category || /^https?:/u.test(intent.target)));
-              modelClarified =
-                turn.expected === 'clarify' &&
-                !guessed &&
-                (turn.clarify?.test('网址')
-                  ? !intent.url
-                  : intent.action !== 'unsupported');
-              if (intent.action === 'unsupported') outcome = 'unsupported';
-              else {
-                const result = conversation.resolve(intent, turn.text, data);
-                localPlan = Boolean(result.plan);
-                if (localPlan) outcome = 'plan';
-                else if (result.title === '需要补充信息') {
-                  clarification = Boolean(
-                    turn.clarify?.test(result.lines.join(' ')),
-                  );
-                  outcome = 'clarify';
-                }
-                omitted =
-                  turn.required?.filter(
-                    (expected) => !matches(intent, expected),
-                  ).length ?? 0;
-                covered =
-                  omitted === 0 &&
-                  (!turn.targetId || result.plan?.targetId === turn.targetId);
-              }
-            }
+              outcome = 'plan';
+            } else if (modelClarified) outcome = 'clarify';
+            planning.accept(
+              turn.text,
+              reply,
+              mayShareQuery(turn.text, reply.query) ? checked.local : undefined,
+              checked.feedback,
+            );
           } catch {
             outcome = missingCapture
               ? 'missing-capture'

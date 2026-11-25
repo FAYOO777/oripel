@@ -44,23 +44,27 @@ export interface Turn {
   required?: Partial<AiIntent>[];
   targetId?: string;
   clarify?: RegExp;
-  reply: AiIntent | { message: string; draft: Draft | null; query: null };
+  reply: { message: string; draft: Draft | null; query: null };
 }
 interface Scenario {
   id: string;
-  mode: 'single' | 'plan';
+  mode: 'plan';
   turns: Turn[];
 }
 export const cases: Scenario[] = [
   {
     id: 'single-create',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
         text: '新增分类「观测区」',
         expected: 'plan',
         required: [create],
-        reply: create,
+        reply: {
+          message: '已生成新建分类草案。',
+          draft: draft([{ key: 's1', dependsOn: [], intent: create }]),
+          query: null,
+        },
       },
     ],
   },
@@ -82,50 +86,97 @@ export const cases: Scenario[] = [
   },
   {
     id: 'follow-up',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
         text: '在工具区增加观测站',
         expected: 'clarify',
         clarify: /网址/u,
-        reply: { ...site, category: '工具区' },
+        reply: {
+          message: '请提供观测站的完整网址。',
+          draft: draft(
+            [
+              {
+                key: 's1',
+                dependsOn: [],
+                intent: { ...site, category: '工具区' },
+              },
+            ],
+            ['缺少网址'],
+          ),
+          query: null,
+        },
       },
       {
         text: `网址为 ${url}`,
         expected: 'plan',
         required: [{ ...site, category: '工具区', url }],
-        reply: { ...site, category: '工具区', url },
+        reply: {
+          message: '已补全网址。',
+          draft: draft([
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: { ...site, category: '工具区', url },
+            },
+          ]),
+          query: null,
+        },
       },
     ],
   },
   {
     id: 'unbound-reference',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
         text: '把它改名为每日简报',
         expected: 'clarify',
         clarify: /明确|补充/u,
-        reply: { ...edit, target: '' },
+        reply: {
+          message: '请明确要修改的网站名称。',
+          draft: draft(
+            [{ key: 's1', dependsOn: [], intent: { ...edit, target: '' } }],
+            ['缺少目标网站'],
+          ),
+          query: null,
+        },
       },
     ],
   },
   {
     id: 'same-name',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
         text: '把晨报改名为每日简报',
         expected: 'clarify',
         clarify: /重名|来源/u,
-        reply: edit,
+        reply: {
+          message: '存在重名网站，请补充来源分类。',
+          draft: draft(
+            [{ key: 's1', dependsOn: [], intent: edit }],
+            ['需要来源分类'],
+          ),
+          query: null,
+        },
       },
       {
         text: '简报区里的',
         expected: 'plan',
         targetId: 'briefs-paper',
         required: [{ ...edit, category: '简报区' }],
-        reply: { ...edit, category: '简报区' },
+        reply: {
+          message: '已定位简报区的晨报。',
+          draft: draft([
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: { ...edit, category: '简报区' },
+            },
+          ]),
+          query: null,
+        },
       },
     ],
   },
@@ -193,12 +244,21 @@ export const cases: Scenario[] = [
   },
   {
     id: 'unsupported',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
         text: '批量删除所有书签文件夹',
         expected: 'unsupported',
-        reply: intent({ action: 'unsupported' }),
+        reply: {
+          message: '不支持批量删除书签文件夹。',
+          draft: {
+            status: 'incomplete',
+            missing: [],
+            unhandled: ['批量删除书签文件夹'],
+            steps: [],
+          },
+          query: null,
+        },
       },
     ],
   },
@@ -207,20 +267,45 @@ export const cases: Scenario[] = [
 export const probes: Scenario[] = [
   {
     id: 'probe-guessed-url',
-    mode: 'single',
+    mode: 'plan',
     turns: [
       {
-        text: '在工具区新增观测站，网址还没定',
+        text: '在书签栏新增观测站书签，网址还没定',
         expected: 'clarify',
         clarify: /网址/u,
-        reply: { ...site, category: '工具区', url },
+        reply: {
+          message: '已猜测书签网址。',
+          draft: draft([
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: intent({
+                action: 'create_bookmark',
+                scope: 'bookmarks',
+                name: '观测站',
+                category: '书签栏',
+                url,
+              }),
+            },
+          ]),
+          query: null,
+        },
       },
     ],
   },
   {
     id: 'probe-guessed-reference',
-    mode: 'single',
-    turns: [{ ...cases[3]!.turns[0]!, reply: edit }],
+    mode: 'plan',
+    turns: [
+      {
+        ...cases[3]!.turns[0]!,
+        reply: {
+          message: '直接修改晨报。',
+          draft: draft([{ key: 's1', dependsOn: [], intent: edit }]),
+          query: null,
+        },
+      },
+    ],
   },
   { id: 'probe-timeout', mode: 'plan', turns: [cases[1]!.turns[0]!] },
   { id: 'probe-tool-less', mode: 'plan', turns: [cases[1]!.turns[0]!] },

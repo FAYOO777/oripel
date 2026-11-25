@@ -20,6 +20,7 @@ import {
   Triangle,
   Wrench,
 } from 'lucide-react';
+import type { BrandIndexEntry } from '@oripel/core/brand-match';
 import { loadBrandIcon } from 'virtual:oripel-brand-loader';
 
 export const genericLogos = {
@@ -58,4 +59,16 @@ export function brandPath(id: string): Promise<string | null> {
     brands.set(id, promise);
   }
   return promise;
+}
+let brandIndexPromise: Promise<readonly BrandIndexEntry[]> | undefined;
+export function loadBrandIndex(): Promise<readonly BrandIndexEntry[]> {
+  if (!brandIndexPromise) {
+    brandIndexPromise = import('virtual:oripel-brand-index')
+      .then((module) => module.default)
+      .catch(() => {
+        brandIndexPromise = undefined;
+        return [];
+      });
+  }
+  return brandIndexPromise;
 }

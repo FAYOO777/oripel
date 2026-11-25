@@ -162,21 +162,38 @@ test('discussion transport sends only current task summary and uses separate rea
   }
 });
 
-test('draft URL provenance cannot be invented, and local query context is limited to ten rows', () => {
+test('bookmark URL provenance cannot be invented, site URLs are suggested/normalized, and local query context is limited to ten rows', () => {
   const r = response(1);
   r.draft.steps[0]!.intent = {
     ...intent('Site'),
-    action: 'create_site',
-    scope: 'sites',
+    action: 'create_bookmark',
+    scope: 'bookmarks',
     category: 'Unresolved',
     url: 'https://invented.invalid',
   } as never;
   expect(inspectDraft(r, data(), new Set()).preview.lines.join()).toContain(
     '未在当前任务',
   );
+  const siteReply = response(1);
+  siteReply.draft.steps[0]!.intent = {
+    ...intent('DeepSeek'),
+    action: 'create_site',
+    scope: 'sites',
+    category: '开发',
+    url: 'https://chat.deepseek.com',
+  } as never;
+  const siteData = data();
+  siteData.navigation.catalog!.categories.push({
+    id: 'dev',
+    name: '开发',
+    order: 0,
+  });
+  const inspected = inspectDraft(siteReply, siteData, new Set());
+  expect(inspected.preview.steps![0]!.sitePreview?.suggestedUrl).toBe(true);
   const c = new PlanningConversation();
-  c.restrict('网址为 https://example.com。');
+  c.restrict('网址为 https://example.com，以及 deepseek.com。');
   expect(c.urls.has('https://example.com/')).toBe(true);
+  expect(c.urls.has('https://deepseek.com/')).toBe(true);
   const d = data();
   d.navigation.catalog!.categories = Array.from({ length: 20 }, (_, i) => ({
     id: String(i),

@@ -137,7 +137,25 @@ test('ambiguous, missing, conflicting targets and invented URLs remain blocked',
   const conflict = draft();
   conflict.steps[2]!.intent.target = 'DeepSeek';
   expect(() => compile(conflict)).toThrow();
-  const url = {
+  const bookmarkUrl = {
+    ...draft(),
+    steps: [
+      {
+        key: 's1',
+        dependsOn: [],
+        intent: intent({
+          action: 'create_bookmark',
+          scope: 'bookmarks',
+          target: '',
+          category: '工作',
+          name: 'BM',
+          url: 'https://new.example.com',
+        }),
+      },
+    ],
+  };
+  expect(() => compile(bookmarkUrl)).toThrow('网址');
+  const siteUrl = {
     ...draft(),
     steps: [
       {
@@ -153,11 +171,16 @@ test('ambiguous, missing, conflicting targets and invented URLs remain blocked',
       },
     ],
   };
-  expect(() => compile(url)).toThrow('网址');
-  expect(
-    compileDraft(url, data(), new Set(['https://new.example.com/'])).plan!
-      .targetId,
-  ).toBe('site0');
+  const suggested = compile(siteUrl);
+  expect(suggested.plan!.targetId).toBe('site0');
+  expect(suggested.sitePreview?.suggestedUrl).toBe(true);
+  const userProvided = compileDraft(
+    siteUrl,
+    data(),
+    new Set(['https://new.example.com/']),
+  );
+  expect(userProvided.plan!.targetId).toBe('site0');
+  expect(userProvided.sitePreview?.suggestedUrl).toBe(false);
 });
 test('all existing single operations compile through their existing local validators', () => {
   for (const i of [

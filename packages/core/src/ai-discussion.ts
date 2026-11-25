@@ -1,12 +1,20 @@
-import { userRequestUrls } from './ai-request-urls';
+import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
 import {
   AI_SCHEMA,
+  AI_CATALOG_CONTEXT_BYTES,
   parseAiIntent,
   previewAiIntent,
   applyAiPlan,
   type AiIntent,
   type AiPreview,
+  type AiPreviewOptions,
 } from './ai';
+import { favoriteCatalog } from './favorite-catalog';
+import {
+  categorySites,
+  orderedCategories,
+  type NavigationPreferences,
+} from './navigation';
 import type { AiContextData } from './ai-context';
 import type { HistoryEntry } from './ai-history';
 export const DISCUSSION_BYTES = 8192;
@@ -65,13 +73,17 @@ export function discussionSchema() {
     },
   };
 }
-const object = (v: unknown, keys: string[]) => {
+const object = (
+  v: unknown,
+  keys: string[],
+  optional: readonly string[] = [],
+) => {
   if (
     !v ||
     typeof v !== 'object' ||
     Array.isArray(v) ||
-    Object.keys(v).length !== keys.length ||
-    keys.some((k) => !Object.hasOwn(v, k))
+    Object.keys(v).some((k) => !keys.includes(k)) ||
+    keys.some((k) => !optional.includes(k) && !Object.hasOwn(v, k))
   )
     throw Error('对话结构不符合要求，原草案未更新。');
   return v as Record<string, unknown>;
@@ -82,38 +94,48 @@ const string = (v: unknown) => {
   return v;
 };
 const strings = (v: unknown) => {
+  if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.length > 100) throw Error('对话列表无效或过长。');
-  return v.map(string);
+  return v.map((item) => string(item).trim());
 };
 export function parseDiscussion(v: unknown): Discussion {
-  const r = object(v, ['message', 'draft', 'query']);
+  const r = object(v, ['message', 'draft', 'query'], ['draft', 'query']);
   let draft: Draft | null = null;
-  if (r.draft !== null) {
-    const d = object(r.draft, ['status', 'missing', 'unhandled', 'steps']);
+  if (r.draft !== null && r.draft !== undefined) {
+    const d = object(
+      r.draft,
+      ['status', 'missing', 'unhandled', 'steps'],
+      ['missing', 'unhandled', 'steps'],
+    );
+    const status =
+      typeof d.status === 'string' ? d.status.trim() : String(d.status);
+    const rawSteps = d.steps === undefined || d.steps === null ? [] : d.steps;
     if (
       !['suggestion', 'incomplete', 'needs_info', 'complete'].includes(
-        String(d.status),
+        status,
       ) ||
-      !Array.isArray(d.steps) ||
-      d.steps.length > 100
+      !Array.isArray(rawSteps) ||
+      rawSteps.length > 100
     )
       throw Error('草案过长或状态无效，请拆分讨论；原草案未更新。');
     draft = {
-      status: d.status as Draft['status'],
+      status: status as Draft['status'],
       missing: strings(d.missing),
       unhandled: strings(d.unhandled),
-      steps: d.steps.map((v, i) => {
-        const s = object(v, ['key', 'dependsOn', 'intent']);
-        if (s.key !== `s${i + 1}`) throw Error('草案步骤编号无效。');
+      steps: rawSteps.map((v, i) => {
+        const s = object(v, ['key', 'dependsOn', 'intent'], ['dependsOn']);
+        const key = typeof s.key === 'string' ? s.key.trim() : '';
+        if (key !== `s${i + 1}`) throw Error('草案步骤编号无效。');
         return {
-          key: String(s.key),
+          key,
           dependsOn: strings(s.dependsOn),
           intent: parseAiIntent(s.intent),
         };
       }),
     };
   }
-  const query = r.query === null ? null : parseAiIntent(r.query);
+  const query =
+    r.query === null || r.query === undefined ? null : parseAiIntent(r.query);
   if (query && query.action !== 'query')
     throw Error('对话查询不能包含写入指令。');
   return { message: string(r.message), draft, query };
@@ -145,6 +167,7 @@ export function inspectDraft(
   reply: Discussion,
   data: AiContextData,
   userUrls?: ReadonlySet<string>,
+  options: AiPreviewOptions = {},
 ): {
   preview: AiPreview;
   status: keyof typeof draftLabels;
@@ -196,6 +219,7 @@ export function inspectDraft(
           : []),
         `依赖：${step.dependsOn.join('、') || '无'}`,
       ];
+      let sitePreview: AiPreview['sitePreview'];
       try {
         if (
           step.dependsOn.some(
@@ -204,8 +228,16 @@ export function inspectDraft(
         )
           throw Error('依赖存在循环、向后引用或未知步骤。');
         const intent = { ...step.intent };
-        if (intent.url && userUrls && !userUrls.has(new URL(intent.url).href))
-          throw Error('新网址未在当前任务的用户输入中提供，请补充或确认网址。');
+        if (
+          intent.url &&
+          userUrls &&
+          (intent.action.endsWith('bookmark') ||
+            intent.scope === 'bookmarks') &&
+          !includesRequestUrl(userUrls, intent.url)
+        )
+          throw Error(
+            '新书签网址未在当前任务的用户输入中提供，请补充或确认网址。',
+          );
         const bindings: { targetId?: string; categoryId?: string } = {};
         for (const field of ['target', 'category'] as const) {
           const value = intent[field];
@@ -240,8 +272,10 @@ export function inspectDraft(
           data.bookmarks,
           data.ready,
           bindings,
+          { ...options, ...(userUrls ? { userUrls } : {}) },
         );
         details.push(...p.lines);
+        sitePreview = p.sitePreview;
         if (!p.plan) throw Error('此项尚无可验证的业务修改。');
         if (p.plan.bookmark && d.steps.length > 1)
           throw Error('多步骤原生书签草案仅供讨论，请拆分为单步。');
@@ -259,6 +293,7 @@ export function inspectDraft(
         title: `${step.intent.name || step.intent.target || '待补充目标'}`,
         dependsOn: step.dependsOn,
         lines: details,
+        ...(sitePreview ? { sitePreview } : {}),
       };
     });
     if (errors.length) status = 'needs_info';
@@ -423,4 +458,97 @@ export function mayShareQuery(text: string, query: AiIntent | null): boolean {
     (query.category && text.includes(query.category)) ||
     (!query.target && !query.category && /所有|全部|有哪些|列出/u.test(text)),
   );
+}
+
+const CATALOG_MAX_SITES = 200;
+
+export function buildCatalogContext(navigation: NavigationPreferences): {
+  json: string;
+  truncated: boolean;
+  totalSites: number;
+  includedSites: number;
+} {
+  const catalog = favoriteCatalog(navigation);
+  const categories = orderedCategories(
+    navigation.categoryOrder,
+    catalog.categories,
+  );
+  const categoryNames = categories.map((c) => c.name);
+  const allSites = categories.flatMap((c) =>
+    categorySites(c.id, navigation.siteOrder[c.id], catalog.sites).map((s) => ({
+      name: s.name,
+      url: s.url,
+      category: c.name,
+    })),
+  );
+  const encoder = new TextEncoder();
+  const serialize = (
+    cats: string[],
+    sites: { name: string; url: string; category: string }[],
+    truncated: boolean,
+  ) =>
+    JSON.stringify({
+      categories: cats,
+      sites,
+      ...(truncated
+        ? {
+            truncated: true,
+            totalSites: allSites.length,
+            includedSites: sites.length,
+          }
+        : {}),
+    });
+
+  const baseCats = categoryNames.slice(0, 100);
+  if (allSites.length <= CATALOG_MAX_SITES && categoryNames.length <= 100) {
+    const full = serialize(baseCats, allSites, false);
+    if (encoder.encode(full).length <= AI_CATALOG_CONTEXT_BYTES)
+      return {
+        json: full,
+        truncated: false,
+        totalSites: allSites.length,
+        includedSites: allSites.length,
+      };
+  }
+
+  const included: { name: string; url: string; category: string }[] = [];
+  const cap = Math.min(allSites.length, CATALOG_MAX_SITES);
+  for (let i = 0; i < cap; i++) {
+    const candidate = [...included, allSites[i]!];
+    if (
+      encoder.encode(serialize(baseCats, candidate, true)).length >
+      AI_CATALOG_CONTEXT_BYTES
+    )
+      break;
+    included.push(allSites[i]!);
+  }
+  const catsToUse =
+    encoder.encode(serialize(baseCats, included, true)).length <=
+    AI_CATALOG_CONTEXT_BYTES
+      ? baseCats
+      : [];
+  if (!catsToUse.length) {
+    const fittingCats: string[] = [];
+    for (const c of baseCats) {
+      const next = [...fittingCats, c];
+      if (
+        encoder.encode(serialize(next, [], true)).length >
+        AI_CATALOG_CONTEXT_BYTES
+      )
+        break;
+      fittingCats.push(c);
+    }
+    return {
+      json: serialize(fittingCats, [], true),
+      truncated: true,
+      totalSites: allSites.length,
+      includedSites: 0,
+    };
+  }
+  return {
+    json: serialize(catsToUse, included, true),
+    truncated: true,
+    totalSites: allSites.length,
+    includedSites: included.length,
+  };
 }

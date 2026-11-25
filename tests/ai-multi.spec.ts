@@ -6,9 +6,7 @@ import {
 } from '../packages/core/src/ai-context';
 import { previewAiMulti } from '../packages/core/src/ai-multi';
 import {
-  createAiService,
   parseAiMultiIntent,
-  isMultiStepRequest,
   type AiIntent,
   type AiMultiIntent,
 } from '../packages/core/src/ai';
@@ -294,99 +292,6 @@ test('multi can use a validated active reference without changing it or inheriti
       d,
     ).plan!.targetId,
   ).toBe('ds');
-});
-test('multi API uses one separate tool, a bounded context and never accepts a single-step response', async () => {
-  const old = globalThis.fetch;
-  const s = createAiService({
-    read: async () => 'fake-only-key',
-    save: async () => {},
-    remove: async () => {},
-    subscribe: () => () => {},
-  });
-  let calls = 0;
-  globalThis.fetch = async (_url, options) => {
-    calls++;
-    const body = JSON.parse(String(options!.body));
-    expect(body.tool_choice.function.name).toBe('preview_navigation_steps');
-    expect(body.tools).toHaveLength(1);
-    expect(body.messages).toHaveLength(2);
-    return new Response(
-      JSON.stringify({
-        choices: [
-          {
-            finish_reason: 'tool_calls',
-            message: {
-              tool_calls: [
-                {
-                  type: 'function',
-                  function: {
-                    name: 'preview_navigation_steps',
-                    arguments: JSON.stringify(multi()),
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      }),
-    );
-  };
-  try {
-    expect(
-      await s.previewSteps!(request, new AbortController().signal),
-    ).toEqual(multi());
-    await expect(
-      s.interpret(request, new AbortController().signal),
-    ).rejects.toThrow('多');
-    expect(calls).toBe(1);
-    globalThis.fetch = async () =>
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              finish_reason: 'tool_calls',
-              message: {
-                tool_calls: [
-                  {
-                    type: 'function',
-                    function: {
-                      name: 'interpret_navigation',
-                      arguments: JSON.stringify(
-                        intent({
-                          action: 'create_category',
-                          scope: 'categories',
-                          target: '',
-                          category: '',
-                          name: 'Wrong',
-                        }),
-                      ),
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-      );
-    await expect(
-      s.previewSteps!(request, new AbortController().signal),
-    ).rejects.toThrow('多步骤结果');
-  } finally {
-    globalThis.fetch = old;
-  }
-  expect(
-    isMultiStepRequest(
-      '将 GitHub 改名为 GitHub 工作台，网址改成 https://github.com/new',
-    ),
-  ).toBe(false);
-  expect(isMultiStepRequest(request)).toBe(true);
-  expect(isMultiStepRequest('修改 GitHub 的名称和网址')).toBe(false);
-  expect(
-    isMultiStepRequest(
-      '将 GitHub 名称改为工作台和网址改为 https://github.com/new',
-    ),
-  ).toBe(false);
-  expect(isMultiStepRequest('把 DeepSeek 和 ChatGPT 改为新名称')).toBe(true);
 });
 
 test('multi validates five steps including created-site references and rejects temporary type confusion', () => {

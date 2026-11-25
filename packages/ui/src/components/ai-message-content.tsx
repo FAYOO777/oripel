@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import type { AiSitePreview } from '@oripel/core/ai';
 import { Button } from './button';
+import { WebsiteIcon } from './website-icon';
 import {
   Collapsible,
   CollapsibleContent,
@@ -11,9 +13,11 @@ import {
 export function AiMessageLines({
   lines,
   fields = false,
+  sitePreview,
 }: {
   lines: string[];
   fields?: boolean;
+  sitePreview?: AiSitePreview | undefined;
 }) {
   return (
     <div
@@ -23,25 +27,56 @@ export function AiMessageLines({
     >
       {lines.map((line, index) => {
         const match = fields && line.match(/^([^：\n]{1,16})：(.*)$/u);
-        return match ? (
+        if (!match)
+          return (
+            <p
+              key={index}
+              className="whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {line}
+            </p>
+          );
+        const label = match[1]!;
+        const value = match[2]!;
+        const isUrl = label === '网址' && /^https?:\/\//iu.test(value);
+        return (
           <dl
             key={index}
             className="grid grid-cols-1 gap-x-3 gap-y-0.5 @[22rem]/fields:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]"
           >
             <dt className="type-meta leading-[1.5714285714] text-muted-foreground">
-              {match[1]}：
+              {label}：
             </dt>
             <dd className="min-w-0 type-body whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {match[2]}
+              {label === '网站名称' && sitePreview ? (
+                <span className="inline-flex items-center gap-2">
+                  <WebsiteIcon
+                    site={{ name: sitePreview.name, logo: sitePreview.logo }}
+                    className="size-4 shrink-0 text-foreground"
+                  />
+                  <span>{value}</span>
+                </span>
+              ) : isUrl ? (
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <a
+                    href={value}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    {value}
+                  </a>
+                  {sitePreview?.suggestedUrl && (
+                    <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
+                      Pel 建议网址 · 请核对
+                    </span>
+                  )}
+                </span>
+              ) : (
+                value
+              )}
             </dd>
           </dl>
-        ) : (
-          <p
-            key={index}
-            className="whitespace-pre-wrap [overflow-wrap:anywhere]"
-          >
-            {line}
-          </p>
         );
       })}
     </div>

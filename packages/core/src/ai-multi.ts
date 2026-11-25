@@ -11,6 +11,7 @@ import {
   type AiIntent,
   type AiMultiIntent,
   type AiPreview,
+  type AiPreviewOptions,
 } from './ai';
 import { favoriteCatalog } from './favorite-catalog';
 import type { AiContextData, AiConversation } from './ai-context';
@@ -124,6 +125,7 @@ export function materializeAiMultiStep(
     ...(template.targetId ? { targetId: id(template.targetId) } : {}),
     ...(template.categoryId ? { categoryId: id(template.categoryId) } : {}),
     ...(template.createdId ? { createdId: crypto.randomUUID() } : {}),
+    ...(template.logo ? { logo: template.logo } : {}),
   };
 }
 
@@ -217,14 +219,22 @@ export function previewAiMulti(
 export function previewAiStructuredSteps(
   raw: unknown,
   data: AiContextData,
+  options: AiPreviewOptions = {},
 ): AiPreview {
-  return compileSteps(parseAiExecutionSteps(raw), data);
+  return compileSteps(
+    parseAiExecutionSteps(raw),
+    data,
+    undefined,
+    undefined,
+    options,
+  );
 }
 function compileSteps(
   steps: Omit<AiMultiIntent['steps'][number], 'source'>[],
   data: AiContextData,
   context?: AiConversation,
   text?: string,
+  options: AiPreviewOptions = {},
 ): AiPreview {
   let virtual = structuredClone(data.navigation);
   const outputs = new Map<
@@ -313,7 +323,7 @@ function compileSteps(
         );
       if (kind === 'sites') touchedSites.add(n.id);
     }
-    const preview = previewAiIntent(i, virtual, [], false, bindings);
+    const preview = previewAiIntent(i, virtual, [], false, bindings, options);
     const plan = preview.plan;
     if (!plan || plan.bookmark) throw new Error('多步骤计划包含不支持的操作。');
     compiled.push(
@@ -353,6 +363,7 @@ function compileSteps(
           .map((s) => `临时引用：${s}（仅计划内引用，实际绑定以执行结果为准）`),
       ],
       dependsOn: [...deps].sort(),
+      ...(preview.sitePreview ? { sitePreview: preview.sitePreview } : {}),
     });
   }
   // Known explicit website mentions must not be silently omitted by the model.

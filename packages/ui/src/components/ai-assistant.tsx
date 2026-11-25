@@ -4,30 +4,31 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
 } from './dropdown-menu';
 import { compileDraft } from '@oripel/core/ai-plan';
 import {
   PlanningConversation,
+  buildCatalogContext,
   inspectDraft,
   mayShareQuery,
   draftLabels,
   type Draft,
 } from '@oripel/core/ai-discussion';
+import type { BrandIndexEntry } from '@oripel/core/brand-match';
 import type { HistoryEntry } from '@oripel/core/ai-history';
 import {
   AI_HISTORY_EXECUTION_LOCK,
   type useAiHistory,
 } from '../lib/use-ai-history';
-import { AiConversation, type AiContextData } from '@oripel/core/ai-context';
+import type { AiContextData } from '@oripel/core/ai-context';
 import {
-  previewAiMulti,
   getAiMultiPlan,
   multiStepLabel,
   multiNavigationVersion,
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
 } from '@oripel/core/ai-multi';
+import { loadBrandIndex } from '../lib/website-logos';
 import {
   useCallback,
   useEffect,
@@ -53,11 +54,9 @@ import {
 } from 'lucide-react';
 import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
-import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
   AiAuthenticationError,
   aiNavigationVersion,
-  isMultiStepRequest,
   type AiPreview,
   type AiPlan,
   type AiService,
@@ -108,6 +107,7 @@ interface Turn {
   draftVersion?: number | undefined;
   draft?: Draft | null;
   draftBlocked?: string;
+  suggestCatalogShare?: boolean;
   confirmedAt?: number;
   verifiedAt?: number;
   multiPlan?: AiMultiExecutionPlan | undefined;
@@ -218,11 +218,14 @@ export function AiAssistant({
   onRequestSettings: () => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
-  const conversation = useRef(new AiConversation());
   const planning = useRef(new PlanningConversation());
-  const [planMode, setPlanMode] = useState(Boolean(service?.discuss));
+  const brandIndexRef = useRef<readonly BrandIndexEntry[]>([]);
   const [restriction, setRestriction] = useState(false);
-  const firstEntry = useRef(true);
+  useEffect(() => {
+    void loadBrandIndex().then((entries) => {
+      brandIndexRef.current = entries;
+    });
+  }, []);
   const historyRef = useRef(h);
   useLayoutEffect(() => {
     historyRef.current = h;
@@ -297,7 +300,6 @@ export function AiAssistant({
     (note = '') => {
       const running = job.current;
       if (!running || hasProtectedExecution(running, turnsRef.current)) return;
-      conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
       running.controller.abort();
@@ -327,7 +329,6 @@ export function AiAssistant({
   }
   function currentDraft(item: Turn) {
     return (
-      planMode &&
       item.draftVersion === planning.current.version &&
       item.draft === planning.current.draft &&
       !planning.current.restricted
@@ -337,7 +338,9 @@ export function AiAssistant({
     try {
       if (planning.current.restricted)
         throw Error('你已要求只规划。解除限制后仍需另行点击确认并执行。');
-      const result = compileDraft(draft, contextData(), planning.current.urls);
+      const result = compileDraft(draft, contextData(), planning.current.urls, {
+        brandIndex: brandIndexRef.current,
+      });
       if (result.plan?.bookmark && !current.current.bookmarks.canWrite)
         throw Error('请先在书签页面授权原生书签，再继续生成最终计划。');
       result.title = `最终计划 v${version} · ${result.title}`;
@@ -397,9 +400,7 @@ export function AiAssistant({
     const instruction = text.trim();
     if (!instruction || instruction.length > 1000) return;
     planning.current.restrict(instruction);
-    let discussion = planMode || planning.current.restricted;
     setRestriction(planning.current.restricted);
-    if (discussion) setPlanMode(true);
     if (historyRef.current.enabled) service.prepareRequest?.();
     const id = ++nextId.current;
     const running: Job = {
@@ -421,12 +422,10 @@ export function AiAssistant({
       return;
     }
     if (!isJob(running)) return;
-    discussion ||= planning.current.restricted;
-    if (discussion) setPlanMode(true);
     updateTurns((items) => [
       ...items.map((item) =>
         item.state === 'pending'
-          ? discussion && item.draftVersion
+          ? item.draftVersion
             ? planning.current.restricted
               ? {
                   ...item,
@@ -454,127 +453,89 @@ export function AiAssistant({
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
-      if (discussion) {
-        if (!service.discuss)
-          throw new Error('当前服务不支持只读 Plan 对话，未生成执行计划。');
-        const response = await service.discuss(
-          instruction,
-          running.controller.signal,
-          planning.current.context(),
+      if (!brandIndexRef.current.length)
+        brandIndexRef.current = await loadBrandIndex().catch(() => []);
+      if (!isJob(running)) return;
+      const shareCatalog = Boolean(current.current.preferences.aiShareCatalog);
+      const catalogContext = shareCatalog
+        ? buildCatalogContext(contextData().navigation)
+        : null;
+      const response = await service.discuss(
+        instruction,
+        running.controller.signal,
+        planning.current.context(),
+        catalogContext?.json,
+      );
+      if (!isJob(running)) return;
+      setAuthenticationError('');
+      const checked = inspectDraft(
+        response,
+        contextData(),
+        planning.current.urls,
+        { brandIndex: brandIndexRef.current },
+      );
+      const compiled = response.draft
+        ? prepareDraft(
+            response.draft,
+            planning.current.version + 1,
+            checked.preview,
+          )
+        : { result: checked.preview, state: 'ready' as const };
+      planning.current.accept(
+        instruction,
+        response,
+        mayShareQuery(instruction, response.query) ? checked.local : undefined,
+        [
+          ...new Set([
+            ...checked.feedback,
+            ...('draftBlocked' in compiled &&
+            compiled.draftBlocked &&
+            !planning.current.restricted
+              ? [compiled.draftBlocked]
+              : []),
+          ]),
+        ],
+      );
+      if (response.draft)
+        checked.preview.lines.unshift(
+          `草案 v${planning.current.version} · 只读记录；静态校验仅反映生成时数据，不保证语义覆盖。`,
         );
-        if (!isJob(running)) return;
-        setAuthenticationError('');
-        const checked = inspectDraft(
-          response,
-          contextData(),
-          planning.current.urls,
-        );
-        const compiled = response.draft
-          ? prepareDraft(
-              response.draft,
-              planning.current.version + 1,
-              checked.preview,
-            )
-          : { result: checked.preview, state: 'ready' as const };
-        planning.current.accept(
-          instruction,
-          response,
-          mayShareQuery(instruction, response.query)
-            ? checked.local
-            : undefined,
-          [
-            ...new Set([
-              ...checked.feedback,
-              ...('draftBlocked' in compiled &&
-              compiled.draftBlocked &&
-              !planning.current.restricted
-                ? [compiled.draftBlocked]
-                : []),
-            ]),
-          ],
-        );
-        if (response.draft)
-          checked.preview.lines.unshift(
-            `草案 v${planning.current.version} · 只读记录；静态校验仅反映生成时数据，不保证语义覆盖。`,
-          );
-        updateTurns((items) =>
-          items.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  ...compiled,
-                  draftVersion: response.draft
-                    ? planning.current.version
-                    : undefined,
-                  draft: response.draft,
-                }
-              : response.draft && item.draftVersion && item.state === 'pending'
-                ? {
-                    ...item,
-                    state: 'cancelled',
-                    note: '已被新版草案替代，未执行。',
-                  }
-                : item,
-          ),
-        );
-        return;
-      }
-      const multi = isMultiStepRequest(instruction);
-      const localContext = multi
-        ? conversation.current.forPreview()
-        : conversation.current;
-      const context = localContext.prepare(instruction, contextData());
-      let result: AiPreview;
-      if (multi) {
-        if (!service.previewSteps)
-          throw new Error('当前环境未提供多步骤计划，请使用扩展最新版本。');
-        const parsed = await service.previewSteps(
-          instruction,
-          running.controller.signal,
-          context,
-        );
-        if (!isJob(running)) return;
-        result = previewAiMulti(
-          parsed,
-          instruction,
-          contextData(),
-          localContext,
-        );
-      } else {
-        const intent = await service.interpret(
-          instruction,
-          running.controller.signal,
-          context,
-        );
-        if (!isJob(running)) return;
-        const latest = current.current;
-        if (intent.action.endsWith('bookmark') && !latest.bookmarks.canWrite)
-          throw new Error(
-            '原生书签写入仅在已授权的浏览器扩展中可用，请先在书签页面授权。',
-          );
-        result = conversation.current.resolve(
-          intent,
-          instruction,
-          contextData(),
-        );
-      }
+      const draftBlocked =
+        'draftBlocked' in compiled ? compiled.draftBlocked : '';
+      const needsCatalogInfo =
+        !shareCatalog &&
+        (checked.status === 'needs_info' ||
+          Boolean(draftBlocked) ||
+          checked.feedback.length > 0 ||
+          Boolean(response.draft?.missing.length) ||
+          /分类|目标|未找到|不存在|提供.*(?:分类|名称|网址)/u.test(
+            response.message,
+          ));
+      const catalogNote = catalogContext?.truncated
+        ? `本地目录已按 4 KiB 上限截断（已发送 ${catalogContext.includedSites}/${catalogContext.totalSites} 个网站）。`
+        : '';
       updateTurns((items) =>
         items.map((item) =>
           item.id === id
             ? {
                 ...item,
-                result,
-                multiPlan: getAiMultiPlan(result),
-                state:
-                  (result.kind === 'plan' && result.plan) ||
-                  getAiMultiPlan(result)
-                    ? 'pending'
-                    : 'ready',
+                ...compiled,
+                ...(catalogNote ? { note: catalogNote } : {}),
+                ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
+                draftVersion: response.draft
+                  ? planning.current.version
+                  : undefined,
+                draft: response.draft,
               }
-            : item,
+            : response.draft && item.draftVersion && item.state === 'pending'
+              ? {
+                  ...item,
+                  state: 'cancelled',
+                  note: '已被新版草案替代，未执行。',
+                }
+              : item,
         ),
       );
-      if (isJob(running)) setAuthenticationError('');
     } catch (cause) {
       if (job.current === running) {
         const error =
@@ -701,15 +662,10 @@ export function AiAssistant({
               .then(() => true)
           : await executeAiPlan(plan, running.controller.signal);
         if (job.current === running) {
-          if (saved) {
-            try {
-              conversation.current.committed(plan, contextData());
-            } catch {
-              conversation.current.clear();
-              if (!item.draftVersion) planning.current.clear();
-              setRestriction(planning.current.restricted);
-            }
-          } else conversation.current.clear();
+          if (!saved && !item.draftVersion) {
+            planning.current.clear();
+            setRestriction(planning.current.restricted);
+          }
           updateTurns((items) =>
             items.map((entry) =>
               entry.id === id
@@ -723,7 +679,6 @@ export function AiAssistant({
           );
         }
       } catch (cause) {
-        conversation.current.clear();
         if (!item.draftVersion) planning.current.clear();
         setRestriction(planning.current.restricted);
         if (job.current === running)
@@ -835,8 +790,6 @@ export function AiAssistant({
           ),
         );
       } finally {
-        // Virtual projections must never become live conversational references.
-        conversation.current.clear();
         if (item.draftVersion) finishDraft(item);
         else planning.current.clear();
         setRestriction(planning.current.restricted);
@@ -852,7 +805,6 @@ export function AiAssistant({
       (target.draftVersion && !currentDraft(target))
     )
       return;
-    conversation.current.clear();
     if (target?.draftVersion)
       planning.current.settle(
         target.draftVersion,
@@ -923,28 +875,16 @@ export function AiAssistant({
     historyEpoch.current = observedEpoch;
     if (!previous || previous === observedEpoch) return;
     cancel();
-    conversation.current.clear();
     planning.current.clear(true);
     setRestriction(false);
     setConfirmation(null);
     updateTurns(() => []);
   }, [observedEpoch, cancel, updateTurns]);
   useImperativeHandle(ref, () => ({
-    prepareEnter() {
-      if (!firstEntry.current) return;
-      firstEntry.current = false;
-      if (!historyRef.current.selected)
-        setPlanMode(
-          Boolean(
-            service?.discuss &&
-            current.current.preferences.aiDefaultMode !== 'single',
-          ),
-        );
-    },
+    prepareEnter() {},
     prepareLeave() {
       if (hasProtectedExecution(job.current, turnsRef.current)) return false;
       cancel();
-      conversation.current.clear();
       planning.current.clear(true);
       setRestriction(planning.current.restricted);
 
@@ -970,7 +910,6 @@ export function AiAssistant({
     focusInitial,
     invalidateConfiguration() {
       setAuthenticationError('');
-      conversation.current.clear();
       planning.current.clear();
       setRestriction(planning.current.restricted);
       // A Key change must not interrupt verification or its final checkpoint.
@@ -1142,11 +1081,7 @@ export function AiAssistant({
       return stale(item.result.plan)
         ? '数据已变化，计划已过期，请重新生成。'
         : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。';
-    if (item.result?.title === '需要补充信息')
-      return item.id === turns.at(-1)?.id &&
-        conversation.current.awaitingClarification
-        ? '等待补充信息，或取消本次补充。'
-        : '本条未执行修改。';
+    if (item.result?.title === '需要补充信息') return '本条未执行修改。';
     return '查询完成。';
   }
   function historyAction(
@@ -1177,7 +1112,6 @@ export function AiAssistant({
       void h.remove(id!);
       return;
     }
-    conversation.current.clear();
     planning.current.clear(true);
     setRestriction(planning.current.restricted);
     if (action === 'delete') {
@@ -1205,12 +1139,6 @@ export function AiAssistant({
         .flush()
         .then(() => {
           if (h.start()) {
-            setPlanMode(
-              Boolean(
-                service?.discuss &&
-                current.current.preferences.aiDefaultMode !== 'single',
-              ),
-            );
             turnsRef.current = [];
             setTurns([]);
             setText('');
@@ -1262,19 +1190,6 @@ export function AiAssistant({
       viewport.current.scrollTop = viewport.current.scrollHeight;
       viewport.current.focus({ preventScroll: true });
     }
-  }
-  function switchMode() {
-    if (job.current || planning.current.restricted) return;
-    conversation.current.clear();
-    planning.current.clear();
-    updateTurns((items) =>
-      items.map((item) =>
-        item.state === 'pending'
-          ? { ...item, state: 'cancelled', note: '已切换模式，原计划失效。' }
-          : item,
-      ),
-    );
-    setPlanMode(!planMode);
   }
   const historyContent = Boolean(confirmation);
   useEffect(() => {
@@ -1507,20 +1422,6 @@ export function AiAssistant({
                 >
                   查看最新
                 </DropdownMenuItem>
-              )}
-              {service?.discuss && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    aria-label={
-                      planMode ? '切换到单次操作' : '切换到 Plan 对话'
-                    }
-                    disabled={busy || restriction}
-                    onSelect={switchMode}
-                  >
-                    {planMode ? '切换到单次操作' : '切换到 Plan 对话'}
-                  </DropdownMenuItem>
-                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -1794,6 +1695,22 @@ export function AiAssistant({
                   <p className="type-body text-muted-foreground">
                     可以先聊想法，再一起完善计划。
                   </p>
+                  {configured && !preferences.aiShareCatalog && (
+                    <p className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 type-meta text-muted-foreground">
+                      <span>
+                        未共享本地目录；开启「向模型发送分类与网站列表」可自动归类与查重
+                      </span>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0 type-meta"
+                        onClick={onRequestSettings}
+                      >
+                        前往 Pel 设置
+                      </Button>
+                    </p>
+                  )}
                 </div>
               )}
               <ol ref={content} className="space-y-8" aria-label="本次会话">
@@ -2097,6 +2014,7 @@ export function AiAssistant({
                                       <AiMessageLines
                                         lines={step.lines}
                                         fields
+                                        sitePreview={step.sitePreview}
                                       />
                                       {item.multiOutcomes?.[index]?.at && (
                                         <time className="block type-meta text-muted-foreground">
@@ -2115,6 +2033,7 @@ export function AiAssistant({
                               <AiMessageLines
                                 lines={item.result.lines}
                                 fields={Boolean(item.result.plan)}
+                                sitePreview={item.result.sitePreview}
                               />
                             )
                           )}
@@ -2196,37 +2115,20 @@ export function AiAssistant({
                                 <PreferenceSaveNotice />
                               </div>
                             )}
-                          {item.result?.title === '需要补充信息' &&
-                            item.id === turns.at(-1)?.id &&
-                            conversation.current.awaitingClarification &&
-                            item.state === 'ready' && (
-                              <div className="border-t border-border/75 pt-3">
+                          {item.suggestCatalogShare &&
+                            !preferences.aiShareCatalog && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
+                                <span>
+                                  未向模型共享本地目录，Pel
+                                  无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
+                                </span>
                                 <Button
                                   type="button"
-                                  size="sm"
                                   variant="outline"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    conversation.current.clear();
-                                    planning.current.clear();
-                                    setRestriction(planning.current.restricted);
-                                    updateTurns((items) =>
-                                      items.map((entry) =>
-                                        entry.id === item.id
-                                          ? {
-                                              ...entry,
-                                              state: 'cancelled',
-                                              note: '已取消补充信息，请重新描述需求。',
-                                            }
-                                          : entry,
-                                      ),
-                                    );
-                                    composer.current?.focus({
-                                      preventScroll: true,
-                                    });
-                                  }}
+                                  size="sm"
+                                  onClick={onRequestSettings}
                                 >
-                                  取消补充
+                                  前往 Pel 设置
                                 </Button>
                               </div>
                             )}
@@ -2279,11 +2181,7 @@ export function AiAssistant({
                 aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
                 rows={1}
                 className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
-                placeholder={
-                  planMode
-                    ? '讨论你的想法，或继续修改草案…'
-                    : '提出一项管理需求…'
-                }
+                placeholder="讨论你的想法，或继续修改草案…"
                 onPaste={(event) => {
                   const field = event.currentTarget;
                   const remaining =
@@ -2325,43 +2223,6 @@ export function AiAssistant({
                 }}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  {service?.discuss && (
-                    <ToggleGroup
-                      type="single"
-                      spacing={1}
-                      aria-label="对话模式"
-                      value={planMode ? 'plan' : 'single'}
-                      disabled={busy || restriction}
-                      onValueChange={(next) => {
-                        if (!next || busy || restriction) return;
-                        if ((next === 'plan') !== planMode) switchMode();
-                      }}
-                      className="ai-mode-switch ai-mode-segments"
-                    >
-                      <ToggleGroupItem
-                        value="plan"
-                        className="type-meta font-medium whitespace-nowrap"
-                        title={
-                          restriction
-                            ? '当前仅规划模式，解除限制后可切换'
-                            : '多轮讨论并完善草案，确认后执行'
-                        }
-                      >
-                        Plan
-                      </ToggleGroupItem>
-                      <ToggleGroupItem
-                        value="single"
-                        className="type-meta font-medium whitespace-nowrap"
-                        title={
-                          restriction
-                            ? '当前仅规划模式，解除限制后可切换'
-                            : '直接生成单次操作计划，确认后执行'
-                        }
-                      >
-                        单次操作
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  )}
                   {restriction && (
                     <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
                       只规划
@@ -2432,21 +2293,13 @@ export function AiAssistant({
                             'size-8 rounded-full',
                             !canSend && 'text-muted-foreground',
                           )}
-                          aria-label={
-                            pending && !planMode
-                              ? '取消待确认并发送'
-                              : '发送请求'
-                          }
+                          aria-label="发送请求"
                           title="发送（Enter）；Shift+Enter 换行"
                           variant={canSend ? 'default' : 'ghost'}
                           disabled={!canSend}
                         >
                           <ArrowUp className="size-4" />
-                          <span className="sr-only">
-                            {pending && !planMode
-                              ? '取消待确认并发送'
-                              : '发送请求'}
-                          </span>
+                          <span className="sr-only">发送请求</span>
                         </InputGroupButton>
                       );
                     })()
@@ -2485,9 +2338,7 @@ export function AiAssistant({
                         ? `${executionStatus}，请稍候。`
                         : busy
                           ? '正在处理，请稍候。'
-                          : pending && !planMode
-                            ? '发送新请求将取消待确认计划。'
-                            : '消息发送至 DeepSeek，修改需确认。'}
+                          : '消息发送至 DeepSeek，修改需确认。'}
                     </p>
                     <p className="ai-hint-compact">
                       {busy ? '处理中…' : '发送至 DeepSeek，修改需确认。'}

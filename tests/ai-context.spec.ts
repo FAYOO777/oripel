@@ -236,8 +236,12 @@ test('model context is a bounded whitelist and secrets cannot enter it', async (
                 {
                   type: 'function',
                   function: {
-                    name: 'interpret_navigation',
-                    arguments: JSON.stringify(intent()),
+                    name: 'discuss_navigation',
+                    arguments: JSON.stringify({
+                      message: '已查询。',
+                      draft: null,
+                      query: intent(),
+                    }),
                   },
                 },
               ],
@@ -248,28 +252,30 @@ test('model context is a bounded whitelist and secrets cannot enter it', async (
     );
   };
   try {
-    await service.interpret('它在哪', new AbortController().signal, {
-      target: { scope: 'sites', selector: '@current' },
-    });
+    await service.discuss(
+      '它在哪',
+      new AbortController().signal,
+      JSON.stringify({ target: { scope: 'sites', selector: '@current' } }),
+    );
     const messages = bodies[0]!.messages as { content: string }[];
     expect(messages).toHaveLength(3);
     expect(messages[1]!.content).toContain('@current');
     expect(messages[1]!.content).not.toContain('https://github');
-    await service.interpret('找到GitHub', new AbortController().signal);
-    expect(bodies[1]!.messages).toHaveLength(2);
+    await service.discuss('找到GitHub', new AbortController().signal, '{}');
+    expect(bodies[1]!.messages).toHaveLength(3);
     await expect(
-      service.interpret('补充', new AbortController().signal, {
-        pending: intent({ target: 'fake-test-secret' }),
-      }),
-    ).rejects.toThrow('API Key');
+      service.discuss(
+        '补充',
+        new AbortController().signal,
+        JSON.stringify({ target: 'fake-test-secret' }),
+      ),
+    ).rejects.toThrow('敏感内容');
     await expect(
-      service.interpret('补充', new AbortController().signal, {
-        pending: intent({
-          scope: 'bookmarks',
-          target: '长'.repeat(1800),
-          sourceFolder: '长'.repeat(1800),
-        }),
-      }),
+      service.discuss(
+        '补充',
+        new AbortController().signal,
+        JSON.stringify({ text: '长'.repeat(9000) }),
+      ),
     ).rejects.toThrow('过长');
     expect(bodies).toHaveLength(2);
   } finally {

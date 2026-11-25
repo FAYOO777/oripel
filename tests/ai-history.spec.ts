@@ -145,15 +145,19 @@ test('consent is prepared in the gesture without sending an API request', async 
                 {
                   type: 'function',
                   function: {
-                    name: 'interpret_navigation',
+                    name: 'discuss_navigation',
                     arguments: JSON.stringify({
-                      action: 'query',
-                      scope: 'sites',
-                      target: 'GitHub',
-                      category: '',
-                      name: '',
-                      url: '',
-                      emptyOnly: false,
+                      message: '已查询。',
+                      draft: null,
+                      query: {
+                        action: 'query',
+                        scope: 'sites',
+                        target: 'GitHub',
+                        category: '',
+                        name: '',
+                        url: '',
+                        emptyOnly: false,
+                      },
                     }),
                   },
                 },
@@ -178,7 +182,7 @@ test('consent is prepared in the gesture without sending an API request', async 
     service.prepareRequest?.();
     expect(consent).toBe(1);
     expect(fetches).toBe(0);
-    await service.interpret('GitHub', new AbortController().signal);
+    await service.discuss('GitHub', new AbortController().signal, '{}');
     expect(consent).toBe(1);
     expect(fetches).toBe(1);
   } finally {

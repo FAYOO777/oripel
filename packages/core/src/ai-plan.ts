@@ -1,6 +1,6 @@
 import { includesRequestUrl } from './ai-request-urls';
 import { parseDiscussion, type Draft } from './ai-discussion';
-import { previewAiIntent, type AiPreview } from './ai';
+import { previewAiIntent, type AiPreview, type AiPreviewOptions } from './ai';
 import { previewAiStructuredSteps } from './ai-multi';
 import type { AiContextData } from './ai-context';
 
@@ -10,6 +10,7 @@ export function compileDraft(
   raw: Draft,
   data: AiContextData,
   urls: ReadonlySet<string>,
+  options: AiPreviewOptions = {},
 ): AiPreview {
   let draft: Draft;
   try {
@@ -28,11 +29,17 @@ export function compileDraft(
       '当前执行能力为单步或 2–5 步，请通过对话拆分整份草案；不会只执行其中一部分。',
     );
   for (const step of draft.steps) {
-    if (step.intent.url && !includesRequestUrl(urls, step.intent.url))
-      throw Error('请在对话中提供或确认准确的网址，再生成最终计划。');
+    if (
+      step.intent.url &&
+      (step.intent.action.endsWith('bookmark') ||
+        step.intent.scope === 'bookmarks') &&
+      !includesRequestUrl(urls, step.intent.url)
+    )
+      throw Error('请在对话中提供或确认准确的书签网址，再生成最终计划。');
   }
+  const previewOptions: AiPreviewOptions = { ...options, userUrls: urls };
   if (draft.steps.length > 1)
-    return previewAiStructuredSteps(draft.steps, data);
+    return previewAiStructuredSteps(draft.steps, data, previewOptions);
   const step = draft.steps[0]!;
   if (
     step.dependsOn.length ||
@@ -44,6 +51,8 @@ export function compileDraft(
     data.navigation,
     data.bookmarks,
     data.ready,
+    {},
+    previewOptions,
   );
   if (preview.kind !== 'plan' || !preview.plan)
     throw Error('此草案尚无可执行的业务修改，请继续讨论。');

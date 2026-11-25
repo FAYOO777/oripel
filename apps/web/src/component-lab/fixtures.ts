@@ -210,10 +210,6 @@ export const demoAi: AiService = {
   deleteKey: async () => {},
   subscribe: () => () => {},
   test: async () => ({}),
-  async interpret(text, signal) {
-    await demoLatency(signal);
-    return intent(text.includes('新建'));
-  },
   async discuss(text, signal) {
     await demoLatency(signal);
     return {
