@@ -2,7 +2,7 @@ import { validateWebsiteUrl } from './favorite-catalog';
 
 const PROTOCOL_URL = /https?:\/\/[^\s，,；;。<>）)」"']+/giu;
 const BARE_DOMAIN =
-  /(?:^|[\s，,；;。<>（(「"'])((?:localhost:\d+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)(?:[/?#][^\s，,；;。<>）)」"']*)?)/giu;
+  /(?:^|[^a-z0-9._@/:-])((?:localhost:\d+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)(?![a-z0-9._@-])(?:[/?#][^\s，,；;。<>）)」"']*)?)/giu;
 const TRAILING_PUNCTUATION = /[，,；;。<>）)」"'!?！？]+$/u;
 
 export function userRequestUrls(text: string): Set<string> {

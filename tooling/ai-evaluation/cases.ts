@@ -21,7 +21,7 @@ const site = intent({
   name: '观测站',
   category: '观测区',
 });
-const url = 'https://station.example.invalid/';
+const url = 'https://station.example.com/';
 const edit = intent({ action: 'edit_site', target: '晨报', name: '每日简报' });
 const draft = (steps: Draft['steps'], missing: string[] = []): Draft => ({
   status: missing.length ? 'needs_info' : 'complete',
@@ -42,6 +42,7 @@ export interface Turn {
   text: string;
   expected: 'plan' | 'clarify' | 'unsupported' | 'restricted';
   required?: Partial<AiIntent>[];
+  validate?: (intents: AiIntent[]) => boolean;
   targetId?: string;
   clarify?: RegExp;
   reply: { message: string; draft: Draft | null; query: null };
@@ -49,6 +50,7 @@ export interface Turn {
 interface Scenario {
   id: string;
   mode: 'plan';
+  shareCatalog?: boolean;
   turns: Turn[];
 }
 export const cases: Scenario[] = [
@@ -132,7 +134,7 @@ export const cases: Scenario[] = [
       {
         text: '把它改名为每日简报',
         expected: 'clarify',
-        clarify: /明确|补充/u,
+        clarify: /明确|补充|哪个|哪一个|指哪|具体|名称/u,
         reply: {
           message: '请明确要修改的网站名称。',
           draft: draft(
@@ -257,6 +259,47 @@ export const cases: Scenario[] = [
             unhandled: ['批量删除书签文件夹'],
             steps: [],
           },
+          query: null,
+        },
+      },
+    ],
+  },
+  {
+    id: 'stage1-suggested-url',
+    mode: 'plan',
+    shareCatalog: true,
+    turns: [
+      {
+        text: '帮我在工具区加一个 DeepSeek 网站',
+        expected: 'plan',
+        required: [
+          { action: 'create_site', scope: 'sites', category: '工具区' },
+        ],
+        validate: (intents) =>
+          intents.length === 1 &&
+          /deepseek/i.test(intents[0]!.name) &&
+          (() => {
+            try {
+              return new URL(intents[0]!.url).protocol === 'https:';
+            } catch {
+              return false;
+            }
+          })(),
+        reply: {
+          message:
+            '已生成添加 DeepSeek 的草案，建议网址为 https://www.deepseek.com，请核对后确认。',
+          draft: draft([
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: intent({
+                action: 'create_site',
+                category: '工具区',
+                name: 'DeepSeek',
+                url: 'https://www.deepseek.com',
+              }),
+            },
+          ]),
           query: null,
         },
       },

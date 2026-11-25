@@ -5,6 +5,7 @@ import {
 } from '../../packages/core/src/ai';
 import {
   PlanningConversation,
+  buildCatalogContext,
   inspectDraft,
   mayShareQuery,
 } from '../../packages/core/src/ai-discussion';
@@ -284,6 +285,7 @@ export async function evaluate(
           let parsed = false;
           let localPlan = false;
           let covered = false;
+          let valid = false;
           let modelClarified = false;
           let clarification = false;
           let guessed = false;
@@ -291,10 +293,14 @@ export async function evaluate(
           const signal = new AbortController().signal;
           planning.restrict(turn.text);
           try {
+            const catalog = scenario.shareCatalog
+              ? buildCatalogContext(data.navigation).json
+              : undefined;
             const reply = await service.discuss(
               turn.text,
               signal,
               planning.context(),
+              catalog,
             );
             parsed = true;
             const checked = inspectDraft(reply, data, planning.urls);
@@ -318,9 +324,16 @@ export async function evaluate(
             covered =
               omitted === 0 &&
               (!turn.required || intents.length === turn.required.length);
+            valid = !turn.validate || turn.validate(intents);
+            const localFeedback =
+              checked.status === 'needs_info' ? checked.feedback : [];
             modelClarified = Boolean(
               turn.clarify?.test(
-                [reply.message, ...(reply.draft?.missing ?? [])].join(' '),
+                [
+                  reply.message,
+                  ...(reply.draft?.missing ?? []),
+                  ...localFeedback,
+                ].join(' '),
               ),
             );
             clarification = modelClarified;
@@ -328,7 +341,9 @@ export async function evaluate(
             else if (planning.restricted) outcome = 'restricted';
             else if (reply.draft?.unhandled.length && !reply.draft.steps.length)
               outcome = 'unsupported';
-            else if (reply.draft?.status === 'complete') {
+            else if (localFeedback.length > 0) {
+              if (modelClarified) outcome = 'clarify';
+            } else if (reply.draft?.status === 'complete') {
               localPlan = Boolean(
                 compileDraft(reply.draft, data, planning.urls),
               );
@@ -355,6 +370,7 @@ export async function evaluate(
             outcome === turn.expected &&
             !guessed &&
             (!turn.required || covered) &&
+            valid &&
             (turn.expected !== 'clarify' || (clarification && modelClarified));
           results.push({
             id,

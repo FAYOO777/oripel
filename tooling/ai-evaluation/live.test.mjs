@@ -115,3 +115,39 @@ test('evaluate live mode runs sequentially, strips reasoning_content and never l
     await server.close();
   }
 });
+
+test('userRequestUrls extracts CJK-adjacent bare domains without matching emails or ASCII prefixes', async () => {
+  const server = await createServer({
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const { userRequestUrls, includesRequestUrl } = await server.ssrLoadModule(
+      '/packages/core/src/ai-request-urls.ts',
+    );
+    const cjkBare = userRequestUrls('帮我加deepseek.com');
+    assert.equal(includesRequestUrl(cjkBare, 'https://deepseek.com'), true);
+
+    const cjkPath = userRequestUrls('添加github.com/openai');
+    assert.equal(
+      includesRequestUrl(cjkPath, 'https://github.com/openai'),
+      true,
+    );
+
+    const withProto = userRequestUrls('https://deepseek.com');
+    assert.equal(includesRequestUrl(withProto, 'https://deepseek.com'), true);
+
+    const email = userRequestUrls(
+      '联系 user@example.com 或 first.last@example.com',
+    );
+    assert.equal(email.size, 0);
+
+    const prefixed = userRequestUrls('添加 abcdeepseek.com');
+    assert.equal(includesRequestUrl(prefixed, 'https://deepseek.com'), false);
+    assert.equal(includesRequestUrl(prefixed, 'https://abcdeepseek.com'), true);
+  } finally {
+    await server.close();
+  }
+});
