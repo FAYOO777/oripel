@@ -357,33 +357,35 @@ export function HomePreview({
                       <header className="flex shrink-0 items-center px-6 pt-5 pb-3">
                         <span className="type-label text-foreground">Pel</span>
                       </header>
-                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-10 pb-12">
-                        <div className="space-y-2 text-center">
-                          <p className="text-2xl font-medium tracking-tight text-foreground">
-                            想整理什么？
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            在本地帮你查找、整理网站、书签，或调整起始页设置
-                          </p>
-                        </div>
-                        <div className="flex w-full max-w-[36rem] items-center justify-between rounded-2xl border border-input bg-card px-4 py-3 shadow-xs">
-                          <span className="text-sm text-muted-foreground">
-                            给 Pel 发消息…
-                          </span>
-                          <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                            <ArrowUp className="size-4" />
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                            整理常用网站
-                          </span>
-                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                            调整起始页布局
-                          </span>
-                          <span className="rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                            查找我的书签
-                          </span>
+                      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-10 pb-12">
+                        <div className="flex w-[36rem] shrink-0 flex-col items-center gap-6">
+                          <div className="space-y-2 text-center">
+                            <p className="whitespace-nowrap text-2xl font-medium tracking-tight text-foreground">
+                              想整理什么？
+                            </p>
+                            <p className="whitespace-nowrap text-sm text-muted-foreground">
+                              在本地帮你查找、整理网站、书签，或调整起始页设置
+                            </p>
+                          </div>
+                          <div className="flex w-full items-center justify-between rounded-2xl border border-input bg-card px-4 py-3 shadow-xs">
+                            <span className="whitespace-nowrap text-sm text-muted-foreground">
+                              给 Pel 发消息…
+                            </span>
+                            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                              <ArrowUp className="size-4" />
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                              整理常用网站
+                            </span>
+                            <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                              调整起始页布局
+                            </span>
+                            <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
+                              查找我的书签
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
