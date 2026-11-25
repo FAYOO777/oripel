@@ -1,3 +1,4 @@
+import { Checkbox } from 'radix-ui';
 import { beginDataWrite } from '@oripel/core/data-activity';
 import {
   useCallback,
@@ -10,7 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { motion, Reorder, useDragControls } from 'motion/react';
-import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, GripVertical, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   categorySites,
   mergeCategoryOrder,
@@ -35,6 +36,9 @@ import {
   deleteWebsite,
   favoriteCatalog,
   reorderWebsites,
+  deleteCategories,
+  editWebsitesInCategory,
+  mergeCategories,
 } from '@oripel/core/favorite-catalog';
 import { formatResultUrl } from '@oripel/core/search';
 import {
@@ -69,6 +73,12 @@ type Editor = {
   id: string | null;
   category: string;
 };
+type BatchAction =
+  'delete-sites' | 'move-sites' | 'delete-categories' | 'merge';
+type SelectionItem = { id: string; name: string };
+type Batch = { action: BatchAction; items: SelectionItem[] };
+type RowSelection = { ids: ReadonlySet<string>; toggle: (id: string) => void };
+
 type Change = (nav: NavigationPreferences) => NavigationPreferences;
 
 export function WebsiteManagement({
@@ -93,6 +103,29 @@ export function WebsiteManagement({
     ? viewing
     : (categories[0]?.id ?? '');
   const sites = categorySites(category, nav.siteOrder[category], catalog.sites);
+  const [selectionScope, setSelectionScope] = useState({
+    active,
+    tab,
+    category,
+  });
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [batch, setBatch] = useState<Batch | null>(null);
+  if (
+    active !== selectionScope.active ||
+    tab !== selectionScope.tab ||
+    category !== selectionScope.category
+  ) {
+    setSelectionScope({ active, tab, category });
+    // Users can reach the toolbar while the settings entrance is still settling.
+    if (
+      !active ||
+      tab !== selectionScope.tab ||
+      category !== selectionScope.category
+    ) {
+      setSelection(null);
+      setBatch(null);
+    }
+  }
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -117,6 +150,94 @@ export function WebsiteManagement({
       return false;
     }
   }
+  const categoryPage = tab === 'categories';
+  const items = categoryPage ? categories : sites;
+  const selected = items.filter((item) => selection?.includes(item.id));
+  const ids = selected.map((item) => item.id);
+  const selectedIds = new Set(ids);
+  const siteCount = categoryPage
+    ? catalog.sites.filter((site) => selectedIds.has(site.category)).length
+    : selected.length;
+  const targets = categories.filter((item) =>
+    categoryPage ? !selectedIds.has(item.id) : item.id !== category,
+  );
+  const multiselect = selection !== null;
+  const rowSelection: RowSelection | undefined = multiselect
+    ? {
+        ids: selectedIds,
+        toggle: (id) =>
+          setSelection((previous) =>
+            previous?.includes(id)
+              ? previous.filter((key) => key !== id)
+              : [...(previous ?? []), id],
+          ),
+      }
+    : undefined;
+  const selectAll = Boolean(items.length && ids.length === items.length);
+  const openBatch = (action: BatchAction, element: HTMLElement) => {
+    opener.current = element;
+    setError('');
+    setBatch({ action, items: selected });
+  };
+  const batchToolbar = multiselect && (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-2 text-sm">
+        <ManagementCheckbox
+          label="全选当前列表"
+          checked={selectAll || (ids.length > 0 ? 'indeterminate' : false)}
+          disabled={!items.length}
+          onToggle={() =>
+            setSelection(selectAll ? [] : items.map((item) => item.id))
+          }
+        />
+        全选
+      </label>
+      <span role="status" className="text-sm text-muted-foreground">
+        已选 {ids.length} 项
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!ids.length || !targets.length}
+        onClick={(e) =>
+          openBatch(categoryPage ? 'merge' : 'move-sites', e.currentTarget)
+        }
+      >
+        {categoryPage ? '合并分类' : '移动到分类'}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!ids.length || (categoryPage && siteCount > 0)}
+        onClick={(e) =>
+          openBatch(
+            categoryPage ? 'delete-categories' : 'delete-sites',
+            e.currentTarget,
+          )
+        }
+      >
+        批量删除
+      </Button>
+      {categoryPage && siteCount > 0 && (
+        <p className="basis-full text-sm text-muted-foreground">
+          批量删除仅适用于空分类。
+        </p>
+      )}
+    </div>
+  );
+  const toggleSelection = (empty: boolean, current: boolean) => (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={empty && !current}
+      onClick={() => {
+        setError('');
+        setSelection(current ? null : []);
+      }}
+    >
+      {current ? '退出多选' : '多选'}
+    </Button>
+  );
   const manageCategory = (id: string) => {
     setViewing(id);
     setTab('websites');
@@ -152,30 +273,39 @@ export function WebsiteManagement({
                         分类管理
                       </h2>
                       <p
+                        hidden={categoryPage && multiselect}
                         id="category-order-help"
                         className="mt-2 text-sm text-muted-foreground"
                       >
                         拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      onClick={(e) =>
-                        open(
-                          { type: 'category', id: null, category: '' },
-                          e.currentTarget,
-                        )
-                      }
-                    >
-                      <Plus />
-                      新增分类
-                    </Button>
+                    {toggleSelection(
+                      !categories.length,
+                      categoryPage && multiselect,
+                    )}
+                    {!(categoryPage && multiselect) && (
+                      <Button
+                        size="sm"
+                        onClick={(e) =>
+                          open(
+                            { type: 'category', id: null, category: '' },
+                            e.currentTarget,
+                          )
+                        }
+                      >
+                        <Plus />
+                        新增分类
+                      </Button>
+                    )}
                   </div>
+                  {categoryPage && batchToolbar}
                   {categories.length ? (
                     <CategoryOrder
+                      selection={categoryPage ? rowSelection : undefined}
                       categories={categories}
                       sites={catalog.sites}
-                      active={active && tab === 'categories' && !editor}
+                      active={active && categoryPage && !editor && !multiselect}
                       onOrder={(ids) => {
                         // Pin even the initial/fallback selection before the first item changes.
                         setViewing(category);
@@ -239,25 +369,32 @@ export function WebsiteManagement({
                         网站管理
                       </h2>
                       <p
+                        hidden={!categoryPage && multiselect}
                         className="mt-2 text-sm text-muted-foreground"
                         id="website-order-help"
                       >
                         拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      disabled={!category}
-                      onClick={(e) =>
-                        open(
-                          { type: 'site', id: null, category },
-                          e.currentTarget,
-                        )
-                      }
-                    >
-                      <Plus />
-                      新增网站
-                    </Button>
+                    {toggleSelection(
+                      !sites.length,
+                      !categoryPage && multiselect,
+                    )}
+                    {!(!categoryPage && multiselect) && (
+                      <Button
+                        size="sm"
+                        disabled={!category}
+                        onClick={(e) =>
+                          open(
+                            { type: 'site', id: null, category },
+                            e.currentTarget,
+                          )
+                        }
+                      >
+                        <Plus />
+                        新增网站
+                      </Button>
+                    )}
                   </div>
                   {categories.length ? (
                     <>
@@ -267,10 +404,12 @@ export function WebsiteManagement({
                         categories={categories}
                         onChange={setViewing}
                       />
+                      {!categoryPage && batchToolbar}
                       <WebsiteOrder
+                        selection={!categoryPage ? rowSelection : undefined}
                         key={category}
                         sites={sites}
-                        active={active && tab === 'websites'}
+                        active={active && !categoryPage && !multiselect}
                         onOrder={(ids) =>
                           change(
                             (nav) => reorderWebsites(nav, category, ids),
@@ -317,24 +456,31 @@ export function WebsiteManagement({
       <div role="status" aria-live="polite" className="management-notice">
         {saveStatus.state === 'saved' ? notice : ''}
       </div>
-      {!editor && error && (
+      {!editor && !batch && error && (
         <p role="alert" className="management-error">
           {error}
         </p>
       )}
       <Dialog
-        open={active && Boolean(editor)}
+        open={active && Boolean(editor || batch)}
         onOpenChange={(open) => {
-          if (!open) setEditor(null);
+          if (!open) {
+            setEditor(null);
+            setBatch(null);
+          }
         }}
       >
-        {editor && (
+        {(editor || batch) && (
           <DialogContent
             className="max-h-[calc(100svh-2rem)] overflow-y-auto data-[state=open]:animate-none data-[state=closed]:animate-none"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               const target = opener.current;
-              if (target?.isConnected && !target.closest('[inert]'))
+              if (
+                target?.isConnected &&
+                !target.matches(':disabled') &&
+                !target.closest('[inert]')
+              )
                 target.focus({ preventScroll: true });
               else
                 heading.current
@@ -345,7 +491,54 @@ export function WebsiteManagement({
                   ?.focus({ preventScroll: true });
             }}
           >
-            {editor.type.startsWith('delete-') ? (
+            {batch ? (
+              <BatchConfirmation
+                action={batch.action}
+                items={batch.items.map(
+                  (item) => selected.find(({ id }) => id === item.id) ?? item,
+                )}
+                targets={targets}
+                stale={batch.items.some((item) => !selectedIds.has(item.id))}
+                siteCount={siteCount}
+                error={error}
+                onCancel={() => setBatch(null)}
+                onConfirm={(target) => {
+                  const confirmedIds = batch.items.map((item) => item.id);
+                  const saved = change((latest) => {
+                    switch (batch.action) {
+                      case 'merge':
+                        return mergeCategories(
+                          latest,
+                          confirmedIds,
+                          target,
+                          siteCount,
+                        );
+                      case 'delete-categories':
+                        return deleteCategories(latest, confirmedIds);
+                      case 'move-sites':
+                        return editWebsitesInCategory(
+                          latest,
+                          category,
+                          confirmedIds,
+                          target,
+                        );
+                      case 'delete-sites':
+                        return editWebsitesInCategory(
+                          latest,
+                          category,
+                          confirmedIds,
+                        );
+                    }
+                  });
+                  if (saved) {
+                    if (batch.action === 'merge' && selectedIds.has(category))
+                      setViewing(target);
+                    setSelection(null);
+                    setBatch(null);
+                  }
+                }}
+              />
+            ) : editor?.type.startsWith('delete-') ? (
               <DeleteConfirmation
                 editor={editor}
                 categories={categories}
@@ -367,37 +560,39 @@ export function WebsiteManagement({
                 }}
               />
             ) : (
-              <EditorForm
-                key={`${editor.type}:${editor.id}`}
-                editor={editor}
-                categories={categories}
-                sites={catalog.sites}
-                error={error}
-                onCancel={() => setEditor(null)}
-                onSave={(fields) => {
-                  // getRandomValues also works on the LAN HTTP preview origin.
-                  const id =
-                    editor.id ??
-                    `item-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-                  const saved = change((nav) =>
-                    editor.type === 'category'
-                      ? editor.id
-                        ? renameCategory(nav, id, fields.name)
-                        : addCategory(nav, id, fields.name)
-                      : editor.id
-                        ? editWebsite(nav, id, fields)
-                        : addWebsite(nav, id, fields),
-                  );
-                  if (saved) {
-                    if (editor.type === 'category' && !editor.id)
-                      setViewing(id);
-                    else if (editor.type === 'site')
-                      setViewing(fields.category);
-                    setEditor(null);
-                  }
-                  return saved;
-                }}
-              />
+              editor && (
+                <EditorForm
+                  key={`${editor.type}:${editor.id}`}
+                  editor={editor}
+                  categories={categories}
+                  sites={catalog.sites}
+                  error={error}
+                  onCancel={() => setEditor(null)}
+                  onSave={(fields) => {
+                    // getRandomValues also works on the LAN HTTP preview origin.
+                    const id =
+                      editor.id ??
+                      `item-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+                    const saved = change((nav) =>
+                      editor.type === 'category'
+                        ? editor.id
+                          ? renameCategory(nav, id, fields.name)
+                          : addCategory(nav, id, fields.name)
+                        : editor.id
+                          ? editWebsite(nav, id, fields)
+                          : addWebsite(nav, id, fields),
+                    );
+                    if (saved) {
+                      if (editor.type === 'category' && !editor.id)
+                        setViewing(id);
+                      else if (editor.type === 'site')
+                        setViewing(fields.category);
+                      setEditor(null);
+                    }
+                    return saved;
+                  }}
+                />
+              )
             )}
           </DialogContent>
         )}
@@ -411,12 +606,14 @@ function CategoryOrder({
   sites,
   active,
   onOrder,
+  selection,
   onEdit,
   onDelete,
 }: {
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
   active: boolean;
+  selection: RowSelection | undefined;
   onOrder: (ids: string[]) => void;
   onEdit: (id: string, element: HTMLElement) => void;
   onDelete: (id: string, element: HTMLElement) => void;
@@ -459,6 +656,7 @@ function CategoryOrder({
           return (
             <CategoryRow
               key={id}
+              selection={selection}
               item={item}
               index={index}
               count={sites.filter((site) => site.category === id).length}
@@ -493,6 +691,7 @@ function CategoryRow({
   onCancel,
   onMove,
   onEdit,
+  selection,
   onDelete,
 }: {
   item: FavoriteCategory;
@@ -503,6 +702,7 @@ function CategoryRow({
   onEnd: () => void;
   onCancel: () => void;
   onMove: (direction: number) => void;
+  selection: RowSelection | undefined;
   onEdit: (id: string, element: HTMLElement) => void;
   onDelete: (id: string, element: HTMLElement) => void;
 }) {
@@ -558,45 +758,57 @@ function CategoryRow({
       className="management-category-row"
       data-category-id={item.id}
     >
-      <Button
-        ref={handle}
-        variant="ghost"
-        size="icon"
-        className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        aria-label={`调整分类 ${item.name} 顺序`}
-        aria-describedby="category-order-help"
-        onPointerDown={(event) => {
-          if (
-            active &&
-            event.button === 0 &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey
-          ) {
-            event.currentTarget.focus({ preventScroll: true });
-            drag.start(event, { distanceThreshold: 6 });
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            cancelDrag();
-          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            event.preventDefault();
-            if (dragging.current) return;
-            keyboardMove.current = true;
-            onMove(event.key === 'ArrowUp' ? -1 : 1);
-          }
-        }}
-      >
-        <GripVertical />
-      </Button>
-      <span
-        className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
-        aria-label={`排序 ${index + 1}`}
-      >
-        {String(index + 1).padStart(2, '0')}
-      </span>
+      {selection ? (
+        <div className="grid size-9 shrink-0 place-items-center">
+          <ManagementCheckbox
+            label={`选择 ${item.name}`}
+            checked={selection.ids.has(item.id)}
+            onToggle={() => selection.toggle(item.id)}
+          />
+        </div>
+      ) : (
+        <>
+          <Button
+            ref={handle}
+            variant="ghost"
+            size="icon"
+            className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
+            aria-label={`调整分类 ${item.name} 顺序`}
+            aria-describedby="category-order-help"
+            onPointerDown={(event) => {
+              if (
+                active &&
+                event.button === 0 &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey
+              ) {
+                event.currentTarget.focus({ preventScroll: true });
+                drag.start(event, { distanceThreshold: 6 });
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelDrag();
+              } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                if (dragging.current) return;
+                keyboardMove.current = true;
+                onMove(event.key === 'ArrowUp' ? -1 : 1);
+              }
+            }}
+          >
+            <GripVertical />
+          </Button>
+          <span
+            className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
+            aria-label={`排序 ${index + 1}`}
+          >
+            {String(index + 1).padStart(2, '0')}
+          </span>
+        </>
+      )}
       <div className="min-w-0 flex-1">
         <p className="truncate type-label" title={item.name}>
           {item.name}
@@ -605,24 +817,28 @@ function CategoryRow({
           {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
         </p>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`重命名分类 ${item.name}`}
-        title="重命名"
-        onClick={(event) => onEdit(item.id, event.currentTarget)}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`删除分类 ${item.name}`}
-        title="删除分类"
-        onClick={(event) => onDelete(item.id, event.currentTarget)}
-      >
-        <Trash2 />
-      </Button>
+      {!selection && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`重命名分类 ${item.name}`}
+            title="重命名"
+            onClick={(event) => onEdit(item.id, event.currentTarget)}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`删除分类 ${item.name}`}
+            title="删除分类"
+            onClick={(event) => onDelete(item.id, event.currentTarget)}
+          >
+            <Trash2 />
+          </Button>
+        </>
+      )}
     </Reorder.Item>
   );
 }
@@ -881,11 +1097,13 @@ function WebsiteOrder({
   sites,
   active,
   onOrder,
+  selection,
   onEdit,
   onDelete,
 }: {
   sites: FavoriteWebsite[];
   active: boolean;
+  selection: RowSelection | undefined;
   onOrder: (ids: string[]) => void;
   onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
   onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
@@ -921,6 +1139,7 @@ function WebsiteOrder({
           return (
             <WebsiteRow
               key={id}
+              selection={selection}
               site={site}
               list={list}
               onEnd={finish}
@@ -957,6 +1176,7 @@ function WebsiteRow({
   onCancel,
   onMove,
   onEdit,
+  selection,
   onDelete,
 }: {
   site: FavoriteWebsite;
@@ -964,6 +1184,7 @@ function WebsiteRow({
   onEnd: () => void;
   onCancel: () => void;
   onMove: (direction: number) => void;
+  selection: RowSelection | undefined;
   onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
   onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
 }) {
@@ -988,44 +1209,60 @@ function WebsiteRow({
       className="management-site-row"
       data-site-id={site.id}
     >
-      <Button
-        variant="ghost"
-        size="icon"
-        className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        aria-label={`调整 ${site.name} 顺序`}
-        aria-describedby="website-order-help"
-        onPointerDown={(event) => {
-          if (
-            event.button === 0 &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey
-          )
-            drag.start(event, { distanceThreshold: 6 });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            event.preventDefault();
-            onMove(event.key === 'ArrowUp' ? -1 : 1);
-          } else if (event.key === 'Escape') {
-            drag.cancel();
-            onCancel();
-          }
-        }}
-      >
-        <GripVertical />
-      </Button>
+      {selection ? (
+        <div className="grid size-9 shrink-0 place-items-center">
+          <ManagementCheckbox
+            label={`选择 ${site.name}`}
+            checked={selection.ids.has(site.id)}
+            onToggle={() => selection.toggle(site.id)}
+          />
+        </div>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
+          aria-label={`调整 ${site.name} 顺序`}
+          aria-describedby="website-order-help"
+          onPointerDown={(event) => {
+            if (
+              event.button === 0 &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey
+            )
+              drag.start(event, { distanceThreshold: 6 });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              event.preventDefault();
+              onMove(event.key === 'ArrowUp' ? -1 : 1);
+            } else if (event.key === 'Escape') {
+              drag.cancel();
+              onCancel();
+            }
+          }}
+        >
+          <GripVertical />
+        </Button>
+      )}
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="grid size-7 shrink-0 place-items-center">
           <WebsiteIcon site={site} className="size-5 text-muted-foreground" />
         </div>
         <div className="min-w-0 flex-1">
-          <a
-            href={site.url}
-            className="block truncate type-label hover:underline"
-          >
-            {site.name}
-          </a>
+          {selection ? (
+            <p className="truncate type-label" title={site.name}>
+              {site.name}
+            </p>
+          ) : (
+            <a
+              href={site.url}
+              className="block truncate type-label hover:underline"
+            >
+              {site.name}
+            </a>
+          )}
           <p
             className="mt-1 truncate text-xs text-muted-foreground"
             title={site.url}
@@ -1034,24 +1271,148 @@ function WebsiteRow({
           </p>
         </div>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`编辑网站 ${site.name}`}
-        title="编辑网站"
-        onClick={(e) => onEdit(site, e.currentTarget)}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`删除网站 ${site.name}`}
-        title="删除网站"
-        onClick={(e) => onDelete(site, e.currentTarget)}
-      >
-        <Trash2 />
-      </Button>
+      {!selection && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`编辑网站 ${site.name}`}
+            title="编辑网站"
+            onClick={(e) => onEdit(site, e.currentTarget)}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`删除网站 ${site.name}`}
+            title="删除网站"
+            onClick={(e) => onDelete(site, e.currentTarget)}
+          >
+            <Trash2 />
+          </Button>
+        </>
+      )}
     </Reorder.Item>
+  );
+}
+
+function ManagementCheckbox({
+  label,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  label: string;
+  checked: boolean | 'indeterminate';
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Checkbox.Root
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={onToggle}
+      className="grid size-6 shrink-0 place-items-center rounded-sm border border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    >
+      <Checkbox.Indicator>
+        {checked === 'indeterminate' ? (
+          <Minus size={16} />
+        ) : (
+          <Check size={16} />
+        )}
+      </Checkbox.Indicator>
+    </Checkbox.Root>
+  );
+}
+
+function BatchConfirmation({
+  action,
+  items,
+  targets,
+  siteCount,
+  stale,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  action: BatchAction;
+  items: SelectionItem[];
+  targets: FavoriteCategory[];
+  siteCount: number;
+  stale: boolean;
+  error: string;
+  onCancel: () => void;
+  onConfirm: (target: string) => void;
+}) {
+  const [target, setTarget] = useState('');
+  const merge = action === 'merge';
+  const deleting = action === 'delete-sites' || action === 'delete-categories';
+  const blocked = action === 'delete-categories' && siteCount > 0;
+  const title = {
+    'delete-sites': '批量删除网站',
+    'move-sites': '批量移动网站',
+    'delete-categories': '批量删除分类',
+    merge: '合并分类',
+  }[action];
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>
+          {merge
+            ? `将以下来源分类中的 ${siteCount} 个网站追加到保留分类，再移除来源分类。`
+            : blocked
+              ? '所选分类已有网站，批量删除仅适用于空分类。'
+              : deleting
+                ? '删除以下项目后无法撤销。'
+                : `将以下 ${siteCount} 个网站按现有顺序追加到目标分类末尾。`}
+        </DialogDescription>
+      </DialogHeader>
+      <ScrollArea
+        className="max-h-[25svh]"
+        viewportProps={{ className: 'max-h-[25svh]' }}
+      >
+        <ul className="list-disc space-y-1 pl-5 pr-3 text-sm">
+          {items.map((item) => (
+            <li key={item.id} className="wrap-anywhere">
+              {item.name}
+            </li>
+          ))}
+        </ul>
+      </ScrollArea>
+      {!deleting && (
+        <CategorySelect
+          label={merge ? '保留分类' : '目标分类'}
+          value={target}
+          onChange={setTarget}
+          categories={targets}
+        />
+      )}
+      {(stale || error) && (
+        <p role="alert" className="type-body text-destructive">
+          {stale ? '所选项目已变化，请取消后重新选择。' : error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button autoFocus variant="outline" onClick={onCancel}>
+          取消
+        </Button>
+        <Button
+          variant={deleting ? 'destructive' : 'default'}
+          disabled={
+            stale ||
+            blocked ||
+            !items.length ||
+            (!deleting && !targets.some((item) => item.id === target))
+          }
+          onClick={() => onConfirm(target)}
+        >
+          {merge ? '确认合并' : deleting ? '确认删除' : '确认移动'}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

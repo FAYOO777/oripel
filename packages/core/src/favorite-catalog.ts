@@ -153,20 +153,48 @@ export function deleteCategory(
   nav: NavigationPreferences,
   id: string,
 ): NavigationPreferences {
-  const catalog = favoriteCatalog(nav);
-  if (catalog.sites.some((s) => s.category === id))
+  return removeCategories(nav, favoriteCatalog(nav), new Set([id]));
+}
+
+function removeCategories(
+  nav: NavigationPreferences,
+  catalog: FavoriteCatalog,
+  ids: ReadonlySet<string>,
+): NavigationPreferences {
+  if (catalog.sites.some((s) => ids.has(s.category)))
     throw new Error('请先将该分类的网站移动到其他分类，再删除分类。');
   const siteOrder = { ...nav.siteOrder };
-  delete siteOrder[id];
+  for (const id of ids) delete siteOrder[id];
   return {
     ...nav,
-    categoryOrder: nav.categoryOrder.filter((key) => key !== id),
+    categoryOrder: nav.categoryOrder.filter((key) => !ids.has(key)),
     siteOrder,
     catalog: {
       ...catalog,
-      categories: catalog.categories.filter((c) => c.id !== id),
+      categories: catalog.categories.filter((c) => !ids.has(c.id)),
     },
   };
+}
+
+function selectedCategories(
+  catalog: FavoriteCatalog,
+  requested: readonly string[],
+) {
+  const ids = new Set(requested);
+  if (
+    !ids.size ||
+    [...ids].some((id) => !catalog.categories.some((c) => c.id === id))
+  )
+    throw new Error('所选分类已变化，请重新选择。');
+  return ids;
+}
+
+export function deleteCategories(
+  nav: NavigationPreferences,
+  requested: readonly string[],
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  return removeCategories(nav, catalog, selectedCategories(catalog, requested));
 }
 
 export function validateWebsiteUrl(input: string): string {
@@ -343,4 +371,79 @@ export function reorderWebsites(
     ...new Set([...requested.filter((id) => current.includes(id)), ...current]),
   ];
   return saveOrder(nav, catalog, category, ids);
+}
+
+// Move the original records, including legacy icon and unknown fields.
+function appendWebsites(
+  nav: NavigationPreferences,
+  catalog: FavoriteCatalog,
+  target: string,
+  ids: string[],
+): NavigationPreferences {
+  const moved = new Set(ids);
+  return saveOrder(
+    nav,
+    {
+      ...catalog,
+      sites: catalog.sites.map((site) =>
+        moved.has(site.id) ? { ...site, category: target } : site,
+      ),
+    },
+    target,
+    [...ordered(nav, target, catalog), ...ids],
+  );
+}
+
+export function editWebsitesInCategory(
+  nav: NavigationPreferences,
+  source: string,
+  requested: readonly string[],
+  target?: string,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  const selected = new Set(requested);
+  const sourceOrder = ordered(nav, source, catalog);
+  const ids = sourceOrder.filter((id) => selected.has(id));
+  if (!ids.length || ids.length !== selected.size)
+    throw new Error('所选网站已变化，请重新选择。');
+  if (
+    target !== undefined &&
+    (target === source || !catalog.categories.some((c) => c.id === target))
+  )
+    throw new Error('请选择另一个现有分类。');
+  const next =
+    target === undefined
+      ? {
+          ...nav,
+          catalog: {
+            ...catalog,
+            sites: catalog.sites.filter((site) => !selected.has(site.id)),
+          },
+        }
+      : appendWebsites(nav, catalog, target, ids);
+  return saveOrder(
+    next,
+    next.catalog!,
+    source,
+    sourceOrder.filter((id) => !selected.has(id)),
+  );
+}
+
+export function mergeCategories(
+  nav: NavigationPreferences,
+  requested: readonly string[],
+  target: string,
+  expectedSiteCount: number,
+): NavigationPreferences {
+  const catalog = favoriteCatalog(nav);
+  const sources = selectedCategories(catalog, requested);
+  if (sources.has(target) || !catalog.categories.some((c) => c.id === target))
+    throw new Error('请选择要保留的其他现有分类。');
+  const ids = orderedCategories(nav.categoryOrder, catalog.categories)
+    .filter((category) => sources.has(category.id))
+    .flatMap((category) => ordered(nav, category.id, catalog));
+  if (ids.length !== expectedSiteCount)
+    throw new Error('迁移网站数量已变化，请核对后确认。');
+  const next = ids.length ? appendWebsites(nav, catalog, target, ids) : nav;
+  return removeCategories(next, favoriteCatalog(next), sources);
 }

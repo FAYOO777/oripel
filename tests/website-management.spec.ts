@@ -2,7 +2,10 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome, primaryIsland } from './settings-helpers';
-import { PREFERENCES_KEY } from '../packages/core/src/preferences';
+import {
+  DEFAULT_PREFERENCES,
+  PREFERENCES_KEY,
+} from '../packages/core/src/preferences';
 
 const test = base.extend({
   browser: [
@@ -629,4 +632,227 @@ test('management dialogs and lists remain usable on a narrow screen with only in
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(
     0,
   );
+});
+
+async function seedBatchCatalog(page: Page) {
+  const catalog = {
+    categories: [
+      ...compactNavigation.categories,
+      { id: 'empty-a', name: '空分类 A', order: 3 },
+      { id: 'empty-b', name: '空分类 B', order: 4 },
+    ],
+    sites: compactNavigation.sites.map((site) =>
+      site.id === 'github'
+        ? { ...site, icon: 'GitHub', logo: { type: 'lucide', id: 'globe' } }
+        : site,
+    ),
+  };
+  await page.goto('/');
+  await page.evaluate(
+    ({ key, prefs }) => localStorage.setItem(key, JSON.stringify(prefs)),
+    {
+      key: PREFERENCES_KEY,
+      prefs: {
+        ...DEFAULT_PREFERENCES,
+        navigation: {
+          ...DEFAULT_PREFERENCES.navigation,
+          catalog,
+          categoryOrder: ['daily', 'work', 'design', 'empty-a', 'empty-b'],
+          siteOrder: {
+            work: [
+              catalog.sites.find((site) => site.id === 'vercel')!.url,
+              'notion',
+              'github',
+            ],
+            'empty-a': [],
+          },
+        },
+      },
+    },
+  );
+  await page.reload();
+  return catalog;
+}
+
+const exactButton = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true });
+
+async function observePreferenceWrites(page: Page) {
+  const counter = await page.evaluateHandle((key) => {
+    let writes = 0;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) writes++;
+      return setItem.call(this, name, value);
+    };
+    return () => writes;
+  }, PREFERENCES_KEY);
+  return () => counter.evaluate((read) => read());
+}
+
+test('bulk editing websites moves and deletes once, preserves order and resets selection', async ({
+  page,
+}) => {
+  await seedBatchCatalog(page);
+  await manager(page);
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await choose(page, '管理分类', '工作');
+  const writes = await observePreferenceWrites(page);
+  const before = await saved(page);
+
+  await exactButton(page, '多选').click();
+  await page.getByRole('checkbox', { name: '全选当前列表' }).click();
+  await expect(page.getByText('已选 3 项')).toBeVisible();
+  await expect(exactButton(page, '编辑网站 GitHub')).toHaveCount(0);
+  await expect(exactButton(page, '调整 GitHub 顺序')).toHaveCount(0);
+  await choose(page, '管理分类', '设计');
+  await expect(exactButton(page, '多选')).toBeVisible();
+  await choose(page, '管理分类', '工作');
+  await exactButton(page, '多选').click();
+  await page
+    .getByRole('checkbox', { name: '选择 GitHub', exact: true })
+    .click();
+  await exactButton(page, '退出多选').click();
+  await exactButton(page, '多选').click();
+  await expect(page.getByText('已选 0 项')).toBeVisible();
+  await page
+    .getByRole('checkbox', { name: '选择 GitHub', exact: true })
+    .click();
+  await page
+    .getByRole('checkbox', { name: '选择 Vercel', exact: true })
+    .click();
+  await expect(
+    page.getByRole('checkbox', { name: '全选当前列表' }),
+  ).toHaveAttribute('aria-checked', 'mixed');
+  await exactButton(page, '移动到分类').click();
+  await choose(page, '目标分类', '设计');
+  await exactButton(page, '取消').click();
+  expect(await saved(page)).toEqual(before);
+  expect(await writes()).toBe(0);
+
+  await exactButton(page, '移动到分类').click();
+  await choose(page, '目标分类', '设计');
+  await exactButton(page, '确认移动').click();
+  await expect(sites(page).getByRole('link')).toHaveText(['Notion']);
+  expect(await writes()).toBe(1);
+  await choose(page, '管理分类', '设计');
+  await expect(sites(page).getByRole('link')).toHaveText([
+    'Figma',
+    'Vercel',
+    'GitHub',
+  ]);
+  const preview = page.getByRole('complementary', { name: '导航岛预览' });
+  await expect(preview.getByText('Vercel', { exact: true })).toBeVisible();
+
+  await exactButton(page, '多选').click();
+  await page.getByRole('checkbox', { name: '选择 Figma', exact: true }).click();
+  await page
+    .getByRole('checkbox', { name: '选择 GitHub', exact: true })
+    .click();
+  await exactButton(page, '批量删除').click();
+  const dialog = page.getByRole('dialog', { name: '批量删除网站' });
+  await expect(dialog.getByRole('listitem')).toHaveText(['Figma', 'GitHub']);
+  await exactButton(page, '取消').click();
+  expect(await writes()).toBe(1);
+  await exactButton(page, '批量删除').click();
+  await exactButton(page, '确认删除').click();
+  await expect(sites(page).getByRole('link')).toHaveText(['Vercel']);
+  expect(await writes()).toBe(2);
+  await page.reload();
+  await manager(page);
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await choose(page, '管理分类', '设计');
+  await expect(sites(page).getByRole('link')).toHaveText(['Vercel']);
+  expect((await saved(page)).navigation.siteOrder).toMatchObject({
+    work: ['notion'],
+    design: ['vercel'],
+  });
+});
+
+test('bulk editing categories merges original websites and only deletes empty categories', async ({
+  page,
+}) => {
+  const original = await seedBatchCatalog(page);
+  await manager(page);
+  await page.getByRole('tab', { name: '分类管理', exact: true }).click();
+  const writes = await observePreferenceWrites(page);
+  const before = await saved(page);
+
+  await exactButton(page, '多选').click();
+  await page.getByRole('checkbox', { name: '全选当前列表' }).click();
+  await expect(page.getByText('已选 5 项')).toBeVisible();
+  await expect(exactButton(page, '合并分类')).toBeDisabled();
+  await expect(exactButton(page, '批量删除')).toBeDisabled();
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await page.getByRole('tab', { name: '分类管理', exact: true }).click();
+  await exactButton(page, '多选').click();
+  await expect(page.getByText('已选 0 项')).toBeVisible();
+  await page.getByRole('checkbox', { name: '选择 工作', exact: true }).click();
+  await page.getByRole('checkbox', { name: '选择 日常', exact: true }).click();
+  await expect(exactButton(page, '批量删除')).toBeDisabled();
+  await exactButton(page, '合并分类').click();
+  const merge = page.getByRole('dialog', { name: '合并分类' });
+  await expect(merge.getByRole('listitem')).toHaveText(['日常', '工作']);
+  await expect(merge).toContainText('4 个网站');
+  await choose(page, '保留分类', '设计');
+  await exactButton(page, '取消').click();
+  expect(await saved(page)).toEqual(before);
+  expect(await writes()).toBe(0);
+
+  await exactButton(page, '合并分类').click();
+  await choose(page, '保留分类', '设计');
+  await exactButton(page, '确认合并').click();
+  await expect(categoryRow(page, '设计')).toContainText('5 个网站');
+  await expect(categoryRow(page, '工作')).toHaveCount(0);
+  await expect(categoryRow(page, '日常')).toHaveCount(0);
+  expect(await writes()).toBe(1);
+  const merged = (await saved(page)).navigation;
+  const order = ['figma', 'youtube', 'vercel', 'notion', 'github'];
+  expect(merged.siteOrder.design).toEqual(order);
+  expect(merged.siteOrder).not.toHaveProperty('work');
+  expect(merged.siteOrder).not.toHaveProperty('daily');
+  for (const [index, id] of order.entries()) {
+    expect(
+      merged.catalog.sites.find((site: { id: string }) => site.id === id),
+    ).toEqual({
+      ...original.sites.find((site) => site.id === id),
+      category: 'design',
+      order: index,
+    });
+  }
+
+  await exactButton(page, '多选').click();
+  await page
+    .getByRole('checkbox', { name: '选择 空分类 A', exact: true })
+    .click();
+  await page
+    .getByRole('checkbox', { name: '选择 空分类 B', exact: true })
+    .click();
+  await exactButton(page, '批量删除').click();
+  const deletion = page.getByRole('dialog', { name: '批量删除分类' });
+  await expect(deletion.getByRole('listitem')).toHaveText([
+    '空分类 A',
+    '空分类 B',
+  ]);
+  await exactButton(page, '取消').click();
+  expect(await writes()).toBe(1);
+  await exactButton(page, '批量删除').click();
+  await exactButton(page, '确认删除').click();
+  await expect(categories(page).getByRole('listitem')).toHaveCount(1);
+  expect(await writes()).toBe(2);
+  await page.reload();
+  await manager(page);
+  await expect(categories(page).getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+  await expect(sites(page).getByRole('link')).toHaveText([
+    'Figma',
+    'YouTube',
+    'Vercel',
+    'Notion',
+    'GitHub',
+  ]);
+  expect((await saved(page)).navigation).toMatchObject({
+    categoryOrder: ['design'],
+    siteOrder: { design: order },
+  });
 });
