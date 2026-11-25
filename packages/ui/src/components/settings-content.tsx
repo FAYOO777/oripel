@@ -347,6 +347,12 @@ export function SettingsContent({
   const [managementCategory, setManagementCategory] = useState('');
   const [managementTab, setManagementTab] = useState('categories');
   const [bookmarkLocation, setBookmarkLocation] = useState('');
+  const [previewMode, setPreviewMode] = useState<'home' | 'ai'>('home');
+  const activePreviewMode = page === 'appearance' ? previewMode : 'home';
+  const handleLayoutChange = (patch: Partial<LayoutPreferences>) => {
+    setPreviewMode(Object.hasOwn(patch, 'aiSize') ? 'ai' : 'home');
+    onLayoutChange(patch);
+  };
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
   useEffect(() => {
     if (active && content.displayed === page && content.phase === 'idle')
@@ -443,16 +449,22 @@ export function SettingsContent({
                       <>
                         <ThemePicker
                           mode={preferences.themeMode}
-                          onChange={onThemeChange}
+                          onChange={(mode) => {
+                            setPreviewMode('home');
+                            onThemeChange(mode);
+                          }}
                         />
                         <LayoutPicker
                           layout={preferences.layout}
-                          onChange={onLayoutChange}
+                          onChange={handleLayoutChange}
                         />
                         <BackgroundPicker
                           background={backgroundSettings(preferences)}
                           active={visible && page === 'appearance'}
-                          onChange={onBackgroundChange}
+                          onChange={(update) => {
+                            setPreviewMode('home');
+                            onBackgroundChange(update);
+                          }}
                         />
                       </>
                     ) : item.id === 'identity' ? (
@@ -460,7 +472,10 @@ export function SettingsContent({
                     ) : (
                       <GreetingPicker
                         settings={preferences.greetingSettings}
-                        onChange={onGreetingChange}
+                        onChange={(greeting) => {
+                          setPreviewMode('home');
+                          onGreetingChange(greeting);
+                        }}
                       />
                     )}
                   </div>
@@ -565,6 +580,10 @@ export function SettingsContent({
             preferences={preferences}
             category={previewCategory}
             wallpaperUrl={wallpaperUrl}
+            previewMode={activePreviewMode}
+            onPreviewModeChange={
+              page === 'appearance' ? setPreviewMode : undefined
+            }
             {...(backgroundScene ? { backgroundScene } : {})}
           />
         ) : (

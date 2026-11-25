@@ -1238,9 +1238,33 @@
 
 /* Shared ScrollArea chrome: native scrolling, one overlay track, no arrows.
    Viewport padding leaves room for the interaction rail plus its edge inset. */
+[data-slot='scroll-area-viewport']:focus,
 [data-slot='scroll-area-viewport']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline: none;
+}
+[tabindex='-1']:focus,
+[tabindex='-1']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+:root[data-pointer-modality='true']
+  :is(
+    button,
+    a,
+    select,
+    summary,
+    [role='button'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='option'],
+    [role='combobox'],
+    [data-slot='toggle-group-item']
+  ):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 [data-slot='scroll-area-scrollbar'] {
   padding: var(--scrollbar-padding);
@@ -1598,7 +1622,7 @@
   background: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 .ai-mode-segments > [data-slot='toggle-group-item']:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
   outline-offset: 1px;
 }
 .ai-hint-compact {
@@ -1906,8 +1930,8 @@ html[data-theme-reveal]::view-transition-new(root) {
 }
 .appearance-segments > [data-slot='toggle-group-item']:focus-visible {
   z-index: 1;
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
+  outline: 2px solid color-mix(in oklab, var(--ring) 65%, transparent);
+  outline-offset: -2px;
 }
 .appearance-segments
   > [data-slot='toggle-group-item']:first-child:focus-visible {

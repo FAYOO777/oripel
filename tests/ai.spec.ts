@@ -4103,3 +4103,81 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   await expect(maxCard).toContainText('已更新设置：Pel 岛大小改为最大。');
   await expect(page.locator('html')).toHaveAttribute('data-ai-size', 'max');
 });
+
+test('focus ring modality and Pel island size live preview in appearance settings', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion({
+        message: '已生成设置调整草案。',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: { themeMode: 'light' },
+        },
+      }),
+    }),
+  );
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  // 1. Typing + Enter then mouse click sets pointer-modality (no lingering focus ring),
+  //    while Tab restores keyboard navigation modality.
+  await ask(page, '换浅色模式');
+  const card = assistant.getByLabel('Pel 结果').last();
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+  const detailsBtn = card.getByRole('button', { name: '详情', exact: true });
+  await detailsBtn.click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-pointer-modality',
+    'true',
+  );
+  await expect(
+    card.getByRole('button', { name: '收起', exact: true }),
+  ).toBeVisible();
+
+  await page.keyboard.press('Tab');
+  await expect(page.locator('html')).not.toHaveAttribute(
+    'data-pointer-modality',
+    'true',
+  );
+
+  // 2. Appearance settings: Pel island size live preview (medium -> large -> max)
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: '设置', exact: true })
+    .click();
+  await page.getByRole('button', { name: '主题与布局', exact: true }).click();
+  const preview = page.getByTestId('home-preview');
+  await expect(preview).toBeVisible();
+  await expect(preview.getByTestId('home-preview-pel')).toHaveCount(0);
+
+  const aiSizeGroup = page.getByRole('region', { name: 'Pel 岛大小' });
+  await aiSizeGroup.getByRole('radio', { name: '大', exact: true }).click();
+  const pelPreview = preview.getByTestId('home-preview-pel');
+  await expect(pelPreview).toBeVisible();
+  await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'large');
+  const largeBox = (await pelPreview.boundingBox())!;
+
+  await aiSizeGroup.getByRole('radio', { name: '最大', exact: true }).click();
+  await expect(pelPreview).toHaveAttribute('data-preview-ai-size', 'max');
+  const maxBox = (await pelPreview.boundingBox())!;
+  expect(maxBox.width).toBeGreaterThan(largeBox.width);
+  expect(maxBox.height).toBeGreaterThan(largeBox.height);
+
+  // Clicking home-related option switches preview back to home
+  await page
+    .getByRole('region', { name: '搜索岛宽度' })
+    .getByRole('radio', { name: '宽敞', exact: true })
+    .click();
+  await expect(preview.getByTestId('home-preview-pel')).toHaveCount(0);
+});

@@ -2,7 +2,12 @@ import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
 import { NavigationModeSwitch } from './navigation-mode-switch';
 import { backgroundSettings } from '@oripel/core/background';
-import type { Preferences } from '@oripel/core/preferences';
+import {
+  parseLayoutPreferences,
+  type AiIslandSize,
+  type Preferences,
+} from '@oripel/core/preferences';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { categorySites, visibleCategories } from '@oripel/core/navigation';
 import { AspectRatio } from './aspect-ratio';
@@ -56,12 +61,37 @@ export function HomePreview({
   category,
   wallpaperUrl,
   backgroundScene,
+  previewMode = 'home',
+  onPreviewModeChange,
 }: {
   preferences: Preferences;
   category: string;
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
+  previewMode?: 'home' | 'ai';
+  onPreviewModeChange?: ((mode: 'home' | 'ai') => void) | undefined;
 }) {
+  const aiSize: AiIslandSize = parseLayoutPreferences(
+    preferences.layout,
+  ).aiSize;
+  const pelStyle: CSSProperties =
+    aiSize === 'max'
+      ? {
+          position: 'absolute',
+          top: 8,
+          bottom: 8,
+          left: 0,
+          right: 8,
+        }
+      : aiSize === 'large'
+        ? {
+            width: 'min(82rem, calc(100% - 1.5rem))',
+            height: 'min(60rem, 92%, calc(100% - 1.5rem))',
+          }
+        : {
+            width: 'min(68rem, calc(100% - 2rem))',
+            height: 'min(48rem, 85%, calc(100% - 2rem))',
+          };
   const bookmarks = useBookmarks();
   // The preview never owns the accent quota and never reads the page session:
   // it just renders the current settings like a second tab opened later.
@@ -135,9 +165,31 @@ export function HomePreview({
       aria-describedby={descriptionId}
     >
       <div className="home-preview" data-testid="home-preview">
-        <h2 id={titleId} className="preview-title mb-3">
-          首页预览
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 id={titleId} className="preview-title">
+            首页预览
+          </h2>
+          {onPreviewModeChange && (
+            <ToggleGroup
+              type="single"
+              spacing={0}
+              size="sm"
+              value={previewMode}
+              onValueChange={(next) => {
+                if (next === 'home' || next === 'ai') onPreviewModeChange(next);
+              }}
+              aria-label="预览模式"
+              className="appearance-segments"
+            >
+              <ToggleGroupItem value="home" aria-label="首页">
+                <span>首页</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="ai" aria-label="Pel">
+                <span>Pel</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+        </div>
         <div
           role="img"
           aria-labelledby={titleId}
@@ -251,8 +303,14 @@ export function HomePreview({
                     <NavigationModeSwitch mode="home" />
                   </SidebarFooter>
                 </div>
-                <div className="home-preview-main">
-                  <div className="search-stage space-y-6">
+                <div className="home-preview-main relative">
+                  <div
+                    className={
+                      previewMode === 'ai'
+                        ? 'search-stage space-y-6 opacity-0 pointer-events-none'
+                        : 'search-stage space-y-6'
+                    }
+                  >
                     {/* Mirrors the real home: the greeting slot always keeps
                         its line so toggling the greeting cannot move the
                         preview island either. */}
@@ -290,6 +348,34 @@ export function HomePreview({
                       </SearchInputRow>
                     </SearchSurface>
                   </div>
+                  {previewMode === 'ai' && (
+                    <div
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                      data-testid="home-preview-pel-stage"
+                    >
+                      <div
+                        data-testid="home-preview-pel"
+                        data-preview-ai-size={aiSize}
+                        style={pelStyle}
+                        className="flex overflow-hidden rounded-[1.25rem] border border-border/75 bg-background/95 shadow-xl transition-all duration-200"
+                      >
+                        <div className="w-48 shrink-0 space-y-3 border-r border-border/50 bg-muted/25 p-4">
+                          <div className="type-label text-foreground">Pel</div>
+                          <div className="space-y-2">
+                            <div className="h-7 rounded-md bg-muted/60" />
+                            <div className="h-7 rounded-md bg-muted/40" />
+                          </div>
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col justify-between p-6">
+                          <div className="mx-auto w-full max-w-2xl space-y-4">
+                            <div className="ml-auto h-9 w-56 rounded-2xl bg-muted/65" />
+                            <div className="h-24 w-full rounded-xl border border-border/50 bg-muted/25" />
+                          </div>
+                          <div className="mx-auto h-12 w-full max-w-2xl rounded-2xl border border-border/60 bg-muted/20" />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </HomeCanvas>
             </div>

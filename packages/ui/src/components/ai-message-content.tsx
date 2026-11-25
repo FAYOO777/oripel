@@ -152,7 +152,7 @@ export function AiSettledDisclosure({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 shrink-0 px-2.5 type-meta text-muted-foreground hover:text-foreground"
+            className="h-7 shrink-0 border-0 px-2.5 shadow-none type-meta text-muted-foreground hover:text-foreground"
           >
             {expanded ? '收起' : '详情'}
           </Button>

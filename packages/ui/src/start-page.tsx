@@ -109,6 +109,40 @@ function StartPageContent({
     },
     [],
   );
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const onPointerDown = () => {
+      root.dataset.pointerModality = 'true';
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target?.closest('input, textarea, [contenteditable]'),
+      );
+      if (
+        event.key === 'Tab' ||
+        (!inEditable &&
+          [
+            'ArrowUp',
+            'ArrowDown',
+            'ArrowLeft',
+            'ArrowRight',
+            'Home',
+            'End',
+          ].includes(event.key))
+      ) {
+        delete root.dataset.pointerModality;
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      delete root.dataset.pointerModality;
+    };
+  }, []);
   useTheme(preferences.themeMode);
   const revealTheme = useThemeReveal();
   const changeTheme = useCallback(

@@ -1337,7 +1337,7 @@ function ManagementCheckbox({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onToggle}
-      className="grid size-6 shrink-0 place-items-center rounded-sm border border-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+      className="grid size-6 shrink-0 place-items-center rounded-sm border border-input outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
     >
       <Checkbox.Indicator>
         {checked === 'indeterminate' ? (
