@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @oripel/web dev",
+    "dev:ai": "VITE_ORIPEL_DEV_AI=1 pnpm --filter @oripel/web dev",
     "dev:extension": "pnpm --filter @oripel/extension dev:firefox",
     "build": "pnpm build:web && pnpm build:extension",
     "build:web": "pnpm --filter @oripel/web build",

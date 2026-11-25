@@ -31,6 +31,7 @@ pnpm --filter @oripel/extension build:chromium     # Chrome
 
 ```sh
 pnpm --filter @oripel/web dev --host 127.0.0.1   # 启动 Web 预览
+pnpm dev:ai                                      # 仅限本地 Vite dev：启用 DeepSeek 固定转发与独立 dev Key 存储（不进生产包）
 pnpm check                                       # 类型、ESLint 与 Prettier 检查
 pnpm build:web                                   # 构建 Web 预览产物
 ```

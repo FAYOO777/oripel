@@ -382,7 +382,11 @@ export interface AiService {
 }
 export class AiAuthenticationError extends Error {}
 
-export function createAiService(store: AiKeyStore): AiService {
+export function createAiService(
+  store: AiKeyStore,
+  options?: { endpoint?: string },
+): AiService {
+  const endpoint = options?.endpoint ?? AI_ENDPOINT;
   let preparedConsent: Promise<boolean> | undefined;
   async function request(
     text: string,
@@ -461,7 +465,7 @@ export function createAiService(store: AiKeyStore): AiService {
       throw new Error('目录上下文过长或包含敏感内容。');
     let response: Response;
     try {
-      response = await fetch(AI_ENDPOINT, {
+      response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

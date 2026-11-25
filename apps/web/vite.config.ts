@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { suggestionRelay } from './suggestion-relay';
+import { deepseekDevRelay } from './deepseek-dev-relay';
 import { themeBootstrap } from '../../tooling/theme-bootstrap';
 import { brandIcons } from '../../tooling/brand-icons';
 
@@ -11,6 +12,7 @@ export default defineConfig({
   plugins: [
     brandIcons(),
     suggestionRelay(),
+    ...(process.env.VITE_ORIPEL_DEV_AI === '1' ? [deepseekDevRelay()] : []),
     themeBootstrap(),
     react(),
     tailwindcss(),

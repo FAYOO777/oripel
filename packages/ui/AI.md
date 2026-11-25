@@ -77,7 +77,7 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 - 存储失败有明确反馈；Key 变化通知所有打开的助手取消可取消的旧请求及待确认计划，保留本次会话中已完成的记录；正在核对的原生写入不被中断。删除后无法继续发送。
 - 只增加 `https://api.deepseek.com/*` host_permission；沿用 MV3 自身脚本 CSP，不加入远程脚本、eval 或全站权限。
 - Firefox 增加可选 `authenticationInfo` 数据传输声明，首次测试／发送时在用户动作中调用数据同意请求；不允许则不发请求，不影响导航。公共 WXT 类型尚缺此 Firefox 字段，局部交叉类型描述官方字段。机制参考 [Mozilla 文档](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)。指令不自动附加书签数据；现有可选 bookmarks 授权及写通道不变。
-- Web 仅显示开发预览，未注入正式 AiService，不能保存 Key 或发 AI 请求。自动化可注入测试专用服务和隔离测试存储，生产 Web 没有该测试代码。
+- Web 仅显示开发预览，未注入正式 AiService，不能保存 Key 或发 AI 请求。自动化可注入测试专用服务和隔离测试存储，生产 Web 没有该测试代码。本地开发如需在 `vite dev` 中直测真实 DeepSeek，可通过 `pnpm dev:ai` 启用仅限 `configureServer` 的 `/__oripel/dev-deepseek` 固定转发（目标固定为官方 `AI_ENDPOINT`）与独立 `localStorage['oripel:dev-deepseek-key:v1']`（不进偏好、备份、preview 或 `build:web` 产物）。
 
 ## 实现与验证
 
