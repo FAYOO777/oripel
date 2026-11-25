@@ -33,6 +33,7 @@ export interface Draft {
 }
 export interface Discussion {
   message: string;
+  title?: string;
   draft: Draft | null;
   query: AiIntent | null;
 }
@@ -44,6 +45,11 @@ export function discussionSchema() {
     required: ['message'],
     properties: {
       message: { type: 'string' },
+      title: {
+        type: 'string',
+        description:
+          '可选，新会话首轮用 6–14 字简洁概括本次会话标题，后续轮次省略',
+      },
       query: { anyOf: [{ type: 'null' }, AI_SCHEMA] },
       draft: {
         anyOf: [
@@ -106,8 +112,26 @@ const strings = (v: unknown) => {
   if (!Array.isArray(v) || v.length > 100) throw Error('对话列表无效或过长。');
   return v.map((item) => string(item).trim());
 };
+const hasControlChars = (value: string) =>
+  Array.from(value).some((ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 0x20 || code === 0x7f;
+  });
+const parseTitle = (v: unknown): string | undefined => {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'string') throw Error('对话字段无效或过长。');
+  const trimmed = v.replace(/^[\s\r\n]+|[\s\r\n]+$/gu, '');
+  if (!trimmed) return undefined;
+  if (hasControlChars(trimmed)) throw Error('会话标题包含无效控制字符。');
+  return Array.from(trimmed).slice(0, 40).join('');
+};
 export function parseDiscussion(v: unknown): Discussion {
-  const r = object(v, ['message', 'draft', 'query'], ['draft', 'query']);
+  const r = object(
+    v,
+    ['message', 'title', 'draft', 'query'],
+    ['title', 'draft', 'query'],
+  );
+  const title = parseTitle(r.title);
   let draft: Draft | null = null;
   if (r.draft !== null && r.draft !== undefined) {
     const d = object(
@@ -162,7 +186,12 @@ export function parseDiscussion(v: unknown): Discussion {
     r.query === null || r.query === undefined ? null : parseAiIntent(r.query);
   if (query && query.action !== 'query')
     throw Error('对话查询不能包含写入指令。');
-  return { message: string(r.message), draft, query };
+  return {
+    message: string(r.message),
+    ...(title ? { title } : {}),
+    draft,
+    query,
+  };
 }
 export const draftLabels = {
   suggestion: '讨论中的建议',

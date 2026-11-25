@@ -4199,3 +4199,80 @@ test('focus ring modality and Pel island size live preview in appearance setting
     .click();
   await expect(pelPreview).toBeHidden();
 });
+
+test('Pel auto session title summary and slash command picker', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  let turnCount = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    turnCount += 1;
+    const body =
+      turnCount === 1
+        ? completion({
+            message: '已为你生成设置调整草案。',
+            title: '切换浅色主题',
+            draft: {
+              status: 'complete',
+              missing: [],
+              unhandled: [],
+              steps: [],
+              settings: { themeMode: 'light' },
+            },
+          })
+        : completion({
+            message: '好的，你可以继续补充需求。',
+          });
+    return route.fulfill({ json: body });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  // 1. Slash command picker: open, filter, Esc dismisses without closing Pel,
+  //    ArrowDown + Enter / click inserts template without auto-sending.
+  const input = assistant.getByLabel('管理请求');
+  await input.fill('/');
+  const slashMenu = assistant.getByTestId('ai-slash-commands');
+  await expect(slashMenu).toBeVisible();
+  await expect(slashMenu.getByRole('option')).toHaveCount(6);
+
+  await input.press('Escape');
+  await expect(slashMenu).toBeHidden();
+  await expect(assistant).toBeVisible();
+
+  await input.fill('/新增');
+  await expect(slashMenu).toBeVisible();
+  await expect(slashMenu.getByRole('option')).toHaveCount(2);
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(input).toHaveValue('新增分类：');
+  await expect(input).toBeFocused();
+  await expect(slashMenu).toBeHidden();
+  expect(turnCount).toBe(0);
+
+  await input.fill('/theme');
+  await expect(slashMenu.getByRole('option')).toHaveCount(1);
+  await slashMenu.getByRole('option').first().click();
+  await expect(input).toHaveValue('调整设置：');
+  await expect(input).toBeFocused();
+  expect(turnCount).toBe(0);
+
+  // 2. First turn returns summarized title; second turn keeps it without overwriting.
+  await ask(page, '请帮我把起始页改成浅色主题，顺便把文字写得更长一点方便验证');
+  await expect(assistant.locator('nav[aria-label="历史会话"]')).toContainText(
+    '切换浅色主题',
+  );
+
+  await ask(page, '再聊聊别的');
+  await expect(assistant.locator('nav[aria-label="历史会话"]')).toContainText(
+    '切换浅色主题',
+  );
+  await expect(
+    assistant.locator('nav[aria-label="历史会话"]'),
+  ).not.toContainText('再聊聊别的');
+});

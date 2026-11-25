@@ -524,6 +524,35 @@ test('ai-settings validates whitelist, builds privacy-safe context, previews dif
     });
     assert.equal(withSettings.draft?.settings?.themeMode, 'light');
     assert.equal(withSettings.query, null);
+
+    // parseDiscussion optional title handling
+    assert.equal('title' in minimal, false);
+    assert.equal(
+      'title' in parseDiscussion({ message: '你好', title: null }),
+      false,
+    );
+    assert.equal(
+      'title' in parseDiscussion({ message: '你好', title: '  \n ' }),
+      false,
+    );
+    assert.equal(
+      parseDiscussion({ message: '你好', title: '  AI 分类新增常用网站\n' })
+        .title,
+      'AI 分类新增常用网站',
+    );
+    assert.equal(
+      Array.from(
+        parseDiscussion({
+          message: '你好',
+          title: '一二三四五六七八九十'.repeat(5),
+        }).title ?? '',
+      ).length,
+      40,
+    );
+    assert.throws(
+      () => parseDiscussion({ message: '你好', title: '非法\u0000标题' }),
+      /控制字符/,
+    );
   } finally {
     await server.close();
   }

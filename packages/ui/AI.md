@@ -226,6 +226,8 @@ Plan 续聊只取所选会话最后两轮，每轮用户和助手摘要各最多
 阶段 4 · Intelligent UI 轻量可交互预览与冷启动打磨：
 
 - 空态（`!hasMessages && configured`）展示 4 个紧凑快捷指令胶囊，点击仅填入输入框并聚焦，不自动发送请求。
+- 已配置状态下输入以 `/` 开头且不含空白／换行时，在输入区正上方弹出轻量 `/` 快捷指令浮层（支持关键词／别名过滤、IME 保护、`ArrowUp`/`ArrowDown` 切换、`Enter`/`Tab` 或点击填入模板并聚焦，不自动发送；`Esc` 仅收起浮层不关闭 Pel）。
+- `discuss_navigation` 首轮回复可附带可选 `title`（6–14 字简洁中文标题，零额外请求）写入 `HistorySession.title` 并在后续轮次保留；未返回时回退到本地精简标题（去常见口语前缀后截取前 32 字符，兜底 `'新会话'`）。
 - `create_site` 确认卡复用 `WebsiteIcon` 与安全外链呈现接近真实导航岛的局部站点预览，多分类下支持直接在卡片内切换目标分类并即时经 `compileDraft` 重新校验（保留 Stage 3 组合草案中的 `settingsPlan`）。
 - 设置变更确认卡结构化渲染 `AiSettingsPlan.items`（含 `当前值 → 新值` 与主题/背景色点对照），支持在多项设置变更时勾选/取消单项并即时经 `previewAiSettingsPlan` 重新校验后确认。
 

@@ -100,6 +100,11 @@ import {
   InputGroupTextarea,
 } from './input-group';
 import { ScrollArea } from './scroll-area';
+import {
+  AiSlashCommands,
+  matchAiSlashCommands,
+  type AiSlashCommand,
+} from './ai-slash-commands';
 
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 
@@ -396,12 +401,33 @@ export function AiAssistant({
   const configured = configuration.status === 'configured';
   const [authenticationError, setAuthenticationError] = useState('');
   const [text, setText] = useState('');
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const slashCommands =
+    configured && service && !slashDismissed ? matchAiSlashCommands(text) : [];
+  const slashOpen = slashCommands.length > 0;
+  const safeSlashIndex = slashOpen
+    ? Math.min(Math.max(slashIndex, 0), slashCommands.length - 1)
+    : 0;
+  function selectSlashCommand(command: AiSlashCommand) {
+    setText(command.template);
+    setSlashDismissed(false);
+    setSlashIndex(0);
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      const end = command.template.length;
+      field.setSelectionRange(end, end);
+    });
+  }
   const [turns, setTurns] = useState<Turn[]>([]);
   const pastEntries = h.readonly
     ? (h.selected?.entries ?? noHistory)
     : h.restored;
   const hasMessages = Boolean(turns.length || pastEntries.length);
   const turnsRef = useRef<Turn[]>([]);
+  const sessionTitle = useRef<string | undefined>(undefined);
   const nextId = useRef(0);
   const job = useRef<Job | null>(null);
   const [task, setTask] = useState<Job | null>(null);
@@ -419,7 +445,7 @@ export function AiAssistant({
   const updateTurns = useCallback((update: (value: Turn[]) => Turn[]) => {
     turnsRef.current = update(turnsRef.current);
     setTurns(turnsRef.current);
-    historyRef.current.stage(turnsRef.current);
+    historyRef.current.stage(turnsRef.current, false, sessionTitle.current);
   }, []);
   const changeJob = useCallback((value: Job | null) => {
     job.current = value;
@@ -762,6 +788,8 @@ export function AiAssistant({
           ? `本地目录较长，本次已发送 ${catalogSummary} 个网站。`
           : '';
       if (catalogSummary) shownCatalogTruncation.current = catalogSummary;
+      if (response.title && !sessionTitle.current)
+        sessionTitle.current = response.title;
       updateTurns((items) =>
         items.map((item) =>
           item.id === id
@@ -1233,7 +1261,8 @@ export function AiAssistant({
               : item,
           ),
         );
-        historyRef.current.archive(turnsRef.current);
+        historyRef.current.archive(turnsRef.current, sessionTitle.current);
+        sessionTitle.current = undefined;
         turnsRef.current = [];
         setTurns([]);
       } else if (!historyRef.current.enabled) updateTurns(() => []);
@@ -1462,6 +1491,7 @@ export function AiAssistant({
     if (action === 'delete') {
       void h.remove(id!).then((removed) => {
         if (removed) {
+          sessionTitle.current = undefined;
           turnsRef.current = [];
           setTurns([]);
           setText('');
@@ -1477,13 +1507,14 @@ export function AiAssistant({
             : item,
         ),
       );
-      h.archive(turnsRef.current);
+      h.archive(turnsRef.current, sessionTitle.current);
     }
     if (action === 'new') {
       void h
         .flush()
         .then(() => {
           if (h.start()) {
+            sessionTitle.current = undefined;
             turnsRef.current = [];
             setTurns([]);
             setText('');
@@ -1498,6 +1529,7 @@ export function AiAssistant({
     } else {
       const target = h.data?.sessions.find((item) => item.id === id);
       if (target) {
+        sessionTitle.current = undefined;
         turnsRef.current = [];
         setTurns([]);
         setText('');
@@ -2676,142 +2708,208 @@ export function AiAssistant({
             <Label htmlFor="ai-request" className="sr-only">
               管理请求
             </Label>
-            <InputGroup className="ai-composer-surface overflow-hidden rounded-2xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-              <InputGroupTextarea
-                ref={composer}
-                id="ai-request"
-                value={text}
-                maxLength={1000}
-                disabled={!service}
-                aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
-                rows={1}
-                className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
-                placeholder="讨论你的想法，或继续修改草案…"
-                onPaste={(event) => {
-                  const field = event.currentTarget;
-                  const remaining =
-                    1000 -
-                    (text.length - (field.selectionEnd - field.selectionStart));
-                  if (
-                    event.clipboardData.getData('text/plain').length > remaining
-                  ) {
-                    event.preventDefault();
-                    setInputNotice(
-                      '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
-                    );
+            <div className="relative">
+              {slashOpen && (
+                <AiSlashCommands
+                  commands={slashCommands}
+                  activeIndex={safeSlashIndex}
+                  onActiveIndexChange={setSlashIndex}
+                  onSelect={selectSlashCommand}
+                />
+              )}
+              <InputGroup className="ai-composer-surface overflow-hidden rounded-2xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+                <InputGroupTextarea
+                  ref={composer}
+                  id="ai-request"
+                  value={text}
+                  maxLength={1000}
+                  disabled={!service}
+                  aria-expanded={slashOpen || undefined}
+                  aria-activedescendant={
+                    slashOpen ? `ai-slash-option-${safeSlashIndex}` : undefined
                   }
-                }}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== 'Enter' ||
-                    event.shiftKey ||
-                    event.ctrlKey ||
-                    event.metaKey ||
-                    event.altKey ||
-                    event.defaultPrevented ||
-                    event.nativeEvent.isComposing ||
-                    composing.current ||
-                    event.nativeEvent.keyCode === 229
-                  )
-                    return;
-                  event.preventDefault();
-                  if (!event.repeat) void ask();
-                }}
-              />
-              <InputGroupAddon
-                align="block-end"
-                className="justify-between gap-2 px-3 pt-1 pb-2"
-                onClick={(event) => {
-                  if ((event.target as HTMLElement).closest('button')) return;
-                  composer.current?.focus({ preventScroll: true });
-                }}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  {restriction && (
-                    <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
-                      只规划
-                    </span>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="sr-only">
-                    {executionProtected
-                      ? executionStatus
-                      : task?.action === 'execute'
-                        ? '正在执行…'
-                        : busy
-                          ? '正在处理…'
-                          : 'Shift+Enter 换行'}
-                  </span>
-                  {busy ? (
-                    <InputGroupButton
-                      key="stop"
-                      type="button"
-                      size="sm"
-                      className="h-8 rounded-full px-3 type-meta font-medium"
-                      variant={executionProtected ? 'secondary' : 'default'}
-                      title={
-                        executionProtected
-                          ? executionStatus
-                          : task?.action === 'execute'
-                            ? '取消执行'
-                            : '停止回复'
-                      }
-                      disabled={executionProtected}
-                      onClick={(event) => {
+                  aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
+                  rows={1}
+                  className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
+                  placeholder="讨论你的想法，或继续修改草案…"
+                  onPaste={(event) => {
+                    const field = event.currentTarget;
+                    const remaining =
+                      1000 -
+                      (text.length -
+                        (field.selectionEnd - field.selectionStart));
+                    if (
+                      event.clipboardData.getData('text/plain').length >
+                      remaining
+                    ) {
+                      event.preventDefault();
+                      setInputNotice(
+                        '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
+                      );
+                    }
+                  }}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setSlashDismissed(false);
+                    setSlashIndex(0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      event.nativeEvent.isComposing ||
+                      composing.current ||
+                      event.nativeEvent.keyCode === 229
+                    )
+                      return;
+                    if (slashOpen) {
+                      if (event.key === 'ArrowDown') {
                         event.preventDefault();
-                        cancel();
-                      }}
-                      aria-label={
-                        executionProtected
-                          ? executionStatus
-                          : task?.action === 'execute'
-                            ? '取消执行'
-                            : '取消请求'
+                        setSlashIndex(
+                          (currentIndex) =>
+                            (currentIndex + 1) % slashCommands.length,
+                        );
+                        return;
                       }
-                    >
-                      {executionProtected ? (
-                        <Loader2
-                          aria-hidden="true"
-                          className="size-3.5 animate-spin motion-reduce:animate-none"
-                        />
-                      ) : (
-                        <Square
-                          aria-hidden="true"
-                          className="size-3 fill-current"
-                        />
-                      )}
-                      <span>{executionProtected ? '核验中' : '停止'}</span>
-                    </InputGroupButton>
-                  ) : (
-                    (() => {
-                      const canSend = Boolean(
-                        configured && text.trim() && !h.error,
-                      );
-                      return (
-                        <InputGroupButton
-                          key="send"
-                          type="submit"
-                          size="icon-sm"
-                          className={cn(
-                            'size-8 rounded-full',
-                            !canSend && 'text-muted-foreground',
-                          )}
-                          aria-label="发送请求"
-                          title="发送（Enter）；Shift+Enter 换行"
-                          variant={canSend ? 'default' : 'ghost'}
-                          disabled={!canSend}
-                        >
-                          <ArrowUp className="size-4" />
-                          <span className="sr-only">发送请求</span>
-                        </InputGroupButton>
-                      );
-                    })()
-                  )}
-                </div>
-              </InputGroupAddon>
-            </InputGroup>
+                      if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        setSlashIndex(
+                          (currentIndex) =>
+                            (currentIndex - 1 + slashCommands.length) %
+                            slashCommands.length,
+                        );
+                        return;
+                      }
+                      if (
+                        (event.key === 'Enter' || event.key === 'Tab') &&
+                        !event.shiftKey &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.altKey
+                      ) {
+                        event.preventDefault();
+                        const selectedCommand = slashCommands[safeSlashIndex];
+                        if (selectedCommand)
+                          selectSlashCommand(selectedCommand);
+                        return;
+                      }
+                      if (
+                        event.key === 'Escape' &&
+                        !event.shiftKey &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.altKey
+                      ) {
+                        event.preventDefault();
+                        setSlashDismissed(true);
+                        return;
+                      }
+                    }
+                    if (
+                      event.key !== 'Enter' ||
+                      event.shiftKey ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.altKey ||
+                      event.defaultPrevented
+                    )
+                      return;
+                    event.preventDefault();
+                    if (!event.repeat) void ask();
+                  }}
+                />
+                <InputGroupAddon
+                  align="block-end"
+                  className="justify-between gap-2 px-3 pt-1 pb-2"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button')) return;
+                    composer.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {restriction && (
+                      <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
+                        只规划
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="sr-only">
+                      {executionProtected
+                        ? executionStatus
+                        : task?.action === 'execute'
+                          ? '正在执行…'
+                          : busy
+                            ? '正在处理…'
+                            : 'Shift+Enter 换行'}
+                    </span>
+                    {busy ? (
+                      <InputGroupButton
+                        key="stop"
+                        type="button"
+                        size="sm"
+                        className="h-8 rounded-full px-3 type-meta font-medium"
+                        variant={executionProtected ? 'secondary' : 'default'}
+                        title={
+                          executionProtected
+                            ? executionStatus
+                            : task?.action === 'execute'
+                              ? '取消执行'
+                              : '停止回复'
+                        }
+                        disabled={executionProtected}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          cancel();
+                        }}
+                        aria-label={
+                          executionProtected
+                            ? executionStatus
+                            : task?.action === 'execute'
+                              ? '取消执行'
+                              : '取消请求'
+                        }
+                      >
+                        {executionProtected ? (
+                          <Loader2
+                            aria-hidden="true"
+                            className="size-3.5 animate-spin motion-reduce:animate-none"
+                          />
+                        ) : (
+                          <Square
+                            aria-hidden="true"
+                            className="size-3 fill-current"
+                          />
+                        )}
+                        <span>{executionProtected ? '核验中' : '停止'}</span>
+                      </InputGroupButton>
+                    ) : (
+                      (() => {
+                        const canSend = Boolean(
+                          configured && text.trim() && !h.error,
+                        );
+                        return (
+                          <InputGroupButton
+                            key="send"
+                            type="submit"
+                            size="icon-sm"
+                            className={cn(
+                              'size-8 rounded-full',
+                              !canSend && 'text-muted-foreground',
+                            )}
+                            aria-label="发送请求"
+                            title="发送（Enter）；Shift+Enter 换行"
+                            variant={canSend ? 'default' : 'ghost'}
+                            disabled={!canSend}
+                          >
+                            <ArrowUp className="size-4" />
+                            <span className="sr-only">发送请求</span>
+                          </InputGroupButton>
+                        );
+                      })()
+                    )}
+                  </div>
+                </InputGroupAddon>
+              </InputGroup>
+            </div>
             <div
               id={hintId}
               className={cn(

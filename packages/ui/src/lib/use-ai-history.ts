@@ -24,6 +24,15 @@ type Input = {
   verifiedAt?: number;
   multiOutcomes?: MultiStepOutcome[] | undefined;
 };
+function fallbackSessionTitle(raw: string | undefined): string {
+  const cleaned = (raw ?? '')
+    .trim()
+    .replace(/^(?:请帮我|帮我|请问)[：:，,\s]*/u, '')
+    .trim();
+  const truncated = Array.from(cleaned).slice(0, 32).join('');
+  return truncated || '新会话';
+}
+
 export function useAiHistory(service: AiHistoryService | undefined) {
   const [data, setData] = useState<HistoryData | null>(null);
   const [readonly, setReadonly] = useState(Boolean(service));
@@ -43,6 +52,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
   const liveEpoch = useRef('');
   const generation = useRef(0);
   const ids = useRef(new Map<number, string>());
+  const sessionTitleRef = useRef<string | undefined>(undefined);
   const setFailure = useCallback((value: string) => {
     errorRef.current = value;
     setError(value);
@@ -54,6 +64,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     dirty.current = null;
     created.current = false;
     writable.current = false;
+    sessionTitleRef.current = undefined;
     ids.current.clear();
     base.current = [];
     setRestored([]);
@@ -145,7 +156,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         setSaving(false);
       });
   }
-  function stage(items: Input[], archive = false) {
+  function stage(items: Input[], archive = false, sessionTitle?: string) {
     if (
       !service ||
       !writable.current ||
@@ -153,6 +164,8 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       (!items.length && !created.current)
     )
       return;
+    const normalizedTitle = sessionTitle?.trim();
+    if (normalizedTitle) sessionTitleRef.current = normalizedTitle;
     const previous = live.current;
     const now = Date.now();
     const entries: HistoryEntry[] = [
@@ -208,17 +221,18 @@ export function useAiHistory(service: AiHistoryService | undefined) {
         return entry;
       }),
     ];
+    const nextTitle =
+      sessionTitleRef.current ?? fallbackSessionTitle(entries[0]?.text);
     if (
       JSON.stringify(entries) === JSON.stringify(previous.entries) &&
+      nextTitle === previous.title &&
       (!archive || previous.archived)
     )
       return;
     const snapshot = {
       ...previous,
       entries,
-      title: Array.from(entries[0]?.text ?? '新会话')
-        .slice(0, 32)
-        .join(''),
+      title: nextTitle,
       revision: previous.revision + 1,
       updatedAt: now,
       archived: archive || previous.archived,
@@ -236,6 +250,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     const now = Date.now();
     generation.current++;
     liveEpoch.current = epoch.current;
+    sessionTitleRef.current = undefined;
     ids.current.clear();
     base.current = [];
     setRestored([]);
@@ -276,6 +291,8 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       live.current = s;
       writable.current = true;
       created.current = true;
+      sessionTitleRef.current =
+        s.title && s.title !== '新会话' ? s.title : undefined;
       ids.current.clear();
       base.current = s.entries;
       setRestored(s.entries);
@@ -289,9 +306,9 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       throw cause;
     }
   }
-  function archive(items: Input[]) {
+  function archive(items: Input[], sessionTitle?: string) {
     if (!service) return;
-    stage(items, true);
+    stage(items, true, sessionTitle);
     writable.current = false;
     setReadonly(true);
   }
