@@ -715,7 +715,11 @@ export function ComponentLab() {
               >
                 <ThemePicker
                   mode={preferences.themeMode}
+                  palette={preferences.themePalette ?? 'default'}
                   onChange={(themeMode) => updatePreferences({ themeMode })}
+                  onPaletteChange={(themePalette) =>
+                    updatePreferences({ themePalette })
+                  }
                 />
                 <LayoutPicker
                   layout={preferences.layout}

@@ -143,6 +143,15 @@ export function validatePreferences(
   const p = record(value);
   requireValue(p.schemaVersion === 2, '偏好 schemaVersion 不兼容。');
   member(p.themeMode, ['dark', 'light', 'system']);
+  if (p.themePalette !== undefined)
+    member(p.themePalette, [
+      'default',
+      'flexoki',
+      'rose-pine',
+      'everforest',
+      'nord',
+      'catppuccin',
+    ]);
   member(p.sidebarMode, ['pinned', 'hover', 'collapsed']);
   member(p.background, ['lake', 'ink', 'slate', 'pine']);
   requireValue(typeof p.onlineSuggestions === 'boolean', '在线建议设置无效。');

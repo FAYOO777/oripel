@@ -3,7 +3,12 @@ import { parseBackgroundSettings, type BackgroundSettings } from './background';
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
-import { parseThemeMode, type ThemeMode } from './theme';
+import {
+  parseThemeMode,
+  parseThemePalette,
+  type ThemeMode,
+  type ThemePalette,
+} from './theme';
 import {
   DEFAULT_GREETING_SETTINGS,
   parseGreetingSettings,
@@ -46,6 +51,7 @@ export interface Preferences {
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
   themeMode: ThemeMode;
+  themePalette?: ThemePalette;
   sidebarMode: SidebarMode;
   background: BackgroundId;
   engine: SearchEngineId;
@@ -113,6 +119,7 @@ export function parseNavigationPreferences(
 export const DEFAULT_PREFERENCES: Preferences = {
   layout: parseLayoutPreferences(null),
   themeMode: 'dark',
+  themePalette: 'default',
   sidebarMode: 'pinned',
   background: 'ink',
   engine: 'google',
@@ -160,6 +167,7 @@ export function parsePreferences(raw: string | null): Preferences {
           }
         : {}),
       themeMode: parseThemeMode(record.themeMode),
+      themePalette: parseThemePalette(record.themePalette),
       navigation: parseNavigationPreferences(record.navigation),
       enabledEngineIds: engineOrder.filter((id) =>
         enabledEngineIds.includes(id),

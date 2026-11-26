@@ -1,9 +1,13 @@
 import { useLayoutEffect, useRef } from 'react';
-import { THEME_ENVIRONMENT, type ThemeMode } from '@oripel/core/theme';
+import {
+  THEME_ENVIRONMENT,
+  type ThemeMode,
+  type ThemePalette,
+} from '@oripel/core/theme';
 import { parseMotionDuration } from '../lib/motion';
 import { applyDocumentTheme } from '../lib/theme';
 
-export function useTheme(mode: ThemeMode) {
+export function useTheme(mode: ThemeMode, palette: ThemePalette = 'default') {
   const initialized = useRef(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -28,7 +32,8 @@ export function useTheme(mode: ThemeMode) {
       if (
         initialized.current &&
         !root.hasAttribute('data-theme-reveal') &&
-        root.dataset.theme !== resolved
+        (root.dataset.theme !== resolved ||
+          root.dataset.themePalette !== palette)
       ) {
         // Read before changing the theme; repeated changes continue the current
         // CSS transition instead of removing and restarting its styling.
@@ -44,7 +49,7 @@ export function useTheme(mode: ThemeMode) {
           }, duration + 50);
         }
       }
-      applyDocumentTheme(mode, THEME_ENVIRONMENT);
+      applyDocumentTheme(mode, THEME_ENVIRONMENT, palette);
       initialized.current = true;
     };
     apply();
@@ -52,5 +57,5 @@ export function useTheme(mode: ThemeMode) {
       media.addEventListener('change', apply);
       return () => media.removeEventListener('change', apply);
     }
-  }, [mode]);
+  }, [mode, palette]);
 }

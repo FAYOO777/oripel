@@ -33,3 +33,12 @@
 - 构建工具 `tooling/brand-icons.ts` 生成本地搜索索引与按 slug 首字符划分的 SVG path 模块，保留原始路径、24×24 viewBox；呈现为 `currentColor` 单色。
 - 原作者：Simple Icons contributors。项目许可 CC0-1.0；逐品牌源链接、可用的许可及品牌指南保留在两端产物 `licenses/Simple-Icons-16.35.0-brands.json`，完整 LICENSE 和 DISCLAIMER 一同附带。品牌及商标仍属于各自权利人，CC0 不授予商标权。
 - 通用符号沿用已有 `lucide-react`，不增加图标渲染库。用户上传的图片来自其本地选择，不作为项目分发的图标资源。
+
+# 主题配色体系
+
+- **纸墨 · Flexoki**（Steph Ango）：https://github.com/kepano/flexoki ，MIT License。
+- **松玫 · Rosé Pine**（Dawn / Moon）：https://github.com/rose-pine/rose-pine-theme ，MIT License。
+- **苍林 · Everforest**（Sainnhe Park）：https://github.com/sainnhe/everforest ，MIT License。
+- **极北 · Nord**（Arctic Ice Studio）：https://github.com/nordtheme/nord ，MIT License。
+- **拿铁 · Catppuccin**（Latte / Mocha）：https://github.com/catppuccin/catppuccin ，MIT License。
+- 以上仅参考公开语义色值并按 Oripel 深浅双态对比度（≥ 4.5:1）映射至 CSS 自定义属性，不引入外部运行时样式包或网络请求。

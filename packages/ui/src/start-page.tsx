@@ -14,7 +14,11 @@ import {
   useState,
 } from 'react';
 import type { SuggestionTransport } from '@oripel/core/online-suggestions';
-import { THEME_ENVIRONMENT, type ThemeMode } from '@oripel/core/theme';
+import {
+  THEME_ENVIRONMENT,
+  type ThemeMode,
+  type ThemePalette,
+} from '@oripel/core/theme';
 import { parseLayoutPreferences } from '@oripel/core/preferences';
 import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
@@ -143,7 +147,7 @@ function StartPageContent({
       delete root.dataset.pointerModality;
     };
   }, []);
-  useTheme(preferences.themeMode);
+  useTheme(preferences.themeMode, preferences.themePalette ?? 'default');
   const revealTheme = useThemeReveal();
   const changeTheme = useCallback(
     (themeMode: ThemeMode) => {
@@ -168,6 +172,16 @@ function StartPageContent({
       revealTheme(origin, () => updatePreferences({ themeMode }));
     },
     [preferences.themeMode, revealTheme, updatePreferences],
+  );
+  const changePalette = useCallback(
+    (themePalette: ThemePalette) => {
+      if (themePalette === (preferences.themePalette ?? 'default')) return;
+      const origin = document.querySelector<HTMLElement>(
+        `[data-theme-palette-option="${themePalette}"]`,
+      );
+      revealTheme(origin, () => updatePreferences({ themePalette }));
+    },
+    [preferences.themePalette, revealTheme, updatePreferences],
   );
   const background = backgroundSettings(preferences);
   const wallpaper = useWallpaper(background.wallpaperId);
@@ -437,6 +451,7 @@ function StartPageContent({
                         })
                       }
                       onThemeChange={changeTheme}
+                      onThemePaletteChange={changePalette}
                       onLayoutChange={(patch) =>
                         updatePreferences((current) => ({
                           layout: {

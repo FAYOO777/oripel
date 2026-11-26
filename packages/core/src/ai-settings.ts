@@ -23,12 +23,13 @@ import {
   type WidthPreset,
 } from './preferences';
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
-import type { ThemeMode } from './theme';
+import { THEME_PALETTES, type ThemeMode, type ThemePalette } from './theme';
 
 export type SolidPresetId = (typeof SOLID_BACKGROUNDS)[number]['id'];
 
 export interface AiSettingsPatch {
   themeMode?: ThemeMode;
+  themePalette?: ThemePalette;
   background?: SolidPresetId;
   searchWidth?: WidthPreset;
   navigationWidth?: WidthPreset;
@@ -63,6 +64,7 @@ export const AI_SETTINGS_CONTEXT_BYTES = 1024;
 
 const SETTINGS_KEYS = [
   'themeMode',
+  'themePalette',
   'background',
   'searchWidth',
   'navigationWidth',
@@ -96,6 +98,7 @@ export const AI_SETTINGS_SCHEMA = {
   additionalProperties: false,
   properties: {
     themeMode: { type: 'string', enum: [...THEME_MODES] },
+    themePalette: { type: 'string', enum: [...THEME_PALETTES] },
     background: { type: 'string', enum: [...BACKGROUND_IDS] },
     searchWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     navigationWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
@@ -121,6 +124,15 @@ const THEME_SWATCHES: Record<ThemeMode, string> = {
   dark: '#151819',
   light: '#ffffff',
   system: '#64748b',
+};
+
+const THEME_PALETTE_LABELS: Record<ThemePalette, string> = {
+  default: '默认',
+  flexoki: '纸墨',
+  'rose-pine': '松玫',
+  everforest: '苍林',
+  nord: '极北',
+  catppuccin: '拿铁',
 };
 
 const WIDTH_LABELS: Record<WidthPreset, string> = {
@@ -182,6 +194,16 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
   const patch: AiSettingsPatch = {};
   if (Object.hasOwn(record, 'themeMode') && record.themeMode !== undefined) {
     patch.themeMode = asEnum(record.themeMode, THEME_MODES, '主题模式');
+  }
+  if (
+    Object.hasOwn(record, 'themePalette') &&
+    record.themePalette !== undefined
+  ) {
+    patch.themePalette = asEnum(
+      record.themePalette,
+      THEME_PALETTES,
+      '主题配色',
+    );
   }
   if (Object.hasOwn(record, 'background') && record.background !== undefined) {
     patch.background = asEnum(record.background, BACKGROUND_IDS, '背景预设');
@@ -312,6 +334,7 @@ export function buildSettingsContext(preferences: Preferences): string {
   const layout = parseLayoutPreferences(preferences.layout);
   return JSON.stringify({
     themeMode: preferences.themeMode,
+    themePalette: preferences.themePalette ?? 'default',
     background: bg.id,
     searchWidth: layout.searchWidth,
     navigationWidth: layout.navigationWidth,
@@ -330,6 +353,7 @@ export function aiSettingsVersion(preferences: Preferences): string {
   const layout = parseLayoutPreferences(preferences.layout);
   return JSON.stringify({
     themeMode: preferences.themeMode,
+    themePalette: preferences.themePalette ?? 'default',
     background: preferences.background,
     backgroundSettings: backgroundSettings(preferences),
     layout: {
@@ -403,6 +427,18 @@ export function previewAiSettingsPlan(
       to: THEME_LABELS[patch.themeMode],
       fromSwatch: THEME_SWATCHES[preferences.themeMode],
       toSwatch: THEME_SWATCHES[patch.themeMode],
+    });
+  }
+  const currentPalette = preferences.themePalette ?? 'default';
+  if (
+    patch.themePalette !== undefined &&
+    patch.themePalette !== currentPalette
+  ) {
+    push({
+      key: 'themePalette',
+      label: '主题配色',
+      from: THEME_PALETTE_LABELS[currentPalette],
+      to: THEME_PALETTE_LABELS[patch.themePalette],
     });
   }
   if (patch.background !== undefined) {
@@ -577,6 +613,9 @@ export function applyAiSettingsPlan(
 
   if (patch.themeMode !== undefined) {
     next.themeMode = patch.themeMode;
+  }
+  if (patch.themePalette !== undefined) {
+    next.themePalette = patch.themePalette;
   }
   if (patch.background !== undefined) {
     const preset = SOLID_BACKGROUNDS.find(

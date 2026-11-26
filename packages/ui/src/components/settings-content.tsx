@@ -33,7 +33,7 @@ import { GreetingPicker } from './greeting-picker';
 import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { ScrollArea } from './scroll-area';
-import type { ThemeMode } from '@oripel/core/theme';
+import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -304,6 +304,7 @@ export function SettingsContent({
   wallpaperUrl,
   backgroundScene,
   onThemeChange,
+  onThemePaletteChange,
   onLayoutChange,
   onGreetingChange,
   onReturn,
@@ -320,6 +321,7 @@ export function SettingsContent({
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
   onThemeChange: (mode: ThemeMode) => void;
+  onThemePaletteChange: (palette: ThemePalette) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
   onGreetingChange: (settings: GreetingSettings) => void;
   onReturn: () => void;
@@ -457,7 +459,9 @@ export function SettingsContent({
                           <div className="space-y-6">
                             <ThemePicker
                               mode={preferences.themeMode}
+                              palette={preferences.themePalette ?? 'default'}
                               onChange={onThemeChange}
+                              onPaletteChange={onThemePaletteChange}
                             />
                             <BackgroundPicker
                               background={backgroundSettings(preferences)}

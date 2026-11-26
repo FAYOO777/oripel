@@ -1079,8 +1079,13 @@ export function AiAssistant({
     const settingsPlan = item?.result?.settingsPlan;
     const prevThemeMode = current.current.preferences.themeMode;
     const nextThemeMode = settingsPlan?.patch.themeMode;
+    const prevThemePalette =
+      current.current.preferences.themePalette ?? 'default';
+    const nextThemePalette = settingsPlan?.patch.themePalette;
     const shouldRevealTheme = Boolean(
-      revealTheme && nextThemeMode && nextThemeMode !== prevThemeMode,
+      revealTheme &&
+      ((nextThemeMode && nextThemeMode !== prevThemeMode) ||
+        (nextThemePalette && nextThemePalette !== prevThemePalette)),
     );
     if (
       (!plan && !settingsPlan) ||
@@ -1178,10 +1183,18 @@ export function AiAssistant({
           }
         }
         if (job.current === running) {
-          if (shouldRevealTheme && revealTheme && nextThemeMode) {
-            applyDocumentTheme(prevThemeMode, THEME_ENVIRONMENT);
+          if (shouldRevealTheme && revealTheme) {
+            applyDocumentTheme(
+              prevThemeMode,
+              THEME_ENVIRONMENT,
+              prevThemePalette,
+            );
             revealTheme(origin ?? null, () =>
-              applyDocumentTheme(nextThemeMode, THEME_ENVIRONMENT),
+              applyDocumentTheme(
+                nextThemeMode ?? prevThemeMode,
+                THEME_ENVIRONMENT,
+                nextThemePalette ?? prevThemePalette,
+              ),
             );
           }
           if (!saved && !item.draftVersion) {
@@ -1230,8 +1243,13 @@ export function AiAssistant({
     const settingsPlan = item?.result?.settingsPlan;
     const prevThemeMode = current.current.preferences.themeMode;
     const nextThemeMode = settingsPlan?.patch.themeMode;
+    const prevThemePalette =
+      current.current.preferences.themePalette ?? 'default';
+    const nextThemePalette = settingsPlan?.patch.themePalette;
     const shouldRevealTheme = Boolean(
-      revealTheme && nextThemeMode && nextThemeMode !== prevThemeMode,
+      revealTheme &&
+      ((nextThemeMode && nextThemeMode !== prevThemeMode) ||
+        (nextThemePalette && nextThemePalette !== prevThemePalette)),
     );
     if (
       !plan ||
@@ -1297,10 +1315,18 @@ export function AiAssistant({
               settingsPlan,
               running.controller.signal,
             );
-            if (shouldRevealTheme && revealTheme && nextThemeMode) {
-              applyDocumentTheme(prevThemeMode, THEME_ENVIRONMENT);
+            if (shouldRevealTheme && revealTheme) {
+              applyDocumentTheme(
+                prevThemeMode,
+                THEME_ENVIRONMENT,
+                prevThemePalette,
+              );
               revealTheme(origin ?? null, () =>
-                applyDocumentTheme(nextThemeMode, THEME_ENVIRONMENT),
+                applyDocumentTheme(
+                  nextThemeMode ?? prevThemeMode,
+                  THEME_ENVIRONMENT,
+                  nextThemePalette ?? prevThemePalette,
+                ),
               );
             }
             update(

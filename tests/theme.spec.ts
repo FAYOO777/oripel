@@ -637,3 +637,76 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(page.locator('input[name=q]')).toBeFocused();
   });
 }
+
+test('theme palette selection persists, applies before mount on reload, and syncs across tabs', async ({
+  context,
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'default',
+  );
+
+  await enterSettings(page);
+  await page.getByRole('radio', { name: /松玫/ }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'rose-pine',
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).themePalette,
+        PREFERENCES_KEY,
+      ),
+    )
+    .toBe('rose-pine');
+
+  const secondPage = await context.newPage();
+  await secondPage.emulateMedia({
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  await useNavigationFixture(secondPage, compactNavigation);
+  await mockSuggestions(secondPage);
+  await secondPage.goto('/');
+  await expect(secondPage.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'rose-pine',
+  );
+
+  // Switch back to nord in the first tab and verify cross-tab storage sync
+  await page.getByRole('radio', { name: /极北/ }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'nord',
+  );
+  await expect(secondPage.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'nord',
+  );
+
+  // Verify parser-blocking bootstrap applies data-theme-palette before React mounts
+  await page.route('**/*entry*', (route) => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'nord',
+  );
+  await secondPage.close();
+});
+
+test('legacy preferences without themePalette fall back to default and preserve unknown fields', () => {
+  const parsed = parsePreferences(
+    JSON.stringify({
+      schemaVersion: 2,
+      themeMode: 'light',
+      futureField: { keep: 42 },
+    }),
+  );
+  expect(parsed.themeMode).toBe('light');
+  expect(parsed.themePalette).toBe('default');
+  expect(parsed).toMatchObject({ futureField: { keep: 42 } });
+});
