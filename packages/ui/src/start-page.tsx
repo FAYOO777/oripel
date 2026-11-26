@@ -383,6 +383,7 @@ function StartPageContent({
                     onRequestClose={closeAi}
                     configuration={aiConfiguration}
                     onRequestSettings={openAiSettings}
+                    revealTheme={revealTheme}
                   />
                 }
                 home={

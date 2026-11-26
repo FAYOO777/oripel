@@ -1667,9 +1667,9 @@ test('history restores readonly after close and refresh; sessions can be deleted
     1,
   );
   const settings = await openAiSettings(page);
-  await expect(settings).toContainText('本机会话：1 条');
+  await expect(settings).toContainText('历史会话：1 条');
   await clearAllSessions(page);
-  await expect(settings).toContainText('本机会话：0 条');
+  await expect(settings).toContainText('历史会话：0 条');
   expect(
     await page.evaluate(() => sessionStorage.getItem('test-only-ai-key')),
   ).toBe(secret);
@@ -3643,17 +3643,17 @@ test('AI history clears in settings, reports failures and preserves an execution
     exact: true,
   });
   await expect(confirm).toBeEnabled();
-  await expect(settings).toContainText('本机会话：1 条');
+  await expect(settings).toContainText('历史会话：1 条');
   await page.getByRole('button', { name: '清空全部会话', exact: true }).click();
   await page
     .getByRole('dialog', { name: '清空全部会话' })
     .getByRole('button', { name: '取消' })
     .click();
-  await expect(settings).toContainText('本机会话：1 条');
+  await expect(settings).toContainText('历史会话：1 条');
   await page.evaluate(() => Reflect.set(window, 'historyFail', true));
   await clearAllSessions(page);
   await expect(settings.getByRole('alert')).toContainText('未能清空');
-  await expect(settings).toContainText('本机会话：1 条');
+  await expect(settings).toContainText('历史会话：1 条');
   await page.evaluate(() => Reflect.set(window, 'historyFail', false));
 
   await other.evaluate(() => {
@@ -3677,7 +3677,7 @@ test('AI history clears in settings, reports failures and preserves an execution
   );
   await clearAllSessions(page);
   await expect(settings.getByRole('alert')).toContainText('正在执行或等待核验');
-  await expect(settings).toContainText('本机会话：1 条');
+  await expect(settings).toContainText('历史会话：1 条');
   await other.evaluate(() => Reflect.get(window, 'releaseHistoryCheck')());
   await expect(other.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
@@ -3696,7 +3696,7 @@ test('AI history clears in settings, reports failures and preserves an execution
     .toBe(false);
   const updated = await persistedNavigation(other);
   await clearAllSessions(page);
-  await expect(settings).toContainText('本机会话：0 条');
+  await expect(settings).toContainText('历史会话：0 条');
   await expect(settings).toContainText('已清空本地会话');
   await expect(other.getByLabel('Pel 结果')).toHaveCount(0);
   await expect(confirm).toHaveCount(0);
@@ -4307,4 +4307,101 @@ test('Pel auto session title summary and slash command picker', async ({
   await expect(
     assistant.locator('nav[aria-label="历史会话"]'),
   ).not.toContainText('再聊聊别的');
+});
+
+test('Pel batch 2 UX polish: theme reveal, clean header menu, and delete dialog', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion({
+        message: '已准备切换到浅色主题。',
+        title: '切换浅色主题',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: { themeMode: 'light' },
+        },
+      }),
+    }),
+  );
+  await page.addInitScript(() => {
+    let calls = 0;
+    const orig = document.startViewTransition?.bind(document);
+    (
+      window as unknown as { __themeTransitionCalls?: number }
+    ).__themeTransitionCalls = 0;
+    document.startViewTransition = ((cb: () => void | Promise<void>) => {
+      calls += 1;
+      (
+        window as unknown as { __themeTransitionCalls?: number }
+      ).__themeTransitionCalls = calls;
+      if (orig) return orig(cb);
+      const done = Promise.resolve(cb());
+      return {
+        ready: done,
+        finished: done,
+        updateCallbackDone: done,
+        skipTransition() {},
+      } as unknown as ViewTransition;
+    }) as typeof document.startViewTransition;
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  // 1. Desktop `···` menu has `Pel 设置` and no duplicate `历史会话` / `新建会话`
+  await assistant.getByRole('button', { name: '更多 Pel 选项' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Pel 设置' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: '历史会话' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: '新建会话' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // 2. Confirming a theme change invokes Circle Reveal (`startViewTransition`)
+  await ask(page, '换浅色主题');
+  const card = assistant.getByLabel('Pel 结果').last();
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const revealCalls = await page.evaluate(
+    () =>
+      (window as unknown as { __themeTransitionCalls?: number })
+        .__themeTransitionCalls ?? 0,
+  );
+  expect(revealCalls).toBeGreaterThanOrEqual(1);
+
+  // 3. Deleting a session opens centered Dialog; Cancel keeps, Confirm removes
+  const sessionRow = assistant
+    .locator('nav[aria-label="历史会话"] > div')
+    .first();
+  await sessionRow
+    .getByRole('button', { name: '会话选项：切换浅色主题' })
+    .click();
+  await page.getByRole('menuitem', { name: '删除会话' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('删除会话');
+  await expect(dialog).toContainText('确定删除「切换浅色主题」吗？');
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(assistant.locator('nav[aria-label="历史会话"]')).toContainText(
+    '切换浅色主题',
+  );
+
+  await sessionRow
+    .getByRole('button', { name: '会话选项：切换浅色主题' })
+    .click();
+  await page.getByRole('menuitem', { name: '删除会话' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    assistant.locator('nav[aria-label="历史会话"]'),
+  ).not.toContainText('切换浅色主题');
 });

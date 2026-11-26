@@ -312,8 +312,7 @@ export function AiSettings({
                     id="ai-test-usage"
                     className="type-meta text-muted-foreground"
                   >
-                    测试使用已保存的 Key 向 DeepSeek
-                    发送一次请求，会产生少量用量。
+                    测试连接可验证当前 Key 是否可用（会消耗极少量额度）。
                   </p>
                 )}
               </div>
@@ -557,7 +556,7 @@ export function AiSettings({
         <div className="settings-group">
           <dl className="divide-y divide-border type-body">
             <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
-              <dt className="type-label text-muted-foreground">当前请求模型</dt>
+              <dt className="type-label text-muted-foreground">使用模型</dt>
               <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
                 {AI_REQUEST_OPTIONS.model}
               </dd>
@@ -582,15 +581,13 @@ export function AiSettings({
         <div className="settings-group">
           <div className="settings-group-row flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="ai-share-catalog">向模型发送分类与网站列表</Label>
+              <Label htmlFor="ai-share-catalog">允许 Pel 读取分类与网站</Label>
               <p
                 id="ai-share-catalog-description"
                 className="type-meta text-muted-foreground"
               >
-                默认关闭。开启后，对话时会向 DeepSeek
-                发送现有分类名称、网站名称与网址（受 16 KiB / 200
-                条上限保护），用于自动归类与查重；仍不发送原生书签全量树、API
-                Key、上传图片及备份数据。
+                开启后，Pel 可参考你的分类和常用网站（最多 200
+                个）来自动归类与查重；不会发送书签、图片与密钥。
               </p>
             </div>
             <Switch
@@ -607,8 +604,8 @@ export function AiSettings({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p role="status" className="type-body text-muted-foreground">
                   {sessionCount === undefined
-                    ? history.error || '正在读取本地会话…'
-                    : `本机会话：${sessionCount} 条`}
+                    ? history.error || '正在读取历史会话…'
+                    : `历史会话：${sessionCount} 条`}
                 </p>
                 <Dialog
                   open={visible && clearOpen}
@@ -683,16 +680,11 @@ export function AiSettings({
                 </CollapsibleTrigger>
               </div>
               <CollapsibleContent className="mt-3 space-y-2 border-t border-border/70 pt-3 type-meta text-muted-foreground">
-                <p>Key 不回填，也不进入备份、同步、日志或会话。</p>
+                <p>API Key 和历史会话只保存在本机，不会进入备份或同步。</p>
                 <p>
-                  对话使用最多 8 KiB
-                  的当前草案、最近两轮摘要及明确查询的必要结果（至多 10
-                  行），不发送完整历史或原生书签全量树。
+                  对话时仅发送当前问题和必要上下文，不会上传全部书签或完整记录。
                 </p>
-                <p>
-                  关闭「向模型发送分类与网站列表」时，不向模型发送本地分类与网站清单；开启后仅附带精简的分类名称、网站名称与网址（最多
-                  16 KiB 或 200 条），不含业务 ID、图标或上传图片。
-                </p>
+                <p>所有修改都必须由你点击确认后才会生效。</p>
               </CollapsibleContent>
             </Collapsible>
           </div>

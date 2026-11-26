@@ -14,6 +14,15 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from './dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from './dialog';
+import { THEME_ENVIRONMENT } from '@oripel/core/theme';
+import { applyDocumentTheme } from '../lib/theme';
 import { compileDraft } from '@oripel/core/ai-plan';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { orderedCategories } from '@oripel/core/navigation';
@@ -404,6 +413,7 @@ export function AiAssistant({
   onRequestClose,
   configuration,
   onRequestSettings,
+  revealTheme,
   ref,
 }: {
   service?: AiService | undefined;
@@ -412,6 +422,7 @@ export function AiAssistant({
   onRequestClose: () => void;
   configuration: AiConfiguration;
   onRequestSettings: () => void;
+  revealTheme?: (origin: HTMLElement | null, apply: () => void) => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
   const planning = useRef(new PlanningConversation());
@@ -975,10 +986,15 @@ export function AiAssistant({
     }
   }
 
-  async function confirmPlan(id: number) {
+  async function confirmPlan(id: number, origin?: HTMLElement | null) {
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.result?.plan;
     const settingsPlan = item?.result?.settingsPlan;
+    const prevThemeMode = current.current.preferences.themeMode;
+    const nextThemeMode = settingsPlan?.patch.themeMode;
+    const shouldRevealTheme = Boolean(
+      revealTheme && nextThemeMode && nextThemeMode !== prevThemeMode,
+    );
     if (
       (!plan && !settingsPlan) ||
       item?.result?.kind !== 'plan' ||
@@ -1070,6 +1086,12 @@ export function AiAssistant({
             : await executeAiPlan(plan!, running.controller.signal);
         }
         if (job.current === running) {
+          if (shouldRevealTheme && revealTheme && nextThemeMode) {
+            applyDocumentTheme(prevThemeMode, THEME_ENVIRONMENT);
+            revealTheme(origin ?? null, () =>
+              applyDocumentTheme(nextThemeMode, THEME_ENVIRONMENT),
+            );
+          }
           if (!saved && !item.draftVersion) {
             planning.current.clear();
             setRestriction(planning.current.restricted);
@@ -1110,10 +1132,15 @@ export function AiAssistant({
       }
     });
   }
-  async function confirmMulti(id: number) {
+  async function confirmMulti(id: number, origin?: HTMLElement | null) {
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.multiPlan;
     const settingsPlan = item?.result?.settingsPlan;
+    const prevThemeMode = current.current.preferences.themeMode;
+    const nextThemeMode = settingsPlan?.patch.themeMode;
+    const shouldRevealTheme = Boolean(
+      revealTheme && nextThemeMode && nextThemeMode !== prevThemeMode,
+    );
     if (
       !plan ||
       item.result?.kind !== 'multi' ||
@@ -1178,6 +1205,12 @@ export function AiAssistant({
               settingsPlan,
               running.controller.signal,
             );
+            if (shouldRevealTheme && revealTheme && nextThemeMode) {
+              applyDocumentTheme(prevThemeMode, THEME_ENVIRONMENT);
+              revealTheme(origin ?? null, () =>
+                applyDocumentTheme(nextThemeMode, THEME_ENVIRONMENT),
+              );
+            }
             update(
               result.outcomes,
               saved ? 'saved' : 'unsaved',
@@ -1663,9 +1696,11 @@ export function AiAssistant({
       viewport.current.focus({ preventScroll: true });
     }
   }
-  const historyContent = Boolean(confirmation);
+  const historyContent = Boolean(
+    confirmation && confirmation.action !== 'delete',
+  );
   useEffect(() => {
-    if (confirmation)
+    if (confirmation && confirmation.action !== 'delete')
       root.current
         ?.querySelector<HTMLElement>('[aria-label="确认历史操作"] button')
         ?.focus({ preventScroll: true });
@@ -1857,25 +1892,12 @@ export function AiAssistant({
                 }
               }}
             >
-              {h.enabled && (
-                <>
-                  <DropdownMenuItem
-                    disabled={busy}
-                    onSelect={() => {
-                      setSidebarOpen((v) => !v);
-                      setConfirmation(null);
-                    }}
-                  >
-                    历史会话
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={busy || Boolean(h.error) || h.saving || !h.data}
-                    onSelect={() => historyAction('new')}
-                  >
-                    新建会话
-                  </DropdownMenuItem>
-                </>
-              )}
+              <DropdownMenuItem
+                disabled={executionProtected}
+                onSelect={onRequestSettings}
+              >
+                Pel 设置
+              </DropdownMenuItem>
               <DropdownMenuItem className="md:hidden" onSelect={toggleSidebar}>
                 打开资源导航
               </DropdownMenuItem>
@@ -1946,16 +1968,47 @@ export function AiAssistant({
             </div>
           </div>
         )}
-        {confirmation && (
+        <Dialog
+          open={confirmation?.action === 'delete'}
+          onOpenChange={(open) => {
+            if (!open) returnFromConfirmation();
+          }}
+        >
+          <DialogContent showCloseButton={false}>
+            <DialogTitle>删除会话</DialogTitle>
+            <DialogDescription>
+              确定删除「
+              {h.data?.sessions.find((s) => s.id === confirmation?.id)?.title ||
+                '新会话'}
+              」吗？此操作无法撤销。
+            </DialogDescription>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={returnFromConfirmation}
+              >
+                取消
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  if (confirmation)
+                    historyAction('delete', confirmation.id, true);
+                }}
+              >
+                确认删除
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {confirmation && confirmation.action !== 'delete' && (
           <section
             aria-label="确认历史操作"
             className="settings-group m-4 space-y-3 p-4 type-body"
           >
-            <p>
-              {confirmation.action === 'delete'
-                ? '删除此会话？不会取消其他标签中可能正在执行的业务操作。'
-                : '放弃待确认计划并切换会话？旧计划将不可执行。'}
-            </p>
+            <p>放弃待确认计划并切换会话？旧计划将不可执行。</p>
             <div className="flex gap-2">
               <Button
                 size="sm"
@@ -2682,12 +2735,14 @@ export function AiAssistant({
                                 Boolean(h.error) ||
                                 isStale
                               }
-                              onClick={() => {
+                              onClick={(event) => {
+                                const origin = event.currentTarget;
                                 composer.current?.focus({
                                   preventScroll: true,
                                 });
-                                if (canConfirmMulti) void confirmMulti(item.id);
-                                else void confirmPlan(item.id);
+                                if (canConfirmMulti)
+                                  void confirmMulti(item.id, origin);
+                                else void confirmPlan(item.id, origin);
                               }}
                             >
                               {item.draftVersion ? '确认并执行' : '确认执行'}
