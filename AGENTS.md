@@ -48,6 +48,13 @@
 - 大型日志、截图和录像保存在 `.output/`；报告实际修改、检查结果、提交 ID 及限制，完成后等待用户体验反馈。不读取或输出凭据、密钥及无关私有配置。
 - 每轮功能、界面或修复开发完成相关验证并由 Codex 提交后，提供对应提交的 Chromium 体验交付包，报告 Forge 上的绝对路径、提交 ID、SHA-256、变化说明和实际验证范围。交付格式、KubuntuStation 本地安装 skill 及验收边界见 [Chrome 体验交付](docs/PREVIEW_DELIVERY.md)；纯文档变更无需重新打包。
 
+## 版本与发布约定
+
+- **分支与提交**：采用单主干 `main` 开发，提交信息使用语义化前缀（`feat:` / `fix:` / `polish:` / `docs:` / `chore:`）；由用户确认阶段完成后统一推送远端，不主动 `git push`。
+- **版本号规则**：采用纯数字 SemVer（`X.Y.Z`，兼顾 Chrome MV3 与 Firefox AMO 清单校验）。1.0 正式上架前，阶段性里程碑升 `0.MINOR.0`，细节修补与问题修复升 `0.MINOR.PATCH`；首次提交扩展商店正式发布定为 `1.0.0`，之后每次上架更新严格递增。
+- **日常体验包 vs 阶段封版**：日常高频迭代与体验包交付不修改 `version`，Chrome 扩展构建通过 `manifest.version_name` 自动附带短 commit（如 `0.2.0 (d7c32b3)`）便于在 `chrome://extensions` 区分（Firefox 构建不输出 `version_name`）。仅在用户拍板封版时，统一同步全仓 5 个 `package.json` 的 `version`（通过 `pnpm version:set <X.Y.Z>`）、更新根目录 [变更日志](CHANGELOG.md) 并打本地 annotated tag（`vX.Y.Z`）。
+- **测试与检查节奏**：日常迭代运行 `pnpm format && pnpm check`、受影响的定向 Chromium 回归与 Chromium 体验包构建；每次封版前清理积压的过期测试断言，并跑通 Chromium + Firefox 双端扩展构建，确认无误后再由用户决定推送 `main` 与对应 tag。
+
 ## Scout 桌面实机检查
 
 - 用户在 MintStation 使用 Codex 桌面端，经 SSH 连接 ForgeStation；`scout-desktop` MCP 操作的是 ForgeStation 上 scout 的 GNOME Wayland 会话。连接、部署和验收步骤统一见 [Scout 桌面操作](docs/SCOUT_DESKTOP.md)，适配层源码保存在 `tooling/scout-desktop/`。
