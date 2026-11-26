@@ -19,6 +19,7 @@ type Input = {
   result: AiPreview | null;
   error: string;
   note: string;
+  summary?: string | undefined;
   draftVersion?: number | undefined;
   confirmedAt?: number;
   verifiedAt?: number;
@@ -210,7 +211,8 @@ export function useAiHistory(service: AiHistoryService | undefined) {
             Boolean(item.result?.plan) ||
             Boolean(item.draftVersion),
           error: item.error,
-          note: item.note,
+          note:
+            item.state === 'saved' && item.summary ? item.summary : item.note,
         };
         if (
           old &&

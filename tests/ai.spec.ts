@@ -2116,8 +2116,12 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await returnToSearch(page);
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
-  await expect(history).toContainText('已取消／未执行');
-  await expect(history).toContainText('只读');
+  await expect(history).toContainText('已取消 · 未修改数据');
+  await expect(history).not.toContainText('最终计划 v');
+  await history
+    .getByRole('button', { name: '详情', exact: true })
+    .first()
+    .click();
   await expect(history).toContainText('步骤 3：移动网站');
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
@@ -2130,9 +2134,13 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   expect(bodies[1]!.messages).toHaveLength(4);
   await page.reload();
   await open(page);
-  await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
-    '步骤 3：移动网站',
-  );
+  const reloadedHistory = page.getByRole('region', { name: '聊天历史' });
+  await expect(reloadedHistory).toContainText('已取消 · 未修改数据');
+  await reloadedHistory
+    .getByRole('button', { name: '详情', exact: true })
+    .first()
+    .click();
+  await expect(reloadedHistory).toContainText('步骤 3：移动网站');
 });
 test('multi UI rejects incomplete and mixed unsupported responses without displaying partial steps or writing data', async ({
   page,
@@ -4052,7 +4060,8 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   await expect(
     settingsCard.getByTestId('ai-settings-preview-card'),
   ).toBeVisible();
-  await expect(settingsCard).toContainText('执行状态：尚未执行 · 待确认');
+  await expect(settingsCard).toContainText('待确认');
+  await expect(settingsCard).not.toContainText('执行状态：尚未执行 · 待确认');
   await expect(settingsCard).not.toContainText('查询完成。');
   const searchWidthBox = settingsCard.getByRole('checkbox', {
     name: '启用 搜索岛宽度',
@@ -4261,6 +4270,17 @@ test('Pel auto session title summary and slash command picker', async ({
   await expect(input).toHaveValue('调整设置：');
   await expect(input).toBeFocused();
   expect(turnCount).toBe(0);
+
+  // Clicking the `/` trigger button opens the slash menu
+  await assistant
+    .getByRole('button', { name: '快捷指令', exact: true })
+    .click();
+  await expect(slashMenu).toBeVisible();
+  await expect(input).toHaveValue('/');
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(slashMenu).toBeHidden();
+  await input.fill('');
 
   // 2. First turn returns summarized title; second turn keeps it without overwriting.
   await ask(page, '请帮我把起始页改成浅色主题，顺便把文字写得更长一点方便验证');

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type {
   AiSettingsPatch,
@@ -87,9 +88,16 @@ export function AiSitePreviewCard({
             </Select>
           </div>
         ) : categoryName ? (
-          <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-2 py-0.5 type-meta text-muted-foreground">
-            {categoryName}
-          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="type-meta text-muted-foreground">分类</span>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-border/75 bg-accent/70 px-2.5 py-0.5 type-meta font-medium text-foreground">
+              <Folder
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+              <span>{categoryName}</span>
+            </span>
+          </div>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 type-meta">

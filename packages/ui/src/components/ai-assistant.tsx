@@ -315,6 +315,58 @@ function summarizeSavedTurn(item: Turn): string {
   return `已完成 ${item.result?.total ?? 1} 项修改并保存。`;
 }
 
+function cleanHistoryTitle(title: string): string {
+  return title.replace(/^最终计划 v\d+ · /u, '').trim();
+}
+
+function filterHistoryLines(lines: readonly string[]): string[] {
+  return lines
+    .filter(
+      (line) =>
+        !/^用户确认时间：/u.test(line) &&
+        !/^结果核验时间：/u.test(line) &&
+        !/^预计影响：(?!.*删除)/u.test(line) &&
+        !/^草案 v\d+ · 只读记录/u.test(line) &&
+        !/^草案操作数量：/u.test(line) &&
+        !/^草案预览 · 尚未执行/u.test(line) &&
+        !/^历史操作 · 只读/u.test(line),
+    )
+    .map((line) => line.replace(/^最终计划 v\d+ · /u, ''));
+}
+
+function summarizeHistoryEntry(entry: HistoryEntry): string {
+  if (entry.note && !/^本地目录较长/u.test(entry.note)) return entry.note;
+  const lines = filterHistoryLines(entry.lines);
+  const nameLine = lines.find((line) => /^名称：/u.test(line));
+  const categoryLine = lines.find((line) => /^分类：/u.test(line));
+  const title = cleanHistoryTitle(entry.title);
+  if (nameLine && categoryLine) {
+    const name = nameLine.replace(/^名称：/u, '').trim();
+    const category = categoryLine.replace(/^分类：/u, '').trim();
+    if (name && category) {
+      return title
+        ? `已在「${category}」${title}「${name}」。`
+        : `已将「${name}」保存至「${category}」。`;
+    }
+  }
+  if (title && title !== '管理讨论') return `已完成${title}。`;
+  return '已完成操作并保存。';
+}
+
+function toHistoryInputs(items: Turn[]) {
+  return items.map((item) => ({
+    ...item,
+    summary:
+      item.state === 'saved' &&
+      (item.result?.kind === 'multi' ||
+        Boolean(item.result?.plan) ||
+        Boolean(item.result?.settingsPlan) ||
+        Boolean(item.draftVersion))
+        ? summarizeSavedTurn(item)
+        : undefined,
+  }));
+}
+
 function formatCardTitle(item: Turn): string {
   const raw = item.result?.title ?? '';
   const cleaned = raw.replace(/^最终计划 v\d+ · /u, '');
@@ -445,7 +497,11 @@ export function AiAssistant({
   const updateTurns = useCallback((update: (value: Turn[]) => Turn[]) => {
     turnsRef.current = update(turnsRef.current);
     setTurns(turnsRef.current);
-    historyRef.current.stage(turnsRef.current, false, sessionTitle.current);
+    historyRef.current.stage(
+      toHistoryInputs(turnsRef.current),
+      false,
+      sessionTitle.current,
+    );
   }, []);
   const changeJob = useCallback((value: Job | null) => {
     job.current = value;
@@ -1261,7 +1317,10 @@ export function AiAssistant({
               : item,
           ),
         );
-        historyRef.current.archive(turnsRef.current, sessionTitle.current);
+        historyRef.current.archive(
+          toHistoryInputs(turnsRef.current),
+          sessionTitle.current,
+        );
         sessionTitle.current = undefined;
         turnsRef.current = [];
         setTurns([]);
@@ -1507,7 +1566,7 @@ export function AiAssistant({
             : item,
         ),
       );
-      h.archive(turnsRef.current, sessionTitle.current);
+      h.archive(toHistoryInputs(turnsRef.current), sessionTitle.current);
     }
     if (action === 'new') {
       void h
@@ -1944,6 +2003,44 @@ export function AiAssistant({
                     const entryBadge = entry.operation
                       ? historyEntryBadge(entry.state)
                       : null;
+                    const cleanedTitle = cleanHistoryTitle(entry.title);
+                    const cleanedLines = filterHistoryLines(entry.lines);
+                    const isSettledHistory =
+                      entry.operation &&
+                      (entry.state === 'saved' || entry.state === 'cancelled');
+                    const historyDetails = (
+                      <>
+                        {cleanedTitle && cleanedTitle !== '管理讨论' && (
+                          <h3 className="type-label text-foreground">
+                            {cleanedTitle}
+                          </h3>
+                        )}
+                        <AiMessageLines
+                          lines={cleanedLines}
+                          fields={entry.operation}
+                        />
+                        {entry.error && (
+                          <p className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 type-body text-destructive">
+                            <AlertCircle
+                              aria-hidden="true"
+                              className="mt-1 size-4 shrink-0"
+                            />
+                            <span>{entry.error}</span>
+                          </p>
+                        )}
+                        {!isSettledHistory && entry.note && (
+                          <p className="type-meta text-muted-foreground">
+                            {entry.note}
+                          </p>
+                        )}
+                        {entry.executionAt && (
+                          <time className="block type-meta text-muted-foreground">
+                            操作时间：
+                            {new Date(entry.executionAt).toLocaleString()}
+                          </time>
+                        )}
+                      </>
+                    );
                     return (
                       <section
                         key={entry.id}
@@ -1956,35 +2053,58 @@ export function AiAssistant({
                         <div
                           className={
                             entry.operation
-                              ? 'settings-group opacity-90'
+                              ? isSettledHistory
+                                ? 'settings-group px-4 py-3 opacity-90'
+                                : 'settings-group opacity-90'
                               : 'space-y-2.5'
                           }
                         >
-                          {entry.operation ? (
+                          {isSettledHistory ? (
+                            <AiSettledDisclosure
+                              onExplore={() => {
+                                following.current = false;
+                                scrollPosition.current =
+                                  viewport.current?.scrollTop ?? 0;
+                                setAway(true);
+                              }}
+                              summary={
+                                entry.state === 'saved' ? (
+                                  <div className="flex items-center gap-2 type-body text-foreground">
+                                    <CheckCircle2
+                                      aria-hidden="true"
+                                      className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                    />
+                                    <span>{summarizeHistoryEntry(entry)}</span>
+                                  </div>
+                                ) : (
+                                  <div className="type-body text-muted-foreground">
+                                    已取消 · 未修改数据
+                                  </div>
+                                )
+                              }
+                            >
+                              {historyDetails}
+                            </AiSettledDisclosure>
+                          ) : entry.operation ? (
                             <>
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
                                 <div className="min-w-0 space-y-0.5">
-                                  {entry.title &&
-                                    entry.title !== '管理讨论' && (
+                                  {cleanedTitle &&
+                                    cleanedTitle !== '管理讨论' && (
                                       <h3 className="type-label text-foreground">
-                                        {entry.title}
+                                        {cleanedTitle}
                                       </h3>
                                     )}
                                   <p className="type-meta text-muted-foreground">
-                                    历史操作 · 只读 ·{' '}
-                                    {entry.state === 'saved'
-                                      ? '执行成功（已核验）'
-                                      : ['running', 'loading'].includes(
-                                            entry.state,
-                                          )
-                                        ? '结果未确认，请核查；不会自动执行。'
-                                        : entry.state === 'unsaved'
-                                          ? '当时已应用但未保存，请核查。'
-                                          : entry.state === 'failed'
-                                            ? '执行失败'
-                                            : entry.state === 'cancelled'
-                                              ? '已取消／未执行'
-                                              : '尚未执行，继续讨论后需生成新计划。'}
+                                    {['running', 'loading'].includes(
+                                      entry.state,
+                                    )
+                                      ? '结果未确认，请核查；不会自动执行。'
+                                      : entry.state === 'unsaved'
+                                        ? '当时已应用但未保存，请核查。'
+                                        : entry.state === 'failed'
+                                          ? '执行失败'
+                                          : '尚未执行，继续讨论后需生成新计划。'}
                                   </p>
                                 </div>
                                 {entryBadge && (
@@ -1995,32 +2115,7 @@ export function AiAssistant({
                                 )}
                               </div>
                               <div className="space-y-2.5 px-4 py-3">
-                                <AiMessageLines
-                                  lines={entry.lines}
-                                  fields={entry.operation}
-                                />
-                                {entry.error && (
-                                  <p className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 type-body text-destructive">
-                                    <AlertCircle
-                                      aria-hidden="true"
-                                      className="mt-1 size-4 shrink-0"
-                                    />
-                                    <span>{entry.error}</span>
-                                  </p>
-                                )}
-                                {entry.note && (
-                                  <p className="type-meta text-muted-foreground">
-                                    {entry.note}
-                                  </p>
-                                )}
-                                {entry.executionAt && (
-                                  <time className="block type-meta text-muted-foreground">
-                                    操作时间：
-                                    {new Date(
-                                      entry.executionAt,
-                                    ).toLocaleString()}
-                                  </time>
-                                )}
+                                {historyDetails}
                               </div>
                             </>
                           ) : (
@@ -2208,7 +2303,8 @@ export function AiAssistant({
                         )}
                       {(hasSubstantiveAction ||
                         !['ready'].includes(item.state)) &&
-                        !isSettledCompact && (
+                        !isSettledCompact &&
+                        !(item.state === 'pending' && !isStale) && (
                           <p
                             className={cn(
                               'type-body',
@@ -2500,14 +2596,17 @@ export function AiAssistant({
                         </p>
                       )}
                       {(canConfirmMulti || canConfirmSingle) && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
-                          <p className="type-meta text-muted-foreground">
-                            {isStale
-                              ? '数据已变化，请重新生成计划。'
-                              : item.result?.kind === 'multi'
-                                ? '按顺序执行；中途失败会停止，已保存的修改保留。'
-                                : '确认后才会写入本地数据。'}
-                          </p>
+                        <div
+                          className={cn(
+                            'flex flex-wrap items-center gap-3 border-t border-border/50 pt-3',
+                            isStale ? 'justify-between' : 'justify-end',
+                          )}
+                        >
+                          {isStale && (
+                            <p className="type-meta text-destructive">
+                              数据已变化，请重新生成计划。
+                            </p>
+                          )}
                           <div className="flex flex-wrap items-center gap-2">
                             <Button
                               type="button"
@@ -2731,7 +2830,15 @@ export function AiAssistant({
                   aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
                   rows={1}
                   className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
-                  placeholder="讨论你的想法，或继续修改草案…"
+                  placeholder={
+                    turns.some(
+                      (turn) =>
+                        Boolean(turn.draft) &&
+                        (turn.state === 'pending' || turn.state === 'ready'),
+                    )
+                      ? '继续补充细节，或键入 / 选择快捷指令...'
+                      : '输入需求，或键入 / 选择快捷指令...'
+                  }
                   onPaste={(event) => {
                     const field = event.currentTarget;
                     const remaining =
@@ -2825,6 +2932,30 @@ export function AiAssistant({
                   }}
                 >
                   <div className="flex min-w-0 items-center gap-2">
+                    {configured && (
+                      <InputGroupButton
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="快捷指令"
+                        title="快捷指令 (/)"
+                        disabled={!service || busy}
+                        className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
+                        onClick={() => {
+                          setText('/');
+                          setSlashDismissed(false);
+                          setSlashIndex(0);
+                          requestAnimationFrame(() => {
+                            const field = composer.current;
+                            if (!field) return;
+                            field.focus({ preventScroll: true });
+                            field.setSelectionRange(1, 1);
+                          });
+                        }}
+                      >
+                        <span className="font-mono text-xs font-medium">/</span>
+                      </InputGroupButton>
+                    )}
                     {restriction && (
                       <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
                         只规划
@@ -2910,61 +3041,44 @@ export function AiAssistant({
                 </InputGroupAddon>
               </InputGroup>
             </div>
-            <div
-              id={hintId}
-              className={cn(
-                'ai-composer-hints flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground',
-                text.length >= 900 || inputNotice
-                  ? 'justify-between'
-                  : 'justify-center text-center',
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
-                {settingsHint ? (
-                  <>
+            {(settingsHint || text.length >= 900 || inputNotice) && (
+              <div
+                id={hintId}
+                className={cn(
+                  'ai-composer-hints flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground',
+                  text.length >= 900 || inputNotice
+                    ? 'justify-between'
+                    : 'justify-center text-center',
+                )}
+              >
+                {settingsHint && (
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
                     <p role="status">{settingsHint}</p>
                     <Button
                       type="button"
                       variant="link"
                       className="h-auto min-h-5 p-0 type-meta"
                       disabled={executionProtected}
-                      aria-describedby={pending ? `${hintId}-leave` : undefined}
                       onClick={onRequestSettings}
                     >
                       前往 Pel 设置
                     </Button>
-                  </>
-                ) : (
-                  <>
-                    <p className="ai-hint-full">
-                      {executionProtected
-                        ? `${executionStatus}，请稍候。`
-                        : busy
-                          ? '正在处理，请稍候。'
-                          : '消息发送至 DeepSeek，修改需确认。'}
-                    </p>
-                    <p className="ai-hint-compact">
-                      {busy ? '处理中…' : '发送至 DeepSeek，修改需确认。'}
-                    </p>
-                  </>
+                  </div>
                 )}
-                {pending && (
-                  <p id={`${hintId}-leave`}>离开 Pel 会取消待确认计划。</p>
+                {(text.length >= 900 || inputNotice) && (
+                  <div
+                    id={limitId}
+                    className="flex items-center gap-2 type-meta tabular-nums text-muted-foreground"
+                  >
+                    <span>
+                      {text.length}/1000
+                      {text.length === 1000 ? ' · 已达上限' : ''}
+                    </span>
+                    {inputNotice && <p role="status">{inputNotice}</p>}
+                  </div>
                 )}
               </div>
-              {(text.length >= 900 || inputNotice) && (
-                <div
-                  id={limitId}
-                  className="flex items-center gap-2 type-meta tabular-nums text-muted-foreground"
-                >
-                  <span>
-                    {text.length}/1000
-                    {text.length === 1000 ? ' · 已达上限' : ''}
-                  </span>
-                  {inputNotice && <p role="status">{inputNotice}</p>}
-                </div>
-              )}
-            </div>
+            )}
           </form>
           {!hasMessages && (
             <div className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6">
