@@ -210,7 +210,7 @@ for (const [width, reduce] of [
       'inert',
       '',
     );
-    for (const name of ['时段问候', '元旦问候'])
+    for (const name of ['时段问候', '节日问候'])
       await expect(
         page.getByRole('switch', { name, exact: true }),
       ).toBeVisible();

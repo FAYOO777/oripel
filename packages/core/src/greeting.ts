@@ -272,8 +272,64 @@ function isBirthdayToday(
   return false;
 }
 
-function isNewYearToday(date: Date): boolean {
-  return date.getMonth() === 0 && date.getDate() === 1;
+const CHINESE_LUNAR_FORMAT = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-US-u-ca-chinese', {
+      month: 'numeric',
+      day: 'numeric',
+    });
+  } catch {
+    return null;
+  }
+})();
+
+function chineseLunarMonthDay(
+  date: Date,
+): { month: number; day: number } | null {
+  if (!CHINESE_LUNAR_FORMAT) return null;
+  try {
+    const parts = CHINESE_LUNAR_FORMAT.formatToParts(date);
+    const monthPart = parts.find((part) => part.type === 'month')?.value;
+    const dayPart = parts.find((part) => part.type === 'day')?.value;
+    // Skip leap months (e.g. "6bis") so lunar holidays only match the regular month.
+    if (!monthPart || !dayPart || !/^\d+$/.test(monthPart)) return null;
+    const month = Number(monthPart);
+    const day = Number(dayPart);
+    if (!Number.isInteger(month) || !Number.isInteger(day)) return null;
+    return { month, day };
+  } catch {
+    return null;
+  }
+}
+
+export function holidayGreetingText(date: Date): string | null {
+  const solarMonth = date.getMonth() + 1;
+  const solarDay = date.getDate();
+  if (solarMonth === 1 && solarDay === 1) return '新年好';
+
+  const lunar = chineseLunarMonthDay(date);
+  if (solarMonth === 10 && solarDay === 1) {
+    if (lunar?.month === 8 && lunar.day === 15) return '双节快乐';
+    return '国庆节快乐';
+  }
+  if (solarMonth === 5 && solarDay === 1) return '劳动节快乐';
+
+  if (lunar) {
+    if (lunar.month === 1 && lunar.day === 1) return '新春快乐';
+    if (lunar.month === 1 && lunar.day === 15) return '元宵快乐';
+    if (lunar.month === 5 && lunar.day === 5) return '端午安康';
+    if (lunar.month === 8 && lunar.day === 15) return '中秋快乐';
+    const tomorrow = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate() + 1,
+      12,
+    );
+    const nextLunar = chineseLunarMonthDay(tomorrow);
+    if (nextLunar?.month === 1 && nextLunar.day === 1) return '除夕快乐';
+  }
+
+  return null;
 }
 
 export type AccentType = 'birthday' | 'newYear' | 'timeOfDay';
@@ -290,8 +346,10 @@ export function findAccentCandidate(
   if (!settings.enabled || settings.mode !== 'daily') return null;
   if (isBirthdayToday(settings.birthday, date))
     return { type: 'birthday', text: '生日快乐' };
-  if (settings.newYearEnabled && isNewYearToday(date))
-    return { type: 'newYear', text: '新年好' };
+  if (settings.newYearEnabled) {
+    const holiday = holidayGreetingText(date);
+    if (holiday) return { type: 'newYear', text: holiday };
+  }
   if (settings.timeOfDayEnabled)
     return { type: 'timeOfDay', text: timeOfDayText(date) };
   return null;

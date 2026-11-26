@@ -22,7 +22,6 @@ import {
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => `${i + 1}`);
 const MAX_DAY = 31;
-const UNSET = 'unset';
 
 export interface GreetingPickerProps {
   settings: GreetingSettings | undefined;
@@ -86,14 +85,12 @@ function BirthdayDraftFields({
     onCommit(next);
   };
 
+  const clearBirthday = () => {
+    setDraft({ ...EMPTY_DRAFT });
+    save(null);
+  };
+
   const changeMonth = (month: string) => {
-    if (month === '') {
-      // "未设置" is an explicit clear of both sides.
-      const cleared = { ...EMPTY_DRAFT };
-      setDraft(cleared);
-      save(null);
-      return;
-    }
     const nextDraft: BirthdayDraft = {
       month,
       day:
@@ -110,26 +107,33 @@ function BirthdayDraftFields({
   const changeDay = (day: string) => {
     const nextDraft: BirthdayDraft = { ...draft, day };
     setDraft(nextDraft);
-    if (day === '') {
-      setDraft({ ...EMPTY_DRAFT });
-      save(null);
-      return;
-    }
     if (draft.month) save({ month: Number(draft.month), day: Number(day) });
   };
 
   const dayCount = draft.month ? daysInMonth(Number(draft.month)) : MAX_DAY;
+  const hasDraft = Boolean(draft.month || draft.day);
 
   return (
     <div className="flex items-center gap-2">
+      {hasDraft && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2 text-muted-foreground hover:text-foreground"
+          onClick={clearBirthday}
+        >
+          清除
+        </Button>
+      )}
       <Select
         open={active && monthOpen}
         onOpenChange={setMonthOpen}
-        value={draft.month || UNSET}
-        onValueChange={(next) => changeMonth(next === UNSET ? '' : next)}
+        value={draft.month}
+        onValueChange={changeMonth}
       >
         <SelectTrigger id={monthId} aria-label="生日月份" className="w-24">
-          <SelectValue />
+          <SelectValue placeholder="月份" />
         </SelectTrigger>
         <SelectContent
           position="popper"
@@ -137,7 +141,6 @@ function BirthdayDraftFields({
           collisionPadding={8}
           className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
         >
-          <SelectItem value={UNSET}>未设置</SelectItem>
           {MONTHS.map((month) => (
             <SelectItem key={month} value={month}>
               {month} 月
@@ -148,11 +151,11 @@ function BirthdayDraftFields({
       <Select
         open={active && dayOpen}
         onOpenChange={setDayOpen}
-        value={draft.day || UNSET}
-        onValueChange={(next) => changeDay(next === UNSET ? '' : next)}
+        value={draft.day}
+        onValueChange={changeDay}
       >
-        <SelectTrigger aria-label="生日日期" className="w-20">
-          <SelectValue />
+        <SelectTrigger aria-label="生日日期" className="w-24">
+          <SelectValue placeholder="日期" />
         </SelectTrigger>
         <SelectContent
           position="popper"
@@ -160,7 +163,6 @@ function BirthdayDraftFields({
           collisionPadding={8}
           className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
         >
-          <SelectItem value={UNSET}>-</SelectItem>
           {Array.from({ length: dayCount }, (_, i) => String(i + 1)).map(
             (day) => (
               <SelectItem key={day} value={day}>
@@ -330,7 +332,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
             />
           </div>
 
-          <div className="settings-group-row space-y-2.5">
+          <div className="settings-group-row space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Label htmlFor={birthdayMonthId}>生日</Label>
               <BirthdayDraftFields
@@ -346,16 +348,18 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                 monthId={birthdayMonthId}
               />
             </div>
-            <p className="type-meta text-muted-foreground">
-              生日当天会优先显示生日问候。闰日生日在非闰年按 2 月 28 日显示。
-            </p>
+            {value.birthday?.month === 2 && value.birthday?.day === 29 && (
+              <p className="type-meta text-muted-foreground">
+                非闰年将按 2 月 28 日问候。
+              </p>
+            )}
           </div>
 
           <div className="settings-group-row flex items-center justify-between gap-4">
             <div className="space-y-0.5">
-              <Label htmlFor={newYearId}>元旦问候</Label>
+              <Label htmlFor={newYearId}>节日问候</Label>
               <p className="type-meta text-muted-foreground">
-                1 月 1 日显示“新年好。”
+                在元旦、春节、中秋等主要节日显示节日问候。
               </p>
             </div>
             <Switch

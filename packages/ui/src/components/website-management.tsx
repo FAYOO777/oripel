@@ -55,6 +55,7 @@ import {
   usePreferencePersistence,
 } from '../lib/use-preferences';
 import { useReducedMotion } from '../lib/category-motion';
+import { motionTiming } from '../lib/motion';
 import { Button } from './button';
 import { Input } from './input';
 import {
@@ -112,6 +113,76 @@ export function WebsiteManagement({
     ? viewing
     : (categories[0]?.id ?? '');
   const sites = categorySites(category, nav.siteOrder[category], catalog.sites);
+  const reduceMotion = useReducedMotion();
+  const siteListRef = useRef<HTMLDivElement>(null);
+  const siteListAnimation = useRef<{ id: string; value: Animation } | null>(
+    null,
+  );
+  const [siteSwitch, setSiteSwitch] = useState({
+    displayed: category,
+    target: category,
+    phase: 'idle' as 'idle' | 'exiting' | 'entering',
+  });
+  const displayedExists = categories.some((c) => c.id === siteSwitch.displayed);
+  const snapSiteSwitch =
+    reduceMotion ||
+    !active ||
+    tab !== 'websites' ||
+    !category ||
+    !displayedExists;
+  if (snapSiteSwitch) {
+    if (
+      siteSwitch.displayed !== category ||
+      siteSwitch.target !== category ||
+      siteSwitch.phase !== 'idle'
+    ) {
+      setSiteSwitch({
+        displayed: category,
+        target: category,
+        phase: 'idle',
+      });
+    }
+  } else if (siteSwitch.target !== category) {
+    setSiteSwitch((current) => ({
+      ...current,
+      target: category,
+      phase: category === current.displayed ? 'entering' : 'exiting',
+    }));
+  }
+  useLayoutEffect(() => {
+    const node = siteListRef.current;
+    const from =
+      node && siteListAnimation.current?.id === siteSwitch.displayed
+        ? Number(getComputedStyle(node).opacity)
+        : undefined;
+    siteListAnimation.current?.value.cancel();
+    siteListAnimation.current = null;
+    if (!node || reduceMotion || siteSwitch.phase === 'idle') return;
+    const exiting = siteSwitch.phase === 'exiting';
+    const next = node.animate(
+      [{ opacity: from ?? (exiting ? 1 : 0) }, { opacity: exiting ? 0 : 1 }],
+      { ...motionTiming(node, 'content-half'), fill: 'both' },
+    );
+    siteListAnimation.current = { id: siteSwitch.displayed, value: next };
+    next.onfinish = () => {
+      if (siteListAnimation.current?.value !== next) return;
+      setSiteSwitch((current) =>
+        exiting
+          ? { ...current, displayed: current.target, phase: 'entering' }
+          : { ...current, phase: 'idle' },
+      );
+    };
+  }, [siteSwitch, reduceMotion]);
+  useLayoutEffect(() => () => siteListAnimation.current?.value.cancel(), []);
+  const displayedCategory = siteSwitch.displayed;
+  const displayedSites =
+    displayedCategory === category
+      ? sites
+      : categorySites(
+          displayedCategory,
+          nav.siteOrder[displayedCategory],
+          catalog.sites,
+        );
   const [selectionScope, setSelectionScope] = useState({
     active,
     tab,
@@ -420,27 +491,51 @@ export function WebsiteManagement({
                         onChange={setViewing}
                       />
                       {!categoryPage && batchToolbar}
-                      <WebsiteOrder
-                        selection={!categoryPage ? rowSelection : undefined}
-                        key={category}
-                        sites={sites}
-                        active={active && !categoryPage && !multiselect}
-                        onOrder={(ids) =>
-                          change(
-                            (nav) => reorderWebsites(nav, category, ids),
-                            '网站顺序已保存。',
-                          )
-                        }
-                        onEdit={(site, element) =>
-                          open({ type: 'site', id: site.id, category }, element)
-                        }
-                        onDelete={(site, element) =>
-                          open(
-                            { type: 'delete-site', id: site.id, category },
-                            element,
-                          )
-                        }
-                      />
+                      <div
+                        ref={siteListRef}
+                        inert={siteSwitch.phase === 'exiting' || undefined}
+                        data-site-list-phase={siteSwitch.phase}
+                        data-site-list-category={displayedCategory}
+                      >
+                        <WebsiteOrder
+                          selection={!categoryPage ? rowSelection : undefined}
+                          key={displayedCategory}
+                          sites={displayedSites}
+                          active={
+                            active &&
+                            !categoryPage &&
+                            !multiselect &&
+                            siteSwitch.phase !== 'exiting'
+                          }
+                          onOrder={(ids) =>
+                            change(
+                              (nav) =>
+                                reorderWebsites(nav, displayedCategory, ids),
+                              '网站顺序已保存。',
+                            )
+                          }
+                          onEdit={(site, element) =>
+                            open(
+                              {
+                                type: 'site',
+                                id: site.id,
+                                category: displayedCategory,
+                              },
+                              element,
+                            )
+                          }
+                          onDelete={(site, element) =>
+                            open(
+                              {
+                                type: 'delete-site',
+                                id: site.id,
+                                category: displayedCategory,
+                              },
+                              element,
+                            )
+                          }
+                        />
+                      </div>
                     </>
                   ) : (
                     <div className="py-8">

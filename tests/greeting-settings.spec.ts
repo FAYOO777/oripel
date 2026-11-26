@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_GREETING_SETTINGS,
   type GreetingState,
+  holidayGreetingText,
   parseGreetingSettings,
   resolveGreeting,
 } from '../packages/core/src/greeting';
@@ -34,15 +35,14 @@ async function chooseBirthday(
   name: '生日月份' | '生日日期',
   value: string,
 ) {
+  if (!value) {
+    const clear = page.getByRole('button', { name: '清除', exact: true });
+    if (await clear.isVisible()) await clear.click();
+    return;
+  }
   await page.getByRole('combobox', { name, exact: true }).click();
-  // Wait for Radix to finish positioning and focus its saved selection before
-  // scrolling to a distant option; otherwise those two scrolls can compete.
-  await expect(page.getByRole('option', { selected: true })).toBeFocused();
-  const text = value
-    ? `${value} ${name === '生日月份' ? '月' : '日'}`
-    : name === '生日月份'
-      ? '未设置'
-      : '-';
+  await expect(page.getByRole('listbox')).toBeVisible();
+  const text = `${value} ${name === '生日月份' ? '月' : '日'}`;
   await page.getByRole('option', { name: text, exact: true }).click();
   await expect(page.getByRole('listbox')).toBeHidden();
 }
@@ -817,7 +817,7 @@ test('restore default resets the text field without breaking other values', asyn
     '小鱼',
   );
   await page.getByRole('radio', { name: '每日文案', exact: true }).check();
-  await expect(page.getByRole('switch', { name: '元旦问候' })).toBeChecked();
+  await expect(page.getByRole('switch', { name: '节日问候' })).toBeChecked();
   expect((await savedGreeting(page)).birthday).toEqual({ month: 11, day: 7 });
 });
 
@@ -880,13 +880,13 @@ test('an unset birthday can be picked step by step, changed and cleared', async 
 
   // Half-picked month is a draft: nothing is saved yet.
   await chooseBirthday(page, '生日月份', '');
-  await expect(day).toHaveText('-');
+  await expect(month).toHaveText('月份');
+  await expect(day).toHaveText('日期');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
-  await chooseBirthday(page, '生日日期', '');
   await chooseBirthday(page, '生日月份', '11');
   await expect(day).toBeVisible();
   await expect(month).toHaveText('11 月');
-  await expect(day).toHaveText('-');
+  await expect(day).toHaveText('日期');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
 
   await chooseBirthday(page, '生日日期', '7');
@@ -902,15 +902,17 @@ test('an unset birthday can be picked step by step, changed and cleared', async 
   await chooseBirthday(page, '生日月份', '1');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 1, day: 31 });
   await chooseBirthday(page, '生日月份', '2');
-  await expect(day).toHaveText('-');
+  await expect(day).toHaveText('日期');
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
   await chooseBirthday(page, '生日日期', '29');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 2, day: 29 });
+  await expect(region.getByText('非闰年将按 2 月 28 日问候。')).toBeVisible();
 
   // Explicit clearing resets both sides.
   await chooseBirthday(page, '生日月份', '');
-  await expect(month).toHaveText('未设置');
-  await expect(day).toHaveText('-');
+  await expect(month).toHaveText('月份');
+  await expect(day).toHaveText('日期');
+  await expect(region.getByText('非闰年将按 2 月 28 日问候。')).toHaveCount(0);
   expect((await savedGreeting(page)).birthday ?? null).toBeNull();
 
   // And the cleared birthday removes the accent for that day.
@@ -992,9 +994,13 @@ for (const mode of ['dark', 'light'] as const) {
     await menu.screenshot({ path: testInfo.outputPath(`day-${mode}.png`) });
     await page.keyboard.press('Home');
     await expect(
-      page.getByRole('option', { name: '-', exact: true }),
+      page.getByRole('option', { name: '1 日', exact: true }),
     ).toBeFocused();
     await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('option', { name: '2 日', exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await expect(
       page.getByRole('option', { name: '1 日', exact: true }),
     ).toBeFocused();
@@ -1318,4 +1324,18 @@ test('mode synchronization closes portaled birthday menus without clearing a hal
   await chooseBirthday(page, '生日日期', '28');
   expect((await savedGreeting(page)).birthday).toEqual({ month: 2, day: 28 });
   await other.close();
+});
+
+test('holidayGreetingText covers solar and Chinese lunar holidays', () => {
+  expect(holidayGreetingText(new Date(2026, 0, 1, 12))).toBe('新年好');
+  expect(holidayGreetingText(new Date(2025, 0, 28, 12))).toBe('除夕快乐');
+  expect(holidayGreetingText(new Date(2025, 0, 29, 12))).toBe('新春快乐');
+  expect(holidayGreetingText(new Date(2025, 1, 12, 12))).toBe('元宵快乐');
+  expect(holidayGreetingText(new Date(2025, 4, 1, 12))).toBe('劳动节快乐');
+  expect(holidayGreetingText(new Date(2025, 4, 31, 12))).toBe('端午安康');
+  expect(holidayGreetingText(new Date(2025, 9, 1, 12))).toBe('国庆节快乐');
+  expect(holidayGreetingText(new Date(2025, 9, 6, 12))).toBe('中秋快乐');
+  expect(holidayGreetingText(new Date(2020, 9, 1, 12))).toBe('双节快乐');
+  expect(holidayGreetingText(new Date(2025, 6, 25, 12))).toBeNull();
+  expect(holidayGreetingText(new Date(2026, 10, 26, 12))).toBeNull();
 });

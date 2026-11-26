@@ -125,7 +125,7 @@ for (const width of [1440, 390]) {
         page.getByRole('switch', { name: '时段问候', exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole('switch', { name: '元旦问候', exact: true }),
+        page.getByRole('switch', { name: '节日问候', exact: true }),
       ).toBeVisible();
       await page.screenshot({
         path: `.output/settings-organization/${info.project.name}-${width}-${themeMode}-daily.png`,
