@@ -21,7 +21,7 @@ import { beginDataWrite } from '@oripel/core/data-activity';
 import { wallpaperError } from '@oripel/core/wallpapers';
 import { usePreferences } from '../lib/use-preferences';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
-import { defaultFaviconDataUrl } from '../hooks/use-tab-identity';
+import { DEFAULT_FAVICON_URL } from '../hooks/use-tab-identity';
 import { DraftField } from './draft-field';
 import { Button } from './button';
 import { Input } from './input';
@@ -248,34 +248,13 @@ export function IdentityPicker() {
               className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/70 px-3 py-2"
               title={value.tabTitle.trim() || DEFAULT_TAB_TITLE}
             >
-              {small.url ? (
-                <img
-                  src={small.url}
-                  width={16}
-                  height={16}
-                  className="shrink-0"
-                  alt=""
-                />
-              ) : (
-                <svg
-                  viewBox="0 0 128 128"
-                  width={16}
-                  height={16}
-                  fill="currentColor"
-                  className="shrink-0 text-foreground"
-                  aria-hidden="true"
-                >
-                  <path d="M 55.2 79.25 A 14.5 14.5 0 0 1 67.75 72 L 94 72 A 14.5 14.5 0 0 1 105.6 95.2 A 52 52 0 0 1 57.44 115.58 A 14.5 14.5 0 0 1 46.71 93.95 Z" />
-                  <path
-                    d="M 55.2 79.25 A 14.5 14.5 0 0 1 67.75 72 L 94 72 A 14.5 14.5 0 0 1 105.6 95.2 A 52 52 0 0 1 57.44 115.58 A 14.5 14.5 0 0 1 46.71 93.95 Z"
-                    transform="rotate(120 64 64)"
-                  />
-                  <path
-                    d="M 55.2 79.25 A 14.5 14.5 0 0 1 67.75 72 L 94 72 A 14.5 14.5 0 0 1 105.6 95.2 A 52 52 0 0 1 57.44 115.58 A 14.5 14.5 0 0 1 46.71 93.95 Z"
-                    transform="rotate(240 64 64)"
-                  />
-                </svg>
-              )}
+              <img
+                src={small.url || DEFAULT_FAVICON_URL}
+                width={16}
+                height={16}
+                className="shrink-0"
+                alt=""
+              />
               <span className="truncate type-body">
                 {value.tabTitle.trim() || DEFAULT_TAB_TITLE}
               </span>
@@ -299,7 +278,7 @@ export function IdentityPicker() {
                         <img
                           src={
                             (size === 16 ? small.url : medium.url) ||
-                            defaultFaviconDataUrl(dark)
+                            DEFAULT_FAVICON_URL
                           }
                           width={size}
                           height={size}
