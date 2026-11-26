@@ -294,3 +294,17 @@ test('Web clearly reports unavailable and never shows sample bookmarks', async (
     region.getByRole('button', { name: '授权读取书签' }),
   ).toHaveCount(0);
 });
+
+test('bookmark management hides empty tree shell and renders centered empty card when unavailable', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '书签', exact: true }).click();
+
+  const panel = page.locator('#settings-page-bookmarks');
+  await expect(panel.locator('.settings-group.p-2')).toHaveCount(0);
+  const emptyCard = panel.locator('.settings-group[role="status"]');
+  await expect(emptyCard).toContainText('当前环境无法读取书签');
+  await expect(emptyCard).toContainText('浏览器书签仅在扩展中可用');
+});

@@ -18,9 +18,6 @@ export function ThemePicker({
     <section aria-label="界面主题">
       <div className="settings-section-head">
         <h2 className="type-section-title">主题</h2>
-        <p className="type-body text-muted-foreground">
-          选择界面配色，立即生效。
-        </p>
       </div>
       <div className="settings-group">
         <div className="settings-group-row">

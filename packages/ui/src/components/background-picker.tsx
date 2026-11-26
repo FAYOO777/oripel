@@ -110,9 +110,7 @@ export function BackgroundPicker({
   function commitColor() {
     const color = normalizeHex(draft);
     if (!color) {
-      setColorError(
-        '尚未保存：请输入 #RGB 或 #RRGGBB 格式的颜色。此前有效背景继续生效。',
-      );
+      setColorError('请输入有效的颜色代码，如 #18181b。');
       return;
     }
     setColorError('');
@@ -167,9 +165,6 @@ export function BackgroundPicker({
     <section aria-label="画布背景">
       <div className="settings-section-head">
         <h2 className="type-section-title">背景</h2>
-        <p className="type-body text-muted-foreground">
-          选择壁纸或纯色，两种模式分别保留上次选择。
-        </p>
       </div>
       <div className="settings-group">
         <div className="settings-group-row space-y-4">
@@ -302,8 +297,7 @@ export function BackgroundPicker({
                       : '上传壁纸'}
                 </Button>
                 <p className="type-meta text-muted-foreground">
-                  JPG、PNG、WebP；每张 ≤10MB、≤2400 万像素。最多 20 张，总计
-                  ≤100MB。图片仅保存在此浏览器。
+                  支持 JPG、PNG、WebP，单张不超过 10MB，仅保存在本机。
                 </p>
               </div>
               {readError && (
@@ -394,7 +388,7 @@ export function BackgroundPicker({
                 id="background-hex-help"
                 className="type-meta text-muted-foreground"
               >
-                输入 HEX 后按 Enter 或移开焦点应用。
+                输入色值后按回车生效。
               </p>
               {colorError && (
                 <p role="status" className="type-body text-destructive">

@@ -15,7 +15,7 @@ import {
   SlidersHorizontal,
   Search,
   MessageSquare,
-  Bot,
+  BotMessageSquare,
 } from 'lucide-react';
 import type { LayoutPreferences, Preferences } from '@oripel/core/preferences';
 import type { GreetingSettings } from '@oripel/core/greeting';
@@ -88,7 +88,7 @@ const sections = [
     label: '使用偏好',
     items: [
       { id: 'search', label: '搜索', icon: Search },
-      { id: 'ai', label: 'Pel', icon: Bot },
+      { id: 'ai', label: 'Pel', icon: BotMessageSquare },
     ],
   },
   {
@@ -413,7 +413,7 @@ export function SettingsContent({
                 {(previewGroup(item.id) === 'personal' ||
                   item.id === 'search') && (
                   <p className="hidden type-meta text-muted-foreground md:block">
-                    有效修改会自动保存；保存失败时可重试。
+                    修改会自动保存
                   </p>
                 )}
                 <Button

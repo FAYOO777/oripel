@@ -1,10 +1,10 @@
-import { Search, Settings2, Sparkles } from 'lucide-react';
+import { BotMessageSquare, Search, Settings2 } from 'lucide-react';
 import type { IslandMode } from './primary-island';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 
 const modes = [
   { mode: 'settings', name: '设置', Icon: Settings2 },
-  { mode: 'ai', name: 'Pel', Icon: Sparkles },
+  { mode: 'ai', name: 'Pel', Icon: BotMessageSquare },
   { mode: 'home', name: '搜索', Icon: Search },
 ] as const;
 

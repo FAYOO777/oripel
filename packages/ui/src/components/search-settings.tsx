@@ -45,9 +45,6 @@ export function SearchSettings() {
       <section aria-label="搜索引擎">
         <div className="settings-section-head">
           <h2 className="type-section-title">搜索引擎</h2>
-          <p id="engine-help" className="type-body text-muted-foreground">
-            首页切换搜索引擎后，这里的默认选择也会更新。
-          </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
@@ -219,7 +216,7 @@ export function SearchSettings() {
               <div className="min-w-0 space-y-0.5">
                 <h3 className="type-label">搜索结果打开方式</h3>
                 <p className="type-meta text-muted-foreground">
-                  仅影响搜索岛，导航岛中的链接不受影响。
+                  仅对搜索框生效。
                 </p>
               </div>
               <div className="w-full max-w-[14rem] shrink-0">
@@ -240,7 +237,7 @@ export function SearchSettings() {
             </div>
             {preferences.searchOpenMode === 'new-tab' && (
               <p className="type-meta text-muted-foreground">
-                切换到新标签页，原页保留搜索内容。
+                在新标签页打开，保留当前起始页。
               </p>
             )}
           </section>
@@ -254,7 +251,7 @@ export function SearchSettings() {
                 id="online-suggestions-description"
                 className="type-meta text-muted-foreground"
               >
-                开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。
+                开启后输入时会向搜索引擎请求联想词，关闭后仅匹配本地网站与书签。
               </p>
             </div>
             <Switch

@@ -5,6 +5,7 @@ import {
 } from './ai-message-content';
 import {
   AiCompactSiteRow,
+  AiIconMatchPreviewCard,
   AiSettingsPreviewCard,
   AiSitePreviewCard,
 } from './ai-preview-cards';
@@ -643,6 +644,44 @@ export function AiAssistant({
       ),
     );
   }
+  function toggleIconMatchItem(
+    turnId: number,
+    siteId: string,
+    checked: boolean,
+  ) {
+    const item = turnsRef.current.find((entry) => entry.id === turnId);
+    if (
+      !item ||
+      item.state !== 'pending' ||
+      !item.result?.plan ||
+      !item.result.iconMatchPreview ||
+      job.current
+    )
+      return;
+    const currentIds = new Set(
+      item.result.plan.iconMatches?.map((m) => m.siteId) ?? [],
+    );
+    if (checked) currentIds.add(siteId);
+    else currentIds.delete(siteId);
+    const nextMatches = item.result.iconMatchPreview.matches
+      .filter((m) => currentIds.has(m.siteId))
+      .map((m) => ({ siteId: m.siteId, logo: m.logo }));
+    const nextPlan = {
+      ...item.result.plan,
+      iconMatches: nextMatches,
+    };
+    const nextResult = {
+      ...item.result,
+      total: nextMatches.length,
+      plan: nextPlan,
+    };
+    updateTurns((items) =>
+      items.map((entry) =>
+        entry.id === turnId ? { ...entry, result: nextResult } : entry,
+      ),
+    );
+  }
+
   function toggleSettingItem(
     turnId: number,
     key: keyof AiSettingsPatch,
@@ -1084,6 +1123,11 @@ export function AiAssistant({
                 .executePlan(plan!.bookmark, running.controller.signal)
                 .then(() => true)
             : await executeAiPlan(plan!, running.controller.signal);
+          if (plan!.intent.action === 'match_site_icons') {
+            note = saved
+              ? `已为 ${plan!.iconMatches?.length ?? 0} 个网站应用品牌图标。`
+              : '';
+          }
         }
         if (job.current === running) {
           if (shouldRevealTheme && revealTheme && nextThemeMode) {
@@ -2606,6 +2650,7 @@ export function AiAssistant({
                       ) : (
                         item.result &&
                         (item.result.settingsPlan ||
+                        item.result.iconMatchPreview ||
                         (item.result.sitePreview &&
                           item.result.plan?.intent.action === 'create_site') ? (
                           <div className="space-y-2.5">
@@ -2617,6 +2662,25 @@ export function AiAssistant({
                                 hasNavOperations={Boolean(item.result.plan)}
                                 onToggleKey={(key, checked) =>
                                   toggleSettingItem(item.id, key, checked)
+                                }
+                              />
+                            )}
+                            {item.result.iconMatchPreview && (
+                              <AiIconMatchPreviewCard
+                                matchPlan={item.result.iconMatchPreview}
+                                selectedIds={
+                                  new Set(
+                                    item.result.plan?.iconMatches?.map(
+                                      (m) => m.siteId,
+                                    ) ??
+                                      item.result.iconMatchPreview.matches.map(
+                                        (m) => m.siteId,
+                                      ),
+                                  )
+                                }
+                                editable={canConfirmSingle && !isStale}
+                                onToggle={(siteId, checked) =>
+                                  toggleIconMatchItem(item.id, siteId, checked)
                                 }
                               />
                             )}
@@ -2637,7 +2701,8 @@ export function AiAssistant({
                                   changeSiteCategory(item.id, categoryName)
                                 }
                               />
-                            ) : item.result.plan ? (
+                            ) : item.result.plan &&
+                              !item.result.iconMatchPreview ? (
                               <AiMessageLines
                                 lines={item.result.lines}
                                 fields
@@ -2733,7 +2798,10 @@ export function AiAssistant({
                                 busy ||
                                 !configured ||
                                 Boolean(h.error) ||
-                                isStale
+                                isStale ||
+                                (item.result?.plan?.intent.action ===
+                                  'match_site_icons' &&
+                                  !item.result.plan.iconMatches?.length)
                               }
                               onClick={(event) => {
                                 const origin = event.currentTarget;

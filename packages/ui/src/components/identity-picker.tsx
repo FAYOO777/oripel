@@ -73,9 +73,7 @@ export function IdentityPicker() {
     }
     const hex = normalizeHex(colorDraft);
     if (!hex) {
-      setColorError(
-        '尚未保存：请输入 #RGB 或 #RRGGBB 格式的颜色。此前有效颜色继续生效。',
-      );
+      setColorError('请输入有效的颜色代码，如 #18181b。');
       return;
     }
     const stored = hex === DEFAULT_WORDMARK_COLOR ? '' : hex;
@@ -172,12 +170,7 @@ export function IdentityPicker() {
             <h3 className="type-label">标签页图标</h3>
             <div className="space-y-1">
               <p id="favicon-help" className="type-meta text-muted-foreground">
-                推荐 SVG；也支持包含 16、32、48 像素尺寸的 ICO，或至少 64×64
-                的正方形 PNG。最大 1 MB。
-              </p>
-              <p className="type-meta text-muted-foreground">
-                SVG 需正方形 viewBox、静态且自包含，文字请转为路径；PNG 推荐
-                128×128，可透明。
+                支持正方形 SVG、PNG 或 ICO（1 MB 以内）。
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -291,9 +284,6 @@ export function IdentityPicker() {
                 </div>
               ))}
             </div>
-            <p className="type-meta text-muted-foreground">
-              缩小后的清晰度请以实际预览判断，最终效果以浏览器标签栏为准。
-            </p>
           </section>
         </div>
       </section>
@@ -325,8 +315,7 @@ export function IdentityPicker() {
               }
             />
             <p className="type-meta text-muted-foreground">
-              仅支持英文字母和空格，最多 {IDENTITY_TEXT_LIMITS.wordmark}{' '}
-              个字符。首尾空格不展示，留空使用默认字标；完整内容可悬停查看。
+              仅支持英文字母和空格，留空显示默认 {DEFAULT_WORDMARK}。
             </p>
             {!validateWordmark(value.wordmark).valid && (
               <p className="type-body text-muted-foreground">
@@ -445,8 +434,7 @@ export function IdentityPicker() {
               id="identity-wordmark-color-help"
               className="type-meta text-muted-foreground"
             >
-              「跟随文字色」会随深浅主题自动适配；输入 HEX 后按 Enter
-              或移开焦点应用。
+              输入色值后按回车生效。
             </p>
             {colorError && (
               <p role="alert" className="type-body text-destructive">

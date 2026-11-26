@@ -1,5 +1,11 @@
-import { validateWebsiteUrl } from './favorite-catalog';
-import type { WebsiteLogo } from './navigation';
+import { favoriteCatalog, validateWebsiteUrl } from './favorite-catalog';
+import {
+  categorySites,
+  isWebsiteLogo,
+  orderedCategories,
+  type NavigationPreferences,
+  type WebsiteLogo,
+} from './navigation';
 
 export interface BrandIndexEntry {
   id: string;
@@ -74,4 +80,89 @@ export function matchBrandIcon(
     if (exactTitle) return { type: 'brand', id: exactTitle.id };
   }
   return null;
+}
+
+export interface WebsiteIconMatchCandidate {
+  siteId: string;
+  name: string;
+  url: string;
+  categoryId: string;
+  categoryName: string;
+  logo: WebsiteLogo;
+}
+
+export interface WebsiteIconMatchPlan {
+  matches: WebsiteIconMatchCandidate[];
+  scannedUnsetCount: number;
+  skippedCustomCount: number;
+  unmatchedCount: number;
+}
+
+export interface PlanWebsiteIconMatchesOptions {
+  categoryId?: string;
+  siteId?: string;
+  onlyUnset?: boolean;
+}
+
+export function isUnsetWebsiteLogo(
+  logo: WebsiteLogo | null | undefined,
+): boolean {
+  if (!logo) return true;
+  if ((logo as { type?: unknown }).type === 'default') return true;
+  return !isWebsiteLogo(logo);
+}
+
+/** Pure local scan: matches existing sites against the built-in Simple Icons index. */
+export function planWebsiteIconMatches(
+  nav: NavigationPreferences,
+  brandIndex: readonly BrandIndexEntry[],
+  options: PlanWebsiteIconMatchesOptions = {},
+): WebsiteIconMatchPlan {
+  const onlyUnset = options.onlyUnset ?? true;
+  const catalog = favoriteCatalog(nav);
+  const categories = orderedCategories(
+    nav.categoryOrder,
+    catalog.categories,
+  ).filter((cat) => !options.categoryId || cat.id === options.categoryId);
+
+  const matches: WebsiteIconMatchCandidate[] = [];
+  let scannedUnsetCount = 0;
+  let skippedCustomCount = 0;
+  let unmatchedCount = 0;
+
+  for (const cat of categories) {
+    const sites = categorySites(
+      cat.id,
+      nav.siteOrder[cat.id],
+      catalog.sites,
+    ).filter((site) => !options.siteId || site.id === options.siteId);
+
+    for (const site of sites) {
+      if (onlyUnset && !isUnsetWebsiteLogo(site.logo)) {
+        skippedCustomCount++;
+        continue;
+      }
+      scannedUnsetCount++;
+      const logo = matchBrandIcon(site.name, site.url, brandIndex);
+      if (logo) {
+        matches.push({
+          siteId: site.id,
+          name: site.name,
+          url: site.url,
+          categoryId: cat.id,
+          categoryName: cat.name,
+          logo,
+        });
+      } else {
+        unmatchedCount++;
+      }
+    }
+  }
+
+  return {
+    matches,
+    scannedUnsetCount,
+    skippedCustomCount,
+    unmatchedCount,
+  };
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
+import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import type {
   AiSettingsPatch,
   AiSettingsPlan,
@@ -268,6 +269,85 @@ export function AiCompactSiteRow({
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+export function AiIconMatchPreviewCard({
+  matchPlan,
+  selectedIds,
+  editable = false,
+  onToggle,
+}: {
+  matchPlan: WebsiteIconMatchPlan;
+  selectedIds: ReadonlySet<string>;
+  editable?: boolean;
+  onToggle?: (siteId: string, checked: boolean) => void;
+}) {
+  const showCheckboxes = editable && Boolean(onToggle);
+  return (
+    <div
+      className="rounded-xl border border-border/50 bg-background/50 p-3 space-y-2.5"
+      data-testid="ai-icon-match-preview-card"
+    >
+      <p className="type-meta text-muted-foreground">
+        匹配到 {matchPlan.matches.length} 个，其余 {matchPlan.unmatchedCount}{' '}
+        个本地库未收录保持不变（已设图标的 {matchPlan.skippedCustomCount}{' '}
+        个已跳过）
+      </p>
+      <ul className="max-h-64 divide-y divide-border/50 overflow-y-auto pr-1">
+        {matchPlan.matches.map((item) => {
+          const checked = selectedIds.has(item.siteId);
+          return (
+            <li
+              key={item.siteId}
+              className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
+            >
+              <label className="flex min-w-0 flex-1 items-center gap-2.5">
+                {showCheckboxes && (
+                  <input
+                    type="checkbox"
+                    aria-label={`应用 ${item.name} 图标`}
+                    checked={checked}
+                    onChange={(event) =>
+                      onToggle?.(item.siteId, event.target.checked)
+                    }
+                    className="size-4 shrink-0 rounded border-border accent-foreground"
+                  />
+                )}
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45">
+                  <WebsiteIcon
+                    site={{ name: item.name, logo: item.logo }}
+                    className="size-4 text-foreground"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p
+                    className={
+                      checked || !showCheckboxes
+                        ? 'truncate type-label text-foreground'
+                        : 'truncate type-label text-muted-foreground line-through'
+                    }
+                  >
+                    {item.name}
+                  </p>
+                  <p className="truncate type-meta text-muted-foreground">
+                    {formatHost(item.url)}
+                  </p>
+                </div>
+              </label>
+              <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-2 py-0.5 type-meta text-muted-foreground">
+                {item.categoryName}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {showCheckboxes && selectedIds.size === 0 && (
+        <p className="type-meta text-muted-foreground">
+          请至少勾选 1 个网站，或点击取消。
+        </p>
+      )}
     </div>
   );
 }

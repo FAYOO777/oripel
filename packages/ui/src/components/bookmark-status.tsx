@@ -27,16 +27,17 @@ export function BookmarkStatus({
                 : '';
   if (!message && !bookmarks.mock) return null;
   return (
-    <div
-      className="space-y-2 px-2 py-2 text-xs font-normal text-muted-foreground"
-      role="status"
-    >
-      {bookmarks.mock && <p>Mock 测试书签 · 非浏览器数据</p>}
-      {message && <p>{message}</p>}
-      {bookmarks.error && <p>{bookmarks.error}</p>}
+    <div className="space-y-2 px-2 py-2 text-xs font-normal" role="status">
+      {bookmarks.mock && (
+        <p className="text-muted-foreground">Mock 测试书签 · 非浏览器数据</p>
+      )}
+      {message && <p className="text-muted-foreground">{message}</p>}
+      {bookmarks.error && (
+        <p className="text-muted-foreground">{bookmarks.error}</p>
+      )}
       {!readOnly && bookmarks.status === 'permission' && (
         <Button
-          variant="outline"
+          variant="default"
           size="sm"
           onClick={bookmarks.requestPermission}
         >
@@ -47,6 +48,7 @@ export function BookmarkStatus({
         <Button
           variant="outline"
           size="sm"
+          className="text-foreground"
           onClick={() => {
             void bookmarks.refresh();
           }}

@@ -7,6 +7,7 @@ import {
   type FavoriteCatalog,
   type FavoriteWebsite,
   type NavigationPreferences,
+  type WebsiteLogo,
 } from './navigation';
 
 export function favoriteCatalog(
@@ -446,4 +447,41 @@ export function mergeCategories(
     throw new Error('迁移网站数量已变化，请核对后确认。');
   const next = ids.length ? appendWebsites(nav, catalog, target, ids) : nav;
   return removeCategories(next, favoriteCatalog(next), sources);
+}
+
+export interface WebsiteIconMatchUpdate {
+  siteId: string;
+  logo: WebsiteLogo;
+}
+
+/** Atomically applies matched brand logos to existing sites without changing order or other fields. */
+export function applyWebsiteIconMatches(
+  nav: NavigationPreferences,
+  matches: readonly WebsiteIconMatchUpdate[],
+): NavigationPreferences {
+  if (!matches.length) return nav;
+  const byId = new Map<string, WebsiteLogo>();
+  for (const item of matches) {
+    if (!item.siteId || !isWebsiteLogo(item.logo)) {
+      throw new Error('网站图标匹配数据无效。');
+    }
+    byId.set(item.siteId, item.logo);
+  }
+  if (!byId.size) return nav;
+  const catalog = favoriteCatalog(nav);
+  let changed = false;
+  const sites = catalog.sites.map((site) => {
+    const logo = byId.get(site.id);
+    if (!logo) return site;
+    changed = true;
+    return { ...site, logo };
+  });
+  if (!changed) return nav;
+  return {
+    ...nav,
+    catalog: {
+      ...catalog,
+      sites,
+    },
+  };
 }

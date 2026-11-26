@@ -4405,3 +4405,126 @@ test('Pel batch 2 UX polish: theme reveal, clean header menu, and delete dialog'
     assistant.locator('nav[aria-label="历史会话"]'),
   ).not.toContainText('切换浅色主题');
 });
+
+test('Pel match_site_icons previews matches with checkboxes, skips existing logos, and applies atomically', async ({
+  page,
+}) => {
+  await fixture(page, false);
+  await page.addInitScript((key) => {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : { version: 2 };
+    parsed.navigation = {
+      ...(parsed.navigation ?? {}),
+      categoryOrder: ['work'],
+      siteOrder: { work: ['gh', 'vc', 'nt', 'unk'] },
+      catalog: {
+        categories: [{ id: 'work', name: '工作', order: 0 }],
+        sites: [
+          {
+            id: 'gh',
+            name: 'GitHub',
+            url: 'https://github.com',
+            category: 'work',
+            order: 0,
+            mark: 'G',
+            tone: 'neutral',
+          },
+          {
+            id: 'vc',
+            name: 'Vercel',
+            url: 'https://vercel.com',
+            category: 'work',
+            order: 1,
+            mark: 'V',
+            tone: 'neutral',
+          },
+          {
+            id: 'nt',
+            name: 'Notion',
+            url: 'https://www.notion.so',
+            category: 'work',
+            order: 2,
+            mark: 'N',
+            tone: 'neutral',
+            logo: { type: 'lucide', id: 'star' },
+          },
+          {
+            id: 'unk',
+            name: 'Unknown',
+            url: 'https://unknown-example-site.invalid',
+            category: 'work',
+            order: 3,
+            mark: 'U',
+            tone: 'neutral',
+          },
+        ],
+      },
+    };
+    localStorage.setItem(key, JSON.stringify(parsed));
+  }, PREFERENCES_KEY);
+
+  await mockDiscussion(page, () => ({
+    message: '已为你从本地品牌图标库扫描匹配结果，确认后将应用。',
+    title: '匹配网站品牌图标',
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        {
+          key: 's1',
+          dependsOn: [],
+          intent: {
+            action: 'match_site_icons',
+            scope: 'sites',
+            target: '',
+            category: '',
+            name: '',
+            url: '',
+            emptyOnly: false,
+          },
+        },
+      ],
+    },
+  }));
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+  await ask(page, '帮我给现有网站匹配图标');
+
+  const card = assistant.getByLabel('Pel 结果').last();
+  await expect(card).toHaveAttribute('data-ai-state', 'pending');
+  const previewCard = card.getByTestId('ai-icon-match-preview-card');
+  await expect(previewCard).toContainText(
+    '匹配到 2 个，其余 1 个本地库未收录保持不变（已设图标的 1 个已跳过）',
+  );
+  const ghBox = previewCard.getByRole('checkbox', { name: '应用 GitHub 图标' });
+  const vcBox = previewCard.getByRole('checkbox', { name: '应用 Vercel 图标' });
+  await expect(ghBox).toBeChecked();
+  await expect(vcBox).toBeChecked();
+  await vcBox.uncheck();
+
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+
+  const stored = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  }, PREFERENCES_KEY);
+  const sitesById = new Map(
+    stored.navigation.catalog.sites.map((s: { id: string; logo?: unknown }) => [
+      s.id,
+      s,
+    ]),
+  );
+  expect((sitesById.get('gh') as { logo?: unknown }).logo).toEqual({
+    type: 'brand',
+    id: 'github',
+  });
+  expect((sitesById.get('vc') as { logo?: unknown }).logo).toBeUndefined();
+  expect((sitesById.get('nt') as { logo?: unknown }).logo).toEqual({
+    type: 'lucide',
+    id: 'star',
+  });
+});

@@ -19,6 +19,7 @@ import {
   Minus,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -43,12 +44,17 @@ import {
   addWebsite,
   editWebsite,
   deleteWebsite,
+  applyWebsiteIconMatches,
   favoriteCatalog,
   reorderWebsites,
   deleteCategories,
   editWebsitesInCategory,
   mergeCategories,
 } from '@oripel/core/favorite-catalog';
+import {
+  planWebsiteIconMatches,
+  type WebsiteIconMatchPlan,
+} from '@oripel/core/brand-match';
 import { formatResultUrl } from '@oripel/core/search';
 import {
   usePreferences,
@@ -77,6 +83,8 @@ import { SettingsTabs } from './settings-tabs';
 import { WebsiteIcon } from './website-icon';
 import { ScrollArea } from './scroll-area';
 import { WebsiteLogoPicker, type LogoDraft } from './website-logo-picker';
+import { loadBrandIndex } from '../lib/website-logos';
+import { AiIconMatchPreviewCard } from './ai-preview-cards';
 
 type Editor = {
   type: 'category' | 'site' | 'delete-category' | 'delete-site';
@@ -190,6 +198,12 @@ export function WebsiteManagement({
   });
   const [selection, setSelection] = useState<string[] | null>(null);
   const [batch, setBatch] = useState<Batch | null>(null);
+  const [iconMatchDialog, setIconMatchDialog] = useState<{
+    plan: WebsiteIconMatchPlan;
+    selectedIds: Set<string>;
+  } | null>(null);
+  const [matchingIcons, setMatchingIcons] = useState(false);
+  const [iconMatchNotice, setIconMatchNotice] = useState('');
   if (
     active !== selectionScope.active ||
     tab !== selectionScope.tab ||
@@ -204,6 +218,8 @@ export function WebsiteManagement({
     ) {
       setSelection(null);
       setBatch(null);
+      setIconMatchDialog(null);
+      setIconMatchNotice('');
     }
   }
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -215,6 +231,7 @@ export function WebsiteManagement({
   function open(next: Editor, element: HTMLElement) {
     opener.current = element;
     setError('');
+    setIconMatchNotice('');
     setEditor(next);
   }
   function change(action: Change, message = '已保存。') {
@@ -223,11 +240,43 @@ export function WebsiteManagement({
         navigation: action(current.navigation),
       }));
       setError('');
+      setIconMatchNotice('');
       setNotice(persisted ? message : '');
       return true;
     } catch (error) {
       setError(error instanceof Error ? error.message : '保存失败，请重试。');
       return false;
+    }
+  }
+  async function startIconMatch(element: HTMLElement) {
+    if (!category || matchingIcons) return;
+    opener.current = element;
+    setError('');
+    setNotice('');
+    setIconMatchNotice('');
+    setMatchingIcons(true);
+    try {
+      const brandIndex = await loadBrandIndex();
+      const matchPlan = planWebsiteIconMatches(nav, brandIndex, {
+        categoryId: category,
+        onlyUnset: true,
+      });
+      if (!matchPlan.matches.length) {
+        setIconMatchNotice(
+          matchPlan.scannedUnsetCount === 0 && matchPlan.skippedCustomCount > 0
+            ? '当前分类下的网站均已设置图标，无需补配。'
+            : '当前分类未设图标的网站暂未在本地图标库中匹配到结果。',
+        );
+        return;
+      }
+      setIconMatchDialog({
+        plan: matchPlan,
+        selectedIds: new Set(matchPlan.matches.map((m) => m.siteId)),
+      });
+    } catch {
+      setError('加载本地品牌图标库失败，请重试。');
+    } finally {
+      setMatchingIcons(false);
     }
   }
   const categoryPage = tab === 'categories';
@@ -359,7 +408,7 @@ export function WebsiteManagement({
                         id="category-order-help"
                         className="mt-2 text-sm text-muted-foreground"
                       >
-                        拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
+                        拖动左侧手柄可调整顺序。
                       </p>
                     </div>
                     {toggleSelection(
@@ -459,9 +508,20 @@ export function WebsiteManagement({
                         className="mt-2 text-sm text-muted-foreground"
                         id="website-order-help"
                       >
-                        拖动左侧手柄排序，也可聚焦手柄后按 ↑ ↓ 调整。
+                        拖动左侧手柄可调整顺序。
                       </p>
                     </div>
+                    {!(!categoryPage && multiselect) && sites.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!category || matchingIcons}
+                        onClick={(e) => void startIconMatch(e.currentTarget)}
+                      >
+                        <Sparkles />
+                        匹配图标
+                      </Button>
+                    )}
                     {toggleSelection(
                       !sites.length,
                       !categoryPage && multiselect,
@@ -564,23 +624,24 @@ export function WebsiteManagement({
         ]}
       />
       <div role="status" aria-live="polite" className="management-notice">
-        {saveStatus.state === 'saved' ? notice : ''}
+        {iconMatchNotice || (saveStatus.state === 'saved' ? notice : '')}
       </div>
-      {!editor && !batch && error && (
+      {!editor && !batch && !iconMatchDialog && error && (
         <p role="alert" className="management-error">
           {error}
         </p>
       )}
       <Dialog
-        open={active && Boolean(editor || batch)}
+        open={active && Boolean(editor || batch || iconMatchDialog)}
         onOpenChange={(open) => {
           if (!open) {
             setEditor(null);
             setBatch(null);
+            setIconMatchDialog(null);
           }
         }}
       >
-        {(editor || batch) && (
+        {(editor || batch || iconMatchDialog) && (
           <DialogContent
             className="max-h-[calc(100svh-2rem)] overflow-y-auto data-[state=open]:animate-none data-[state=closed]:animate-none"
             onCloseAutoFocus={(event) => {
@@ -601,7 +662,65 @@ export function WebsiteManagement({
                   ?.focus({ preventScroll: true });
             }}
           >
-            {batch ? (
+            {iconMatchDialog ? (
+              <>
+                <DialogHeader>
+                  <DialogTitle>匹配品牌图标</DialogTitle>
+                  <DialogDescription>
+                    为当前分类中未设图标的网站匹配本地品牌图标，已设图标的网站默认保留。
+                  </DialogDescription>
+                </DialogHeader>
+                <AiIconMatchPreviewCard
+                  matchPlan={iconMatchDialog.plan}
+                  selectedIds={iconMatchDialog.selectedIds}
+                  editable
+                  onToggle={(siteId, checked) => {
+                    setIconMatchDialog((current) => {
+                      if (!current) return null;
+                      const next = new Set(current.selectedIds);
+                      if (checked) next.add(siteId);
+                      else next.delete(siteId);
+                      return { ...current, selectedIds: next };
+                    });
+                  }}
+                />
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIconMatchDialog(null)}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!iconMatchDialog.selectedIds.size}
+                    onClick={() => {
+                      const updates = iconMatchDialog.plan.matches
+                        .filter((m) =>
+                          iconMatchDialog.selectedIds.has(m.siteId),
+                        )
+                        .map((m) => ({ siteId: m.siteId, logo: m.logo }));
+                      if (
+                        change(
+                          (latest) => applyWebsiteIconMatches(latest, updates),
+                          `已为 ${updates.length} 个网站应用品牌图标。`,
+                        )
+                      ) {
+                        setIconMatchDialog(null);
+                      }
+                    }}
+                  >
+                    确认应用
+                  </Button>
+                </DialogFooter>
+              </>
+            ) : batch ? (
               <BatchConfirmation
                 action={batch.action}
                 items={batch.items.map(

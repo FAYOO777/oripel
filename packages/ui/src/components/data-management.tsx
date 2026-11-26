@@ -113,7 +113,7 @@ export function DataManagement() {
             数据管理
           </h2>
           <p className="type-body text-muted-foreground">
-            将网站、分类、外观偏好和上传图片备份到本地文件。全部在此浏览器内处理，不上传服务器。
+            将网站、分类、外观设置和壁纸保存到本地，所有数据仅在本机处理。
           </p>
         </div>
         <div className="settings-group">
@@ -121,8 +121,7 @@ export function DataManagement() {
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="type-label">完整备份</p>
               <p className="type-meta text-muted-foreground">
-                导出 .oripelbackup 文件，包含全部壁纸和历史上传
-                Logo。导出期间请暂停编辑，并关闭其他 Oripel 页面。
+                导出 .oripelbackup 文件，包含全部设置、网站与已上传图片。
               </p>
             </div>
             <Button size="sm" disabled={!!busy} onClick={() => void run()}>
@@ -134,8 +133,7 @@ export function DataManagement() {
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="type-label">检查备份文件</p>
               <p className="type-meta text-muted-foreground">
-                仅验证文件并预览摘要，不会导入、覆盖或删除现有数据。文件和解包总量均限
-                256MiB。
+                检查备份文件是否完整并查看内容摘要，不会改动当前数据。
               </p>
             </div>
             <Button
@@ -199,18 +197,18 @@ export function DataManagement() {
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
                 {[
                   ['导出时间', new Date(summary.createdAt).toLocaleString()],
-                  ['格式版本', String(summary.formatVersion)],
+                  ['备份版本', String(summary.formatVersion)],
                   ['分类', `${summary.categories} 个`],
                   ['网站', `${summary.websites} 个`],
                   [
-                    '壁纸（含缩略图）',
+                    '壁纸',
                     `${summary.wallpapers} 张 · ${capacity(summary.wallpaperBytes)}`,
                   ],
                   [
-                    '上传 Logo（含历史）',
+                    '自定义图标',
                     `${summary.logos} 个 · ${capacity(summary.logoBytes)}`,
                   ],
-                  ['总资源体积（去重）', capacity(summary.resourceBytes)],
+                  ['图片总大小', capacity(summary.resourceBytes)],
                 ].map(([label, value]) => (
                   <div key={label} className="contents">
                     <dt className="text-muted-foreground">{label}</dt>

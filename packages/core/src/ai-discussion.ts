@@ -208,6 +208,7 @@ const actionLabels: Record<string, string> = {
   edit_site: '编辑网站',
   move_site: '移动网站',
   delete_site: '删除网站',
+  match_site_icons: '匹配品牌图标',
   create_bookmark: '新增书签',
   edit_bookmark: '编辑书签',
   move_bookmark: '移动书签',
@@ -260,7 +261,15 @@ export function inspectDraft(
     const steps = d.steps.map((step, i) => {
       const details = [
         `操作：${actionLabels[step.intent.action]}`,
-        `目标：${step.intent.target || step.intent.name || '待补充'}`,
+        `目标：${
+          step.intent.target ||
+          step.intent.name ||
+          (step.intent.action === 'match_site_icons'
+            ? step.intent.category
+              ? `分类「${step.intent.category}」`
+              : '全部未设图标网站'
+            : '待补充')
+        }`,
         ...(step.intent.category ||
         [
           'create_site',
@@ -343,7 +352,13 @@ export function inspectDraft(
       }
       return {
         key: step.key,
-        title: `${step.intent.name || step.intent.target || '待补充目标'}`,
+        title: `${
+          step.intent.name ||
+          step.intent.target ||
+          (step.intent.action === 'match_site_icons'
+            ? '匹配品牌图标'
+            : '待补充目标')
+        }`,
         dependsOn: step.dependsOn,
         lines: details,
         ...(sitePreview ? { sitePreview } : {}),

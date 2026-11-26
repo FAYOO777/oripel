@@ -198,7 +198,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
           <div className="space-y-0.5">
             <Label htmlFor={enabledId}>显示欢迎语</Label>
             <p className="type-meta text-muted-foreground">
-              关闭后保留欢迎语占位，搜索岛布局保持不变。
+              关闭后仅隐藏文字，搜索框位置不变。
             </p>
           </div>
           <Switch
@@ -320,7 +320,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
             <div className="space-y-0.5">
               <Label htmlFor={timeOfDayId}>时段问候</Label>
               <p className="type-meta text-muted-foreground">
-                根据设备时间显示早上好、下午好等问候。
+                按当前时间显示早上好、下午好等问候。
               </p>
             </div>
             <Switch

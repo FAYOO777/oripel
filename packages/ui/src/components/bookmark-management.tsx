@@ -8,6 +8,7 @@ import {
 import {
   ArrowDown,
   ArrowUp,
+  Bookmark,
   FolderInput,
   FolderPlus,
   LockKeyhole,
@@ -212,6 +213,8 @@ export function BookmarkManagement({
       setSaving(false);
     }
   }
+  const roots = bookmarkRoots(bookmarks.nodes);
+  const hasBookmarkTree = bookmarks.status === 'ready' && roots.length > 0;
   return (
     <div className="website-management bookmark-management">
       <div className="flex min-h-0 flex-1 flex-col">
@@ -234,7 +237,7 @@ export function BookmarkManagement({
                 </p>
               </div>
             </div>
-            <BookmarkStatus detailed />
+            {hasBookmarkTree && <BookmarkStatus detailed />}
             {writable && (
               <div className="mb-4 space-y-3">
                 <div className="space-y-2">
@@ -278,93 +281,151 @@ export function BookmarkManagement({
                 </div>
               </div>
             )}
-            <div className="settings-group p-2">
-              <BookmarkDragTree
-                nodes={bookmarks.nodes}
-                enabled={
-                  active && writable && bookmarks.canMove && !saving && !open
-                }
-                onMove={(command) => {
-                  sortFocus.current = null;
-                  dropFocus.current = command.id;
-                  void save(command);
-                }}
-              >
-                {({ renderRow, dragging }) => (
-                  <SidebarMenu
-                    aria-label="书签管理树"
-                    data-bookmark-dragging={dragging}
-                  >
-                    <BookmarkTreeItems
-                      nodes={bookmarkRoots(bookmarks.nodes)}
-                      scope={bookmarks.scope}
-                      openFolders={
-                        new Set(preferences.navigation.openFolderIds)
-                      }
-                      onToggle={(key, next) => {
-                        if (!dragging) toggle(key, next);
-                      }}
-                      onNavigate={() => {}}
-                      readOnly
-                      onFolderSelect={(id) => {
-                        if (!dragging) setLocation(id);
-                      }}
-                      renderRow={renderRow}
-                      renderActions={(item) => {
-                        const entry = entriesById.get(item.id);
-                        if (!writable || !entry?.editable)
-                          return (
-                            <span
-                              className="shrink-0 px-2 text-muted-foreground"
-                              title="浏览器系统文件夹或受保护节点"
-                            >
-                              <LockKeyhole
-                                className="size-3.5"
-                                aria-label="受保护"
-                              />
-                            </span>
+            {hasBookmarkTree ? (
+              <div className="settings-group p-2">
+                <BookmarkDragTree
+                  nodes={bookmarks.nodes}
+                  enabled={
+                    active && writable && bookmarks.canMove && !saving && !open
+                  }
+                  onMove={(command) => {
+                    sortFocus.current = null;
+                    dropFocus.current = command.id;
+                    void save(command);
+                  }}
+                >
+                  {({ renderRow, dragging }) => (
+                    <SidebarMenu
+                      aria-label="书签管理树"
+                      data-bookmark-dragging={dragging}
+                    >
+                      <BookmarkTreeItems
+                        nodes={roots}
+                        scope={bookmarks.scope}
+                        openFolders={
+                          new Set(preferences.navigation.openFolderIds)
+                        }
+                        onToggle={(key, next) => {
+                          if (!dragging) toggle(key, next);
+                        }}
+                        onNavigate={() => {}}
+                        readOnly
+                        onFolderSelect={(id) => {
+                          if (!dragging) setLocation(id);
+                        }}
+                        renderRow={renderRow}
+                        renderActions={(item) => {
+                          const entry = entriesById.get(item.id);
+                          if (!writable || !entry?.editable)
+                            return (
+                              <span
+                                className="shrink-0 px-2 text-muted-foreground"
+                                title="浏览器系统文件夹或受保护节点"
+                              >
+                                <LockKeyhole
+                                  className="size-3.5"
+                                  aria-label="受保护"
+                                />
+                              </span>
+                            );
+                          const siblings =
+                            siblingLists.get(item.parentId ?? '') ?? [];
+                          const index = siblings.findIndex(
+                            (node) => node.id === item.id,
                           );
-                        const siblings =
-                          siblingLists.get(item.parentId ?? '') ?? [];
-                        const index = siblings.findIndex(
-                          (node) => node.id === item.id,
-                        );
-                        return (
-                          <BookmarkActions
-                            item={item}
-                            busy={saving || dragging}
-                            canMove={bookmarks.canMove}
-                            canUp={index > 0}
-                            canDown={index >= 0 && index < siblings.length - 1}
-                            onReorder={(direction) => {
-                              if (pending.current) return;
-                              dropFocus.current = '';
-                              sortFocus.current = { id: item.id, direction };
-                              void save({
-                                type: 'reorder',
-                                id: item.id,
-                                parentId: item.parentId!,
-                                direction,
-                              });
-                            }}
-                            onOpen={(type, element) =>
-                              begin(
-                                {
-                                  type,
+                          return (
+                            <BookmarkActions
+                              item={item}
+                              busy={saving || dragging}
+                              canMove={bookmarks.canMove}
+                              canUp={index > 0}
+                              canDown={
+                                index >= 0 && index < siblings.length - 1
+                              }
+                              onReorder={(direction) => {
+                                if (pending.current) return;
+                                dropFocus.current = '';
+                                sortFocus.current = { id: item.id, direction };
+                                void save({
+                                  type: 'reorder',
                                   id: item.id,
-                                  parentId: item.parentId ?? '',
-                                },
-                                element,
-                              )
-                            }
-                          />
-                        );
-                      }}
-                    />
-                  </SidebarMenu>
+                                  parentId: item.parentId!,
+                                  direction,
+                                });
+                              }}
+                              onOpen={(type, element) =>
+                                begin(
+                                  {
+                                    type,
+                                    id: item.id,
+                                    parentId: item.parentId ?? '',
+                                  },
+                                  element,
+                                )
+                              }
+                            />
+                          );
+                        }}
+                      />
+                    </SidebarMenu>
+                  )}
+                </BookmarkDragTree>
+              </div>
+            ) : (
+              <div
+                className="settings-group flex flex-col items-center justify-center gap-2 px-6 py-12 text-center"
+                role="status"
+              >
+                <Bookmark
+                  aria-hidden="true"
+                  className="mb-1 size-5 text-muted-foreground/50"
+                />
+                <p className="text-sm font-medium text-foreground/85">
+                  {bookmarks.status === 'permission'
+                    ? '尚未授权读取书签'
+                    : bookmarks.status === 'error'
+                      ? '无法读取浏览器书签'
+                      : bookmarks.status === 'loading'
+                        ? '正在读取浏览器书签'
+                        : bookmarks.status === 'unavailable'
+                          ? '当前环境无法读取书签'
+                          : '还没有书签'}
+                </p>
+                <p className="max-w-sm text-xs text-muted-foreground">
+                  {bookmarks.status === 'permission'
+                    ? '授权后可直接查看、整理和同步当前浏览器的书签。'
+                    : bookmarks.status === 'error'
+                      ? bookmarks.error || '读取浏览器书签失败，请重试。'
+                      : bookmarks.status === 'loading'
+                        ? '请稍候…'
+                        : bookmarks.status === 'unavailable'
+                          ? '浏览器书签仅在扩展中可用，Web 版无法读取。'
+                          : '当前浏览器中没有可显示的书签。'}
+                </p>
+                {bookmarks.status === 'permission' && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="mt-2"
+                    onClick={bookmarks.requestPermission}
+                  >
+                    授权读取书签
+                  </Button>
                 )}
-              </BookmarkDragTree>
-            </div>
+                {bookmarks.status === 'error' && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => {
+                      void bookmarks.refresh();
+                    }}
+                  >
+                    重试读取
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </ScrollArea>
       </div>
@@ -617,7 +678,7 @@ function BookmarkMove({
       </div>
       {!folders.length && (
         <p className="text-sm text-muted-foreground">
-          没有可用目标；当前父文件夹、自身、后代及不可写文件夹不可选择。
+          没有可移动到的其他文件夹。
         </p>
       )}
       {error && (
@@ -728,7 +789,7 @@ function BookmarkForm({
         </DialogTitle>
         <DialogDescription>
           {editor.id
-            ? '修改会直接保存到浏览器；此处不调整所属文件夹或顺序。'
+            ? '修改会直接同步到浏览器书签。'
             : '选择所属文件夹，保存到浏览器原生书签。'}
         </DialogDescription>
       </DialogHeader>
@@ -830,14 +891,14 @@ function BookmarkDelete({
       <DialogHeader>
         <DialogTitle>
           {confirmed
-            ? '再次确认递归删除'
+            ? '删除文件夹及全部内容'
             : `删除${node?.kind === 'folder' ? '文件夹' : '书签'}`}
         </DialogTitle>
         <DialogDescription>
           {!node
             ? '该项目已被其他页面删除。'
             : recursive
-              ? `「${node.name}」包含 ${descendants.length} 个后代项目。继续后将递归删除所有子文件夹和书签，此操作无法撤销。`
+              ? `「${node.name}」里还有 ${descendants.length} 项内容，删除后会一并清空且无法恢复。`
               : `确定删除「${node.name}」吗？此操作无法撤销。`}
         </DialogDescription>
       </DialogHeader>
@@ -869,7 +930,7 @@ function BookmarkDelete({
             : recursive && confirmed === null
               ? '继续删除'
               : confirmed
-                ? '确认递归删除'
+                ? '确认全部删除'
                 : '确认删除'}
         </Button>
       </DialogFooter>

@@ -856,3 +856,115 @@ test('bulk editing categories merges original websites and only deletes empty ca
     siteOrder: { design: order },
   });
 });
+
+test('website management local icon matcher skips existing logos, previews matches, and applies atomically', async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 2,
+        navigation: {
+          categoryOrder: ['work', 'empty'],
+          siteOrder: { work: ['gh', 'vc', 'nt', 'unk'], empty: ['nt2'] },
+          catalog: {
+            categories: [
+              { id: 'work', name: '工作', order: 0 },
+              { id: 'empty', name: '已设', order: 1 },
+            ],
+            sites: [
+              {
+                id: 'gh',
+                name: 'GitHub',
+                url: 'https://github.com',
+                category: 'work',
+                order: 0,
+                mark: 'G',
+                tone: 'neutral',
+              },
+              {
+                id: 'vc',
+                name: 'Vercel',
+                url: 'https://vercel.com',
+                category: 'work',
+                order: 1,
+                mark: 'V',
+                tone: 'neutral',
+              },
+              {
+                id: 'nt',
+                name: 'Notion',
+                url: 'https://www.notion.so',
+                category: 'work',
+                order: 2,
+                mark: 'N',
+                tone: 'neutral',
+                logo: { type: 'lucide', id: 'star' },
+              },
+              {
+                id: 'unk',
+                name: 'Unknown',
+                url: 'https://unknown-example-site.invalid',
+                category: 'work',
+                order: 3,
+                mark: 'U',
+                tone: 'neutral',
+              },
+              {
+                id: 'nt2',
+                name: 'Notion',
+                url: 'https://www.notion.so',
+                category: 'empty',
+                order: 0,
+                mark: 'N',
+                tone: 'neutral',
+                logo: { type: 'lucide', id: 'star' },
+              },
+            ],
+          },
+        },
+      }),
+    );
+  }, PREFERENCES_KEY);
+
+  await page.goto('/');
+  await manager(page);
+  await page.getByRole('tab', { name: '网站管理', exact: true }).click();
+
+  await exactButton(page, '匹配图标').click();
+  const dialog = page.getByRole('dialog', { name: '匹配品牌图标' });
+  await expect(dialog).toBeVisible();
+  const previewCard = dialog.getByTestId('ai-icon-match-preview-card');
+  await expect(previewCard).toContainText(
+    '匹配到 2 个，其余 1 个本地库未收录保持不变（已设图标的 1 个已跳过）',
+  );
+  await previewCard
+    .getByRole('checkbox', { name: '应用 Vercel 图标' })
+    .uncheck();
+  await exactButton(page, '确认应用').click();
+  await expect(dialog).toBeHidden();
+
+  const updated = (await saved(page)).navigation.catalog.sites as Array<{
+    id: string;
+    logo?: unknown;
+  }>;
+  expect(updated.find((s) => s.id === 'gh')?.logo).toEqual({
+    type: 'brand',
+    id: 'github',
+  });
+  expect(updated.find((s) => s.id === 'vc')?.logo).toBeUndefined();
+  expect(updated.find((s) => s.id === 'nt')?.logo).toEqual({
+    type: 'lucide',
+    id: 'star',
+  });
+
+  // Category where all sites already have logos shows lightweight notice without dialog
+  await page.getByRole('combobox', { name: '管理分类' }).click();
+  await page.getByRole('option', { name: '已设', exact: true }).click();
+  await exactButton(page, '匹配图标').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(
+    page.locator('#settings-page-sites .management-notice'),
+  ).toContainText('当前分类下的网站均已设置图标，无需补配。');
+});

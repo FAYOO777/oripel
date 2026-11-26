@@ -156,7 +156,7 @@ test('feedback distinguishes invalid drafts and persistence; default-valued indi
   await expect(
     page
       .locator('#settings-page-general')
-      .getByText('有效修改会自动保存；保存失败时可重试。', { exact: true }),
+      .getByText('修改会自动保存', { exact: true }),
   ).toHaveCount(0);
 });
 
@@ -460,7 +460,7 @@ for (const [width, themeMode] of [
     const area = page.getByRole('region', { name: 'Pel 设置内容' });
     const field = area.getByLabel('DeepSeek API Key', { exact: true });
     await expect(area).toContainText('尚未保存 Key');
-    await expect(area).not.toContainText('有效修改会自动保存');
+    await expect(area).not.toContainText('修改会自动保存');
     await page.screenshot({
       path: `.output/ai-settings-migration/${info.project.name}-${width}-ai-settings.png`,
     });
