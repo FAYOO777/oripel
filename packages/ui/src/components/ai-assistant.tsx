@@ -58,6 +58,7 @@ import {
   type MultiStepOutcome,
 } from '@oripel/core/ai-multi';
 import { loadBrandIndex } from '../lib/website-logos';
+import { motionTiming } from '../lib/motion';
 import {
   useCallback,
   useEffect,
@@ -451,10 +452,20 @@ export function AiAssistant({
     [],
   );
   const hasSavedSessions = Boolean(h.enabled && h.data?.sessions.length);
+  const initialSavedSessions = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (!h.enabled || !h.data) return;
+    if (initialSavedSessions.current === null) {
+      initialSavedSessions.current = h.data.sessions.length > 0;
+    }
+  }, [h.enabled, h.data]);
   useLayoutEffect(() => {
     if (!hasSavedSessions || sidebarTouched.current) return;
     if (window.innerWidth >= 1100) {
       sidebarTouched.current = true;
+      if (initialSavedSessions.current === false) {
+        setSidebarAnimated(true);
+      }
       setHistoryView(true);
     }
   }, [hasSavedSessions]);
@@ -505,6 +516,43 @@ export function AiAssistant({
     ? (h.selected?.entries ?? noHistory)
     : h.restored;
   const hasMessages = Boolean(turns.length || pastEntries.length);
+  const composerBoxRef = useRef<HTMLFormElement>(null);
+  const composerAnimation = useRef<Animation | null>(null);
+  const prevComposerState = useRef<{
+    hasMessages: boolean;
+    top: number | null;
+  }>({ hasMessages, top: null });
+  useLayoutEffect(() => {
+    const node = composerBoxRef.current;
+    const prev = prevComposerState.current;
+    const nextTop = node ? node.getBoundingClientRect().top : null;
+    const changed = prev.hasMessages !== hasMessages;
+    const prevTop = prev.top;
+    prevComposerState.current = { hasMessages, top: nextTop };
+    if (!changed || !node || prevTop === null || nextTop === null) return;
+    const deltaY = prevTop - nextTop;
+    if (Math.abs(deltaY) < 1) return;
+    composerAnimation.current?.cancel();
+    composerAnimation.current = null;
+    if (
+      !active ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const anim = node.animate(
+      [
+        { transform: `translateY(${deltaY}px)` },
+        { transform: 'translateY(0)' },
+      ],
+      motionTiming(node, 'popup'),
+    );
+    composerAnimation.current = anim;
+    anim.onfinish = () => {
+      if (composerAnimation.current === anim) composerAnimation.current = null;
+    };
+  }, [hasMessages, active]);
+  useLayoutEffect(() => () => composerAnimation.current?.cancel(), []);
   const turnsRef = useRef<Turn[]>([]);
   const sessionTitle = useRef<string | undefined>(undefined);
   const nextId = useRef(0);
@@ -2858,7 +2906,12 @@ export function AiAssistant({
                     <li
                       key={item.id}
                       data-ai-turn={item.id}
-                      className="min-w-0 space-y-3 [overflow-wrap:anywhere]"
+                      className={cn(
+                        'min-w-0 space-y-3 [overflow-wrap:anywhere]',
+                        turns.length === 1 &&
+                          !pastEntries.length &&
+                          'ai-first-message-enter',
+                      )}
                     >
                       <div
                         aria-label="用户消息"
@@ -2969,6 +3022,7 @@ export function AiAssistant({
             )}
           </div>
           <form
+            ref={composerBoxRef}
             className={cn(
               'ai-composer shrink-0 space-y-2 px-4 pt-2 sm:px-6',
               hasMessages ? 'pb-3.5' : 'pb-1.5',

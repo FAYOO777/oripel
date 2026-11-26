@@ -135,12 +135,7 @@ function BirthdayDraftFields({
         <SelectTrigger id={monthId} aria-label="生日月份" className="w-24">
           <SelectValue placeholder="月份" />
         </SelectTrigger>
-        <SelectContent
-          position="popper"
-          align="start"
-          collisionPadding={8}
-          className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
-        >
+        <SelectContent className="max-h-[min(16rem,var(--radix-select-content-available-height))]">
           {MONTHS.map((month) => (
             <SelectItem key={month} value={month}>
               {month} 月
@@ -157,12 +152,7 @@ function BirthdayDraftFields({
         <SelectTrigger aria-label="生日日期" className="w-24">
           <SelectValue placeholder="日期" />
         </SelectTrigger>
-        <SelectContent
-          position="popper"
-          align="start"
-          collisionPadding={8}
-          className="min-w-[var(--radix-select-trigger-width)] max-h-[min(16rem,var(--radix-select-content-available-height))]"
-        >
+        <SelectContent className="max-h-[min(16rem,var(--radix-select-content-available-height))]">
           {Array.from({ length: dayCount }, (_, i) => String(i + 1)).map(
             (day) => (
               <SelectItem key={day} value={day}>

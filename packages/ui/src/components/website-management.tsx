@@ -1088,7 +1088,7 @@ function CategorySelect({
       <SelectTrigger aria-label={label} className="w-full max-w-xs">
         <SelectValue placeholder="选择分类" />
       </SelectTrigger>
-      <SelectContent className="data-[state=open]:animate-none data-[state=closed]:animate-none">
+      <SelectContent>
         {categories.map((c) => (
           <SelectItem key={c.id} value={c.id}>
             {c.name}

@@ -100,7 +100,7 @@ export function BookmarkTreeItems({
         {props.renderActions
           ? wrapRow(
               node,
-              <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+              <div className="bookmark-manage-row flex min-w-0 items-center gap-1 border-t border-border py-2">
                 {content}
                 {props.renderActions(node)}
               </div>,
@@ -170,7 +170,7 @@ export function BookmarkFolderItem({
         {renderActions
           ? wrapRow(
               folder,
-              <div className="flex min-w-0 items-center gap-1 border-b border-border py-2">
+              <div className="bookmark-manage-row flex min-w-0 items-center gap-1 border-t border-border py-2">
                 {trigger}
                 {renderActions(folder)}
               </div>,

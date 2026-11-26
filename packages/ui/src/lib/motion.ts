@@ -8,7 +8,7 @@ export function parseMotionDuration(value: string): number {
 
 export function motionTiming(
   node: Element,
-  kind: 'island' | 'content' | 'content-half' | 'background',
+  kind: 'island' | 'content' | 'content-half' | 'background' | 'popup',
 ): KeyframeAnimationOptions {
   const style = getComputedStyle(node);
   return {

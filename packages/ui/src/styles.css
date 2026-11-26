@@ -200,7 +200,7 @@
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.922 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
@@ -575,16 +575,8 @@
   }
 }
 
-/* Strengthen only this mode selector in light theme, including its previews. */
-:root[data-theme='light']
-  [data-mode-switch]
-  [data-slot='sidebar-menu-button'][data-active='true'] {
-  background-color: var(--sidebar-border);
-}
-:root[data-theme='light']
-  [data-mode-switch]
-  [data-slot='sidebar-menu-button'][data-active='true']
-  svg {
+/* Active mode icon uses accent foreground consistently across themes. */
+[data-mode-switch] [data-slot='sidebar-menu-button'][data-active='true'] svg {
   color: var(--sidebar-accent-foreground);
 }
 
@@ -1846,6 +1838,34 @@
     display: none;
   }
 }
+.bookmark-management
+  [aria-label='书签管理树']
+  > :first-child
+  .bookmark-manage-row {
+  border-top-width: 0;
+}
+.bookmark-management
+  [aria-label='书签管理树']
+  > :first-child
+  .bookmark-reveal
+  .bookmark-manage-row {
+  border-top-width: 1px;
+}
+
+@keyframes ai-first-message-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ai-first-message-enter {
+  animation: ai-first-message-enter var(--motion-greeting) var(--motion-ease)
+    both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-layout-motion] {
     transition: none;
@@ -1866,7 +1886,8 @@
     transition: none !important;
   }
   [data-slot='dialog-overlay'],
-  [data-slot='select-content'] {
+  [data-slot='select-content'],
+  .ai-first-message-enter {
     animation: none !important;
   }
 }

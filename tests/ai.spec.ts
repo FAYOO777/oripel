@@ -4528,3 +4528,46 @@ test('Pel match_site_icons previews matches with checkboxes, skips existing logo
     id: 'star',
   });
 });
+
+test('Pel first-message send animates sidebar auto-expand and composer FLIP when motion is enabled', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await mockDiscussion(page, () => ({
+    message: '已收到。',
+    title: '首次对话测试',
+  }));
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await expect(assistant).not.toHaveAttribute('data-sidebar-animated', 'true');
+  await expect(assistant).toHaveAttribute('data-sidebar-open', 'false');
+
+  await page.evaluate(() => {
+    const orig = Element.prototype.animate;
+    (window as unknown as { __composerFlips?: number }).__composerFlips = 0;
+    Element.prototype.animate = function (...args) {
+      if (
+        this instanceof HTMLElement &&
+        this.classList.contains('ai-composer')
+      ) {
+        (window as unknown as { __composerFlips?: number }).__composerFlips =
+          ((window as unknown as { __composerFlips?: number })
+            .__composerFlips ?? 0) + 1;
+      }
+      return orig.apply(this, args);
+    };
+  });
+
+  await ask(page, '你好 Pel');
+
+  await expect(assistant).toHaveAttribute('data-sidebar-open', 'true');
+  await expect(assistant).toHaveAttribute('data-sidebar-animated', 'true');
+  const flips = await page.evaluate(
+    () =>
+      (window as unknown as { __composerFlips?: number }).__composerFlips ?? 0,
+  );
+  expect(flips).toBeGreaterThanOrEqual(1);
+});

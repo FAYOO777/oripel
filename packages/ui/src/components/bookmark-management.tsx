@@ -23,6 +23,7 @@ import {
   bookmarkEntries,
   bookmarkFolderKey,
   bookmarkFolders,
+  bookmarkLinks,
   bookmarkMoveTargets,
   bookmarkRoots,
   isHttpBookmark,
@@ -32,7 +33,6 @@ import {
 } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { usePreferences } from '../lib/use-preferences';
-import { BookmarkStatus } from './bookmark-status';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkDragTree } from './bookmark-drag-tree';
 import { SidebarMenu } from './sidebar';
@@ -214,7 +214,11 @@ export function BookmarkManagement({
     }
   }
   const roots = bookmarkRoots(bookmarks.nodes);
+  const linkCount = bookmarkLinks(bookmarks.nodes).length;
   const hasBookmarkTree = bookmarks.status === 'ready' && roots.length > 0;
+  const statusSummary = `${bookmarks.mock ? 'Mock 测试书签 · ' : ''}${
+    linkCount ? `共 ${linkCount} 条书签` : '还没有书签'
+  }`;
   return (
     <div className="website-management bookmark-management">
       <div className="flex min-h-0 flex-1 flex-col">
@@ -236,34 +240,8 @@ export function BookmarkManagement({
                   直接管理当前浏览器书签，外部修改会自动同步。
                 </p>
               </div>
-            </div>
-            {hasBookmarkTree && <BookmarkStatus detailed />}
-            {writable && (
-              <div className="mb-4 space-y-3">
-                <div className="space-y-2">
-                  <p className="type-label">当前添加位置</p>
-                  <FolderSelect
-                    value={parent}
-                    disabled={saving}
-                    folders={folders}
-                    onChange={setLocation}
-                    label="当前添加位置"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    disabled={saving || !parent}
-                    onClick={(e) =>
-                      begin(
-                        { type: 'bookmark', parentId: parent },
-                        e.currentTarget,
-                      )
-                    }
-                  >
-                    <Plus />
-                    新增书签
-                  </Button>
+              {writable && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
@@ -278,8 +256,45 @@ export function BookmarkManagement({
                     <FolderPlus />
                     新增文件夹
                   </Button>
+                  <Button
+                    size="sm"
+                    disabled={saving || !parent}
+                    onClick={(e) =>
+                      begin(
+                        { type: 'bookmark', parentId: parent },
+                        e.currentTarget,
+                      )
+                    }
+                  >
+                    <Plus />
+                    新增书签
+                  </Button>
                 </div>
+              )}
+            </div>
+            {writable ? (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="type-label shrink-0">当前添加位置</span>
+                  <FolderSelect
+                    value={parent}
+                    disabled={saving}
+                    folders={folders}
+                    onChange={setLocation}
+                    label="当前添加位置"
+                    className="w-56 max-w-xs"
+                  />
+                </div>
+                <p role="status" className="text-xs text-muted-foreground">
+                  {statusSummary}
+                </p>
               </div>
+            ) : (
+              hasBookmarkTree && (
+                <p role="status" className="mb-3 text-xs text-muted-foreground">
+                  {statusSummary}
+                </p>
+              )
             )}
             {hasBookmarkTree ? (
               <div className="settings-group p-2">
@@ -717,12 +732,14 @@ function FolderSelect({
   folders,
   label,
   disabled = false,
+  className = 'w-full min-w-0',
 }: {
   value: string;
   onChange: (id: string) => void;
   folders: FolderChoice[];
   label: string;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
     <Select
@@ -730,7 +747,7 @@ function FolderSelect({
       onValueChange={onChange}
       disabled={disabled || !folders.length}
     >
-      <SelectTrigger aria-label={label} className="w-full min-w-0">
+      <SelectTrigger aria-label={label} className={className}>
         <SelectValue
           placeholder={folders.length ? '请选择文件夹' : '没有可写文件夹'}
         />

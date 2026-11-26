@@ -554,7 +554,7 @@ export function AiSettings({
           </h2>
         </div>
         <div className="settings-group">
-          <dl className="divide-y divide-border type-body">
+          <dl className="type-body">
             <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
               <dt className="type-label text-muted-foreground">使用模型</dt>
               <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
