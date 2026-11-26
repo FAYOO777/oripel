@@ -3,6 +3,7 @@ export interface AiSlashCommand {
   aliases: readonly string[];
   template: string;
   description: string;
+  requiresInput?: boolean;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -36,6 +37,7 @@ export const AI_SLASH_COMMANDS: readonly AiSlashCommand[] = [
     aliases: ['empty', 'query'],
     template: '查看所有空分类',
     description: '列出当前没有网站的空分类',
+    requiresInput: false,
   },
   {
     command: '/调设置',

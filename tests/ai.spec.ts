@@ -4259,17 +4259,29 @@ test('Pel auto session title summary and slash command picker', async ({
   await expect(slashMenu.getByRole('option')).toHaveCount(2);
   await input.press('ArrowDown');
   await input.press('Enter');
-  await expect(input).toHaveValue('新增分类：');
+  const slashChip = assistant.getByTestId('ai-slash-chip');
+  await expect(slashChip).toBeVisible();
+  await expect(slashChip).toContainText('/新增分类');
+  await expect(input).toHaveValue('');
   await expect(input).toBeFocused();
   await expect(slashMenu).toBeHidden();
   expect(turnCount).toBe(0);
 
+  // Backspace on empty input removes the command chip
+  await input.press('Backspace');
+  await expect(slashChip).toHaveCount(0);
+
   await input.fill('/theme');
   await expect(slashMenu.getByRole('option')).toHaveCount(1);
   await slashMenu.getByRole('option').first().click();
-  await expect(input).toHaveValue('调整设置：');
+  await expect(slashChip).toContainText('/调设置');
+  await expect(input).toHaveValue('');
   await expect(input).toBeFocused();
   expect(turnCount).toBe(0);
+
+  // Clicking the chip remove button clears it
+  await slashChip.getByRole('button').click();
+  await expect(slashChip).toHaveCount(0);
 
   // Clicking the `/` trigger button opens the slash menu
   await assistant

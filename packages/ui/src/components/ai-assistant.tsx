@@ -70,6 +70,7 @@ import {
   Trash2,
   MessageSquare,
   Plus,
+  X,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
@@ -334,6 +335,17 @@ function filterHistoryLines(lines: readonly string[]): string[] {
     .map((line) => line.replace(/^最终计划 v\d+ · /u, ''));
 }
 
+function filterPlainDiscussionLines(lines: readonly string[]): string[] {
+  const draftLabelSet = new Set(Object.values(draftLabels));
+  return filterHistoryLines(lines).filter(
+    (line) =>
+      line !== '操作草案 · 只读' &&
+      line !== '需要补充信息' &&
+      !/^待补充：/u.test(line) &&
+      !draftLabelSet.has(line),
+  );
+}
+
 function summarizeHistoryEntry(entry: HistoryEntry): string {
   if (entry.note && !/^本地目录较长/u.test(entry.note)) return entry.note;
   const lines = filterHistoryLines(entry.lines);
@@ -453,24 +465,27 @@ export function AiAssistant({
   const configured = configuration.status === 'configured';
   const [authenticationError, setAuthenticationError] = useState('');
   const [text, setText] = useState('');
+  const [slashCommand, setSlashCommand] = useState<AiSlashCommand | null>(null);
   const [slashDismissed, setSlashDismissed] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
   const slashCommands =
-    configured && service && !slashDismissed ? matchAiSlashCommands(text) : [];
+    configured && service && !slashCommand && !slashDismissed
+      ? matchAiSlashCommands(text)
+      : [];
   const slashOpen = slashCommands.length > 0;
   const safeSlashIndex = slashOpen
     ? Math.min(Math.max(slashIndex, 0), slashCommands.length - 1)
     : 0;
   function selectSlashCommand(command: AiSlashCommand) {
-    setText(command.template);
+    setSlashCommand(command);
+    setText('');
     setSlashDismissed(false);
     setSlashIndex(0);
     requestAnimationFrame(() => {
       const field = composer.current;
       if (!field) return;
       field.focus({ preventScroll: true });
-      const end = command.template.length;
-      field.setSelectionRange(end, end);
+      field.setSelectionRange(0, 0);
     });
   }
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -721,7 +736,14 @@ export function AiAssistant({
         (!historyRef.current.data || historyRef.current.error))
     )
       return;
-    const instruction = text.trim();
+    const rawText = text.trim();
+    const instruction = slashCommand
+      ? rawText
+        ? `${slashCommand.template}${rawText}`
+        : slashCommand.requiresInput === false
+          ? slashCommand.template
+          : ''
+      : rawText;
     if (!instruction || instruction.length > 1000) return;
     planning.current.restrict(instruction);
     setRestriction(planning.current.restricted);
@@ -774,6 +796,7 @@ export function AiAssistant({
       },
     ]);
     setText('');
+    setSlashCommand(null);
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
@@ -1554,6 +1577,7 @@ export function AiAssistant({
           turnsRef.current = [];
           setTurns([]);
           setText('');
+          setSlashCommand(null);
         }
       });
       return;
@@ -1577,6 +1601,7 @@ export function AiAssistant({
             turnsRef.current = [];
             setTurns([]);
             setText('');
+            setSlashCommand(null);
             if (root.current && root.current.clientWidth < 800)
               setSidebarOpen(false);
             setVisibleCount(20);
@@ -1592,6 +1617,7 @@ export function AiAssistant({
         turnsRef.current = [];
         setTurns([]);
         setText('');
+        setSlashCommand(null);
         h.select(target);
         if (root.current && root.current.clientWidth < 800)
           setSidebarOpen(false);
@@ -1623,7 +1649,17 @@ export function AiAssistant({
     following.current = true;
     setAway(false);
     if (viewport.current) {
-      viewport.current.scrollTop = viewport.current.scrollHeight;
+      const reduced = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches;
+      if (reduced) {
+        viewport.current.scrollTop = viewport.current.scrollHeight;
+      } else {
+        viewport.current.scrollTo({
+          top: viewport.current.scrollHeight,
+          behavior: 'smooth',
+        });
+      }
       viewport.current.focus({ preventScroll: true });
     }
   }
@@ -2000,12 +2036,18 @@ export function AiAssistant({
                     </Button>
                   )}
                   {pastEntries.slice(-visibleCount).map((entry) => {
-                    const entryBadge = entry.operation
-                      ? historyEntryBadge(entry.state)
-                      : null;
+                    const isPlainDiscussionHistory =
+                      !entry.operation || entry.state === 'ready';
+                    const entryBadge =
+                      !isPlainDiscussionHistory && entry.operation
+                        ? historyEntryBadge(entry.state)
+                        : null;
                     const cleanedTitle = cleanHistoryTitle(entry.title);
-                    const cleanedLines = filterHistoryLines(entry.lines);
+                    const cleanedLines = isPlainDiscussionHistory
+                      ? filterPlainDiscussionLines(entry.lines)
+                      : filterHistoryLines(entry.lines);
                     const isSettledHistory =
+                      !isPlainDiscussionHistory &&
                       entry.operation &&
                       (entry.state === 'saved' || entry.state === 'cancelled');
                     const historyDetails = (
@@ -2052,7 +2094,7 @@ export function AiAssistant({
                         </div>
                         <div
                           className={
-                            entry.operation
+                            !isPlainDiscussionHistory && entry.operation
                               ? isSettledHistory
                                 ? 'settings-group px-4 py-3 opacity-90'
                                 : 'settings-group opacity-90'
@@ -2085,7 +2127,7 @@ export function AiAssistant({
                             >
                               {historyDetails}
                             </AiSettledDisclosure>
-                          ) : entry.operation ? (
+                          ) : !isPlainDiscussionHistory && entry.operation ? (
                             <>
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
                                 <div className="min-w-0 space-y-0.5">
@@ -2102,9 +2144,7 @@ export function AiAssistant({
                                       ? '结果未确认，请核查；不会自动执行。'
                                       : entry.state === 'unsaved'
                                         ? '当时已应用但未保存，请核查。'
-                                        : entry.state === 'failed'
-                                          ? '执行失败'
-                                          : '尚未执行，继续讨论后需生成新计划。'}
+                                        : '执行失败'}
                                   </p>
                                 </div>
                                 {entryBadge && (
@@ -2120,15 +2160,21 @@ export function AiAssistant({
                             </>
                           ) : (
                             <>
-                              {entry.title && entry.title !== '管理讨论' && (
-                                <h3 className="type-label">{entry.title}</h3>
-                              )}
+                              {cleanedTitle &&
+                                cleanedTitle !== '管理讨论' &&
+                                cleanedTitle !== '操作草案 · 只读' &&
+                                cleanedTitle !== '需要补充信息' &&
+                                !Object.values(draftLabels).includes(
+                                  cleanedTitle,
+                                ) && (
+                                  <h3 className="type-label">{cleanedTitle}</h3>
+                                )}
                               {['running', 'loading'].includes(entry.state) && (
                                 <p className="text-muted-foreground">
                                   请求中断，结果未确认。
                                 </p>
                               )}
-                              <AiMessageLines lines={entry.lines} />
+                              <AiMessageLines lines={cleanedLines} />
                               {entry.error && (
                                 <p className="text-destructive">
                                   {entry.error}
@@ -2164,14 +2210,9 @@ export function AiAssistant({
               {!hasMessages && (
                 <div className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center">
                   <h2 className="type-display">想整理什么？</h2>
-                  <p className="type-body text-muted-foreground">
-                    可以先聊想法，再一起完善计划。
-                  </p>
                   {configured && !preferences.aiShareCatalog && (
                     <p className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 type-meta text-muted-foreground">
-                      <span>
-                        未共享本地目录；开启「向模型发送分类与网站列表」可自动归类与查重
-                      </span>
+                      <span>开启目录共享后可自动归类与查重</span>
                       <Button
                         type="button"
                         variant="link"
@@ -2564,6 +2605,16 @@ export function AiAssistant({
                                       line !== '草案操作数量：0' &&
                                       line !==
                                         '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                      !/^待补充：/u.test(line) &&
+                                      (!/^暂不支持：/u.test(line) ||
+                                        Boolean(
+                                          item.draft?.unhandled.some(
+                                            (u) =>
+                                              !item.result?.lines[0]?.includes(
+                                                u,
+                                              ),
+                                          ),
+                                        )) &&
                                       !Object.values(draftLabels).some(
                                         (label) => label === line,
                                       ),
@@ -2817,112 +2868,151 @@ export function AiAssistant({
                 />
               )}
               <InputGroup className="ai-composer-surface overflow-hidden rounded-2xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-                <InputGroupTextarea
-                  ref={composer}
-                  id="ai-request"
-                  value={text}
-                  maxLength={1000}
-                  disabled={!service}
-                  aria-expanded={slashOpen || undefined}
-                  aria-activedescendant={
-                    slashOpen ? `ai-slash-option-${safeSlashIndex}` : undefined
-                  }
-                  aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
-                  rows={1}
-                  className="block flex-none overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] px-4 pt-2.5 pb-1 [field-sizing:fixed]"
-                  placeholder={
-                    turns.some(
-                      (turn) =>
-                        Boolean(turn.draft) &&
-                        (turn.state === 'pending' || turn.state === 'ready'),
-                    )
-                      ? '继续补充细节，或键入 / 选择快捷指令...'
-                      : '输入需求，或键入 / 选择快捷指令...'
-                  }
-                  onPaste={(event) => {
-                    const field = event.currentTarget;
-                    const remaining =
-                      1000 -
-                      (text.length -
-                        (field.selectionEnd - field.selectionStart));
-                    if (
-                      event.clipboardData.getData('text/plain').length >
-                      remaining
-                    ) {
+                <div className="flex w-full items-start gap-2 px-4 pt-2.5 pb-1">
+                  {slashCommand && (
+                    <span
+                      data-testid="ai-slash-chip"
+                      className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 type-meta font-medium text-primary"
+                    >
+                      <span>{slashCommand.command}</span>
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={`移除 ${slashCommand.command} 指令`}
+                        className="inline-flex size-4 items-center justify-center rounded-sm text-primary/75 outline-none hover:bg-primary/15 hover:text-primary"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setSlashCommand(null);
+                          composer.current?.focus({ preventScroll: true });
+                        }}
+                      >
+                        <X aria-hidden="true" className="size-3" />
+                      </button>
+                    </span>
+                  )}
+                  <InputGroupTextarea
+                    ref={composer}
+                    id="ai-request"
+                    value={text}
+                    maxLength={1000}
+                    disabled={!service}
+                    aria-expanded={slashOpen || undefined}
+                    aria-activedescendant={
+                      slashOpen
+                        ? `ai-slash-option-${safeSlashIndex}`
+                        : undefined
+                    }
+                    aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
+                    rows={1}
+                    className="block min-w-0 flex-1 overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] p-0 [field-sizing:fixed]"
+                    placeholder={
+                      slashCommand
+                        ? slashCommand.requiresInput === false
+                          ? '可直接按 Enter 发送，或补充说明...'
+                          : '继续输入参数，Backspace 可移除指令...'
+                        : turns.some(
+                              (turn) =>
+                                Boolean(turn.draft) &&
+                                (turn.state === 'pending' ||
+                                  turn.state === 'ready'),
+                            )
+                          ? '继续补充细节，或键入 / 选择快捷指令...'
+                          : '输入需求，或键入 / 选择快捷指令...'
+                    }
+                    onPaste={(event) => {
+                      const field = event.currentTarget;
+                      const remaining =
+                        1000 -
+                        (text.length -
+                          (field.selectionEnd - field.selectionStart));
+                      if (
+                        event.clipboardData.getData('text/plain').length >
+                        remaining
+                      ) {
+                        event.preventDefault();
+                        setInputNotice(
+                          '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
+                        );
+                      }
+                    }}
+                    onChange={(event) => {
+                      setText(event.target.value);
+                      setSlashDismissed(false);
+                      setSlashIndex(0);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        event.nativeEvent.isComposing ||
+                        composing.current ||
+                        event.nativeEvent.keyCode === 229
+                      )
+                        return;
+                      if (
+                        event.key === 'Backspace' &&
+                        slashCommand &&
+                        text === ''
+                      ) {
+                        event.preventDefault();
+                        setSlashCommand(null);
+                        return;
+                      }
+                      if (slashOpen) {
+                        if (event.key === 'ArrowDown') {
+                          event.preventDefault();
+                          setSlashIndex(
+                            (currentIndex) =>
+                              (currentIndex + 1) % slashCommands.length,
+                          );
+                          return;
+                        }
+                        if (event.key === 'ArrowUp') {
+                          event.preventDefault();
+                          setSlashIndex(
+                            (currentIndex) =>
+                              (currentIndex - 1 + slashCommands.length) %
+                              slashCommands.length,
+                          );
+                          return;
+                        }
+                        if (
+                          (event.key === 'Enter' || event.key === 'Tab') &&
+                          !event.shiftKey &&
+                          !event.ctrlKey &&
+                          !event.metaKey &&
+                          !event.altKey
+                        ) {
+                          event.preventDefault();
+                          const selectedCommand = slashCommands[safeSlashIndex];
+                          if (selectedCommand)
+                            selectSlashCommand(selectedCommand);
+                          return;
+                        }
+                        if (
+                          event.key === 'Escape' &&
+                          !event.shiftKey &&
+                          !event.ctrlKey &&
+                          !event.metaKey &&
+                          !event.altKey
+                        ) {
+                          event.preventDefault();
+                          setSlashDismissed(true);
+                          return;
+                        }
+                      }
+                      if (
+                        event.key !== 'Enter' ||
+                        event.shiftKey ||
+                        event.ctrlKey ||
+                        event.metaKey ||
+                        event.altKey ||
+                        event.defaultPrevented
+                      )
+                        return;
                       event.preventDefault();
-                      setInputNotice(
-                        '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
-                      );
-                    }
-                  }}
-                  onChange={(event) => {
-                    setText(event.target.value);
-                    setSlashDismissed(false);
-                    setSlashIndex(0);
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      event.nativeEvent.isComposing ||
-                      composing.current ||
-                      event.nativeEvent.keyCode === 229
-                    )
-                      return;
-                    if (slashOpen) {
-                      if (event.key === 'ArrowDown') {
-                        event.preventDefault();
-                        setSlashIndex(
-                          (currentIndex) =>
-                            (currentIndex + 1) % slashCommands.length,
-                        );
-                        return;
-                      }
-                      if (event.key === 'ArrowUp') {
-                        event.preventDefault();
-                        setSlashIndex(
-                          (currentIndex) =>
-                            (currentIndex - 1 + slashCommands.length) %
-                            slashCommands.length,
-                        );
-                        return;
-                      }
-                      if (
-                        (event.key === 'Enter' || event.key === 'Tab') &&
-                        !event.shiftKey &&
-                        !event.ctrlKey &&
-                        !event.metaKey &&
-                        !event.altKey
-                      ) {
-                        event.preventDefault();
-                        const selectedCommand = slashCommands[safeSlashIndex];
-                        if (selectedCommand)
-                          selectSlashCommand(selectedCommand);
-                        return;
-                      }
-                      if (
-                        event.key === 'Escape' &&
-                        !event.shiftKey &&
-                        !event.ctrlKey &&
-                        !event.metaKey &&
-                        !event.altKey
-                      ) {
-                        event.preventDefault();
-                        setSlashDismissed(true);
-                        return;
-                      }
-                    }
-                    if (
-                      event.key !== 'Enter' ||
-                      event.shiftKey ||
-                      event.ctrlKey ||
-                      event.metaKey ||
-                      event.altKey ||
-                      event.defaultPrevented
-                    )
-                      return;
-                    event.preventDefault();
-                    if (!event.repeat) void ask();
-                  }}
-                />
+                      if (!event.repeat) void ask();
+                    }}
+                  />
+                </div>
                 <InputGroupAddon
                   align="block-end"
                   className="justify-between gap-2 px-3 pt-1 pb-2"
@@ -2940,8 +3030,9 @@ export function AiAssistant({
                         aria-label="快捷指令"
                         title="快捷指令 (/)"
                         disabled={!service || busy}
-                        className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
+                        className="h-6 min-w-6 rounded-md border border-border/70 bg-muted/45 px-1.5 py-0.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                         onClick={() => {
+                          setSlashCommand(null);
                           setText('/');
                           setSlashDismissed(false);
                           setSlashIndex(0);
@@ -2953,7 +3044,7 @@ export function AiAssistant({
                           });
                         }}
                       >
-                        <span className="font-mono text-xs font-medium">/</span>
+                        /
                       </InputGroupButton>
                     )}
                     {restriction && (
@@ -3015,7 +3106,11 @@ export function AiAssistant({
                     ) : (
                       (() => {
                         const canSend = Boolean(
-                          configured && text.trim() && !h.error,
+                          configured &&
+                          !h.error &&
+                          (text.trim() ||
+                            (slashCommand &&
+                              slashCommand.requiresInput === false)),
                         );
                         return (
                           <InputGroupButton
@@ -3088,7 +3183,6 @@ export function AiAssistant({
                     '我有哪些开发工具网站？',
                     '加一个 GitHub 网站',
                     '换浅色模式并调宽搜索岛',
-                    '搜索结果改成新标签页打开',
                   ].map((example) => (
                     <Button
                       key={example}
@@ -3097,6 +3191,7 @@ export function AiAssistant({
                       disabled={!service}
                       className="h-auto gap-1.5 rounded-full bg-muted/45 px-3.5 py-1.5 type-body whitespace-normal text-left text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:bg-muted/35 dark:hover:bg-muted/65"
                       onClick={() => {
+                        setSlashCommand(null);
                         setText(example);
                         composer.current?.focus({ preventScroll: true });
                       }}
