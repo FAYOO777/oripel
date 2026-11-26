@@ -5,6 +5,11 @@ import {
   DEFAULT_PREFERENCES,
 } from '../packages/core/src/preferences';
 import { validatePreferences } from '../packages/core/src/backup-format';
+import { getSearchUrl, SEARCH_ENGINES } from '../packages/core/src/search';
+import {
+  fetchOnlineSuggestions,
+  supportsOnlineSuggestions,
+} from '../packages/core/src/online-suggestions';
 import { enterSettings, returnHome } from './settings-helpers';
 import { useBookmarkFixture } from './navigation-fixture';
 
@@ -56,11 +61,16 @@ test('legacy search preferences and future fields survive; backup validates opti
   expect(parsed).toMatchObject({
     engine: 'bing',
     enabledEngineIds: ['duckduckgo', 'bing'],
-    engineOrder: ['duckduckgo', 'bing', 'google'],
     searchOpenMode: 'current',
     onlineSuggestions: false,
     future: { keep: true },
   });
+  expect(parsed.engineOrder?.slice(0, 3)).toEqual([
+    'duckduckgo',
+    'bing',
+    'google',
+  ]);
+  expect(parsed.engineOrder).toHaveLength(SEARCH_ENGINES.length);
   expect(
     parsePreferences(
       JSON.stringify({
@@ -70,7 +80,14 @@ test('legacy search preferences and future fields survive; backup validates opti
       }),
     ),
   ).toMatchObject({
-    engineOrder: ['bing', 'duckduckgo', 'google'],
+    engineOrder: [
+      'bing',
+      'duckduckgo',
+      'google',
+      ...SEARCH_ENGINES.map((e) => e.id).filter(
+        (id) => id !== 'bing' && id !== 'duckduckgo' && id !== 'google',
+      ),
+    ],
     enabledEngineIds: ['bing', 'duckduckgo'],
     searchOpenMode: 'current',
   });
@@ -116,12 +133,13 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
     future: { keep: true },
   });
   await searchSettings(page);
-  const rows = page.locator('[data-engine-id]');
+  const enabledList = page.getByRole('list', { name: '已启用搜索引擎' });
+  const enabledRows = enabledList.locator('[data-engine-id]');
   expect(
-    await rows.evaluateAll((nodes) =>
+    await enabledRows.evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute('data-engine-id')),
     ),
-  ).toEqual(['duckduckgo', 'bing', 'google']);
+  ).toEqual(['duckduckgo', 'bing']);
   await expect(
     page.getByRole('switch', { name: '启用 Bing', exact: true }),
   ).toBeDisabled();
@@ -134,15 +152,21 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
   await expect(page.getByRole('option')).toHaveText(['Bing']);
   await page.keyboard.press('Escape');
   expect((await read(page)).enabledEngineIds).toEqual(['bing']);
-  await page
-    .getByRole('button', { name: '下移 DuckDuckGo', exact: true })
-    .click();
-  await expect(
-    page.getByRole('button', { name: '下移 DuckDuckGo', exact: true }),
-  ).toBeFocused();
+  await page.getByRole('button', { name: /^更多搜索引擎/ }).click();
   await page
     .getByRole('switch', { name: '启用 DuckDuckGo', exact: true })
     .click();
+  expect((await read(page)).enabledEngineIds).toEqual(['bing', 'duckduckgo']);
+  const ddgHandle = page.getByRole('button', {
+    name: '调整 DuckDuckGo 顺序',
+    exact: true,
+  });
+  await ddgHandle.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(ddgHandle).toBeFocused();
+  expect((await read(page)).enabledEngineIds).toEqual(['duckduckgo', 'bing']);
+  await page.keyboard.press('ArrowDown');
+  await expect(ddgHandle).toBeFocused();
   expect((await read(page)).enabledEngineIds).toEqual(['bing', 'duckduckgo']);
   await page
     .getByRole('combobox', { name: '默认搜索引擎', exact: true })
@@ -508,7 +532,12 @@ for (const width of [1440, 390]) {
       await expect(defaultEngine).toHaveText('Bing');
       await expect(defaultEngine).toBeFocused();
       expect(await geometry()).toEqual(before);
-      await expect(rows.first().locator('td')).toHaveCount(3);
+      await expect(
+        rows.first().getByRole('button', { name: /^调整 .+ 顺序$/ }),
+      ).toBeVisible();
+      await expect(
+        rows.first().getByRole('switch', { name: /^启用 / }),
+      ).toBeVisible();
       await expect(page.getByRole('button', { name: /^默认使用/ })).toHaveCount(
         0,
       );
@@ -547,7 +576,7 @@ for (const width of [1440, 390]) {
       await page.getByRole('heading', { name: '搜索', exact: true }).hover();
       await page.getByRole('radio', { name: '新标签页', exact: true }).click();
       await expect(
-        page.getByText('切换到新标签页，原页保留搜索内容。', { exact: true }),
+        page.getByText('在新标签页打开，保留当前起始页。', { exact: true }),
       ).toBeVisible();
       const segments = (await page
         .getByRole('radiogroup', { name: '搜索打开方式', exact: true })
@@ -558,15 +587,10 @@ for (const width of [1440, 390]) {
         .getByRole('radio', { name: '当前标签页', exact: true })
         .click();
       await expect(
-        page.getByText('切换到新标签页，原页保留搜索内容。', { exact: true }),
+        page.getByText('在新标签页打开，保留当前起始页。', { exact: true }),
       ).toBeHidden();
       await expect(
-        page.getByText('仅影响搜索岛，导航岛中的链接不受影响。', {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        page.getByText('首页切换搜索引擎后，这里的默认选择也会更新。', {
+        page.getByText('仅对搜索框生效。', {
           exact: true,
         }),
       ).toBeVisible();
@@ -583,3 +607,56 @@ for (const width of [1440, 390]) {
     }
   });
 }
+
+test('default preferences enable only 3 engines; extra 11 engines stay collapsed until enabled and handle custom params', async ({
+  page,
+}) => {
+  expect(DEFAULT_PREFERENCES.enabledEngineIds).toEqual([
+    'google',
+    'bing',
+    'duckduckgo',
+  ]);
+  expect(getSearchUrl('测试', 'baidu')).toBe(
+    'https://www.baidu.com/s?wd=%E6%B5%8B%E8%AF%95',
+  );
+  expect(getSearchUrl('hello', 'bilibili')).toBe(
+    'https://search.bilibili.com/all?keyword=hello',
+  );
+  expect(getSearchUrl('hello', 'youtube')).toBe(
+    'https://www.youtube.com/results?search_query=hello',
+  );
+  expect(supportsOnlineSuggestions('baidu')).toBe(false);
+  expect(
+    await fetchOnlineSuggestions(
+      'baidu',
+      'hello',
+      new AbortController().signal,
+    ),
+  ).toEqual([]);
+
+  await seed(page, {
+    engine: 'google',
+    enabledEngineIds: ['google', 'bing', 'duckduckgo'],
+    engineOrder: ['google', 'bing', 'duckduckgo'],
+  });
+  await searchSettings(page);
+
+  const moreBtn = page.getByRole('button', { name: '更多搜索引擎（11）' });
+  await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+  await expect(
+    page.getByRole('switch', { name: '启用 百度', exact: true }),
+  ).toBeHidden();
+
+  await moreBtn.click();
+  await expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('switch', { name: '启用 百度', exact: true }).click();
+  expect((await read(page)).enabledEngineIds).toEqual([
+    'google',
+    'bing',
+    'duckduckgo',
+    'baidu',
+  ]);
+  await expect(
+    page.getByRole('button', { name: '更多搜索引擎（10）' }),
+  ).toBeVisible();
+});

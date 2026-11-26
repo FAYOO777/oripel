@@ -6,16 +6,85 @@ export const SEARCH_ENGINES = [
     id: 'google',
     name: 'Google',
     endpoint: 'https://www.google.com/search',
+    param: 'q',
   },
   {
     id: 'bing',
     name: 'Bing',
     endpoint: 'https://www.bing.com/search',
+    param: 'q',
   },
   {
     id: 'duckduckgo',
     name: 'DuckDuckGo',
     endpoint: 'https://duckduckgo.com/',
+    param: 'q',
+  },
+  {
+    id: 'baidu',
+    name: '百度',
+    endpoint: 'https://www.baidu.com/s',
+    param: 'wd',
+  },
+  {
+    id: 'brave',
+    name: 'Brave Search',
+    endpoint: 'https://search.brave.com/search',
+    param: 'q',
+  },
+  {
+    id: 'yandex',
+    name: 'Yandex',
+    endpoint: 'https://yandex.com/search/',
+    param: 'text',
+  },
+  {
+    id: 'kagi',
+    name: 'Kagi',
+    endpoint: 'https://kagi.com/search',
+    param: 'q',
+  },
+  {
+    id: 'sogou',
+    name: '搜狗',
+    endpoint: 'https://www.sogou.com/web',
+    param: 'query',
+  },
+  {
+    id: 'perplexity',
+    name: 'Perplexity',
+    endpoint: 'https://www.perplexity.ai/search',
+    param: 'q',
+  },
+  {
+    id: 'github',
+    name: 'GitHub',
+    endpoint: 'https://github.com/search',
+    param: 'q',
+  },
+  {
+    id: 'bilibili',
+    name: 'Bilibili',
+    endpoint: 'https://search.bilibili.com/all',
+    param: 'keyword',
+  },
+  {
+    id: 'zhihu',
+    name: '知乎',
+    endpoint: 'https://www.zhihu.com/search',
+    param: 'q',
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    endpoint: 'https://www.youtube.com/results',
+    param: 'search_query',
+  },
+  {
+    id: 'wikipedia',
+    name: 'Wikipedia',
+    endpoint: 'https://zh.wikipedia.org/w/index.php',
+    param: 'search',
   },
 ] as const;
 
@@ -58,7 +127,7 @@ export function getSearchUrl(query: string, engineId: SearchEngineId): string {
   const engine =
     SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
   const url = new URL(engine.endpoint);
-  url.searchParams.set('q', query);
+  url.searchParams.set(engine.param ?? 'q', query);
   return url.href;
 }
 

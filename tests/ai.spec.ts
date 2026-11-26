@@ -444,7 +444,9 @@ async function save(page: Page) {
     await expect(page.getByLabel('管理请求', { exact: true })).toBeFocused();
 }
 async function showHistory(page: Page) {
-  const toggle = page.getByRole('button', { name: '历史会话', exact: true });
+  const toggle = page.getByRole('button', {
+    name: /^(展开会话列表|收起会话列表)$/,
+  });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true')
     await toggle.click();
 }
@@ -464,10 +466,13 @@ test('AI history sidebar starts closed and respects popup duration and reduced m
   const assistant = await open(page);
   const shell = assistant.locator('.ai-session-sidebar-shell');
   const toggle = assistant.getByRole('button', {
-    name: '历史会话',
+    name: '展开会话列表',
     exact: true,
   });
-  const close = assistant.getByRole('button', { name: '收起会话列表' });
+  const close = assistant.getByRole('button', {
+    name: '收起会话列表',
+    exact: true,
+  });
   const hasPopupTransition = () =>
     shell.evaluate((element) =>
       element
@@ -3129,7 +3134,7 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await expect(
     page.getByRole('button', { name: '清空历史', exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: '收起会话列表', exact: true }).click();
+  await page.getByRole('button', { name: '关闭会话列表', exact: true }).click();
   await ask(page, '规划一个布局核对分类');
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
@@ -3139,7 +3144,7 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await trigger.click();
   await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: '历史会话', exact: true }),
+    page.getByRole('button', { name: '展开会话列表', exact: true }),
   ).toBeFocused();
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
@@ -3307,7 +3312,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
   );
   await page.getByLabel('管理请求', { exact: true }).fill('保留新草稿');
   await page.setViewportSize({ width: 390, height: 620 });
-  await page.getByRole('button', { name: '收起会话列表', exact: true }).click();
+  await page.getByRole('button', { name: '关闭会话列表', exact: true }).click();
   await expect(
     page.getByRole('complementary', { name: '会话列表' }),
   ).toBeHidden();

@@ -30,6 +30,7 @@ import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
 import { LayoutPicker } from './layout-picker';
 import { GreetingPicker } from './greeting-picker';
+import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode } from '@oripel/core/theme';
@@ -346,6 +347,7 @@ export function SettingsContent({
     setManagementVisited(true);
   const [managementCategory, setManagementCategory] = useState('');
   const [managementTab, setManagementTab] = useState('categories');
+  const [appearanceTab, setAppearanceTab] = useState('theme');
   const [bookmarkLocation, setBookmarkLocation] = useState('');
   const [previewMode, setPreviewMode] = useState<'home' | 'ai'>('home');
   const [previewModePage, setPreviewModePage] = useState<SettingsPage>(page);
@@ -410,12 +412,6 @@ export function SettingsContent({
                 </h1>
               </div>
               <div className="flex items-center gap-3">
-                {(previewGroup(item.id) === 'personal' ||
-                  item.id === 'search') && (
-                  <p className="hidden type-meta text-muted-foreground md:block">
-                    修改会自动保存
-                  </p>
-                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -435,38 +431,84 @@ export function SettingsContent({
                     : 'settings-page-body'
               }
             >
-              {previewGroup(item.id) === 'personal' ? (
+              {item.id === 'appearance' ? (
+                <SettingsTabs
+                  label="主题与布局设置分类"
+                  value={appearanceTab}
+                  onChange={(next) => {
+                    setAppearanceTab(next);
+                    if (next === 'theme' && previewMode !== 'home') {
+                      setPreviewMode('home');
+                    }
+                  }}
+                  tabs={[
+                    {
+                      id: 'theme',
+                      label: '主题',
+                      content: (
+                        <ScrollArea
+                          className="settings-controls-scroll"
+                          viewportProps={{
+                            className: 'settings-appearance-controls',
+                            role: 'region',
+                            'aria-label': '主题设置内容',
+                          }}
+                        >
+                          <div className="space-y-6">
+                            <ThemePicker
+                              mode={preferences.themeMode}
+                              onChange={onThemeChange}
+                            />
+                            <BackgroundPicker
+                              background={backgroundSettings(preferences)}
+                              active={
+                                visible &&
+                                page === 'appearance' &&
+                                appearanceTab === 'theme'
+                              }
+                              onChange={onBackgroundChange}
+                            />
+                          </div>
+                        </ScrollArea>
+                      ),
+                    },
+                    {
+                      id: 'layout',
+                      label: '布局',
+                      content: (
+                        <ScrollArea
+                          className="settings-controls-scroll"
+                          viewportProps={{
+                            className: 'settings-appearance-controls',
+                            role: 'region',
+                            'aria-label': '布局设置内容',
+                          }}
+                        >
+                          <div className="space-y-6">
+                            <LayoutPicker
+                              layout={preferences.layout}
+                              onChange={handleLayoutChange}
+                            />
+                          </div>
+                        </ScrollArea>
+                      ),
+                    },
+                  ]}
+                />
+              ) : previewGroup(item.id) === 'personal' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
                   viewportProps={{
                     className: 'settings-appearance-controls',
                     role: 'region',
                     'aria-label':
-                      item.id === 'appearance'
-                        ? '主题与布局设置内容'
-                        : item.id === 'identity'
-                          ? '名称与图标设置内容'
-                          : '欢迎语设置内容',
+                      item.id === 'identity'
+                        ? '名称与图标设置内容'
+                        : '欢迎语设置内容',
                   }}
                 >
                   <div className="space-y-6">
-                    {item.id === 'appearance' ? (
-                      <>
-                        <ThemePicker
-                          mode={preferences.themeMode}
-                          onChange={onThemeChange}
-                        />
-                        <LayoutPicker
-                          layout={preferences.layout}
-                          onChange={handleLayoutChange}
-                        />
-                        <BackgroundPicker
-                          background={backgroundSettings(preferences)}
-                          active={visible && page === 'appearance'}
-                          onChange={onBackgroundChange}
-                        />
-                      </>
-                    ) : item.id === 'identity' ? (
+                    {item.id === 'identity' ? (
                       <IdentityPicker />
                     ) : (
                       <GreetingPicker

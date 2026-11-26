@@ -48,6 +48,7 @@ test('search width changes preview / homepage without moving expanded settings',
     '540px',
   );
   await enterSettings(page);
+  await page.getByRole('tab', { name: '布局', exact: true }).click();
   await page
     .getByRole('region', { name: '布局', exact: true })
     .scrollIntoViewIfNeeded();

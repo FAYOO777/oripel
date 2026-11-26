@@ -120,7 +120,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   engineOrder: SEARCH_ENGINES.map(({ id }) => id),
   searchOpenMode: 'current',
   aiShareCatalog: false,
-  enabledEngineIds: SEARCH_ENGINES.map(({ id }) => id),
+  enabledEngineIds: ['google', 'bing', 'duckduckgo'],
   navigation: parseNavigationPreferences(null),
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
 };

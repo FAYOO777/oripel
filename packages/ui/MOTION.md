@@ -59,7 +59,7 @@
 
 用户主动换肤使用 400ms Circle Reveal（View Transitions API + 新快照圆形 `clip-path`），从所选主题选项中心扩散，旧/新主题各自保持完整配色，不做背景或文字颜色插值。`data-theme-reveal` 仅在扩散期间暂停既有边框和控件短颜色过渡，双岛形变仍为 600ms；非 View Transition 回退继续使用 240ms 边框过渡。首次加载、reduced-motion、系统变化、跨标签同步及不支持 API 时直接应用最终主题；快速连续操作只保留最后一次选择并跳过未完成的扩散。主题控件仍位于既有稳定 ID 面板内，具体作用域及启动规则见 [THEMING.md](THEMING.md)。
 
-一级设置页与仍然存在的管理二级标签复用 `src/hooks/use-content-switch.ts`。外观页为主题、布局、背景连续单列，不再使用二级 Tabs；控件变更及左列滚动不得启动内容接替或重挂载右侧预览。其他管理二级页面继续使用 `SettingsTabs`，不另建 opacity 状态或延迟定时器。
+一级设置页与管理／外观二级标签复用 `src/hooks/use-content-switch.ts`。「主题与布局」外观页通过 `SettingsTabs` 拆分为「主题 / 布局」两个二级标签（各带独立 `ScrollArea` 内部滚动，右侧 `HomePreview` 稳定挂载在 `SettingsTabs` 外层，切换时不重挂载、不淡出；从「布局」切回「主题」时若预览处于 `ai` 模式则自动回切 `home`）；控件变更及左列滚动不得启动内容接替或重挂载右侧预览。其他管理二级页面继续使用 `SettingsTabs`，不另建 opacity 状态或延迟定时器。
 
 - 逻辑目标与实际显示内容分离：`target` 是用户最新选择，`displayed` 是当前动画承载面板，`phase` 为 `idle / exiting / entering`。
 - 先让显示面板退出，再切换显示 ID 并进入，正常切换各 225ms。快速输入以最新目标为准，从当前透明度继续；不增加阶段间的定时停顿。

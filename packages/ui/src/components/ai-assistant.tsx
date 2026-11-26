@@ -1849,8 +1849,9 @@ export function AiAssistant({
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="收起会话列表"
-                  title="收起会话列表"
+                  aria-label="关闭会话列表"
+                  title="关闭会话列表"
+                  className="md:hidden"
                   onClick={closeSidebar}
                 >
                   <PanelLeft />
@@ -1943,10 +1944,10 @@ export function AiAssistant({
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label="历史会话"
-              className={cn('ai-session-action', historyView && 'sr-only')}
+              aria-label={historyView ? '收起会话列表' : '展开会话列表'}
+              className="ai-session-action"
               aria-expanded={historyView}
-              title="展开会话列表"
+              title={historyView ? '收起会话列表' : '展开会话列表'}
               disabled={busy}
               onClick={() => setSidebarOpen((v) => !v)}
             >

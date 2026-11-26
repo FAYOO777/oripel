@@ -155,7 +155,7 @@ test('feedback distinguishes invalid drafts and persistence; default-valued indi
   await nav(page, '数据与备份');
   await expect(
     page
-      .locator('#settings-page-general')
+      .locator('#settings-page-appearance')
       .getByText('修改会自动保存', { exact: true }),
   ).toHaveCount(0);
 });

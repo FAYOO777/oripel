@@ -1,7 +1,17 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import { ChevronDown, GripVertical } from 'lucide-react';
+import { Reorder, useDragControls } from 'motion/react';
 import { parseEngineOrder } from '@oripel/core/preferences';
-import { SEARCH_ENGINES } from '@oripel/core/search';
+import { SEARCH_ENGINES, type SearchEngineId } from '@oripel/core/search';
+import { useReducedMotion } from '../lib/category-motion';
 import { usePreferences } from '../lib/use-preferences';
+import { cn } from '../lib/utils';
 import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';
@@ -18,189 +28,184 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 export function SearchSettings() {
   const [preferences, update] = usePreferences();
+  const [moreOpen, setMoreOpen] = useState(false);
   const order = parseEngineOrder(
     preferences.engineOrder,
     preferences.enabledEngineIds,
   );
-  function move(id: string, direction: number) {
+  const enabledOrder = order.filter((id) =>
+    preferences.enabledEngineIds.includes(id),
+  );
+  const disabledOrder = order.filter(
+    (id) => !preferences.enabledEngineIds.includes(id),
+  );
+
+  function commitEnabledOrder(nextEnabled: SearchEngineId[]) {
     update((current) => {
-      const next = parseEngineOrder(
+      const currentOrder = parseEngineOrder(
         current.engineOrder,
         current.enabledEngineIds,
       );
-      const index = next.indexOf(id as (typeof next)[number]);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= next.length) return {};
-      [next[index], next[target]] = [next[target]!, next[index]!];
+      const valid = nextEnabled.filter((id) =>
+        current.enabledEngineIds.includes(id),
+      );
+      const mergedEnabled = [
+        ...new Set([
+          ...valid,
+          ...currentOrder.filter((id) => current.enabledEngineIds.includes(id)),
+        ]),
+      ];
+      const disabled = currentOrder.filter((id) => !mergedEnabled.includes(id));
       return {
-        engineOrder: next,
-        enabledEngineIds: next.filter((key) =>
-          current.enabledEngineIds.includes(key),
-        ),
+        engineOrder: [...mergedEnabled, ...disabled],
+        enabledEngineIds: mergedEnabled,
       };
     });
   }
+
+  function toggleEngine(id: SearchEngineId, checked: boolean) {
+    update((current) => {
+      if (current.engine === id && !checked) return {};
+      const keys = parseEngineOrder(
+        current.engineOrder,
+        current.enabledEngineIds,
+      );
+      const currentEnabled = keys.filter((key) =>
+        current.enabledEngineIds.includes(key),
+      );
+      const nextEnabled = checked
+        ? [...currentEnabled.filter((key) => key !== id), id]
+        : currentEnabled.filter((key) => key !== id);
+      const disabled = keys.filter((key) => !nextEnabled.includes(key));
+      return {
+        engineOrder: [...nextEnabled, ...disabled],
+        enabledEngineIds: nextEnabled,
+      };
+    });
+  }
+
   return (
     <div className="space-y-7" data-search-settings-content="">
       <section aria-label="搜索引擎">
         <div className="settings-section-head">
           <h2 className="type-section-title">搜索引擎</h2>
         </div>
-        <div className="settings-group">
-          <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
-            <Label htmlFor="default-search-engine">默认搜索引擎</Label>
-            <Select
-              value={preferences.engine}
-              onValueChange={(id) =>
-                update((current) =>
-                  current.enabledEngineIds.includes(id as typeof current.engine)
-                    ? { engine: id as typeof current.engine }
-                    : {},
-                )
-              }
-            >
-              <SelectTrigger
-                id="default-search-engine"
-                className="w-40"
-                aria-describedby="engine-help"
+        <div className="space-y-3">
+          <div className="settings-group">
+            <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
+              <Label htmlFor="default-search-engine">默认搜索引擎</Label>
+              <Select
+                value={preferences.engine}
+                onValueChange={(id) =>
+                  update((current) =>
+                    current.enabledEngineIds.includes(
+                      id as typeof current.engine,
+                    )
+                      ? { engine: id as typeof current.engine }
+                      : {},
+                  )
+                }
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {order
-                  .filter((id) => preferences.enabledEngineIds.includes(id))
-                  .map((id) => (
+                <SelectTrigger
+                  id="default-search-engine"
+                  className="w-40"
+                  aria-describedby="engine-help"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {enabledOrder.map((id) => (
                     <SelectItem key={id} value={id}>
                       {SEARCH_ENGINES.find((engine) => engine.id === id)!.name}
                     </SelectItem>
                   ))}
-              </SelectContent>
-            </Select>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="border-t border-border">
+              <div className="flex items-center justify-between px-4 pt-3 pb-1">
+                <p className="type-meta text-muted-foreground">已启用</p>
+                <p id="engine-help" className="type-meta text-muted-foreground">
+                  拖动左侧手柄可调整顺序
+                </p>
+              </div>
+              <EnabledEngineOrder
+                ids={enabledOrder}
+                defaultEngine={preferences.engine}
+                onOrder={commitEnabledOrder}
+                onToggle={toggleEngine}
+              />
+            </div>
           </div>
-          <table
-            className="settings-group-table w-full table-fixed"
-            aria-describedby="engine-help"
-            aria-label="搜索引擎管理"
-          >
-            <colgroup>
-              <col />
-              <col className="w-12" />
-              <col className="w-20" />
-            </colgroup>
-            <thead>
-              <tr className="type-meta text-muted-foreground">
-                <th scope="col" className="px-4 py-2 text-left font-normal">
-                  搜索引擎
-                </th>
-                <th scope="col" className="py-2 text-center font-normal">
-                  启用
-                </th>
-                <th scope="col" className="py-2 pr-3 text-center font-normal">
-                  排序
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.map((id, index) => {
-                const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
-                const enabled = preferences.enabledEngineIds.includes(id);
-                const selected = preferences.engine === id;
-                return (
-                  <tr
-                    key={id}
-                    data-engine-id={id}
-                    className="border-t border-border"
-                  >
-                    <td className="py-2.5 pr-2 pl-4">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <SearchEngineIcon
-                          engineId={id}
-                          className="size-4 shrink-0 text-muted-foreground"
-                        />
-                        <span
-                          className="truncate type-label"
-                          title={engine.name}
+
+          {disabledOrder.length > 0 && (
+            <div className="settings-group">
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                aria-controls="more-search-engines"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50"
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                <span className="type-label text-foreground">
+                  更多搜索引擎（{disabledOrder.length}）
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+                    moreOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+              <div
+                id="more-search-engines"
+                aria-hidden={!moreOpen || undefined}
+                inert={!moreOpen || undefined}
+                className={cn(
+                  'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
+                  moreOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <ul className="divide-y divide-border border-t border-border">
+                    {disabledOrder.map((id) => {
+                      const engine = SEARCH_ENGINES.find(
+                        (item) => item.id === id,
+                      )!;
+                      return (
+                        <li
+                          key={id}
+                          data-engine-id={id}
+                          className="flex items-center justify-between gap-3 px-4 py-2.5"
                         >
-                          {engine.name}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 text-center">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span
-                            tabIndex={selected ? 0 : undefined}
-                            role={selected ? 'group' : undefined}
-                            aria-label={
-                              selected
-                                ? `${engine.name} 默认引擎保持启用`
-                                : undefined
-                            }
-                            className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                          >
-                            <Switch
-                              aria-label={`启用 ${engine.name}`}
-                              className={
-                                selected ? 'disabled:opacity-100' : undefined
-                              }
-                              checked={enabled}
-                              disabled={selected}
-                              onCheckedChange={(checked) =>
-                                update((current) => {
-                                  if (current.engine === id && !checked)
-                                    return {};
-                                  const keys = parseEngineOrder(
-                                    current.engineOrder,
-                                    current.enabledEngineIds,
-                                  );
-                                  return {
-                                    enabledEngineIds: keys.filter((key) =>
-                                      key === id
-                                        ? checked
-                                        : current.enabledEngineIds.includes(
-                                            key,
-                                          ),
-                                    ),
-                                  };
-                                })
-                              }
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <SearchEngineIcon
+                              engineId={id}
+                              className="size-4 shrink-0 text-muted-foreground"
                             />
-                          </span>
-                        </TooltipTrigger>
-                        {selected && (
-                          <TooltipContent side="top" sideOffset={8}>
-                            请先选择其他默认引擎，再关闭此项。
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <div className="flex items-center justify-center">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`上移 ${engine.name}`}
-                          disabled={index === 0}
-                          onClick={() => move(id, -1)}
-                        >
-                          <ArrowUp />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`下移 ${engine.name}`}
-                          disabled={index === order.length - 1}
-                          onClick={() => move(id, 1)}
-                        >
-                          <ArrowDown />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                            <span
+                              className="truncate type-label"
+                              title={engine.name}
+                            >
+                              {engine.name}
+                            </span>
+                          </div>
+                          <Switch
+                            aria-label={`启用 ${engine.name}`}
+                            checked={false}
+                            onCheckedChange={(checked) =>
+                              toggleEngine(id, checked)
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
       <div>
@@ -266,5 +271,213 @@ export function SearchSettings() {
         </div>
       </div>
     </div>
+  );
+}
+
+function EnabledEngineOrder({
+  ids: sourceIds,
+  defaultEngine,
+  onOrder,
+  onToggle,
+}: {
+  ids: SearchEngineId[];
+  defaultEngine: SearchEngineId;
+  onOrder: (ids: SearchEngineId[]) => void;
+  onToggle: (id: SearchEngineId, checked: boolean) => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<SearchEngineId[] | null>(null);
+  const pending = useRef<SearchEngineId[] | null>(null);
+  const ids = [
+    ...new Set([
+      ...(draft ?? []).filter((id) => sourceIds.includes(id)),
+      ...sourceIds,
+    ]),
+  ];
+  const cancel = useCallback(() => {
+    pending.current = null;
+    setDraft(null);
+  }, []);
+  const finish = () => {
+    const next = pending.current;
+    cancel();
+    if (next && !listRef.current?.closest('[inert]')) onOrder(next);
+  };
+  return (
+    <div ref={listRef}>
+      <Reorder.Group
+        as="ol"
+        axis="y"
+        values={ids}
+        aria-label="已启用搜索引擎"
+        onReorder={(next) => {
+          pending.current = next;
+          setDraft(next);
+        }}
+        className="divide-y divide-border"
+      >
+        {ids.map((id, index) => (
+          <EnabledEngineRow
+            key={id}
+            id={id}
+            index={index}
+            list={listRef}
+            selected={defaultEngine === id}
+            onEnd={finish}
+            onCancel={cancel}
+            onMove={(direction) => {
+              const to = index + direction;
+              if (to < 0 || to >= ids.length) return;
+              const next = [...ids];
+              [next[index], next[to]] = [next[to]!, next[index]!];
+              onOrder(next);
+            }}
+            onToggle={onToggle}
+          />
+        ))}
+      </Reorder.Group>
+    </div>
+  );
+}
+
+function EnabledEngineRow({
+  id,
+  index,
+  list,
+  selected,
+  onEnd,
+  onCancel,
+  onMove,
+  onToggle,
+}: {
+  id: SearchEngineId;
+  index: number;
+  list: RefObject<HTMLDivElement | null>;
+  selected: boolean;
+  onEnd: () => void;
+  onCancel: () => void;
+  onMove: (direction: number) => void;
+  onToggle: (id: SearchEngineId, checked: boolean) => void;
+}) {
+  const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
+  const drag = useDragControls();
+  const reduce = useReducedMotion();
+  const dragging = useRef(false);
+  const handle = useRef<HTMLButtonElement>(null);
+  const keyboardMove = useRef(false);
+  const cancelDrag = useCallback(() => {
+    dragging.current = false;
+    onCancel();
+    drag.cancel();
+  }, [drag, onCancel]);
+  useLayoutEffect(() => cancelDrag, [cancelDrag]);
+  useLayoutEffect(() => {
+    if (!keyboardMove.current) return;
+    handle.current?.focus({ preventScroll: true });
+    handle.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (reduce) keyboardMove.current = false;
+  }, [index, reduce]);
+
+  return (
+    <Reorder.Item
+      value={id}
+      layout="position"
+      initial={false}
+      dragListener={false}
+      dragControls={drag}
+      dragConstraints={list}
+      dragElastic={0}
+      dragMomentum={false}
+      onDragStart={() => {
+        dragging.current = true;
+      }}
+      onDragEnd={() => {
+        dragging.current = false;
+        onEnd();
+      }}
+      onPointerCancel={cancelDrag}
+      onLayoutAnimationComplete={() => {
+        if (!keyboardMove.current) return;
+        handle.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        keyboardMove.current = false;
+      }}
+      transition={{
+        type: 'tween',
+        duration: reduce ? 0 : 0.15,
+        ease: 'easeOut',
+      }}
+      data-engine-id={id}
+      className="flex items-center gap-2.5 bg-transparent px-3 py-2.5"
+    >
+      <Button
+        ref={handle}
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
+        aria-label={`调整 ${engine.name} 顺序`}
+        aria-describedby="engine-help"
+        onPointerDown={(event) => {
+          if (
+            event.button === 0 &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+          ) {
+            event.currentTarget.focus({ preventScroll: true });
+            drag.start(event, { distanceThreshold: 6 });
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelDrag();
+          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (dragging.current) return;
+            keyboardMove.current = true;
+            onMove(event.key === 'ArrowUp' ? -1 : 1);
+          }
+        }}
+      >
+        <GripVertical />
+      </Button>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <SearchEngineIcon
+          engineId={id}
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+        <span className="truncate type-label" title={engine.name}>
+          {engine.name}
+        </span>
+      </div>
+      <div className="pr-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={selected ? 0 : undefined}
+              role={selected ? 'group' : undefined}
+              aria-label={
+                selected ? `${engine.name} 默认引擎保持启用` : undefined
+              }
+              className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <Switch
+                aria-label={`启用 ${engine.name}`}
+                className={selected ? 'disabled:opacity-100' : undefined}
+                checked
+                disabled={selected}
+                onCheckedChange={(checked) => onToggle(id, checked)}
+              />
+            </span>
+          </TooltipTrigger>
+          {selected && (
+            <TooltipContent side="top" sideOffset={8}>
+              请先选择其他默认引擎，再关闭此项。
+            </TooltipContent>
+          )}
+        </Tooltip>
+      </div>
+    </Reorder.Item>
   );
 }

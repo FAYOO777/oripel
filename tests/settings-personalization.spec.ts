@@ -156,8 +156,18 @@ for (const [width, reduce] of [
       ).toBe(scroll);
     };
     await expect(
-      page.getByRole('region', { name: '主题与布局设置内容', exact: true }),
+      page.getByRole('region', { name: '主题设置内容', exact: true }),
     ).toBeVisible();
+    await page.getByRole('tab', { name: '布局', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: '布局设置内容', exact: true }),
+    ).toBeVisible();
+    await stable();
+    await page.getByRole('tab', { name: '主题', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: '主题设置内容', exact: true }),
+    ).toBeVisible();
+    await stable();
     await expect(
       page.getByRole('switch', { name: '显示欢迎语', exact: true }),
     ).toBeHidden();

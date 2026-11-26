@@ -7,18 +7,27 @@ export function canRequestSuggestions(query: string): boolean {
   return value.length > 0 && value.length <= 200 && !isAddressLikeInput(value);
 }
 
+const SUGGESTION_ENDPOINTS: Partial<
+  Record<SearchEngineId, readonly [string, string]>
+> = {
+  google: ['https://suggestqueries.google.com/complete/search', 'q'],
+  bing: ['https://api.bing.com/osjson.aspx', 'query'],
+  duckduckgo: ['https://duckduckgo.com/ac/', 'q'],
+};
+
+export function supportsOnlineSuggestions(engine: SearchEngineId): boolean {
+  return Boolean(SUGGESTION_ENDPOINTS[engine]);
+}
+
 // Observed browser suggestion endpoints, not guaranteed public APIs. Keep each
 // provider separate; never substitute a different engine after a failure.
 export function getSuggestionEndpoint(
   engine: SearchEngineId,
   query: string,
 ): string {
-  const endpoints = {
-    google: ['https://suggestqueries.google.com/complete/search', 'q'],
-    bing: ['https://api.bing.com/osjson.aspx', 'query'],
-    duckduckgo: ['https://duckduckgo.com/ac/', 'q'],
-  } as const;
-  const [endpoint, parameter] = endpoints[engine];
+  const entry = SUGGESTION_ENDPOINTS[engine];
+  if (!entry) throw new Error('Online suggestions not configured for engine');
+  const [endpoint, parameter] = entry;
   const url = new URL(endpoint);
   url.searchParams.set(parameter, query.trim());
   if (engine === 'google') url.searchParams.set('client', 'firefox');
@@ -48,7 +57,8 @@ export async function fetchOnlineSuggestions(
   signal: AbortSignal,
   transport: SuggestionTransport = 'direct',
 ): Promise<string[]> {
-  if (!canRequestSuggestions(query)) return [];
+  if (!supportsOnlineSuggestions(engine) || !canRequestSuggestions(query))
+    return [];
   const endpoint =
     transport === 'same-origin'
       ? `/__fff/suggestions/${engine}?q=${encodeURIComponent(query.trim())}`

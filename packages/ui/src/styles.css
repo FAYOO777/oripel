@@ -185,7 +185,7 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --accent: oklch(0.922 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --status-success: oklch(0.596 0.145 163.225);
@@ -810,7 +810,7 @@
   display: grid;
 }
 .settings-management-controls > *,
-.settings-personalization-controls > .settings-controls-scroll {
+.settings-personalization-controls > * {
   grid-column: 1;
 }
 .settings-shared-preview {
@@ -1579,7 +1579,7 @@
     grid-template-rows: subgrid;
   }
   .settings-management-controls > *,
-  .settings-personalization-controls > .settings-controls-scroll {
+  .settings-personalization-controls > * {
     grid-row: 2;
   }
   .settings-shared-preview > :is(.settings-preview, .management-preview) {
