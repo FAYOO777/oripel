@@ -1428,7 +1428,7 @@ export function AiAssistant({
   const closeSidebar = useCallback(() => {
     setSidebarOpen(false);
     const trigger = root.current?.querySelector<HTMLButtonElement>(
-      'button[aria-label="历史会话"]',
+      'button.ai-session-action',
     );
     if (trigger && !trigger.disabled && trigger.getClientRects().length)
       trigger.focus({ preventScroll: true });
@@ -1681,7 +1681,7 @@ export function AiAssistant({
       if (root.current && root.current.clientWidth < 800) {
         setSidebarOpen(false);
         confirmationTrigger.current = root.current.querySelector<HTMLElement>(
-          'button[aria-label="历史会话"]',
+          'button.ai-session-action',
         );
       }
       setConfirmation(id ? { action, id } : { action });

@@ -3124,7 +3124,8 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await open(page);
   await save(page);
-  await aiMenuAction(page, '新建会话');
+  await showHistory(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
   const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
   expect(await area.evaluate((n) => n.scrollHeight - n.clientHeight)).toBe(0);
   await showHistory(page);
@@ -3185,7 +3186,8 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
   await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
   await open(page);
   await save(page);
-  await aiMenuAction(page, '新建会话');
+  await showHistory(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
   await ask(page, `在工作分类新增 Example Test，网址 ${url}`);
   await expect(page.getByLabel('Pel 结果').last()).toContainText(url);
   await expect(
@@ -3226,7 +3228,7 @@ test('AI layout retains usable controls with large text and a long narrow URL', 
     .getByRole('button', { name: '更多 Pel 选项', exact: true })
     .click();
   await expect(
-    page.getByRole('menuitem', { name: '新建会话', exact: true }),
+    page.getByRole('menuitem', { name: 'Pel 设置', exact: true }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await page

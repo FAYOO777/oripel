@@ -220,6 +220,11 @@ for (const [width, reduce] of [
       'inert',
       '',
     );
+    expect(await page.evaluate(() => window.splitStorageSubscriptions)).toBe(0);
+    await page.getByRole('radio', { name: '每日文案', exact: true }).click();
+    const subsAfterDaily = await page.evaluate(
+      () => window.splitStorageSubscriptions,
+    );
     for (const name of ['时段问候', '节日问候'])
       await expect(
         page.getByRole('switch', { name, exact: true }),
@@ -247,9 +252,11 @@ for (const [width, reduce] of [
     await expect(month).toHaveText('2 月');
     await expect(
       page.getByRole('combobox', { name: '生日日期', exact: true }),
-    ).toHaveText('-');
+    ).toHaveText('日期');
     expect(resources).toEqual([]);
-    expect(await page.evaluate(() => window.splitStorageSubscriptions)).toBe(0);
+    expect(await page.evaluate(() => window.splitStorageSubscriptions)).toBe(
+      subsAfterDaily,
+    );
     await info.attach('existing-store-snapshot-reads', {
       body: JSON.stringify(
         await page.evaluate(() => ({

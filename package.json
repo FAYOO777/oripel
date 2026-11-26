@@ -1,6 +1,6 @@
 {
   "name": "oripel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -24,6 +24,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
+    "version:set": "node tooling/bump-version.mjs",
     "test:e2e:extension:check": "node tooling/extension-e2e/preflight.mjs",
     "test:e2e:extension:chromium": "node tooling/extension-e2e/run.mjs chromium",
     "test:e2e:extension:firefox": "node tooling/extension-e2e/run.mjs firefox",

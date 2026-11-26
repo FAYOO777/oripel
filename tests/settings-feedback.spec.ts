@@ -333,8 +333,8 @@ for (const [width, height] of [
     expect(search.overflow).toBe(0);
     expect(search.documentOverflow).toBe(0);
     const tableFrame = page
-      .getByRole('table', { name: '搜索引擎管理' })
-      .locator('..');
+      .getByRole('list', { name: '已启用搜索引擎' })
+      .locator('../../..');
     await expect(tableFrame).toBeVisible();
     const table = (await tableFrame.boundingBox())!;
     expect(table.x).toBe(search.x);
@@ -438,7 +438,7 @@ for (const [width, themeMode] of [
     });
     await expect(composer).toBeFocused();
     const instance = await page.locator('[data-ai-assistant]').elementHandle();
-    const shortcut = page.getByRole('button', {
+    const shortcut = page.locator('.ai-composer').getByRole('button', {
       name: '前往 Pel 设置',
       exact: true,
     });
