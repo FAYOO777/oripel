@@ -926,7 +926,9 @@ test('wordmark color supports presets, auto foreground, hex validation, reset an
   await hexInput.fill('#12');
   await hexInput.press('Enter');
   await expect(hexInput).toHaveAttribute('aria-invalid', 'true');
-  await expect(controls(page).getByRole('alert')).toContainText('尚未保存');
+  await expect(controls(page).getByRole('alert')).toContainText(
+    '请输入有效的颜色代码',
+  );
   expect((await read(page)).identity?.wordmarkColor ?? '').toBe('');
   await resetColor.click();
   await expect(hexInput).toHaveValue('#a93f3f');
@@ -1002,5 +1004,47 @@ test('wordmark color supports presets, auto foreground, hex validation, reset an
   await resetColor.click();
   await expect(previewBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
   await expect(sidebarBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  expect((await read(page)).identity.wordmarkColor).toBe('');
+});
+
+test('wordmark color presets adapt to active themePalette and use crisp SVG for follow-foreground', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page);
+  await enterSettings(page);
+  await page.getByRole('radio', { name: /苍林/ }).click();
+  await select(page, '名称与图标', 'identity');
+
+  await expect(
+    controls(page).getByRole('radio', {
+      name: '使用跟随主题色字标颜色',
+      exact: true,
+    }),
+  ).toBeChecked();
+  await expect(
+    controls(page)
+      .getByRole('radio', { name: '使用跟随文字色字标颜色', exact: true })
+      .locator('svg'),
+  ).toBeVisible();
+  await expect(
+    controls(page).getByRole('radio', {
+      name: '使用嫩苔字标颜色',
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await controls(page)
+    .getByRole('radio', { name: '使用嫩苔字标颜色', exact: true })
+    .click();
+  await expect(page.locator('[data-slot="sidebar"] .brand-wordmark')).toHaveCSS(
+    'color',
+    'rgb(167, 192, 128)',
+  );
+
+  await controls(page)
+    .getByRole('radio', { name: '使用跟随主题色字标颜色', exact: true })
+    .click();
   expect((await read(page)).identity.wordmarkColor).toBe('');
 });

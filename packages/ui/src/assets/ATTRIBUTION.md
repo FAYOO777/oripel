@@ -41,4 +41,10 @@
 - **苍林 · Everforest**（Sainnhe Park）：https://github.com/sainnhe/everforest ，MIT License。
 - **极北 · Nord**（Arctic Ice Studio）：https://github.com/nordtheme/nord ，MIT License。
 - **拿铁 · Catppuccin**（Latte / Mocha）：https://github.com/catppuccin/catppuccin ，MIT License。
+- **神奈川 · Kanagawa**（Lotus / Wave）：https://github.com/rebelot/kanagawa.nvim ，MIT License。
+- **东京夜 · Tokyo Night**（Day / Storm）：https://github.com/folke/tokyonight.nvim ，MIT License。
+- **复古陶 · Gruvbox**（Light / Dark）：https://github.com/morhetz/gruvbox ，MIT License。
+- **日光 · Solarized**（Light / Dark）：https://github.com/altercation/solarized ，MIT License。
+- **晨雾 · Ayu**（Light / Mirage）：https://github.com/ayu-theme/ayu-colors ，MIT License。
+- **深空 · One**（One Light / One Dark）：https://github.com/atom/one-dark-ui ，MIT License。
 - 以上仅参考公开语义色值并按 Oripel 深浅双态对比度（≥ 4.5:1）映射至 CSS 自定义属性，不引入外部运行时样式包或网络请求。

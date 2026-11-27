@@ -6,12 +6,13 @@ import {
   DEFAULT_WORDMARK_COLOR,
   IDENTITY_TEXT_LIMITS,
   WORDMARK_COLOR_AUTO,
-  WORDMARK_COLOR_PRESETS,
   parseIdentitySettings,
   validateIdentityText,
   validateWordmark,
+  wordmarkColorPresets,
   type IdentitySettings,
 } from '@oripel/core/identity';
+import { THEME_ENVIRONMENT } from '@oripel/core/theme';
 import {
   prepareFavicon,
   saveFavicon,
@@ -34,6 +35,25 @@ function wordmarkHexDisplay(color: string) {
 export function IdentityPicker() {
   const [preferences, update] = usePreferences();
   const value = parseIdentitySettings(preferences.identity);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const media = window.matchMedia(THEME_ENVIRONMENT.systemQuery);
+    const onChange = () => setSystemDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  const resolvedDark =
+    preferences.themeMode === 'dark' ||
+    (preferences.themeMode === 'system' && systemDark);
+  const wordmarkPresets = wordmarkColorPresets(
+    preferences.themePalette ?? 'default',
+    resolvedDark,
+  );
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
   const [resets, setResets] = useState({ tabTitle: 0, wordmark: 0 });
@@ -354,25 +374,55 @@ export function IdentityPicker() {
               className="flex-wrap justify-start"
               aria-label="字标颜色预设"
             >
-              {WORDMARK_COLOR_PRESETS.map((option) => (
+              {wordmarkPresets.map((option) => (
                 <ToggleGroupItem
                   key={option.id}
                   value={option.value || 'default'}
                   aria-label={`使用${option.name}字标颜色`}
                   className="h-8 px-2.5"
                 >
-                  <span
-                    aria-hidden
-                    className="size-3.5 rounded-full border border-input"
-                    style={
-                      option.swatch
-                        ? { backgroundColor: option.swatch }
-                        : {
-                            backgroundImage:
-                              'linear-gradient(135deg, #171717 50%, #fafafa 50%)',
-                          }
-                    }
-                  />
+                  {option.swatch ? (
+                    <span
+                      aria-hidden
+                      className="size-3.5 rounded-full border border-input"
+                      style={{ backgroundColor: option.swatch }}
+                    />
+                  ) : (
+                    <svg
+                      viewBox="0 0 16 16"
+                      className="size-3.5 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <clipPath id={`wordmark-auto-clip-${option.id}`}>
+                        <circle cx="8" cy="8" r="6.5" />
+                      </clipPath>
+                      <g clipPath={`url(#wordmark-auto-clip-${option.id})`}>
+                        <rect
+                          x="0"
+                          y="0"
+                          width="8"
+                          height="16"
+                          fill="#171717"
+                        />
+                        <rect
+                          x="8"
+                          y="0"
+                          width="8"
+                          height="16"
+                          fill="#fafafa"
+                        />
+                      </g>
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r="6.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeOpacity="0.25"
+                        strokeWidth="1"
+                      />
+                    </svg>
+                  )}
                   {option.name}
                 </ToggleGroupItem>
               ))}

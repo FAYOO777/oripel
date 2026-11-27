@@ -126,13 +126,19 @@ const THEME_SWATCHES: Record<ThemeMode, string> = {
   system: '#64748b',
 };
 
-const THEME_PALETTE_LABELS: Record<ThemePalette, string> = {
+export const THEME_PALETTE_LABELS: Record<ThemePalette, string> = {
   default: '默认',
   flexoki: '纸墨',
   'rose-pine': '松玫',
   everforest: '苍林',
   nord: '极北',
   catppuccin: '拿铁',
+  kanagawa: '神奈川',
+  'tokyo-night': '东京夜',
+  gruvbox: '复古陶',
+  solarized: '日光',
+  ayu: '晨雾',
+  one: '深空',
 };
 
 const WIDTH_LABELS: Record<WidthPreset, string> = {

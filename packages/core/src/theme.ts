@@ -8,6 +8,12 @@ export const THEME_PALETTES = [
   'everforest',
   'nord',
   'catppuccin',
+  'kanagawa',
+  'tokyo-night',
+  'gruvbox',
+  'solarized',
+  'ayu',
+  'one',
 ] as const;
 
 export type ThemePalette = (typeof THEME_PALETTES)[number];

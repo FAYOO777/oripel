@@ -789,3 +789,42 @@ test('system mode live color-scheme changes update palette preview swatches imme
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(firstDot).toHaveCSS('background-color', 'rgb(247, 248, 250)');
 });
+
+test('collapsible more palettes expands, links Oripel wordmark --brand, and auto-expands on reload', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await enterSettings(page);
+
+  const toggle = page.getByRole('button', {
+    name: '更多配色（6）',
+    exact: true,
+  });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  await page.getByRole('radio', { name: /神奈川/ }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'kanagawa',
+  );
+  await expect(page.locator('[data-slot="sidebar"] .brand-wordmark')).toHaveCSS(
+    'color',
+    'rgb(234, 113, 127)',
+  );
+
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await expect(page.locator('[data-slot="sidebar"] .brand-wordmark')).toHaveCSS(
+    'color',
+    'rgb(179, 52, 70)',
+  );
+
+  await page.reload();
+  await enterSettings(page);
+  await expect(
+    page.getByRole('button', { name: '更多配色（6）', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('radio', { name: /神奈川/ })).toBeChecked();
+});

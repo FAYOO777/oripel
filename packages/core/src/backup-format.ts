@@ -6,6 +6,7 @@ import {
   validateIdentityText,
 } from './identity';
 import { SEARCH_ENGINES } from './search';
+import { THEME_PALETTES } from './theme';
 
 export const BACKUP_LIMITS = {
   archiveBytes: 256 * 1024 * 1024,
@@ -143,15 +144,7 @@ export function validatePreferences(
   const p = record(value);
   requireValue(p.schemaVersion === 2, '偏好 schemaVersion 不兼容。');
   member(p.themeMode, ['dark', 'light', 'system']);
-  if (p.themePalette !== undefined)
-    member(p.themePalette, [
-      'default',
-      'flexoki',
-      'rose-pine',
-      'everforest',
-      'nord',
-      'catppuccin',
-    ]);
+  if (p.themePalette !== undefined) member(p.themePalette, THEME_PALETTES);
   member(p.sidebarMode, ['pinned', 'hover', 'collapsed']);
   member(p.background, ['lake', 'ink', 'slate', 'pine']);
   requireValue(typeof p.onlineSuggestions === 'boolean', '在线建议设置无效。');

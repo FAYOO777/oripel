@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   THEME_ENVIRONMENT,
   type ThemeMode,
@@ -69,7 +70,58 @@ const PALETTES: readonly {
       dark: ['#242438', '#313244', '#b4befe'],
     },
   },
+  {
+    id: 'kanagawa',
+    label: '神奈川',
+    swatches: {
+      light: ['#f2ecbc', '#e5ddb0', '#3d598a'],
+      dark: ['#2a2a37', '#363646', '#7e9cd8'],
+    },
+  },
+  {
+    id: 'tokyo-night',
+    label: '东京夜',
+    swatches: {
+      light: ['#ebecf0', '#d5d7e0', '#215cb5'],
+      dark: ['#24283b', '#323854', '#7aa2f7'],
+    },
+  },
+  {
+    id: 'gruvbox',
+    label: '复古陶',
+    swatches: {
+      light: ['#f2e5bc', '#e5d5a7', '#af3a03'],
+      dark: ['#32302f', '#45403d', '#fe8019'],
+    },
+  },
+  {
+    id: 'solarized',
+    label: '日光',
+    swatches: {
+      light: ['#eee8d5', '#e2dbc7', '#166094'],
+      dark: ['#073642', '#114552', '#33b5ab'],
+    },
+  },
+  {
+    id: 'ayu',
+    label: '晨雾',
+    swatches: {
+      light: ['#ffffff', '#e9edf2', '#a34d00'],
+      dark: ['#242936', '#323846', '#ffcc66'],
+    },
+  },
+  {
+    id: 'one',
+    label: '深空',
+    swatches: {
+      light: ['#f0f0f1', '#e2e3e5', '#245ec7'],
+      dark: ['#2c313c', '#3a404d', '#61afef'],
+    },
+  },
 ];
+
+const PRIMARY_PALETTES = PALETTES.slice(0, 6);
+const EXTRA_PALETTES = PALETTES.slice(6);
 
 export function ThemePicker({
   mode,
@@ -83,8 +135,16 @@ export function ThemePicker({
   onPaletteChange?: (palette: ThemePalette) => void;
 }) {
   const paletteLabelId = useId();
+  const morePalettesId = useId();
   const paletteGridRef = useRef<HTMLDivElement>(null);
   const paletteRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const isExtraPalette = EXTRA_PALETTES.some((item) => item.id === palette);
+  const [moreOpen, setMoreOpen] = useState(isExtraPalette);
+  const [prevPalette, setPrevPalette] = useState(palette);
+  if (prevPalette !== palette) {
+    setPrevPalette(palette);
+    if (isExtraPalette && !moreOpen) setMoreOpen(true);
+  }
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
@@ -98,6 +158,69 @@ export function ThemePicker({
     return () => media.removeEventListener('change', onChange);
   }, []);
   const resolvedDark = mode === 'dark' || (mode === 'system' && systemDark);
+  const visibleCount = moreOpen ? PALETTES.length : PRIMARY_PALETTES.length;
+
+  function renderPaletteOption(item: (typeof PALETTES)[number], index: number) {
+    const selected = palette === item.id;
+    const colors = resolvedDark ? item.swatches.dark : item.swatches.light;
+    return (
+      <button
+        key={item.id}
+        ref={(el) => {
+          paletteRefs.current[index] = el;
+        }}
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        tabIndex={selected ? 0 : -1}
+        data-theme-palette-option={item.id}
+        className={cn(
+          'flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+          selected
+            ? 'border-foreground/45 bg-accent/70 text-foreground'
+            : 'border-border/80 bg-background/40 text-muted-foreground hover:bg-accent/45 hover:text-foreground',
+        )}
+        onClick={() => onPaletteChange?.(item.id)}
+        onKeyDown={(event) => {
+          const columns = paletteGridRef.current
+            ? Math.max(
+                1,
+                getComputedStyle(
+                  paletteGridRef.current,
+                ).gridTemplateColumns.split(' ').length,
+              )
+            : 3;
+          let delta = 0;
+          if (event.key === 'ArrowRight') delta = 1;
+          else if (event.key === 'ArrowLeft') delta = -1;
+          else if (event.key === 'ArrowDown') delta = columns;
+          else if (event.key === 'ArrowUp') delta = -columns;
+          if (!delta) return;
+          event.preventDefault();
+          const nextIndex = (index + delta + visibleCount) % visibleCount;
+          const nextPalette = PALETTES[nextIndex]!;
+          onPaletteChange?.(nextPalette.id);
+          paletteRefs.current[nextIndex]?.focus({
+            preventScroll: true,
+          });
+        }}
+      >
+        <span className="truncate type-label">{item.label}</span>
+        <span
+          className="flex shrink-0 items-center -space-x-1"
+          aria-hidden="true"
+        >
+          {colors.map((hex, idx) => (
+            <span
+              key={idx}
+              className="size-3 rounded-full border border-foreground/20"
+              style={{ backgroundColor: hex }}
+            />
+          ))}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <section aria-label="界面主题">
@@ -134,76 +257,54 @@ export function ThemePicker({
             主题配色
           </p>
           <div
-            ref={paletteGridRef}
             role="radiogroup"
             aria-labelledby={paletteLabelId}
-            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+            className="space-y-2.5"
           >
-            {PALETTES.map((item, index) => {
-              const selected = palette === item.id;
-              const colors = resolvedDark
-                ? item.swatches.dark
-                : item.swatches.light;
-              return (
-                <button
-                  key={item.id}
-                  ref={(el) => {
-                    paletteRefs.current[index] = el;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  data-theme-palette-option={item.id}
-                  className={cn(
-                    'flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-                    selected
-                      ? 'border-foreground/45 bg-accent/70 text-foreground'
-                      : 'border-border/80 bg-background/40 text-muted-foreground hover:bg-accent/45 hover:text-foreground',
+            <div
+              ref={paletteGridRef}
+              className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+            >
+              {PRIMARY_PALETTES.map((item, index) =>
+                renderPaletteOption(item, index),
+              )}
+            </div>
+            <div
+              id={morePalettesId}
+              aria-hidden={!moreOpen || undefined}
+              inert={!moreOpen || undefined}
+              className={cn(
+                'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
+                moreOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+              )}
+            >
+              <div className="min-h-0 overflow-hidden p-0.5 -m-0.5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {EXTRA_PALETTES.map((item, index) =>
+                    renderPaletteOption(item, PRIMARY_PALETTES.length + index),
                   )}
-                  onClick={() => onPaletteChange?.(item.id)}
-                  onKeyDown={(event) => {
-                    const columns = paletteGridRef.current
-                      ? Math.max(
-                          1,
-                          getComputedStyle(
-                            paletteGridRef.current,
-                          ).gridTemplateColumns.split(' ').length,
-                        )
-                      : 3;
-                    let delta = 0;
-                    if (event.key === 'ArrowRight') delta = 1;
-                    else if (event.key === 'ArrowLeft') delta = -1;
-                    else if (event.key === 'ArrowDown') delta = columns;
-                    else if (event.key === 'ArrowUp') delta = -columns;
-                    if (!delta) return;
-                    event.preventDefault();
-                    const nextIndex =
-                      (index + delta + PALETTES.length) % PALETTES.length;
-                    const nextPalette = PALETTES[nextIndex]!;
-                    onPaletteChange?.(nextPalette.id);
-                    paletteRefs.current[nextIndex]?.focus({
-                      preventScroll: true,
-                    });
-                  }}
-                >
-                  <span className="truncate type-label">{item.label}</span>
-                  <span
-                    className="flex shrink-0 items-center -space-x-1"
-                    aria-hidden="true"
-                  >
-                    {colors.map((hex, idx) => (
-                      <span
-                        key={idx}
-                        className="size-3 rounded-full border border-foreground/20"
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                  </span>
-                </button>
-              );
-            })}
+                </div>
+              </div>
+            </div>
           </div>
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls={morePalettesId}
+            className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50"
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            <span className="type-label text-muted-foreground">
+              更多配色（{EXTRA_PALETTES.length}）
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+                moreOpen && 'rotate-180',
+              )}
+            />
+          </button>
         </div>
       </div>
     </section>
