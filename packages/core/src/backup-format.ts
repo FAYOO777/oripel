@@ -11,6 +11,7 @@ import {
   isValidWordmarkFont,
   validateIdentityText,
 } from './identity';
+import { CARD_RADIUS_MAX } from './preferences';
 import { SEARCH_ENGINES } from './search';
 import { THEME_PALETTES } from './theme';
 
@@ -183,6 +184,15 @@ export function validatePreferences(
   member(layout.searchWidth, ['compact', 'standard', 'spacious']);
   if (layout.aiSize !== undefined)
     member(layout.aiSize, ['medium', 'large', 'max']);
+  if (layout.cardRadius !== undefined)
+    integer(layout.cardRadius, CARD_RADIUS_MAX);
+  if (layout.navigationSide !== undefined)
+    member(layout.navigationSide, ['left', 'right']);
+  if (layout.mirrorRightLayout !== undefined)
+    requireValue(
+      typeof layout.mirrorRightLayout === 'boolean',
+      '布局镜像设置无效。',
+    );
   if (p.backgroundSettings !== undefined) {
     const bg = record(p.backgroundSettings);
     member(bg.mode, ['wallpaper', 'solid']);

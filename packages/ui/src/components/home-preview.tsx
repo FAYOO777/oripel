@@ -214,6 +214,7 @@ export function HomePreview({
                 {...(backgroundScene ? { scene: backgroundScene } : {})}
                 className="home-preview-canvas"
                 data-preview-background={preferences.background}
+                data-navigation-side={layout.navigationSide}
                 style={
                   {
                     width: WIDTH,
@@ -304,6 +305,10 @@ export function HomePreview({
                   <SidebarFooter>
                     <NavigationModeSwitch
                       mode={previewMode === 'ai' ? 'ai' : 'home'}
+                      mirrored={
+                        layout.navigationSide === 'right' &&
+                        layout.mirrorRightLayout
+                      }
                     />
                   </SidebarFooter>
                 </div>

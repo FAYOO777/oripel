@@ -3,6 +3,7 @@ import {
   DEFAULT_PREFERENCES,
   LEGACY_PREFERENCES_KEY,
   PREFERENCES_KEY,
+  parseLayoutPreferences,
   parsePreferences,
 } from '../packages/core/src/preferences';
 import { createPreferencesStore } from '../packages/core/src/preferences-storage';
@@ -121,6 +122,9 @@ test('v1 migration copies all custom collections and preferences without rewriti
       navigationWidth: 'standard',
       searchWidth: 'standard',
       aiSize: 'medium',
+      cardRadius: 10,
+      navigationSide: 'left',
+      mirrorRightLayout: false,
     },
   });
   expect(
@@ -137,6 +141,30 @@ test('v1 migration copies all custom collections and preferences without rewriti
   });
   expect(storage.writes.map((write) => write.key)).toEqual([PREFERENCES_KEY]);
   expect(store.getSnapshot()).toBe(snapshot);
+});
+
+test('layout preferences preserve unknown fields and normalize invalid radius, side and mirror values', () => {
+  for (const cardRadius of [-1, 17, 10.5, '10', null, NaN])
+    expect(
+      parseLayoutPreferences({
+        cardRadius,
+        navigationSide: 'center',
+        mirrorRightLayout: 'true',
+        future: { enabled: true },
+      }),
+    ).toEqual({ ...DEFAULT_PREFERENCES.layout, future: { enabled: true } });
+  for (const cardRadius of [0, 16])
+    expect(
+      parseLayoutPreferences({
+        cardRadius,
+        navigationSide: 'right',
+        mirrorRightLayout: true,
+      }),
+    ).toMatchObject({
+      cardRadius,
+      navigationSide: 'right',
+      mirrorRightLayout: true,
+    });
 });
 
 test('repeated startup and stale v1 writes never migrate again or overwrite edited v2', () => {

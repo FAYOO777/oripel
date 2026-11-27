@@ -46,6 +46,7 @@ import { BookmarkStatus } from './bookmark-status';
 import { bookmarkRoots } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
+import type { NavigationSide } from '@oripel/core/preferences';
 import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
@@ -482,11 +483,13 @@ export function NavigationIslandPreview({
   onCategory,
   onBookmarkFolder,
   activeArea,
+  mirrored = false,
 }: {
   category: string;
   onCategory: (id: string) => void;
   onBookmarkFolder?: (id: string) => void;
   activeArea: ManagementArea;
+  mirrored?: boolean;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -518,7 +521,7 @@ export function NavigationIslandPreview({
           onManageSites={() => {}}
           viewing={category}
           onViewing={onCategory}
-          footer={<NavigationModeSwitch mode="home" />}
+          footer={<NavigationModeSwitch mode="home" mirrored={mirrored} />}
         />
       </div>
       <div className="management-preview-description">
@@ -542,6 +545,7 @@ export function NavigationIslandPreview({
 
 export function ResourceLayout({
   navigationRef,
+  side,
   children,
   footer,
   settings,
@@ -552,6 +556,7 @@ export function ResourceLayout({
   onManageSites,
 }: {
   navigationRef: Ref<HTMLDivElement>;
+  side: NavigationSide;
   children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
@@ -588,6 +593,7 @@ export function ResourceLayout({
         </a>
       </Button>
       <Sidebar
+        side={side}
         variant="floating"
         role="complementary"
         aria-label="资源侧边栏"

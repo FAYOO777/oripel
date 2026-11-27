@@ -320,6 +320,7 @@ export function SettingsContent({
   active,
   visible,
   preferences,
+  mirrored,
   previewCategory,
   onBackgroundChange,
   wallpaperUrl,
@@ -337,6 +338,7 @@ export function SettingsContent({
   active: boolean;
   visible: boolean;
   preferences: Preferences;
+  mirrored: boolean;
   previewCategory: string;
   onBackgroundChange: (background: BackgroundUpdate) => void;
   wallpaperUrl: string;
@@ -380,7 +382,12 @@ export function SettingsContent({
   }
   const activePreviewMode = page === 'appearance' ? previewMode : 'home';
   const handleLayoutChange = (patch: Partial<LayoutPreferences>) => {
-    setPreviewMode(Object.hasOwn(patch, 'aiSize') ? 'ai' : 'home');
+    if (patch.aiSize !== undefined) setPreviewMode('ai');
+    else if (
+      patch.searchWidth !== undefined ||
+      patch.navigationWidth !== undefined
+    )
+      setPreviewMode('home');
     onLayoutChange(patch);
   };
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
@@ -665,6 +672,7 @@ export function SettingsContent({
         {managementVisited && (
           <NavigationIslandPreview
             category={managementCategory}
+            mirrored={mirrored}
             onCategory={(id) => {
               setManagementCategory(id);
               if (content.displayed === 'sites') setManagementTab('websites');

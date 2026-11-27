@@ -378,6 +378,9 @@ test('Stage 3 compileDraft supports combined settings with single site, multi-st
       navigationWidth: 'standard',
       searchWidth: 'standard',
       aiSize: 'medium',
+      cardRadius: 10,
+      navigationSide: 'left',
+      mirrorRightLayout: false,
       extraFlag: 1,
     });
     assert.equal(parseLayoutPreferences({ aiSize: 'large' }).aiSize, 'large');

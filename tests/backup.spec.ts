@@ -47,14 +47,26 @@ async function fixture(page: Page) {
       canvas.toBlob((blob) => resolve(blob!), 'image/png'),
     );
     const thumb = png;
+    const firstEngines = ['bing', 'duckduckgo', 'google'];
     const p = {
       ...DEFAULT_PREFERENCES,
       schemaVersion: 2,
       onlineSuggestions: false,
       engine: 'bing',
       enabledEngineIds: ['bing', 'google'],
-      engineOrder: ['bing', 'duckduckgo', 'google'],
+      engineOrder: [
+        ...firstEngines,
+        ...DEFAULT_PREFERENCES.engineOrder.filter(
+          (id: string) => !firstEngines.includes(id),
+        ),
+      ],
       searchOpenMode: 'new-tab',
+      layout: {
+        ...DEFAULT_PREFERENCES.layout,
+        cardRadius: 16,
+        navigationSide: 'right',
+        mirrorRightLayout: true,
+      },
       futureFeature: { intact: true },
       backgroundSettings: {
         mode: 'wallpaper',
@@ -282,10 +294,21 @@ test('complete export, deduplication, SHA-256, unknown fields and zero storage w
   expect(verification.p).toMatchObject({
     engine: 'bing',
     enabledEngineIds: ['bing', 'google'],
-    engineOrder: ['bing', 'duckduckgo', 'google'],
     searchOpenMode: 'new-tab',
     onlineSuggestions: false,
+    layout: {
+      cardRadius: 16,
+      navigationSide: 'right',
+      mirrorRightLayout: true,
+    },
   });
+  const firstEngines = ['bing', 'duckduckgo', 'google'];
+  expect(verification.p.engineOrder).toEqual([
+    ...firstEngines,
+    ...DEFAULT_PREFERENCES.engineOrder!.filter(
+      (id) => !firstEngines.includes(id),
+    ),
+  ]);
   expect(verification.p.futureFeature).toEqual({ intact: true });
   expect(verification.p.navigation.catalog.categories[0].order).toBe(-0.5);
   expect(verification.p.navigation.catalog.sites[0].url).toBe(
@@ -390,6 +413,27 @@ test('strict preflight rejects malformed archives, references, IDs, images, hash
     });
     await change('invalidUrl', (_m, p) => {
       p.navigation.catalog.sites[0].url = 'javascript:alert(1)';
+    });
+    for (const radius of [-1, 17, 10.5, '10', null]) {
+      await change(`cardRadius=${JSON.stringify(radius)}`, (_m, p) => {
+        p.layout.cardRadius = radius;
+      });
+    }
+    await change('invalidNavigationSide', (_m, p) => {
+      p.layout.navigationSide = 'center';
+    });
+    await change('invalidLayoutMirror', (_m, p) => {
+      p.layout.mirrorRightLayout = 'true';
+    });
+    await change('oldLayout', (_m, p) => {
+      delete p.layout.cardRadius;
+      delete p.layout.navigationSide;
+      delete p.layout.mirrorRightLayout;
+    });
+    await change('squareLayout', (_m, p) => {
+      p.layout.cardRadius = 0;
+      p.layout.navigationSide = 'left';
+      p.layout.mirrorRightLayout = false;
     });
     await change('wrongHash', (m) => {
       m.documents.settings.sha256 = '0'.repeat(64);
@@ -510,12 +554,21 @@ test('strict preflight rejects malformed archives, references, IDs, images, hash
     );
     return errors;
   }, backup.bytes);
-  for (const [name, result] of Object.entries(results))
-    expect(result, name).not.toBe('ACCEPTED');
+  for (const [name, result] of Object.entries(results)) {
+    if (name === 'oldLayout' || name === 'squareLayout')
+      expect(result, name).toBe('ACCEPTED');
+    else expect(result, name).not.toBe('ACCEPTED');
+  }
   expect(await fingerprint(page)).toEqual(before);
   await writeFile(
     '.output/backup/rejected.json',
-    JSON.stringify(results, null, 2),
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(results).filter(([, result]) => result !== 'ACCEPTED'),
+      ),
+      null,
+      2,
+    ),
   );
 });
 

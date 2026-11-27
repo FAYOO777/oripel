@@ -84,8 +84,16 @@ function StartPageContent({
   const [preferences, updatePreferences] = usePreferences();
   const history = useAiHistory(aiHistory);
   useTabIdentity(preferences.identity);
-  const layout = parseLayoutPreferences(preferences.layout);
-  const previousLayout = useRef(layout);
+  const {
+    navigationWidth,
+    searchWidth,
+    aiSize,
+    cardRadius,
+    navigationSide,
+    mirrorRightLayout,
+  } = parseLayoutPreferences(preferences.layout);
+  const mirrored = navigationSide === 'right' && mirrorRightLayout;
+  const previousLayout = useRef({ navigationWidth, searchWidth, aiSize });
   useLayoutEffect(() => {
     // Root scope also reaches the settings destination portal and the read-only
     // preview. Widths themselves remain defined only in the existing CSS tokens.
@@ -93,20 +101,27 @@ function StartPageContent({
     // Opt in only after an actual preference change. Restoring a saved preset
     // on first mount must not animate from the stylesheet's standard default.
     if (
-      previousLayout.current.navigationWidth !== layout.navigationWidth ||
-      previousLayout.current.searchWidth !== layout.searchWidth ||
-      previousLayout.current.aiSize !== layout.aiSize
+      previousLayout.current.navigationWidth !== navigationWidth ||
+      previousLayout.current.searchWidth !== searchWidth ||
+      previousLayout.current.aiSize !== aiSize
     )
       root.setAttribute('data-layout-motion', '');
-    root.dataset.navigationWidth = layout.navigationWidth;
-    root.dataset.searchWidth = layout.searchWidth;
-    root.dataset.aiSize = layout.aiSize;
-    previousLayout.current = {
-      navigationWidth: layout.navigationWidth,
-      searchWidth: layout.searchWidth,
-      aiSize: layout.aiSize,
-    };
-  }, [layout.navigationWidth, layout.searchWidth, layout.aiSize]);
+    root.dataset.navigationWidth = navigationWidth;
+    root.dataset.searchWidth = searchWidth;
+    root.dataset.aiSize = aiSize;
+    root.dataset.navigationSide = navigationSide;
+    if (mirrored) root.dataset.mirrorRight = 'true';
+    else delete root.dataset.mirrorRight;
+    root.style.setProperty('--radius', `${cardRadius}px`);
+    previousLayout.current = { navigationWidth, searchWidth, aiSize };
+  }, [
+    navigationWidth,
+    searchWidth,
+    aiSize,
+    cardRadius,
+    navigationSide,
+    mirrored,
+  ]);
   useLayoutEffect(
     () => () => {
       const root = document.documentElement;
@@ -114,6 +129,9 @@ function StartPageContent({
       delete root.dataset.searchWidth;
       delete root.dataset.aiSize;
       delete root.dataset.layoutMotion;
+      delete root.dataset.navigationSide;
+      delete root.dataset.mirrorRight;
+      root.style.removeProperty('--radius');
     },
     [],
   );
@@ -363,13 +381,20 @@ function StartPageContent({
       )}
       <ResourceLayout
         navigationRef={bindNavigation}
+        side={navigationSide}
         settings={settings}
         aiActive={mode === 'ai'}
         busy={busy}
         settingsPage={page}
         onSettingsPage={setPage}
         onManageSites={() => requestMode('settings', 'sites')}
-        footer={<NavigationModeSwitch mode={mode} onModeChange={requestMode} />}
+        footer={
+          <NavigationModeSwitch
+            mode={mode}
+            mirrored={mirrored}
+            onModeChange={requestMode}
+          />
+        }
       >
         {(viewing) => (
           <main
@@ -382,7 +407,11 @@ function StartPageContent({
             <div
               aria-hidden={mode !== 'home' || undefined}
               inert={mode !== 'home'}
-              className={`absolute left-4 top-[max(1rem,env(safe-area-inset-top))] md:hidden ${mode !== 'home' ? 'invisible' : ''}`}
+              className={cn(
+                'absolute top-[max(1rem,env(safe-area-inset-top))] md:hidden',
+                navigationSide === 'right' ? 'right-4' : 'left-4',
+                mode !== 'home' && 'invisible',
+              )}
             >
               <SidebarTrigger
                 aria-label="打开资源导航"
@@ -420,6 +449,7 @@ function StartPageContent({
               </HomeGreeting>
               <PrimaryIsland
                 mode={mode}
+                navigationSide={navigationSide}
                 busy={busy}
                 onSettled={settled}
                 onPlay={play}
@@ -467,6 +497,7 @@ function StartPageContent({
                       active={settings && !busy}
                       visible={settings}
                       preferences={preferences}
+                      mirrored={mirrored}
                       previewCategory={viewing}
                       wallpaperUrl={wallpaper.url}
                       backgroundScene={backgroundScene}

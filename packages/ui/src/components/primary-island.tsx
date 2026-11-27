@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import type { NavigationSide } from '@oripel/core/preferences';
 import { animate } from 'motion/mini';
 import { motionCurve, motionTiming } from '../lib/motion';
 import { createPortal } from 'react-dom';
@@ -9,6 +10,7 @@ export type IslandMode = 'home' | 'settings' | 'ai';
 // A single persistent shell avoids remounting the IME input or scaling its text.
 export function PrimaryIsland({
   mode,
+  navigationSide,
   busy,
   onSettled,
   onPlay,
@@ -17,6 +19,7 @@ export function PrimaryIsland({
   ai,
 }: {
   mode: IslandMode;
+  navigationSide: NavigationSide;
   busy: boolean;
   onSettled: (mode: IslandMode) => void;
   onPlay: (mode: IslandMode) => void;
@@ -33,6 +36,7 @@ export function PrimaryIsland({
   const playbackFrame = useRef<number | null>(null);
   const sequence = useRef(0);
   const previous = useRef(mode);
+  const previousSide = useRef(navigationSide);
   const reduce = useReducedMotion();
 
   useLayoutEffect(() => {
@@ -155,13 +159,22 @@ export function PrimaryIsland({
         playbackFrame.current = requestAnimationFrame(start);
       }
     }
-    if (
-      previous.current !== mode ||
-      animation.current ||
-      playbackFrame.current !== null
-    )
-      move();
-    previous.current = mode;
+    let disposed = false;
+    const updateTarget = () => {
+      if (disposed) return;
+      if (
+        previous.current !== mode ||
+        animation.current ||
+        playbackFrame.current !== null
+      )
+        move();
+      previous.current = mode;
+      previousSide.current = navigationSide;
+    };
+    // A side change can move the destination without notifying ResizeObserver.
+    // Let StartPage apply the new root insets before remeasuring an active morph.
+    if (previousSide.current !== navigationSide) queueMicrotask(updateTarget);
+    else updateTarget();
     const resized = () => {
       if (
         expanded &&
@@ -214,10 +227,11 @@ export function PrimaryIsland({
     observer.observe(anchor);
     window.addEventListener('resize', resized);
     return () => {
+      disposed = true;
       observer.disconnect();
       window.removeEventListener('resize', resized);
     };
-  }, [mode, expanded, reduce, onSettled, onPlay]);
+  }, [mode, expanded, navigationSide, reduce, onSettled, onPlay]);
   useLayoutEffect(() => {
     // Keep the height until React commits the latest settled home state too;
     // removing it in the animation promise briefly leaves a morphing layer at 0px.

@@ -1,9 +1,16 @@
+import { useId } from 'react';
 import {
+  CARD_RADIUS_MAX,
+  CARD_RADIUS_MIN,
+  DEFAULT_CARD_RADIUS,
   parseLayoutPreferences,
   type AiIslandSize,
   type LayoutPreferences,
   type WidthPreset,
 } from '@oripel/core/preferences';
+import { Button } from './button';
+import { Slider } from './slider';
+import { Switch } from './switch';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
 const PRESETS: { id: WidthPreset; label: string }[] = [
@@ -20,7 +27,7 @@ const GROUPS = [
   {
     key: 'navigationWidth',
     title: '导航岛宽度',
-    description: '调整首页左侧导航区域的宽度。',
+    description: '调整首页导航区域的宽度。',
   },
   {
     key: 'searchWidth',
@@ -37,6 +44,8 @@ export function LayoutPicker({
   onChange: (patch: Partial<LayoutPreferences>) => void;
 }) {
   const value = parseLayoutPreferences(layout);
+  const mirrorId = useId();
+  const mirrorDescriptionId = `${mirrorId}-description`;
   return (
     <section aria-label="布局">
       <div className="settings-section-head">
@@ -99,6 +108,79 @@ export function LayoutPicker({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        </section>
+        <section aria-label="卡片圆角" className="settings-group-row space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="type-label">卡片圆角</h3>
+            <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+              {value.cardRadius}px
+            </span>
+            {value.cardRadius !== DEFAULT_CARD_RADIUS && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={() => onChange({ cardRadius: DEFAULT_CARD_RADIUS })}
+              >
+                恢复默认
+              </Button>
+            )}
+          </div>
+          <Slider
+            thumbLabel="卡片圆角"
+            min={CARD_RADIUS_MIN}
+            max={CARD_RADIUS_MAX}
+            step={1}
+            value={[value.cardRadius]}
+            className="min-h-6"
+            onValueChange={([cardRadius]) => {
+              if (cardRadius !== undefined) onChange({ cardRadius });
+            }}
+          />
+        </section>
+        <section
+          aria-label="导航岛位置"
+          className="settings-group-row space-y-3"
+        >
+          <h3 className="type-label">导航岛位置</h3>
+          <ToggleGroup
+            type="single"
+            spacing={0}
+            value={value.navigationSide}
+            onValueChange={(navigationSide) => {
+              if (navigationSide === 'left' || navigationSide === 'right')
+                onChange({ navigationSide });
+            }}
+            aria-label="导航岛位置"
+            className="appearance-segments"
+          >
+            <ToggleGroupItem value="left">左侧</ToggleGroupItem>
+            <ToggleGroupItem value="right">右侧</ToggleGroupItem>
+          </ToggleGroup>
+          {value.navigationSide === 'right' && (
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <label htmlFor={mirrorId} className="type-label">
+                  同步镜像底部按钮与设置预览
+                </label>
+                <p
+                  id={mirrorDescriptionId}
+                  className="type-meta text-muted-foreground"
+                >
+                  开启后，宽屏设置页改为左预览、右编辑，底部模式按钮顺序同步镜像。
+                </p>
+              </div>
+              <Switch
+                id={mirrorId}
+                aria-describedby={mirrorDescriptionId}
+                checked={value.mirrorRightLayout}
+                onCheckedChange={(mirrorRightLayout) =>
+                  onChange({ mirrorRightLayout })
+                }
+              />
+            </div>
+          )}
         </section>
       </div>
     </section>

@@ -19,10 +19,18 @@ export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
 export type WidthPreset = 'compact' | 'standard' | 'spacious';
 export type AiIslandSize = 'medium' | 'large' | 'max';
+export type NavigationSide = 'left' | 'right';
+export const CARD_RADIUS_MIN = 0;
+export const CARD_RADIUS_MAX = 16;
+export const DEFAULT_CARD_RADIUS = 10;
+
 export interface LayoutPreferences {
   navigationWidth: WidthPreset;
   searchWidth: WidthPreset;
   aiSize: AiIslandSize;
+  cardRadius: number;
+  navigationSide: NavigationSide;
+  mirrorRightLayout: boolean;
 }
 
 export function parseLayoutPreferences(value: unknown): LayoutPreferences {
@@ -34,11 +42,21 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
     value === 'compact' || value === 'spacious' ? value : 'standard';
   const aiSize = (value: unknown): AiIslandSize =>
     value === 'large' || value === 'max' ? value : 'medium';
+  const radius = record.cardRadius;
   return {
     ...record,
     navigationWidth: preset(record.navigationWidth),
     searchWidth: preset(record.searchWidth),
     aiSize: aiSize(record.aiSize),
+    cardRadius:
+      typeof radius === 'number' &&
+      Number.isInteger(radius) &&
+      radius >= CARD_RADIUS_MIN &&
+      radius <= CARD_RADIUS_MAX
+        ? radius
+        : DEFAULT_CARD_RADIUS,
+    navigationSide: record.navigationSide === 'right' ? 'right' : 'left',
+    mirrorRightLayout: record.mirrorRightLayout === true,
   };
 }
 

@@ -45,6 +45,11 @@
   inherits: true;
   initial-value: 540px;
 }
+@property --ai-edge-inset {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 
 /* A numeric weight keeps theme colors live throughout a content handoff. */
 @property --preview-bookmarks-weight {
@@ -92,10 +97,12 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-canvas-foreground: var(--canvas-foreground);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-xs: max(0px, calc(var(--radius) - 8px));
+  --radius-sm: max(0px, calc(var(--radius) - 4px));
+  --radius-md: max(0px, calc(var(--radius) - 2px));
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + min(4px, var(--radius)));
+  --radius-2xl: calc(var(--radius) + min(6px, var(--radius)));
 }
 
 /* Typography v1: complete roles, shared by controls, pages and Portals. */
@@ -178,7 +185,8 @@
   --motion-popup: 350ms;
   --motion-theme: 240ms;
   --motion-blur: 2px;
-  --radius: 0.625rem;
+  --radius: 10px;
+  --radius-card: calc(var(--radius) + min(2px, var(--radius)));
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -982,6 +990,21 @@
 .resource-layout [data-slot='sidebar-inner'] {
   box-shadow: var(--island-shadow);
 }
+.resource-layout > [data-slot='sidebar'][data-side='right'] {
+  order: 1;
+}
+
+/* Destination probes and settled islands share the same canvas insets. */
+@media (min-width: 768px) {
+  :root {
+    --canvas-left: var(--navigation-width);
+    --canvas-right: 0px;
+  }
+  :root[data-navigation-side='right'] {
+    --canvas-left: 0px;
+    --canvas-right: var(--navigation-width);
+  }
+}
 
 .brand-wordmark {
   display: block;
@@ -1433,10 +1456,8 @@
 .settings-destination,
 .primary-island[data-settings-settled] {
   position: fixed;
-  top: 8px;
-  bottom: 8px;
-  left: var(--navigation-width);
-  right: 8px;
+  inset: 8px max(8px, var(--canvas-right, 0px)) 8px
+    max(8px, var(--canvas-left, 0px));
 }
 .primary-island[data-settings-settled] {
   width: auto;
@@ -1511,14 +1532,14 @@
 }
 .settings-management-controls > *,
 .settings-personalization-controls > * {
-  grid-column: 1;
+  grid-column: var(--settings-controls-column, 1);
 }
 .settings-shared-preview {
   grid-area: 2 / 1;
   pointer-events: none;
 }
 .settings-shared-preview > :is(.settings-preview, .management-preview) {
-  grid-column: 2;
+  grid-column: var(--settings-preview-column, 2);
   pointer-events: auto;
 }
 .settings-shared-preview[data-visible='false'] {
@@ -1639,7 +1660,7 @@
   padding: 0;
   list-style: none;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: color-mix(in oklab, var(--foreground) 1.5%, transparent);
 }
@@ -2041,7 +2062,7 @@
 .home-preview-frame {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: transparent;
   background-clip: padding-box;
   box-shadow:
@@ -2086,6 +2107,13 @@
 .home-preview-main {
   position: absolute;
   inset: 0 0 0 var(--navigation-width);
+}
+.home-preview-canvas[data-navigation-side='right'] .home-preview-navigation {
+  left: auto;
+  right: 8px;
+}
+.home-preview-canvas[data-navigation-side='right'] .home-preview-main {
+  inset: 0 var(--navigation-width) 0 0;
 }
 .home-preview-main .search-greeting {
   transition: opacity var(--motion-greeting) var(--motion-ease) 0s;
@@ -2257,16 +2285,20 @@
 @media (min-width: 1280px) {
   .settings-content {
     --settings-inline-inset: 32px;
-    --settings-columns: min(52%, clamp(30rem, 44%, 38rem)) minmax(0, 1fr);
   }
   /* Content panels and their retained preview layer consume identical tracks. */
   .settings-appearance {
+    --settings-controls-track: min(52%, clamp(30rem, 44%, 38rem));
+    --settings-preview-track: minmax(0, 1fr);
+    --settings-columns: var(--settings-controls-track)
+      var(--settings-preview-track);
     width: 100%;
     max-width: var(--settings-layout-max, none);
   }
   .settings-management-controls,
   .settings-management-preview {
-    --settings-columns: minmax(0, 1fr) min(40%, 24rem);
+    --settings-controls-track: minmax(0, 1fr);
+    --settings-preview-track: min(40%, 24rem);
     --settings-layout-max: 78rem;
   }
   .settings-page-header,
@@ -2290,6 +2322,16 @@
   }
   .settings-management-preview {
     margin-bottom: var(--management-notice-height);
+  }
+  :root[data-mirror-right='true'] .settings-appearance {
+    --settings-columns: var(--settings-preview-track)
+      var(--settings-controls-track);
+    --settings-controls-column: 2;
+    --settings-preview-column: 1;
+    justify-self: end;
+  }
+  :root[data-mirror-right='true'] :is(.settings-preview, .management-preview) {
+    padding-inline: var(--settings-inline-inset) 0;
   }
 }
 @media (max-width: 1279px) {
@@ -2326,9 +2368,9 @@
   }
 }
 @media (max-width: 767px) {
-  .settings-destination,
-  .primary-island[data-settings-settled] {
-    left: 8px;
+  :root[data-navigation-side='right'] .home-save-notice {
+    right: auto;
+    left: 16px;
   }
   .settings-page-header {
     --settings-header-padding: 18px;
@@ -2874,7 +2916,7 @@ html[data-theme-reveal]::view-transition-new(root) {
 /* Unified grouped container & row grammar for settings pages. */
 .settings-group {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: color-mix(in oklab, var(--foreground) 1.5%, transparent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%);
   overflow: hidden;
@@ -2923,8 +2965,8 @@ html[data-theme-reveal]::view-transition-new(root) {
   position: fixed;
   top: 0;
   bottom: 0;
-  left: var(--navigation-width);
-  right: 0;
+  left: max(var(--canvas-left, 0px), var(--ai-edge-inset, 0px));
+  right: max(var(--canvas-right, 0px), var(--ai-edge-inset, 0px));
   width: min(68rem, calc(100vw - var(--navigation-width) - 2rem));
   height: min(48rem, 85dvh, calc(100dvh - 2rem));
   margin: auto;
@@ -2936,7 +2978,7 @@ html[data-theme-reveal]::view-transition-new(root) {
 }
 :root[data-ai-size='max'] .ai-destination,
 :root[data-ai-size='max'] .primary-island[data-ai-settled] {
-  right: 8px;
+  --ai-edge-inset: 8px;
   width: calc(100vw - var(--navigation-width) - 8px);
   height: calc(100dvh - 16px);
 }
@@ -2947,7 +2989,7 @@ html[data-theme-reveal]::view-transition-new(root) {
     box-shadow var(--motion-island) var(--motion-ease),
     width var(--motion-island) var(--motion-ease),
     height var(--motion-island) var(--motion-ease),
-    right var(--motion-island) var(--motion-ease),
+    --ai-edge-inset var(--motion-island) var(--motion-ease),
     top var(--motion-island) var(--motion-ease);
 }
 .ai-destination {
@@ -2999,21 +3041,12 @@ html[data-theme-reveal]::view-transition-new(root) {
 @media (max-width: 767px) {
   .ai-destination,
   .primary-island[data-ai-settled] {
-    left: 0;
-    right: 0;
     width: calc(100vw - 2rem);
   }
   :root[data-ai-size='max'] .ai-destination,
   :root[data-ai-size='max'] .primary-island[data-ai-settled] {
-    left: 8px;
-    right: 8px;
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px);
-  }
-  :root[data-layout-motion]
-    .primary-island[data-ai-settled]:not([data-playing='true']) {
-    transition-property:
-      border-radius, box-shadow, width, height, left, right, top;
   }
 }
 @media (prefers-reduced-motion: reduce) {
