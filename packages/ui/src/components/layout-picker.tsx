@@ -139,10 +139,7 @@ export function LayoutPicker({
             }}
           />
         </section>
-        <section
-          aria-label="导航岛位置"
-          className="settings-group-row space-y-3"
-        >
+        <section aria-label="导航岛位置" className="settings-group-row">
           <h3 className="type-label">导航岛位置</h3>
           <ToggleGroup
             type="single"
@@ -153,34 +150,41 @@ export function LayoutPicker({
                 onChange({ navigationSide });
             }}
             aria-label="导航岛位置"
-            className="appearance-segments"
+            className="appearance-segments mt-3"
           >
             <ToggleGroupItem value="left">左侧</ToggleGroupItem>
             <ToggleGroupItem value="right">右侧</ToggleGroupItem>
           </ToggleGroup>
-          {value.navigationSide === 'right' && (
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-0.5">
-                <label htmlFor={mirrorId} className="type-label">
-                  同步镜像底部按钮与设置预览
-                </label>
-                <p
-                  id={mirrorDescriptionId}
-                  className="type-meta text-muted-foreground"
-                >
-                  开启后，宽屏设置页改为左预览、右编辑，底部模式按钮顺序同步镜像。
-                </p>
+          <div
+            className="layout-mirror-reveal"
+            data-open={value.navigationSide === 'right'}
+            aria-hidden={value.navigationSide !== 'right' || undefined}
+            inert={value.navigationSide !== 'right'}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="flex items-start justify-between gap-3 pt-3">
+                <div className="min-w-0 space-y-0.5">
+                  <label htmlFor={mirrorId} className="type-label">
+                    同步镜像底部按钮与设置预览
+                  </label>
+                  <p
+                    id={mirrorDescriptionId}
+                    className="type-meta text-muted-foreground"
+                  >
+                    开启后，宽屏设置页改为左预览、右编辑，底部模式按钮顺序同步镜像。
+                  </p>
+                </div>
+                <Switch
+                  id={mirrorId}
+                  aria-describedby={mirrorDescriptionId}
+                  checked={value.mirrorRightLayout}
+                  onCheckedChange={(mirrorRightLayout) =>
+                    onChange({ mirrorRightLayout })
+                  }
+                />
               </div>
-              <Switch
-                id={mirrorId}
-                aria-describedby={mirrorDescriptionId}
-                checked={value.mirrorRightLayout}
-                onCheckedChange={(mirrorRightLayout) =>
-                  onChange({ mirrorRightLayout })
-                }
-              />
             </div>
-          )}
+          </div>
         </section>
       </div>
     </section>

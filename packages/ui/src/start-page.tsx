@@ -44,6 +44,13 @@ import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
 import { useDailyGreeting } from './lib/use-daily-greeting';
+import { useReducedMotion } from './lib/category-motion';
+import {
+  cancelFlip,
+  playHorizontalFlip,
+  prepareHorizontalFlip,
+  recordFlipPositions,
+} from './lib/motion';
 
 // An invisible line-keeping character: with the greeting switched off the
 // greeting slot still reserves its line height, so the search island never
@@ -93,11 +100,27 @@ function StartPageContent({
     mirrorRightLayout,
   } = parseLayoutPreferences(preferences.layout);
   const mirrored = navigationSide === 'right' && mirrorRightLayout;
+  const reduce = useReducedMotion();
   const previousLayout = useRef({ navigationWidth, searchWidth, aiSize });
+  const previousNavigationSide = useRef(navigationSide);
   useLayoutEffect(() => {
     // Root scope also reaches the settings destination portal and the read-only
     // preview. Widths themselves remain defined only in the existing CSS tokens.
     const root = document.documentElement;
+    const settledIsland = document.querySelector<HTMLElement>(
+      '.primary-island[data-settings-settled]',
+    );
+    const homeMain = document.querySelector<HTMLElement>(
+      ".primary-island[data-expanded='false']:not([data-morphing='true'])",
+    )
+      ? document.getElementById('search-canvas')
+      : null;
+    const flipTargets = [
+      document.querySelector<HTMLElement>("[data-slot='sidebar-container']"),
+      settledIsland ?? homeMain,
+    ];
+    const sideChanged = previousNavigationSide.current !== navigationSide;
+    const snapshots = sideChanged ? prepareHorizontalFlip(flipTargets) : [];
     // Opt in only after an actual preference change. Restoring a saved preset
     // on first mount must not animate from the stylesheet's standard default.
     if (
@@ -114,6 +137,15 @@ function StartPageContent({
     else delete root.dataset.mirrorRight;
     root.style.setProperty('--radius', `${cardRadius}px`);
     previousLayout.current = { navigationWidth, searchWidth, aiSize };
+    previousNavigationSide.current = navigationSide;
+    if (sideChanged) {
+      playHorizontalFlip(snapshots, 'island', reduce);
+    } else {
+      if (reduce) {
+        for (const el of flipTargets) cancelFlip(el);
+      }
+      recordFlipPositions(flipTargets);
+    }
   }, [
     navigationWidth,
     searchWidth,
@@ -121,7 +153,26 @@ function StartPageContent({
     cardRadius,
     navigationSide,
     mirrored,
+    reduce,
   ]);
+  useLayoutEffect(() => {
+    const onResize = () => {
+      const settledIsland = document.querySelector<HTMLElement>(
+        '.primary-island[data-settings-settled]',
+      );
+      const homeMain = document.querySelector<HTMLElement>(
+        ".primary-island[data-expanded='false']:not([data-morphing='true'])",
+      )
+        ? document.getElementById('search-canvas')
+        : null;
+      recordFlipPositions([
+        document.querySelector<HTMLElement>("[data-slot='sidebar-container']"),
+        settledIsland ?? homeMain,
+      ]);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   useLayoutEffect(
     () => () => {
       const root = document.documentElement;
@@ -340,6 +391,21 @@ function StartPageContent({
   const settled = useCallback((view: IslandMode) => {
     if (modeRef.current === view) setBusy(false);
   }, []);
+  useLayoutEffect(() => {
+    if (busy) return;
+    const settledIsland = document.querySelector<HTMLElement>(
+      '.primary-island[data-settings-settled]',
+    );
+    const homeMain = document.querySelector<HTMLElement>(
+      ".primary-island[data-expanded='false']:not([data-morphing='true'])",
+    )
+      ? document.getElementById('search-canvas')
+      : null;
+    recordFlipPositions([
+      document.querySelector<HTMLElement>("[data-slot='sidebar-container']"),
+      settledIsland ?? homeMain,
+    ]);
+  }, [mode, busy]);
   useEffect(() => {
     if (busy) return;
     if (mode === 'ai') ai.current?.focusInitial();
@@ -392,6 +458,7 @@ function StartPageContent({
           <NavigationModeSwitch
             mode={mode}
             mirrored={mirrored}
+            navigationSide={navigationSide}
             onModeChange={requestMode}
           />
         }

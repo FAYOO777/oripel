@@ -10,6 +10,8 @@ export function useSlidingIndicator(
   options: {
     scaled?: boolean;
     drag?: RefObject<{ started: boolean } | null>;
+    forceMove?: RefObject<boolean>;
+    skipObserver?: RefObject<boolean>;
   } = {},
 ) {
   const pill = useRef<HTMLSpanElement>(null);
@@ -17,7 +19,7 @@ export function useSlidingIndicator(
   const target = useRef<readonly [number, number, number, number] | null>(null);
   const previous = useRef(value);
   const reduce = useReducedMotion();
-  const { scaled, drag } = options;
+  const { scaled, drag, forceMove, skipObserver } = options;
   const align = useCallback(
     (move = false) => {
       const node = container.current;
@@ -78,11 +80,16 @@ export function useSlidingIndicator(
   );
 
   useLayoutEffect(() => {
-    align(previous.current !== value && !drag?.current?.started);
+    align(
+      (previous.current !== value || Boolean(forceMove?.current)) &&
+        !drag?.current?.started,
+    );
     previous.current = value;
     const node = container.current;
     if (!node) return;
-    const observer = new ResizeObserver(() => align());
+    const observer = new ResizeObserver(() => {
+      if (!skipObserver?.current) align();
+    });
     observer.observe(node);
     for (const item of node.querySelectorAll(items)) observer.observe(item);
     return () => observer.disconnect();

@@ -1086,6 +1086,20 @@
   grid-template-rows: 1fr;
 }
 
+.layout-mirror-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--motion-greeting) var(--motion-ease),
+    opacity var(--motion-greeting) var(--motion-ease);
+}
+
+.layout-mirror-reveal[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
 .bookmark-chevron {
   transition: transform var(--bookmark-duration) var(--bookmark-ease);
 }
@@ -1096,6 +1110,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bookmark-reveal,
+  .layout-mirror-reveal,
   .bookmark-chevron {
     transition: none;
   }

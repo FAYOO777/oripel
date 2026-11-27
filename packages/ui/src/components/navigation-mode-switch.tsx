@@ -1,6 +1,15 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import type { NavigationSide } from '@oripel/core/preferences';
 import { BotMessageSquare, Search, Settings2 } from 'lucide-react';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
+import { useReducedMotion } from '../lib/category-motion';
+import {
+  cancelFlip,
+  playHorizontalFlip,
+  prepareHorizontalFlip,
+  recordFlipPositions,
+  type FlipSnapshot,
+} from '../lib/motion';
 import type { IslandMode } from './primary-island';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 
@@ -15,20 +24,85 @@ const mirroredModes = [...modes].reverse();
 export function NavigationModeSwitch({
   mode,
   mirrored = false,
+  navigationSide,
   onModeChange,
 }: {
   mode: IslandMode;
   mirrored?: boolean;
+  navigationSide?: NavigationSide;
   onModeChange?: (mode: IslandMode) => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
+  const reduce = useReducedMotion();
+  const previous = useRef({ mirrored, navigationSide });
+  const pendingFlip = useRef<FlipSnapshot[]>([]);
+  const forceMove = useRef(false);
+  const flipping = useRef(false);
+  const flipGeneration = useRef(0);
+  useLayoutEffect(() => {
+    const items =
+      list.current?.querySelectorAll<HTMLElement>('[data-navigation-mode]') ??
+      [];
+    if (
+      previous.current.mirrored !== mirrored &&
+      previous.current.navigationSide === 'right' &&
+      navigationSide === 'right'
+    ) {
+      pendingFlip.current = prepareHorizontalFlip(items);
+      forceMove.current = true;
+    } else if (reduce) {
+      for (const item of items) cancelFlip(item);
+    }
+  });
   const { pill } = useSlidingIndicator(
     list,
     mode,
     '[data-sidebar=menu-button]',
     '[data-sidebar=menu-button][data-active=true]',
-    { scaled: !onModeChange },
+    {
+      scaled: !onModeChange,
+      forceMove,
+      skipObserver: flipping,
+    },
   );
+  useLayoutEffect(() => {
+    forceMove.current = false;
+    previous.current = { mirrored, navigationSide };
+    const items =
+      list.current?.querySelectorAll<HTMLElement>('[data-navigation-mode]') ??
+      [];
+    if (pendingFlip.current.length > 0) {
+      const snapshots = pendingFlip.current;
+      pendingFlip.current = [];
+      const generation = ++flipGeneration.current;
+      flipping.current = !reduce;
+      playHorizontalFlip(snapshots, 'content', reduce, () => {
+        if (flipGeneration.current === generation) flipping.current = false;
+      });
+    } else {
+      if (reduce) flipping.current = false;
+      recordFlipPositions(items);
+    }
+  }, [mirrored, navigationSide, reduce]);
+  useLayoutEffect(() => {
+    const node = list.current;
+    const onResize = () => {
+      if (!node) return;
+      recordFlipPositions(
+        node.querySelectorAll<HTMLElement>('[data-navigation-mode]'),
+      );
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      flipGeneration.current += 1;
+      flipping.current = false;
+      for (const item of node?.querySelectorAll<HTMLElement>(
+        '[data-navigation-mode]',
+      ) ?? [])
+        cancelFlip(item);
+    };
+  }, []);
   return (
     <SidebarMenu
       ref={list}

@@ -359,15 +359,17 @@ test('right layout mirrors destinations and optionally mirrors both preview fami
   await expect(root).toHaveAttribute('data-navigation-side', 'right');
   await expect(mirror).toBeVisible();
   await expect(mirror).not.toBeChecked();
-  expect((await position(sidebar)).right).toBe(1432);
-  expect((await position(canvas)).left).toBe(0);
-  expect((await position(canvas)).right).toBe(1168);
-  expect(await position(shell)).toEqual(await position(settingsAnchor));
-  expect((await position(shell)).right).toBe(1168);
-  expect((await position(homePreview)).left).toBeGreaterThan(
-    (await position(previewCanvas)).right,
-  );
-  await expectColumns(homePreviewLayer, false);
+  await expect(async () => {
+    expect((await position(sidebar)).right).toBe(1432);
+    expect((await position(canvas)).left).toBe(0);
+    expect((await position(canvas)).right).toBe(1168);
+    expect(await position(shell)).toEqual(await position(settingsAnchor));
+    expect((await position(shell)).right).toBe(1168);
+    expect((await position(homePreview)).left).toBeGreaterThan(
+      (await position(previewCanvas)).right,
+    );
+    await expectColumns(homePreviewLayer, false);
+  }).toPass();
   await expectModeOrder(footer, normal);
   await expectModeOrder(previewFooter, normal);
 
@@ -375,12 +377,16 @@ test('right layout mirrors destinations and optionally mirrors both preview fami
   await expect(root).toHaveAttribute('data-mirror-right', 'true');
   await expectModeOrder(footer, mirrored);
   await expectModeOrder(previewFooter, mirrored);
-  await expectColumns(homePreviewLayer, true);
+  await expect(async () => {
+    await expectColumns(homePreviewLayer, true);
+  }).toPass();
   await left.click();
   await expect(mirror).toBeHidden();
   await expect(root).not.toHaveAttribute('data-mirror-right', 'true');
   await expectModeOrder(footer, normal);
-  await expectColumns(homePreviewLayer, false);
+  await expect(async () => {
+    await expectColumns(homePreviewLayer, false);
+  }).toPass();
   await right.click();
   await expect(mirror).toBeChecked();
 

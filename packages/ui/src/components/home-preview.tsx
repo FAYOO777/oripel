@@ -1,4 +1,11 @@
 import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
+import { useReducedMotion } from '../lib/category-motion';
+import {
+  cancelFlip,
+  playHorizontalFlip,
+  prepareHorizontalFlip,
+  recordFlipPositions,
+} from '../lib/motion';
 import {
   useEffect,
   useId,
@@ -162,14 +169,44 @@ export function HomePreview({
     const node = frame.current;
     if (!node) return;
     const resize = () => {
-      if (node.clientWidth && canvas.current)
+      if (node.clientWidth && canvas.current) {
         canvas.current.style.transform = `scale(${node.clientWidth / WIDTH})`;
+        recordFlipPositions([
+          canvas.current.querySelector<HTMLElement>('.home-preview-navigation'),
+          canvas.current.querySelector<HTMLElement>('.home-preview-main'),
+          canvas.current.querySelector<HTMLElement>('.home-preview-island'),
+        ]);
+      }
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  const reduce = useReducedMotion();
+  const previousNavigationSide = useRef(layout.navigationSide);
+  useLayoutEffect(() => {
+    const root = canvas.current;
+    if (!root) return;
+    const targets = [
+      root.querySelector<HTMLElement>('.home-preview-navigation'),
+      root.querySelector<HTMLElement>('.home-preview-main'),
+      root.querySelector<HTMLElement>('.home-preview-island'),
+    ];
+    const sideChanged =
+      previousNavigationSide.current !== layout.navigationSide;
+    previousNavigationSide.current = layout.navigationSide;
+    if (sideChanged) {
+      const snapshots = prepareHorizontalFlip(targets);
+      playHorizontalFlip(snapshots, 'island', reduce);
+    } else {
+      if (reduce) {
+        for (const el of targets) cancelFlip(el);
+      }
+      recordFlipPositions(targets);
+    }
+  }, [layout.navigationSide, reduce]);
 
   return (
     <aside
@@ -309,6 +346,7 @@ export function HomePreview({
                         layout.navigationSide === 'right' &&
                         layout.mirrorRightLayout
                       }
+                      navigationSide={layout.navigationSide}
                     />
                   </SidebarFooter>
                 </div>

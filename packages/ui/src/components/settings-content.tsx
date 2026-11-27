@@ -17,7 +17,11 @@ import {
   MessageSquare,
   BotMessageSquare,
 } from 'lucide-react';
-import type { LayoutPreferences, Preferences } from '@oripel/core/preferences';
+import {
+  parseLayoutPreferences,
+  type LayoutPreferences,
+  type Preferences,
+} from '@oripel/core/preferences';
 import type { GreetingSettings } from '@oripel/core/greeting';
 import {
   backgroundSettings,
@@ -34,6 +38,13 @@ import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
+import { useReducedMotion } from '../lib/category-motion';
+import {
+  cancelFlip,
+  playHorizontalFlip,
+  prepareHorizontalFlip,
+  recordFlipPositions,
+} from '../lib/motion';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
 import {
@@ -350,7 +361,66 @@ export function SettingsContent({
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const navigationSide = parseLayoutPreferences(
+    preferences.layout,
+  ).navigationSide;
   const content = useContentSwitch(page);
+  const previousMirror = useRef({ mirrored, navigationSide });
+  useLayoutEffect(() => {
+    const container = ref.current;
+    const mirrorSwitched =
+      previousMirror.current.mirrored !== mirrored &&
+      previousMirror.current.navigationSide === 'right' &&
+      navigationSide === 'right';
+    previousMirror.current = { mirrored, navigationSide };
+    const root = document.documentElement;
+    const targets = container
+      ? [
+          container.querySelector<HTMLElement>(
+            ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
+          ),
+          container.querySelector<HTMLElement>(
+            ".settings-shared-preview[data-visible='true'] > :is(.settings-preview, .management-preview)",
+          ),
+        ]
+      : [];
+    const snapshots = mirrorSwitched ? prepareHorizontalFlip(targets) : [];
+    if (mirrored) root.dataset.mirrorRight = 'true';
+    else delete root.dataset.mirrorRight;
+    if (mirrorSwitched) {
+      playHorizontalFlip(snapshots, 'content', reduce);
+    } else {
+      if (reduce) {
+        for (const el of targets) cancelFlip(el);
+      }
+      recordFlipPositions(targets);
+    }
+  }, [
+    mirrored,
+    navigationSide,
+    page,
+    content.displayed,
+    active,
+    visible,
+    reduce,
+  ]);
+  useLayoutEffect(() => {
+    const container = ref.current;
+    if (!container) return;
+    const onResize = () => {
+      recordFlipPositions([
+        container.querySelector<HTMLElement>(
+          ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
+        ),
+        container.querySelector<HTMLElement>(
+          ".settings-shared-preview[data-visible='true'] > :is(.settings-preview, .management-preview)",
+        ),
+      ]);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [generalVisited, setGeneralVisited] = useState(false);
   if (page === 'general' && !generalVisited) setGeneralVisited(true);
   const [sitesVisited, setSitesVisited] = useState(false);

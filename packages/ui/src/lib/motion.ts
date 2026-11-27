@@ -58,3 +58,114 @@ export function animateWithContent(
     });
   return follower;
 }
+
+export interface FlipSnapshot {
+  element: HTMLElement;
+  left: number;
+}
+
+interface FlipState {
+  left: number;
+  scale: number;
+}
+
+const activeFlips = new WeakMap<Element, Animation>();
+const lastFlipStates = new WeakMap<Element, FlipState>();
+
+function currentTranslateX(element: Element): number {
+  if (!activeFlips.has(element)) return 0;
+  const transform = getComputedStyle(element).transform;
+  if (!transform || transform === 'none') return 0;
+  return new DOMMatrixReadOnly(transform).m41;
+}
+
+/** Record settled `left` positions for elements not currently mid-FLIP. */
+export function recordFlipPositions(
+  elements: Iterable<HTMLElement | null | undefined>,
+) {
+  for (const element of elements) {
+    if (!element || activeFlips.has(element)) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      lastFlipStates.delete(element);
+      continue;
+    }
+    const scale =
+      (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
+    lastFlipStates.set(element, { left: rect.left, scale });
+  }
+}
+
+/**
+ * Capture each element's pre-commit visual `left` from its last recorded
+ * layout position plus any in-flight FLIP `translateX`, then cancel the
+ * in-flight animation so subsequent layout reads see the true target geometry.
+ */
+export function prepareHorizontalFlip(
+  elements: Iterable<HTMLElement | null | undefined>,
+): FlipSnapshot[] {
+  const snapshots: FlipSnapshot[] = [];
+  for (const element of elements) {
+    if (!element) continue;
+    const prev = lastFlipStates.get(element);
+    const tx = currentTranslateX(element);
+    cancelFlip(element);
+    if (!prev) continue;
+    snapshots.push({ element, left: prev.left + tx * prev.scale });
+  }
+  return snapshots;
+}
+
+/** Cancel any in-flight WAAPI horizontal FLIP animation on `element`. */
+export function cancelFlip(element: Element | null | undefined) {
+  if (!element) return;
+  const existing = activeFlips.get(element);
+  if (!existing) return;
+  activeFlips.delete(element);
+  existing.cancel();
+}
+
+/**
+ * Play a WAAPI `translateX(dx) -> translateX(0)` FLIP transition from captured
+ * visual `left` positions, clearing the effect cleanly on completion.
+ */
+export function playHorizontalFlip(
+  snapshots: FlipSnapshot[],
+  kind: 'island' | 'content',
+  reduce: boolean,
+  onFinish?: () => void,
+): Animation[] {
+  const animations: Animation[] = [];
+  let pending = 0;
+  for (const { element, left: previousLeft } of snapshots) {
+    cancelFlip(element);
+    if (!element.isConnected) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      lastFlipStates.delete(element);
+      continue;
+    }
+    const scale =
+      (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
+    lastFlipStates.set(element, { left: rect.left, scale });
+    if (reduce) continue;
+    const dx = (previousLeft - rect.left) / scale;
+    if (Math.abs(dx) < 0.5) continue;
+    const animation = element.animate(
+      [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0px)' }],
+      motionTiming(element, kind),
+    );
+    activeFlips.set(element, animation);
+    animations.push(animation);
+    pending += 1;
+    const settle = () => {
+      if (activeFlips.get(element) === animation) activeFlips.delete(element);
+      pending -= 1;
+      if (pending === 0) onFinish?.();
+    };
+    animation.addEventListener('finish', settle, { once: true });
+    animation.addEventListener('cancel', settle, { once: true });
+  }
+  if (animations.length === 0) onFinish?.();
+  return animations;
+}
