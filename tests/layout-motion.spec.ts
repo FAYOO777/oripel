@@ -98,6 +98,11 @@ test('navigation side switch plays 600ms WAAPI FLIP without residual transform',
     expect(item.duration).toBe(600);
     expect(Math.abs(item.tx)).toBeGreaterThan(5);
   }
+  const previewMain = mid.items.find(
+    (item) => item.selector === '.home-preview-main',
+  )!;
+  expect(previewMain.tx).toBeGreaterThan(200);
+  expect(previewMain.tx).toBeLessThanOrEqual(272.5);
   expect(mid.previewIslandAnims).toBe(0);
   expect(mid.previewIslandCenterOffset).toBeLessThan(0.5);
 

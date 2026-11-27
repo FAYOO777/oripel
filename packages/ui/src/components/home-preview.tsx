@@ -171,10 +171,15 @@ export function HomePreview({
     const resize = () => {
       if (node.clientWidth && canvas.current) {
         canvas.current.style.transform = `scale(${node.clientWidth / WIDTH})`;
-        recordFlipPositions([
-          canvas.current.querySelector<HTMLElement>('.home-preview-navigation'),
-          canvas.current.querySelector<HTMLElement>('.home-preview-main'),
-        ]);
+        recordFlipPositions(
+          [
+            canvas.current.querySelector<HTMLElement>(
+              '.home-preview-navigation',
+            ),
+            canvas.current.querySelector<HTMLElement>('.home-preview-main'),
+          ],
+          'offset',
+        );
       }
     };
     resize();
@@ -197,14 +202,14 @@ export function HomePreview({
     previousNavigationSide.current = layout.navigationSide;
     if (sideChanged) {
       const snapshots = prepareHorizontalFlip(targets);
-      playHorizontalFlip(snapshots, 'island', reduce);
+      playHorizontalFlip(snapshots, 'island', reduce, undefined, 'offset');
     } else {
       if (reduce) {
         for (const el of targets) cancelFlip(el);
       }
-      recordFlipPositions(targets);
+      recordFlipPositions(targets, 'offset');
     }
-  }, [layout.navigationSide, reduce]);
+  }, [layout.navigationSide, layout.navigationWidth, reduce]);
 
   return (
     <aside

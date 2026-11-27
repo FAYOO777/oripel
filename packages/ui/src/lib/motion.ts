@@ -59,6 +59,8 @@ export function animateWithContent(
   return follower;
 }
 
+export type FlipSpace = 'viewport' | 'offset';
+
 export interface FlipSnapshot {
   element: HTMLElement;
   left: number;
@@ -72,6 +74,21 @@ interface FlipState {
 const activeFlips = new WeakMap<Element, Animation>();
 const lastFlipStates = new WeakMap<Element, FlipState>();
 
+function readFlipState(
+  element: HTMLElement,
+  space: FlipSpace,
+): FlipState | null {
+  if (space === 'offset') {
+    if (element.offsetWidth <= 0 || element.offsetHeight <= 0) return null;
+    return { left: element.offsetLeft, scale: 1 };
+  }
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const scale =
+    (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
+  return { left: rect.left, scale };
+}
+
 function currentTranslateX(element: Element): number {
   if (!activeFlips.has(element)) return 0;
   const transform = getComputedStyle(element).transform;
@@ -82,17 +99,16 @@ function currentTranslateX(element: Element): number {
 /** Record settled `left` positions for elements not currently mid-FLIP. */
 export function recordFlipPositions(
   elements: Iterable<HTMLElement | null | undefined>,
+  space: FlipSpace = 'viewport',
 ) {
   for (const element of elements) {
     if (!element || activeFlips.has(element)) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
+    const state = readFlipState(element, space);
+    if (!state) {
       lastFlipStates.delete(element);
       continue;
     }
-    const scale =
-      (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
-    lastFlipStates.set(element, { left: rect.left, scale });
+    lastFlipStates.set(element, state);
   }
 }
 
@@ -134,22 +150,21 @@ export function playHorizontalFlip(
   kind: 'island' | 'content',
   reduce: boolean,
   onFinish?: () => void,
+  space: FlipSpace = 'viewport',
 ): Animation[] {
   const animations: Animation[] = [];
   let pending = 0;
   for (const { element, left: previousLeft } of snapshots) {
     cancelFlip(element);
     if (!element.isConnected) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
+    const state = readFlipState(element, space);
+    if (!state) {
       lastFlipStates.delete(element);
       continue;
     }
-    const scale =
-      (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
-    lastFlipStates.set(element, { left: rect.left, scale });
+    lastFlipStates.set(element, state);
     if (reduce) continue;
-    const dx = (previousLeft - rect.left) / scale;
+    const dx = (previousLeft - state.left) / state.scale;
     if (Math.abs(dx) < 0.5) continue;
     const animation = element.animate(
       [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0px)' }],
