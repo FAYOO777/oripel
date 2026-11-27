@@ -1125,7 +1125,7 @@ test('navigation updates preserve engine/background preferences and respect stab
   await page.goto('/');
   await openWallpaperSettings(page);
   await selectBackgroundMode(page, '纯色');
-  await page.getByRole('radio', { name: '使用深海背景' }).click();
+  await page.getByRole('radio', { name: '使用云白背景' }).click();
   await returnHome(page);
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
   await page.getByRole('option', { name: 'Bing', exact: true }).click();
@@ -1134,7 +1134,7 @@ test('navigation updates preserve engine/background preferences and respect stab
   await page.reload();
   expect(await saved(page)).toMatchObject({
     engine: 'bing',
-    background: 'slate',
+    backgroundSettings: { color: '#eef0f2', followTheme: false },
     navigation: {
       siteOrder: { work: ['vercel', 'github', 'notion'] },
       openFolderIds: ['workspace', 'inspiration'],

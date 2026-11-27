@@ -448,10 +448,10 @@ for (const viewport of [
     if (frame && frame.width > 0)
       expect(frame.width / frame.height).toBeCloseTo(16 / 9, 1);
     await selectBackgroundMode(page, '纯色');
-    await page.getByRole('radio', { name: '使用暖砂背景' }).click();
+    await page.getByRole('radio', { name: '使用云白背景' }).click();
     await expect(preview(page)).toHaveCSS(
       'background-color',
-      'rgb(229, 223, 211)',
+      'rgb(238, 240, 242)',
     );
   });
 }

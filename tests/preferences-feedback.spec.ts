@@ -337,7 +337,7 @@ test('wallpaper failure stays visible on settings and home, reserves content spa
   await page.goto('/');
   await openWallpaperSettings(page);
   await failWrites(page);
-  await selectBackgroundPreset(page, '松林');
+  await selectBackgroundPreset(page, '云白');
   await assertWarning(page);
   await expect(notice(page)).toContainText('浏览器存储空间不足。');
   expect((await stored(page)).background).toBe('ink');
@@ -348,7 +348,7 @@ test('wallpaper failure stays visible on settings and home, reserves content spa
   });
   const bounds = (await notice(page).boundingBox())!;
   const controls = (await page
-    .getByRole('radio', { name: '使用松林背景' })
+    .getByRole('radio', { name: '使用云白背景' })
     .boundingBox())!;
   expect(controls.y + controls.height).toBeLessThanOrEqual(bounds.y);
   await returnHome(page);
@@ -363,9 +363,15 @@ test('wallpaper failure stays visible on settings and home, reserves content spa
   await expect(
     page.getByRole('combobox', { name: '搜索或输入网址' }),
   ).toBeFocused();
-  expect((await stored(page)).background).toBe('pine');
+  expect((await stored(page)).backgroundSettings).toMatchObject({
+    color: '#eef0f2',
+    followTheme: false,
+  });
   await page.reload();
-  expect((await stored(page)).background).toBe('pine');
+  expect((await stored(page)).backgroundSettings).toMatchObject({
+    color: '#eef0f2',
+    followTheme: false,
+  });
   await expect(notice(page)).toHaveCount(0);
 });
 
@@ -502,7 +508,7 @@ test('real other-tab storage events preserve local pending edits and never clear
   await page.goto('/');
   await openWallpaperSettings(page);
   await failWrites(page);
-  await selectBackgroundPreset(page, '松林');
+  await selectBackgroundPreset(page, '云白');
   await returnHome(page);
   const next = await context.newPage();
   await useNavigationFixture(next, compactNavigation);
@@ -518,18 +524,18 @@ test('real other-tab storage events preserve local pending edits and never clear
   // Inspect the synchronized solid mode without changing the pending value.
   await enterSettings(page);
   await expect(
-    page.getByRole('radio', { name: '使用松林背景' }),
+    page.getByRole('radio', { name: '使用云白背景' }),
   ).toHaveAttribute('aria-checked', 'true');
   await failWrites(page, null);
   await notice(page).getByRole('button', { name: '重试保存' }).click();
   await expect(notice(page)).toHaveCount(0);
   expect(await stored(page)).toMatchObject({
-    background: 'pine',
+    backgroundSettings: { color: '#eef0f2', followTheme: false },
     engine: 'bing',
   });
   await enterSettings(next);
   await expect(
-    next.getByRole('radio', { name: '使用松林背景' }),
+    next.getByRole('radio', { name: '使用云白背景' }),
   ).toHaveAttribute('aria-checked', 'true');
   await next.close();
 });
@@ -562,7 +568,7 @@ test('the narrow layout keeps one notice and accessible settings controls withou
   await openWallpaperSettings(page);
   await failWrites(page);
   await selectBackgroundMode(page, '纯色');
-  const option = page.getByRole('radio', { name: '使用松林背景' });
+  const option = page.getByRole('radio', { name: '使用云白背景' });
   await option.click();
   await assertWarning(page);
   await option.scrollIntoViewIfNeeded();

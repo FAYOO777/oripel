@@ -200,13 +200,12 @@ test('wallpaper preferences update the same preview immediately without remounti
   await enterSettings(page);
   const original = await preview(page).elementHandle();
   const bounds = await primaryIsland(page).boundingBox();
-  for (const [name, id, color] of [
-    ['深海', 'slate', 'rgb(27, 37, 46)'],
-    ['松林', 'pine', 'rgb(29, 41, 36)'],
-    ['墨黑', 'ink', 'rgb(21, 24, 25)'],
+  for (const [name, color] of [
+    ['云白', 'rgb(238, 240, 242)'],
+    ['墨黑', 'rgb(21, 24, 25)'],
   ]) {
     await selectBackgroundPreset(page, name!);
-    await expect(canvas(page)).toHaveAttribute('data-preview-background', id!);
+    await expect(canvas(page)).toHaveAttribute('data-background-mode', 'solid');
     await expect(canvas(page)).toHaveCSS('background-color', color!);
     await expect(preview(page).locator('[data-home-wallpaper]')).toHaveCount(0);
     expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
@@ -564,10 +563,10 @@ test('reduced motion updates the same preview without adding entrance or wallpap
     'transition-duration',
     '0s',
   );
-  await selectBackgroundPreset(page, '深海');
-  await expect(canvas(page)).toHaveAttribute(
-    'data-preview-background',
-    'slate',
+  await selectBackgroundPreset(page, '云白');
+  await expect(canvas(page)).toHaveCSS(
+    'background-color',
+    'rgb(238, 240, 242)',
   );
   expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
     true,

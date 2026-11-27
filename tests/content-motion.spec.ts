@@ -282,7 +282,7 @@ test('wallpaper preference updates and resizing do not restart the incoming pane
     await probe.sample(0, 0.5);
     await probe.finish(0);
     await probe.sample(1, 0.5);
-    await selectBackgroundPreset(page, '深海');
+    await selectBackgroundPreset(page, '云白');
     await page.setViewportSize({ width: 390, height: 844 });
     const during = await probe.sample(1, 0.5);
     expect(during.owner).toBe('appearance');
@@ -300,9 +300,9 @@ test('wallpaper preference updates and resizing do not restart the incoming pane
         .getByTestId('home-preview')
         .evaluate((node, old) => node === old, preview),
     ).toBe(true);
-    await expect(page.locator('[data-preview-background]')).toHaveAttribute(
-      'data-preview-background',
-      'slate',
+    await expect(page.locator('[data-preview-background]')).toHaveCSS(
+      'background-color',
+      'rgb(238, 240, 242)',
     );
     expect(
       await page.evaluate(

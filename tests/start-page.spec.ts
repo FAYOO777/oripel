@@ -239,18 +239,18 @@ test('appearance and engine preferences survive reload', async ({ page }) => {
   await page.goto('/');
   await openWallpaperSettings(page);
   await selectBackgroundMode(page, '纯色');
-  await page.getByRole('radio', { name: '使用松林背景' }).click();
+  await page.getByRole('radio', { name: '使用云白背景' }).click();
   await returnHome(page);
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
-    'rgb(29, 41, 36)',
+    'rgb(238, 240, 242)',
   );
   await page.getByRole('button', { name: /^切换搜索引擎/ }).click();
   await page.getByRole('option', { name: 'Bing', exact: true }).click();
   await page.reload();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
-    'rgb(29, 41, 36)',
+    'rgb(238, 240, 242)',
   );
   await expect(
     page.getByRole('button', { name: '切换搜索引擎，当前 Bing' }),

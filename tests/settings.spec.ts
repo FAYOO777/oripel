@@ -302,10 +302,10 @@ test('wallpaper controls still work and only the inner control area scrolls', as
   await page.goto('/');
   await enterSettings(page);
   const frame = await primaryIsland(page).boundingBox();
-  await selectBackgroundPreset(page, '松林');
+  await selectBackgroundPreset(page, '云白');
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',
-    'rgb(29, 41, 36)',
+    'rgb(238, 240, 242)',
   );
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   // Solid controls now fit without overflow. Exercise real gallery content
@@ -336,12 +336,14 @@ test('wallpaper controls still work and only the inner control area scrolls', as
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   await page
     .locator('[data-settings-page=appearance] .settings-appearance-controls')
+    .first()
     .evaluate((n) => {
       n.scrollTop = n.scrollHeight;
     });
   expect(
     await page
       .locator('[data-settings-page=appearance] .settings-appearance-controls')
+      .first()
       .evaluate((n) => n.scrollTop),
   ).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(
