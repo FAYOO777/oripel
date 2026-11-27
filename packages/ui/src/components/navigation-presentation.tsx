@@ -11,12 +11,10 @@ import { TabsTrigger } from './tabs';
 import { cn } from '../lib/utils';
 
 export function BrandWordmark({
-  readOnly = false,
   text = '',
   color = '',
   font = '',
 }: {
-  readOnly?: boolean;
   text?: string | undefined;
   color?: string | undefined;
   font?: string | undefined;
@@ -26,27 +24,15 @@ export function BrandWordmark({
   const resolvedColor = resolveWordmarkColor(color);
   const resolvedFont = resolveWordmarkFont(font);
   const style = resolvedColor ? { color: resolvedColor } : undefined;
-  const className =
-    'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring';
-  return readOnly ? (
+  return (
     <span
-      className={className}
+      className="brand-wordmark rounded-sm"
       data-font={resolvedFont}
       style={style}
       title={label}
     >
       {label}
     </span>
-  ) : (
-    <a
-      href="/"
-      className={className}
-      data-font={resolvedFont}
-      style={style}
-      title={label}
-    >
-      {label}
-    </a>
   );
 }
 

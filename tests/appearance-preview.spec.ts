@@ -72,7 +72,7 @@ test('preview reuses the actual desktop geometry, background, type, icons and st
   }));
   await expect(page.getByTestId('canvas-background')).toHaveCount(0);
   const wordmark = await page
-    .getByRole('link', { name: 'Oripel', exact: true })
+    .locator('.resource-layout [data-slot=sidebar-container] .brand-wordmark')
     .evaluate((n) => {
       const s = getComputedStyle(n);
       return {

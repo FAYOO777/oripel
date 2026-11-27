@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 
 // Masks follow actual overflow. Only vertical wheel input on the horizontal strip is animated.
-export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
+export function useScrollEdges<T extends HTMLElement>(
+  axis: 'x' | 'y',
+  preferNestedVerticalScroll = false,
+) {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -88,6 +91,18 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
         stop();
         return;
       }
+      if (preferNestedVerticalScroll && event.target instanceof Element) {
+        const column = event.target.closest<HTMLElement>('[data-axis="y"]');
+        if (
+          column &&
+          (event.deltaY < 0
+            ? column.scrollTop > 0
+            : column.scrollHeight - column.clientHeight - column.scrollTop > 1)
+        ) {
+          stop();
+          return;
+        }
+      }
       event.preventDefault();
       const unit =
         event.deltaMode === 1
@@ -139,6 +154,6 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
       element.removeEventListener('focusin', stop);
       reducedMotion.removeEventListener('change', motionChanged);
     };
-  }, [axis]);
+  }, [axis, preferNestedVerticalScroll]);
   return ref;
 }

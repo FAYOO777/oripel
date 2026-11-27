@@ -22,7 +22,9 @@ test('Start shifts left by exactly four pixels without changing navigation geome
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
-  const brand = page.getByRole('link', { name: 'Oripel', exact: true });
+  const brand = page.locator(
+    '.resource-layout [data-slot=sidebar-container] .brand-wordmark',
+  );
   await expect(brand).toHaveCSS('transform', 'matrix(1, 0, 0, 1, -4, 0)');
   await expect(brand).toHaveCSS('font-family', '"Vampiro One", cursive');
   await expect(brand).toHaveCSS('color', 'rgb(169, 63, 63)');

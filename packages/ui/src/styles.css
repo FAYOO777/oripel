@@ -40,6 +40,11 @@
   inherits: true;
   initial-value: 272px;
 }
+@property --navigation-preset-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 272px;
+}
 @property --search-width {
   syntax: '<length>';
   inherits: true;
@@ -231,6 +236,7 @@
   --wallpaper-text-shadow: var(--greeting-dark-text-shadow);
   --brand: #a93f3f;
   --navigation-width: 17rem;
+  --navigation-preset-width: 17rem;
   --search-width: 33.75rem;
   --search-height: 3.75rem;
   --search-results-max-height: min(24rem, max(0px, calc(50svh - 3.5rem)));
@@ -947,9 +953,11 @@
    Standard remains the existing 17rem / 33.75rem root defaults. */
 :root[data-navigation-width='compact'] {
   --navigation-width: 15rem;
+  --navigation-preset-width: 15rem;
 }
 :root[data-navigation-width='spacious'] {
   --navigation-width: 19rem;
+  --navigation-preset-width: 19rem;
 }
 :root[data-search-width='compact'] {
   --search-width: 30rem;
@@ -959,9 +967,16 @@
 }
 
 :root[data-layout-motion] {
-  transition-property: --navigation-width, --search-width;
+  transition-property:
+    --navigation-width, --navigation-preset-width, --search-width;
   transition-duration: var(--motion-island);
   transition-timing-function: var(--motion-ease);
+}
+
+@media (min-width: 768px) {
+  :root[data-navigation-expanded='true'] {
+    --navigation-width: clamp(28rem, 50vw, 56rem);
+  }
 }
 
 /* Consumers use the same interpolated length, with no second width transition
@@ -997,12 +1012,12 @@
 /* Destination probes and settled islands share the same canvas insets. */
 @media (min-width: 768px) {
   :root {
-    --canvas-left: var(--navigation-width);
+    --canvas-left: var(--navigation-preset-width);
     --canvas-right: 0px;
   }
   :root[data-navigation-side='right'] {
     --canvas-left: 0px;
-    --canvas-right: var(--navigation-width);
+    --canvas-right: var(--navigation-preset-width);
   }
 }
 
@@ -1173,6 +1188,57 @@
 .nav-scroll[data-before='false'][data-after='false'] {
   mask-image: none;
 }
+/* Keep the tabs and split mounted while their alternate presentation fades. */
+.navigation-category-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  flex: none;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--motion-greeting) var(--motion-ease),
+    opacity var(--motion-greeting) var(--motion-ease);
+}
+.navigation-category-strip[data-expanded='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.navigation-favorites-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-greeting) var(--motion-ease),
+    visibility 0s linear var(--motion-greeting);
+}
+.navigation-favorites-layer[data-active='true'] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+@starting-style {
+  .navigation-favorites-layer[data-active='true']:has(
+      [aria-label='常用网站看板']
+    ) {
+    opacity: 0;
+  }
+}
+@media (min-width: 768px) {
+  .navigation-bookmark-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
+    align-items: start;
+    column-gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navigation-category-strip,
+  .navigation-favorites-layer {
+    transition: none;
+  }
+}
+
 .category-tabs [data-category] {
   transition-property: color, background-color;
 }
@@ -1940,7 +2006,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  width: calc(var(--navigation-width) - 16px);
+  width: calc(var(--navigation-preset-width) - 16px);
   max-width: 100%;
   min-height: 0;
   border: 1px solid var(--sidebar-border);
@@ -2121,7 +2187,7 @@
   top: 8px;
   bottom: 8px;
   left: 8px;
-  width: calc(var(--navigation-width) - 16px);
+  width: calc(var(--navigation-preset-width) - 16px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--sidebar-border);
@@ -2137,14 +2203,14 @@
 }
 .home-preview-main {
   position: absolute;
-  inset: 0 0 0 var(--navigation-width);
+  inset: 0 0 0 var(--navigation-preset-width);
 }
 .home-preview-canvas[data-navigation-side='right'] .home-preview-navigation {
   left: auto;
   right: 8px;
 }
 .home-preview-canvas[data-navigation-side='right'] .home-preview-main {
-  inset: 0 var(--navigation-width) 0 0;
+  inset: 0 var(--navigation-preset-width) 0 0;
 }
 .home-preview-main .search-greeting {
   transition: opacity var(--motion-greeting) var(--motion-ease) 0s;
@@ -2164,7 +2230,8 @@
   --preview-pel-width: min(
     68rem,
     calc(
-      1600px - var(--preview-target-nav-width, var(--navigation-width)) - 2rem
+      1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
+        2rem
     )
   );
   --preview-pel-height: min(48rem, 765px, calc(900px - 2rem));
@@ -2176,7 +2243,8 @@
   width: min(
     var(--preview-target-search-width, var(--search-width)),
     calc(
-      1600px - var(--preview-target-nav-width, var(--navigation-width)) - 2rem
+      1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
+        2rem
     )
   );
   height: var(--search-height);
@@ -2191,14 +2259,16 @@
   --preview-pel-width: min(
     76rem,
     calc(
-      1600px - var(--preview-target-nav-width, var(--navigation-width)) - 3rem
+      1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
+        3rem
     )
   );
   --preview-pel-height: min(54rem, 810px, calc(900px - 2.5rem));
 }
 .home-preview-island[data-preview-ai-size='max'] {
   --preview-pel-width: calc(
-    1600px - var(--preview-target-nav-width, var(--navigation-width)) - 8px
+    1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
+      8px
   );
   --preview-pel-height: calc(900px - 16px);
 }
@@ -2998,19 +3068,19 @@ html[data-theme-reveal]::view-transition-new(root) {
   bottom: 0;
   left: max(var(--canvas-left, 0px), var(--ai-edge-inset, 0px));
   right: max(var(--canvas-right, 0px), var(--ai-edge-inset, 0px));
-  width: min(68rem, calc(100vw - var(--navigation-width) - 2rem));
+  width: min(68rem, calc(100vw - var(--navigation-preset-width) - 2rem));
   height: min(48rem, 85dvh, calc(100dvh - 2rem));
   margin: auto;
 }
 :root[data-ai-size='large'] .ai-destination,
 :root[data-ai-size='large'] .primary-island[data-ai-settled] {
-  width: min(76rem, calc(100vw - var(--navigation-width) - 3rem));
+  width: min(76rem, calc(100vw - var(--navigation-preset-width) - 3rem));
   height: min(54rem, 90dvh, calc(100dvh - 2.5rem));
 }
 :root[data-ai-size='max'] .ai-destination,
 :root[data-ai-size='max'] .primary-island[data-ai-settled] {
   --ai-edge-inset: 8px;
-  width: calc(100vw - var(--navigation-width) - 8px);
+  width: calc(100vw - var(--navigation-preset-width) - 8px);
   height: calc(100dvh - 16px);
 }
 :root[data-layout-motion]

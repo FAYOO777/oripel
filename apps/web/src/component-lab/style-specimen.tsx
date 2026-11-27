@@ -167,7 +167,7 @@ export function StyleSpecimen() {
           <SidebarProvider className="experiment-sidebar">
             <div className="experiment-panel" data-slot="sidebar-inner">
               <div className="experiment-panel-heading">
-                <BrandWordmark readOnly text="Oripel" />
+                <BrandWordmark text="Oripel" />
                 <span className="type-meta text-muted-foreground">
                   我的收藏
                 </span>

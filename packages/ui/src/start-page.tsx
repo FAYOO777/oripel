@@ -99,6 +99,7 @@ function StartPageContent({
     navigationSide,
     mirrorRightLayout,
   } = parseLayoutPreferences(preferences.layout);
+  const [navigationExpanded, setNavigationExpanded] = useState(false);
   const mirrored = navigationSide === 'right' && mirrorRightLayout;
   const reduce = useReducedMotion();
   const previousLayout = useRef({ navigationWidth, searchWidth, aiSize });
@@ -126,10 +127,13 @@ function StartPageContent({
     if (
       previousLayout.current.navigationWidth !== navigationWidth ||
       previousLayout.current.searchWidth !== searchWidth ||
-      previousLayout.current.aiSize !== aiSize
+      previousLayout.current.aiSize !== aiSize ||
+      navigationExpanded
     )
       root.setAttribute('data-layout-motion', '');
     root.dataset.navigationWidth = navigationWidth;
+    if (navigationExpanded) root.dataset.navigationExpanded = 'true';
+    else delete root.dataset.navigationExpanded;
     root.dataset.searchWidth = searchWidth;
     root.dataset.aiSize = aiSize;
     root.dataset.navigationSide = navigationSide;
@@ -148,6 +152,7 @@ function StartPageContent({
     }
   }, [
     navigationWidth,
+    navigationExpanded,
     searchWidth,
     aiSize,
     cardRadius,
@@ -177,6 +182,7 @@ function StartPageContent({
     () => () => {
       const root = document.documentElement;
       delete root.dataset.navigationWidth;
+      delete root.dataset.navigationExpanded;
       delete root.dataset.searchWidth;
       delete root.dataset.aiSize;
       delete root.dataset.layoutMotion;
@@ -186,6 +192,14 @@ function StartPageContent({
     },
     [],
   );
+  useLayoutEffect(() => {
+    const mobile = matchMedia('(width < 768px)');
+    const collapseOnMobile = (event: MediaQueryListEvent) => {
+      if (event.matches) setNavigationExpanded(false);
+    };
+    mobile.addEventListener('change', collapseOnMobile);
+    return () => mobile.removeEventListener('change', collapseOnMobile);
+  }, []);
   useLayoutEffect(() => {
     const root = document.documentElement;
     const onPointerDown = () => {
@@ -370,6 +384,7 @@ function StartPageContent({
             direction: input.selectionDirection,
           };
       }
+      if (next !== 'home') setNavigationExpanded(false);
       modeRef.current = next;
       setBusy(true);
       setMode(next);
@@ -448,6 +463,8 @@ function StartPageContent({
       <ResourceLayout
         navigationRef={bindNavigation}
         side={navigationSide}
+        expanded={navigationExpanded}
+        onToggleExpanded={() => setNavigationExpanded((expanded) => !expanded)}
         settings={settings}
         aiActive={mode === 'ai'}
         busy={busy}

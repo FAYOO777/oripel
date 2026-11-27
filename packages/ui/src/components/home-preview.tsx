@@ -269,7 +269,6 @@ export function HomePreview({
                 >
                   <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
                     <BrandWordmark
-                      readOnly
                       text={preferences.identity?.wordmark}
                       color={preferences.identity?.wordmarkColor}
                       font={preferences.identity?.wordmarkFont}

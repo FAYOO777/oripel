@@ -16,6 +16,13 @@ import {
   type FavoriteWebsite,
 } from '@oripel/core/navigation';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
+import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
 import { useGroupRef } from 'react-resizable-panels';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
 import { Button } from './button';
@@ -214,6 +221,68 @@ function FavoritePanels({
   );
 }
 
+function CategoryBoard({
+  categories,
+  sites,
+  orders,
+  onNavigate,
+}: {
+  categories: FavoriteCategory[];
+  sites: FavoriteWebsite[];
+  orders: Record<string, string[]>;
+  onNavigate: () => void;
+}) {
+  const scroll = useScrollEdges<HTMLDivElement>('x', true);
+  return (
+    <div
+      ref={scroll}
+      className="nav-scroll flex h-full gap-2 overflow-x-auto overflow-y-hidden px-3 py-2"
+      data-axis="x"
+      role="region"
+      aria-label="常用网站看板"
+      tabIndex={0}
+    >
+      {categories.map((category) => (
+        <BoardColumn
+          key={category.id}
+          name={category.name}
+          sites={categorySites(category.id, orders[category.id] ?? [], sites)}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </div>
+  );
+}
+
+function BoardColumn({
+  name,
+  sites,
+  onNavigate,
+}: {
+  name: string;
+  sites: FavoriteWebsite[];
+  onNavigate: () => void;
+}) {
+  const scroll = useScrollEdges<HTMLDivElement>('y');
+  return (
+    <section className="flex w-52 shrink-0 flex-col" aria-label={name}>
+      <h2
+        className="type-label shrink-0 truncate px-2 py-1.5 text-muted-foreground"
+        title={name}
+      >
+        {name}
+      </h2>
+      <div
+        ref={scroll}
+        className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        data-axis="y"
+      >
+        <WebsiteMenu sites={sites} onNavigate={onNavigate} />
+      </div>
+    </section>
+  );
+}
+
 // The management page's own area in its preview; the other area is only lightened.
 export type ManagementArea = 'sites' | 'bookmarks';
 
@@ -221,6 +290,10 @@ function ResourceNavigation({
   navigationRef,
   footer,
   settings,
+  aiActive = false,
+  side = 'left',
+  expanded = false,
+  onToggleExpanded,
   busy,
   settingsPage,
   onSettingsPage,
@@ -234,6 +307,10 @@ function ResourceNavigation({
   navigationRef: Ref<HTMLDivElement>;
   footer: ReactNode;
   settings: boolean;
+  aiActive?: boolean;
+  side?: NavigationSide;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
@@ -279,15 +356,50 @@ function ResourceNavigation({
       });
   }, [split, previewMode, favoritesId, bookmarksId, percent]);
 
+  const [boardVisited, setBoardVisited] = useState(false);
+  if (expanded && !boardVisited) setBoardVisited(true);
+  const expandLabel = expanded ? '收起导航' : '展开导航';
+  const ExpandIcon =
+    side === 'left'
+      ? expanded
+        ? PanelLeftClose
+        : PanelLeftOpen
+      : expanded
+        ? PanelRightClose
+        : PanelRightOpen;
+
   return (
     <>
       <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
         <BrandWordmark
-          readOnly={previewMode}
           text={preferences.identity?.wordmark}
           color={preferences.identity?.wordmarkColor}
           font={preferences.identity?.wordmarkFont}
         />
+        {!previewMode && !settings && !aiActive && onToggleExpanded && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="hidden text-muted-foreground md:inline-flex"
+                aria-label={expandLabel}
+                aria-expanded={expanded}
+                disabled={busy}
+                onClick={onToggleExpanded}
+              >
+                <ExpandIcon aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent
+              side={side === 'left' ? 'right' : 'left'}
+              sideOffset={4}
+            >
+              {expandLabel}
+            </TooltipContent>
+          </Tooltip>
+        )}
         {!previewMode && (
           <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
         )}
@@ -308,26 +420,36 @@ function ResourceNavigation({
             className="h-full min-h-0 gap-1"
           >
             {categories.length > 0 && (
-              <CategoryTabs
-                categories={categories}
-                value={selected}
-                onSelect={onViewing}
-                onReorder={
-                  previewMode
-                    ? undefined
-                    : (ids) =>
-                        updatePreferences((current) => ({
-                          navigation: {
-                            ...current.navigation,
-                            categoryOrder: mergeCategoryOrder(
-                              current.navigation.categoryOrder,
-                              ids,
-                              favoriteCatalog(current.navigation).categories,
-                            ),
-                          },
-                        }))
-                }
-              />
+              <div
+                className="navigation-category-strip"
+                data-expanded={expanded}
+                inert={expanded}
+                aria-hidden={expanded || undefined}
+              >
+                <div className="min-h-0 overflow-clip">
+                  <CategoryTabs
+                    categories={categories}
+                    value={selected}
+                    onSelect={onViewing}
+                    onReorder={
+                      previewMode
+                        ? undefined
+                        : (ids) =>
+                            updatePreferences((current) => ({
+                              navigation: {
+                                ...current.navigation,
+                                categoryOrder: mergeCategoryOrder(
+                                  current.navigation.categoryOrder,
+                                  ids,
+                                  favoriteCatalog(current.navigation)
+                                    .categories,
+                                ),
+                              },
+                            }))
+                    }
+                  />
+                </div>
+              </div>
             )}
             <ResizablePanelGroup
               groupRef={split}
@@ -355,6 +477,7 @@ function ResourceNavigation({
             >
               <ResizablePanel
                 id={favoritesId}
+                className="relative"
                 defaultSize="60%"
                 minSize={previewMode ? 60 : 120}
                 data-preview-area={previewMode ? 'sites' : undefined}
@@ -363,14 +486,38 @@ function ResourceNavigation({
                 }
               >
                 {categories.length ? (
-                  <FavoritePanels
-                    category={selected}
-                    categories={categories}
-                    orders={navigation.siteOrder}
-                    onNavigate={onNavigate}
-                    sites={catalog.sites}
-                    readOnly={previewMode}
-                  />
+                  <>
+                    <div
+                      className="navigation-favorites-layer"
+                      data-active={!expanded}
+                      inert={expanded}
+                      aria-hidden={expanded || undefined}
+                    >
+                      <FavoritePanels
+                        category={selected}
+                        categories={categories}
+                        orders={navigation.siteOrder}
+                        onNavigate={onNavigate}
+                        sites={catalog.sites}
+                        readOnly={previewMode}
+                      />
+                    </div>
+                    {boardVisited && (
+                      <div
+                        className="navigation-favorites-layer"
+                        data-active={expanded}
+                        inert={!expanded}
+                        aria-hidden={!expanded || undefined}
+                      >
+                        <CategoryBoard
+                          categories={categories}
+                          sites={catalog.sites}
+                          orders={navigation.siteOrder}
+                          onNavigate={onNavigate}
+                        />
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
                     <p>暂无常用网站</p>
@@ -415,7 +562,11 @@ function ResourceNavigation({
                     </SidebarGroupLabel>
                     <SidebarGroupContent>
                       <BookmarkStatus readOnly={previewMode} />
-                      <SidebarMenu>
+                      <SidebarMenu
+                        className={
+                          previewMode ? undefined : 'navigation-bookmark-grid'
+                        }
+                      >
                         <BookmarkTreeItems
                           nodes={bookmarkRoots(bookmarks.nodes)}
                           scope={bookmarks.scope}
@@ -546,6 +697,8 @@ export function NavigationIslandPreview({
 export function ResourceLayout({
   navigationRef,
   side,
+  expanded,
+  onToggleExpanded,
   children,
   footer,
   settings,
@@ -557,6 +710,8 @@ export function ResourceLayout({
 }: {
   navigationRef: Ref<HTMLDivElement>;
   side: NavigationSide;
+  expanded: boolean;
+  onToggleExpanded: () => void;
   children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
@@ -603,6 +758,10 @@ export function ResourceLayout({
           navigationRef={navigationRef}
           footer={footer}
           settings={settings}
+          aiActive={aiActive}
+          side={side}
+          expanded={expanded}
+          onToggleExpanded={onToggleExpanded}
           busy={busy}
           settingsPage={settingsPage}
           onSettingsPage={onSettingsPage}

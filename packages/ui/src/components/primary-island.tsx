@@ -202,29 +202,27 @@ export function PrimaryIsland({
       )
         move(true);
     };
-    // The responsive Sidebar may restore its canvas space after window.resize.
+    // Expanded modes track the saved-width destination. The home canvas can
+    // keep resizing while the temporary half-width navigation is closing.
     const canvas = anchor.closest('main') ?? anchor;
-    let width = canvas.clientWidth;
+    const observed = expanded ? target : canvas;
+    let width = observed.clientWidth;
+    let height = observed.clientHeight;
     let anchorWidth = anchor.clientWidth;
     const observer = new ResizeObserver(() => {
-      const canvasChanged = canvas.clientWidth !== width;
-      if (canvas.clientWidth === width && anchor.clientWidth === anchorWidth)
-        return;
-      width = canvas.clientWidth;
-      anchorWidth = anchor.clientWidth;
-      // Anchor changes can retarget an in-flight morph, but settled settings
-      // never need a position correction when a search preset changes.
       if (
-        !canvasChanged &&
-        expanded &&
-        !animation.current &&
-        playbackFrame.current === null
+        observed.clientWidth === width &&
+        observed.clientHeight === height &&
+        (expanded || anchor.clientWidth === anchorWidth)
       )
         return;
+      width = observed.clientWidth;
+      height = observed.clientHeight;
+      anchorWidth = anchor.clientWidth;
       resized();
     });
-    observer.observe(canvas);
-    observer.observe(anchor);
+    observer.observe(observed);
+    if (!expanded) observer.observe(anchor);
     window.addEventListener('resize', resized);
     return () => {
       disposed = true;
