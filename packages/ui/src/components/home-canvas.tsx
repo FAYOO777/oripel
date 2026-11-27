@@ -8,11 +8,14 @@ import {
 } from 'react';
 import type { BackgroundId } from '@oripel/core/preferences';
 import {
+  DEFAULT_PATTERN,
+  DEFAULT_PATTERN_OPACITY,
   WALLPAPER_OVERLAY_MAX,
   parseBackgroundSettings,
   solidForeground,
   type BackgroundSettings,
 } from '@oripel/core/background';
+import { canvasPatternStyle } from '../lib/background-patterns';
 import { cn } from '../lib/utils';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 
@@ -43,6 +46,7 @@ function wallpaperLayerStyle(
 export function HomeCanvas({
   background,
   settings,
+  resolvedColor,
   wallpaperUrl = '',
   wallpaperClassName = 'absolute',
   wallpaperTestId,
@@ -54,6 +58,7 @@ export function HomeCanvas({
 }: ComponentProps<'div'> & {
   background: BackgroundId;
   settings?: BackgroundSettings;
+  resolvedColor?: string;
   wallpaperUrl?: string;
   wallpaperClassName?: string;
   wallpaperTestId?: string;
@@ -67,6 +72,9 @@ export function HomeCanvas({
   const wallpaper = effective.mode === 'wallpaper' && Boolean(wallpaperUrl);
   const wallpaperOverlay = effective.wallpaperOverlay;
   const wallpaperBlur = effective.wallpaperBlur;
+  const pattern = effective.pattern ?? DEFAULT_PATTERN;
+  const patternOpacity = effective.patternOpacity ?? DEFAULT_PATTERN_OPACITY;
+  const patternInk = solidForeground(resolvedColor ?? effective.color);
   const bindCanvas = useCallback(
     (node: HTMLDivElement | null) =>
       node && scene ? scene.attachCanvas(node) : undefined,
@@ -157,6 +165,20 @@ export function HomeCanvas({
               aria-hidden="true"
             />
           )}
+      {!wallpaper && pattern !== 'none' && (
+        <div
+          data-canvas-pattern={pattern}
+          className={cn(
+            'pointer-events-none inset-0 -z-10',
+            wallpaperClassName,
+          )}
+          style={{
+            ...canvasPatternStyle(pattern, patternInk, false),
+            opacity: patternOpacity / 100,
+          }}
+          aria-hidden="true"
+        />
+      )}
       {children}
     </div>
   );

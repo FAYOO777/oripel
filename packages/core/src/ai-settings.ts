@@ -1,7 +1,10 @@
 import {
+  BACKGROUND_PATTERNS,
+  DEFAULT_PATTERN,
   SOLID_BACKGROUNDS,
   backgroundSettings,
   legacyBackground,
+  type BackgroundPatternId,
   type BackgroundSettings,
 } from './background';
 import {
@@ -31,6 +34,7 @@ export interface AiSettingsPatch {
   themeMode?: ThemeMode;
   themePalette?: ThemePalette;
   background?: SolidPresetId;
+  backgroundPattern?: BackgroundPatternId;
   searchWidth?: WidthPreset;
   navigationWidth?: WidthPreset;
   aiSize?: AiIslandSize;
@@ -66,6 +70,7 @@ const SETTINGS_KEYS = [
   'themeMode',
   'themePalette',
   'background',
+  'backgroundPattern',
   'searchWidth',
   'navigationWidth',
   'aiSize',
@@ -101,6 +106,7 @@ export const AI_SETTINGS_SCHEMA = {
     themeMode: { type: 'string', enum: [...THEME_MODES] },
     themePalette: { type: 'string', enum: [...THEME_PALETTES] },
     background: { type: 'string', enum: [...BACKGROUND_IDS] },
+    backgroundPattern: { type: 'string', enum: [...BACKGROUND_PATTERNS] },
     searchWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     navigationWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     aiSize: { type: 'string', enum: [...AI_SIZE_PRESETS] },
@@ -216,6 +222,16 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
     patch.background = asEnum(record.background, BACKGROUND_IDS, '背景预设');
   }
   if (
+    Object.hasOwn(record, 'backgroundPattern') &&
+    record.backgroundPattern !== undefined
+  ) {
+    patch.backgroundPattern = asEnum(
+      record.backgroundPattern,
+      BACKGROUND_PATTERNS,
+      '画布底纹',
+    );
+  }
+  if (
     Object.hasOwn(record, 'searchWidth') &&
     record.searchWidth !== undefined
   ) {
@@ -312,6 +328,16 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
   return patch;
 }
 
+const BACKGROUND_PATTERN_LABELS: Record<BackgroundPatternId, string> = {
+  none: '无',
+  dots: '点阵',
+  grid: '网格',
+  diagonal: '斜纹',
+  topography: '等高线',
+  circles: '叠圆',
+  leopard: '豹纹',
+};
+
 function currentBackgroundState(preferences: Preferences): {
   id: string;
   label: string;
@@ -346,6 +372,8 @@ export function buildSettingsContext(preferences: Preferences): string {
     themeMode: preferences.themeMode,
     themePalette: preferences.themePalette ?? 'default',
     background: bg.id,
+    backgroundPattern:
+      backgroundSettings(preferences).pattern ?? DEFAULT_PATTERN,
     searchWidth: layout.searchWidth,
     navigationWidth: layout.navigationWidth,
     aiSize: layout.aiSize,
@@ -477,6 +505,18 @@ export function previewAiSettingsPlan(
           toSwatch: preset.color,
         });
       }
+    }
+  }
+  if (patch.backgroundPattern !== undefined) {
+    const currentPattern =
+      backgroundSettings(preferences).pattern ?? DEFAULT_PATTERN;
+    if (patch.backgroundPattern !== currentPattern) {
+      push({
+        key: 'backgroundPattern',
+        label: '画布底纹',
+        from: BACKGROUND_PATTERN_LABELS[currentPattern],
+        to: BACKGROUND_PATTERN_LABELS[patch.backgroundPattern],
+      });
     }
   }
   const currentSearchWidth = preferences.layout?.searchWidth ?? 'standard';
@@ -656,6 +696,16 @@ export function applyAiSettingsPlan(
               (item) => item.id === patch.background,
             )!.color,
           };
+    next.backgroundSettings = nextBg;
+    next.background = legacyBackground(nextBg) as BackgroundId;
+  }
+  if (patch.backgroundPattern !== undefined) {
+    const currentBg = backgroundSettings(next);
+    const nextBg: BackgroundSettings = {
+      ...currentBg,
+      ...(patch.backgroundPattern !== 'none' ? { mode: 'solid' as const } : {}),
+      pattern: patch.backgroundPattern,
+    };
     next.backgroundSettings = nextBg;
     next.background = legacyBackground(nextBg) as BackgroundId;
   }

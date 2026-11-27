@@ -48,3 +48,8 @@
 - **晨雾 · Ayu**（Light / Mirage）：https://github.com/ayu-theme/ayu-colors ，MIT License。
 - **深空 · One**（One Light / One Dark）：https://github.com/atom/one-dark-ui ，MIT License。
 - 以上仅参考公开语义色值并按 Oripel 深浅双态对比度（≥ 4.5:1）映射至 CSS 自定义属性，不引入外部运行时样式包或网络请求。
+
+# 纯色画布底纹
+
+- **点阵 / 网格 / 斜纹**：纯 CSS 渐变实现，参考 Pattern.css（Bansal），MIT License，https://github.com/bansal/pattern.css 。
+- **等高线 / 叠圆 / 豹纹**：本地静态内联无缝 SVG 数据，参考 Hero Patterns 风格（Steve Schoger），CC BY 4.0，https://heropatterns.com/ ；所有 SVG 均在本地按当前画布反色动态着色，不发起任何外部请求。

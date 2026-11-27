@@ -1,16 +1,23 @@
 import { beginDataWrite } from '@oripel/core/data-activity';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
+  DEFAULT_PATTERN,
+  DEFAULT_PATTERN_OPACITY,
   DEFAULT_WALLPAPER_OVERLAY,
   DEFAULT_WALLPAPER_BLUR,
+  PATTERN_OPACITY_MAX,
+  PATTERN_OPACITY_MIN,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_OVERLAY_MAX,
   normalizeHex,
   resolvedSolidColor,
+  solidForeground,
+  type BackgroundPatternId,
   type BackgroundSettings,
   type BackgroundUpdate,
 } from '@oripel/core/background';
+import { canvasPatternStyle } from '../lib/background-patterns';
 import { THEME_ENVIRONMENT, themeCanvasColor } from '@oripel/core/theme';
 import { usePreferences } from '../lib/use-preferences';
 import { db, liveQuery, type Wallpaper } from '@oripel/core/storage';
@@ -123,6 +130,10 @@ export function BackgroundPicker({
       : preferences.themeMode;
   const followColor = themeCanvasColor(palette, resolvedTheme);
   const effectiveColor = resolvedSolidColor(background, palette, resolvedTheme);
+  const patternLabelId = useId();
+  const pattern = background.pattern ?? DEFAULT_PATTERN;
+  const patternOpacity = background.patternOpacity ?? DEFAULT_PATTERN_OPACITY;
+  const patternInk = solidForeground(effectiveColor);
   const [draft, setDraft] = useState(effectiveColor);
   const [lastColor, setLastColor] = useState(effectiveColor);
   const [colorError, setColorError] = useState('');
@@ -451,6 +462,82 @@ export function BackgroundPicker({
                   {colorError}
                 </p>
               )}
+              <div className="space-y-3 border-t border-border/70 pt-3">
+                <p id={patternLabelId} className="type-label">
+                  画布底纹
+                </p>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  spacing={2}
+                  value={pattern}
+                  onValueChange={(value) => {
+                    if (value)
+                      onChange({
+                        mode: 'solid',
+                        pattern: value as BackgroundPatternId,
+                      });
+                  }}
+                  aria-labelledby={patternLabelId}
+                  className="flex-wrap justify-start"
+                >
+                  {(
+                    [
+                      { id: 'none', name: '无' },
+                      { id: 'dots', name: '点阵' },
+                      { id: 'grid', name: '网格' },
+                      { id: 'diagonal', name: '斜纹' },
+                      { id: 'topography', name: '等高线' },
+                      { id: 'circles', name: '叠圆' },
+                      { id: 'leopard', name: '豹纹' },
+                    ] as const
+                  ).map((option) => (
+                    <ToggleGroupItem
+                      key={option.id}
+                      value={option.id}
+                      aria-label={`使用${option.name}底纹`}
+                      className="h-8 px-2.5"
+                    >
+                      {option.id !== 'none' && (
+                        <span
+                          aria-hidden="true"
+                          className="size-4 shrink-0 rounded-[4px] border border-input"
+                          style={{
+                            backgroundColor: effectiveColor,
+                            ...canvasPatternStyle(option.id, patternInk, true),
+                          }}
+                        />
+                      )}
+                      {option.name}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+                {pattern !== 'none' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-4">
+                      <Label>底纹强度</Label>
+                      <span className="type-meta tabular-nums text-muted-foreground">
+                        {patternOpacity}%
+                      </span>
+                    </div>
+                    <Slider
+                      value={[patternOpacity]}
+                      min={PATTERN_OPACITY_MIN}
+                      max={PATTERN_OPACITY_MAX}
+                      step={1}
+                      thumbLabel="底纹强度"
+                      onValueChange={([value]) => {
+                        if (value !== undefined)
+                          onChange({ mode: 'solid', patternOpacity: value });
+                      }}
+                    />
+                    <div className="flex justify-between type-meta text-muted-foreground">
+                      <span>柔和</span>
+                      <span>明显</span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {message && (

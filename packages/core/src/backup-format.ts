@@ -1,4 +1,9 @@
 import {
+  BACKGROUND_PATTERNS,
+  PATTERN_OPACITY_MAX,
+  PATTERN_OPACITY_MIN,
+} from './background';
+import {
   FAVICON_SIZES,
   IDENTITY_TEXT_LIMITS,
   isFaviconReference,
@@ -185,6 +190,14 @@ export function validatePreferences(
         typeof bg.followTheme === 'boolean',
         '主题联动画布设置无效。',
       );
+    if (bg.pattern !== undefined) member(bg.pattern, BACKGROUND_PATTERNS);
+    if (bg.patternOpacity !== undefined) {
+      integer(bg.patternOpacity, PATTERN_OPACITY_MAX);
+      requireValue(
+        (bg.patternOpacity as number) >= PATTERN_OPACITY_MIN,
+        '底纹强度超出范围。',
+      );
+    }
     requireValue(
       typeof bg.color === 'string' &&
         /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(bg.color),

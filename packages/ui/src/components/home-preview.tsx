@@ -8,7 +8,11 @@ import {
 } from 'react';
 import { ArrowUp, X } from 'lucide-react';
 import { NavigationModeSwitch } from './navigation-mode-switch';
-import { backgroundSettings } from '@oripel/core/background';
+import {
+  backgroundSettings,
+  resolvedSolidColor,
+} from '@oripel/core/background';
+import { THEME_ENVIRONMENT } from '@oripel/core/theme';
 import {
   parseLayoutPreferences,
   type AiIslandSize,
@@ -204,6 +208,16 @@ export function HomePreview({
               <HomeCanvas
                 background={preferences.background}
                 settings={backgroundSettings(preferences)}
+                resolvedColor={resolvedSolidColor(
+                  backgroundSettings(preferences),
+                  preferences.themePalette ?? 'default',
+                  preferences.themeMode === 'system'
+                    ? typeof window !== 'undefined' &&
+                      matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+                      ? 'dark'
+                      : 'light'
+                    : preferences.themeMode,
+                )}
                 wallpaperUrl={wallpaperUrl}
                 {...(backgroundScene ? { scene: backgroundScene } : {})}
                 className="home-preview-canvas"

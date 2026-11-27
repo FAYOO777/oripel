@@ -857,3 +857,70 @@ test('backup validation accepts boolean or omitted backgroundSettings.followThem
     ),
   ).toThrow();
 });
+
+test('backup validation accepts valid or omitted background pattern/opacity and rejects invalid values', () => {
+  const portableNavigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete portableNavigation.openFolderIds;
+  const base = {
+    ...DEFAULT_PREFERENCES,
+    navigation: portableNavigation,
+    schemaVersion: 2,
+  };
+  const bg = {
+    mode: 'solid',
+    wallpaperId: null,
+    color: '#151819',
+    wallpaperOverlay: 50,
+    wallpaperBlur: 0,
+  };
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        backgroundSettings: { ...bg, pattern: 'leopard', patternOpacity: 24 },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...base, backgroundSettings: { ...bg, pattern: 'stripes' } },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        backgroundSettings: { ...bg, pattern: 'dots', patternOpacity: 2 },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        backgroundSettings: { ...bg, pattern: 'dots', patternOpacity: 41 },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        backgroundSettings: { ...bg, pattern: 'dots', patternOpacity: 12.5 },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+});

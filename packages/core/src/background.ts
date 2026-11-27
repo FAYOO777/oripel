@@ -1,11 +1,28 @@
 import type { BackgroundId, Preferences } from './preferences';
 import { themeCanvasColor, type ThemePalette } from './theme';
 
+export const BACKGROUND_PATTERNS = [
+  'none',
+  'dots',
+  'grid',
+  'diagonal',
+  'topography',
+  'circles',
+  'leopard',
+] as const;
+export type BackgroundPatternId = (typeof BACKGROUND_PATTERNS)[number];
+export const DEFAULT_PATTERN: BackgroundPatternId = 'none';
+export const PATTERN_OPACITY_MIN = 4;
+export const PATTERN_OPACITY_MAX = 40;
+export const DEFAULT_PATTERN_OPACITY = 12;
+
 export interface BackgroundSettings {
   mode: 'wallpaper' | 'solid';
   wallpaperId: string | null;
   color: string;
   followTheme?: boolean;
+  pattern?: BackgroundPatternId;
+  patternOpacity?: number;
   wallpaperOverlay: number;
   wallpaperBlur: number;
 }
@@ -38,6 +55,21 @@ export function normalizeHex(value: string): string | null {
 function effectValue(value: unknown, fallback: number, max: number) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(0, Math.round(value)));
+}
+
+export function parseBackgroundPattern(value: unknown): BackgroundPatternId {
+  return BACKGROUND_PATTERNS.includes(value as BackgroundPatternId)
+    ? (value as BackgroundPatternId)
+    : DEFAULT_PATTERN;
+}
+
+function patternOpacityValue(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    return DEFAULT_PATTERN_OPACITY;
+  return Math.min(
+    PATTERN_OPACITY_MAX,
+    Math.max(PATTERN_OPACITY_MIN, Math.round(value)),
+  );
 }
 
 export function parseBackgroundSettings(
@@ -79,6 +111,8 @@ export function parseBackgroundSettings(
     wallpaperId,
     color: parsedColor,
     followTheme,
+    pattern: parseBackgroundPattern(record.pattern),
+    patternOpacity: patternOpacityValue(record.patternOpacity),
     wallpaperOverlay: effectValue(
       record.wallpaperOverlay,
       DEFAULT_WALLPAPER_OVERLAY,

@@ -337,6 +337,11 @@ function StartPageContent({
     <HomeCanvas
       background={preferences.background}
       settings={background}
+      resolvedColor={resolvedSolidColor(
+        background,
+        themePalette,
+        resolvedTheme,
+      )}
       wallpaperUrl={wallpaper.url}
       scene={backgroundScene}
       wallpaperClassName="fixed"

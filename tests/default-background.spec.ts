@@ -278,3 +278,94 @@ test('solid defaults, personal uploads, safe fallbacks and legacy preferences sh
   expect((await saved()).future).toEqual({ preserve: true });
   expect((await saved()).backgroundSettings.future).toBe(true);
 });
+
+test('solid canvas patterns render seamlessly, auto-invert, adjust opacity without remounting, and survive wallpaper roundtrip', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await enterSettings(page);
+
+  const previewCanvas = page.locator('.home-preview-canvas');
+  await previewCanvas.evaluate((node) =>
+    node.setAttribute('data-pattern-test-retained', 'yes'),
+  );
+
+  // Initially 'none': no pattern layer, no opacity slider
+  await expect(page.locator('[data-canvas-pattern]')).toHaveCount(0);
+  await expect(page.getByRole('slider', { name: '底纹强度' })).toHaveCount(0);
+
+  // Select '点阵' (dots) -> light ink on dark solid background
+  await page.getByRole('radio', { name: '使用点阵底纹', exact: true }).click();
+  const homePattern = page.locator(
+    '.start-page > [data-canvas-pattern="dots"]',
+  );
+  const previewPattern = previewCanvas.locator('[data-canvas-pattern="dots"]');
+  await expect(homePattern).toHaveCount(1);
+  await expect(previewPattern).toHaveCount(1);
+  await expect(homePattern).toHaveCSS('opacity', '0.12');
+  expect(
+    await homePattern.evaluate((el) => getComputedStyle(el).backgroundImage),
+  ).toContain('255, 255, 255');
+
+  // Select '豹纹' (leopard) -> inline SVG data URL, no remount
+  await page.getByRole('radio', { name: '使用豹纹底纹', exact: true }).click();
+  const leopardLayer = page.locator(
+    '.start-page > [data-canvas-pattern="leopard"]',
+  );
+  await expect(leopardLayer).toHaveCount(1);
+  expect(
+    await leopardLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
+  ).toContain('data:image/svg+xml');
+  await expect(previewCanvas).toHaveAttribute(
+    'data-pattern-test-retained',
+    'yes',
+  );
+
+  // Adjust opacity slider via keyboard -> updates live without remounting
+  const slider = page.getByRole('slider', { name: '底纹强度' });
+  await slider.focus();
+  await slider.press('End');
+  await expect(leopardLayer).toHaveCSS('opacity', '0.4');
+  await expect(
+    previewCanvas.locator('[data-canvas-pattern="leopard"]'),
+  ).toHaveCSS('opacity', '0.4');
+
+  // Auto-invert to dark ink (#000000) on light solid ('云白')
+  await page.getByRole('radio', { name: '使用云白背景', exact: true }).click();
+  expect(
+    await leopardLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
+  ).toContain('%23000000');
+
+  // Reload persists pattern and opacity
+  await page.reload();
+  await expect(
+    page.locator('.start-page > [data-canvas-pattern="leopard"]'),
+  ).toHaveCSS('opacity', '0.4');
+
+  // Upload wallpaper -> hides pattern layer; switch back to solid -> restores pattern
+  await enterSettings(page);
+  await selectBackgroundMode(page, '壁纸');
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#335577';
+    ctx.fillRect(0, 0, 160, 90);
+    return canvas.toDataURL().split(',')[1]!;
+  });
+  await page.getByLabel('上传壁纸文件').setInputFiles({
+    name: 'wall.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(data, 'base64'),
+  });
+  await expect(page.locator('.start-page > [data-canvas-pattern]')).toHaveCount(
+    0,
+  );
+  await selectBackgroundMode(page, '纯色');
+  await expect(
+    page.locator('.start-page > [data-canvas-pattern="leopard"]'),
+  ).toHaveCSS('opacity', '0.4');
+});
