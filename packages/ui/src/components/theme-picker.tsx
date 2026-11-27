@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   THEME_ENVIRONMENT,
   type ThemeMode,
@@ -26,7 +26,7 @@ const PALETTES: readonly {
     label: '默认',
     swatches: {
       light: ['#ffffff', '#e5e5e5', '#171717'],
-      dark: ['#171717', '#2b2b2b', '#e5e5e5'],
+      dark: ['#171717', '#262626', '#e5e5e5'],
     },
   },
   {
@@ -41,7 +41,7 @@ const PALETTES: readonly {
     id: 'rose-pine',
     label: '松玫',
     swatches: {
-      light: ['#fffaf3', '#e4d9cf', '#286983'],
+      light: ['#fffaf3', '#ebe1d8', '#286983'],
       dark: ['#2a273f', '#393552', '#ea9a97'],
     },
   },
@@ -83,12 +83,21 @@ export function ThemePicker({
   onPaletteChange?: (palette: ThemePalette) => void;
 }) {
   const paletteLabelId = useId();
+  const paletteGridRef = useRef<HTMLDivElement>(null);
   const paletteRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const resolvedDark =
-    mode === 'dark' ||
-    (mode === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const media = window.matchMedia(THEME_ENVIRONMENT.systemQuery);
+    const onChange = () => setSystemDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  const resolvedDark = mode === 'dark' || (mode === 'system' && systemDark);
 
   return (
     <section aria-label="界面主题">
@@ -125,9 +134,10 @@ export function ThemePicker({
             主题配色
           </p>
           <div
+            ref={paletteGridRef}
             role="radiogroup"
             aria-labelledby={paletteLabelId}
-            className="grid grid-cols-3 gap-2.5"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
           >
             {PALETTES.map((item, index) => {
               const selected = palette === item.id;
@@ -153,11 +163,19 @@ export function ThemePicker({
                   )}
                   onClick={() => onPaletteChange?.(item.id)}
                   onKeyDown={(event) => {
+                    const columns = paletteGridRef.current
+                      ? Math.max(
+                          1,
+                          getComputedStyle(
+                            paletteGridRef.current,
+                          ).gridTemplateColumns.split(' ').length,
+                        )
+                      : 3;
                     let delta = 0;
                     if (event.key === 'ArrowRight') delta = 1;
                     else if (event.key === 'ArrowLeft') delta = -1;
-                    else if (event.key === 'ArrowDown') delta = 3;
-                    else if (event.key === 'ArrowUp') delta = -3;
+                    else if (event.key === 'ArrowDown') delta = columns;
+                    else if (event.key === 'ArrowUp') delta = -columns;
                     if (!delta) return;
                     event.preventDefault();
                     const nextIndex =

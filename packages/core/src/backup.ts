@@ -5,6 +5,7 @@ import type { PreferenceSaveStatus } from './preferences-storage';
 import { assertDataIdle, dataRevision } from './data-activity';
 import { decodeImage, inspectWallpaper } from './wallpapers';
 import { aborted, digest, jsonBlob, openZip, packZip } from './backup-zip';
+import corePackage from '../package.json';
 import {
   BACKUP_LIMITS,
   record,
@@ -385,7 +386,7 @@ async function assemble(
     formatVersion: 1,
     preferencesSchemaVersion: 2,
     createdAt: new Date().toISOString(),
-    appVersion: '0.1.0',
+    appVersion: corePackage.version,
     documents: {
       preferences: await add(jsonBlob(preferences), 'preferences.json'),
       settings: await add(jsonBlob(tables.settings), 'settings.json'),

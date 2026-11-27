@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
+  DEFAULT_PREFERENCES,
   LEGACY_PREFERENCES_KEY,
   PREFERENCES_KEY,
   parsePreferences,
@@ -99,10 +100,22 @@ test('v1 migration copies all custom collections and preferences without rewriti
   expect(snapshot).toEqual({
     ...legacy,
     themeMode: 'dark',
+    themePalette: 'default',
+    aiShareCatalog: false,
     identity: { favicon: null, tabTitle: '', wordmark: '', wordmarkColor: '' },
-    engineOrder: ['duckduckgo', 'bing', 'google'],
+    engineOrder: [
+      'duckduckgo',
+      'bing',
+      ...(DEFAULT_PREFERENCES.engineOrder ?? []).filter(
+        (id) => id !== 'duckduckgo' && id !== 'bing',
+      ),
+    ],
     searchOpenMode: 'current',
-    layout: { navigationWidth: 'standard', searchWidth: 'standard' },
+    layout: {
+      navigationWidth: 'standard',
+      searchWidth: 'standard',
+      aiSize: 'medium',
+    },
   });
   expect(
     categorySites(

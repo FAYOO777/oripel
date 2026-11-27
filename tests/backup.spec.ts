@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { enterSettings } from './settings-helpers';
 import { createPreferencesStore } from '../packages/core/src/preferences-storage';
+import { validatePreferences } from '../packages/core/src/backup-format';
+import { DEFAULT_PREFERENCES } from '../packages/core/src/preferences';
 
 // Hostile fixtures intentionally permit arbitrary fields and invalid types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -769,4 +771,55 @@ test('no database creation or upgrade; export detects peers and changing snapsho
   });
   expect(consistency.changes).toBe(2);
   expect(consistency.error).toContain('数据发生变化');
+});
+
+test('backup validation accepts valid or omitted layout.aiSize and rejects invalid values (P0-06)', () => {
+  const portableNavigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete portableNavigation.openFolderIds;
+  const base = {
+    ...DEFAULT_PREFERENCES,
+    navigation: portableNavigation,
+    schemaVersion: 2,
+  };
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        layout: {
+          navigationWidth: 'standard',
+          searchWidth: 'standard',
+          aiSize: 'large',
+        },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        layout: { navigationWidth: 'standard', searchWidth: 'standard' },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...base,
+        layout: {
+          navigationWidth: 'standard',
+          searchWidth: 'standard',
+          aiSize: 'invalid',
+        },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
 });

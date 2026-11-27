@@ -216,6 +216,11 @@ test('default dark retains the existing palette and ignores the OS light default
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await expectTheme(page, 'dark', 'dark');
+  await expect(page.locator('.search-island')).toHaveCSS(
+    'border-color',
+    'oklch(0.556 0 0)',
+  );
+  await page.locator('input[name=q]').blur();
   const palette = await page.evaluate(() => {
     const style = (selector: string) =>
       getComputedStyle(document.querySelector(selector)!);
@@ -381,7 +386,7 @@ test('light mode covers native input, suggestions, Select portals and dialogs wi
   await expect(dialog).toHaveCSS('color', 'oklch(0.145 0 0)');
   await expect(dialog.locator('input')).toHaveCSS(
     'border-color',
-    'oklch(0.708 0 0)',
+    'oklab(0.145 0 0 / 0.4)',
   );
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -391,6 +396,7 @@ test('light mode covers native input, suggestions, Select portals and dialogs wi
   await expect(select).toHaveCSS('background-color', 'oklch(1 0 0)');
   await expect(select).toHaveCSS('color', 'oklch(0.145 0 0)');
   await page.keyboard.press('Escape');
+  await expect(select).toBeHidden();
   await returnHome(page);
   await page.locator('input[name=q]').fill('react');
   await expect(page.locator('.search-suggestions')).toHaveCSS('opacity', '1');
@@ -602,7 +608,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const original = await page.getByTestId('home-preview').elementHandle();
     for (const name of ['浅色', '跟随系统', '深色', '浅色'])
       await page.getByRole('radio', { name, exact: true }).click();
-    for (const name of ['布局', '画布背景', '界面主题'])
+    await page.getByRole('tab', { name: '布局', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: '布局设置内容', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('tab', { name: '主题', exact: true }).click();
+    for (const name of ['画布背景', '界面主题'])
       await page
         .getByRole('region', { name, exact: true })
         .scrollIntoViewIfNeeded();
@@ -616,7 +627,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       'idle',
     );
     await expect(
-      page.getByRole('region', { name: '主题与布局设置内容', exact: true }),
+      page.getByRole('region', { name: '主题与布局', exact: true }),
     ).toBeVisible();
     await expectTheme(page, 'light', 'light');
     await expect(
@@ -709,4 +720,72 @@ test('legacy preferences without themePalette fall back to default and preserve 
   expect(parsed.themeMode).toBe('light');
   expect(parsed.themePalette).toBe('default');
   expect(parsed).toMatchObject({ futureField: { keep: 42 } });
+});
+
+test('synchronous rapid reversion of palette and mode retains the final choice (P0-01)', async ({
+  page,
+}) => {
+  await page.emulateMedia({
+    colorScheme: 'dark',
+    reducedMotion: 'no-preference',
+  });
+  await page.goto('/');
+  await enterSettings(page);
+
+  await page.evaluate(() => {
+    const flexoki = document.querySelector<HTMLElement>(
+      '[data-theme-palette-option="flexoki"]',
+    );
+    const def = document.querySelector<HTMLElement>(
+      '[data-theme-palette-option="default"]',
+    );
+    flexoki?.click();
+    def?.click();
+  });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme-palette',
+    'default',
+  );
+  await expect(page.getByRole('radio', { name: /默认/ })).toBeChecked();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).themePalette,
+        PREFERENCES_KEY,
+      ),
+    )
+    .toBe('default');
+
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await page.getByRole('radio', { name: '深色', exact: true }).click();
+  await expectTheme(page, 'dark', 'dark');
+  await expect(
+    page.getByRole('radio', { name: '深色', exact: true }),
+  ).toBeChecked();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key)!).themeMode,
+        PREFERENCES_KEY,
+      ),
+    )
+    .toBe('dark');
+});
+
+test('system mode live color-scheme changes update palette preview swatches immediately (P0-05)', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await enterSettings(page);
+  await page.getByRole('radio', { name: '跟随系统', exact: true }).click();
+  const catppuccinCard = page.getByRole('radio', { name: /拿铁/ });
+  const firstDot = catppuccinCard
+    .locator('span[aria-hidden="true"] > span')
+    .first();
+  await expect(firstDot).toHaveCSS('background-color', 'rgb(36, 36, 56)');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(firstDot).toHaveCSS('background-color', 'rgb(247, 248, 250)');
 });

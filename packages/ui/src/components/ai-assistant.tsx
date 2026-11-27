@@ -525,21 +525,29 @@ export function AiAssistant({
   useLayoutEffect(() => {
     const node = composerBoxRef.current;
     const prev = prevComposerState.current;
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    if (!active || reducedMotion) {
+      composerAnimation.current?.cancel();
+      composerAnimation.current = null;
+      const nextTop = node ? node.getBoundingClientRect().top : null;
+      prevComposerState.current = { hasMessages, top: nextTop };
+      return;
+    }
+    const visualOffset =
+      node && composerAnimation.current
+        ? new DOMMatrix(getComputedStyle(node).transform).m42
+        : 0;
+    composerAnimation.current?.cancel();
+    composerAnimation.current = null;
     const nextTop = node ? node.getBoundingClientRect().top : null;
     const changed = prev.hasMessages !== hasMessages;
-    const prevTop = prev.top;
+    const prevTop = prev.top !== null ? prev.top + visualOffset : null;
     prevComposerState.current = { hasMessages, top: nextTop };
     if (!changed || !node || prevTop === null || nextTop === null) return;
     const deltaY = prevTop - nextTop;
     if (Math.abs(deltaY) < 1) return;
-    composerAnimation.current?.cancel();
-    composerAnimation.current = null;
-    if (
-      !active ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
     const anim = node.animate(
       [
         { transform: `translateY(${deltaY}px)` },
@@ -1877,7 +1885,7 @@ export function AiAssistant({
                   variant="ghost"
                   aria-label="关闭会话列表"
                   title="关闭会话列表"
-                  className="md:hidden"
+                  className="ai-sidebar-drawer-close"
                   onClick={closeSidebar}
                 >
                   <PanelLeft />

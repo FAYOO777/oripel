@@ -109,6 +109,10 @@ export function useThemeReveal() {
       let transitionInstance: ThemeViewTransition;
       try {
         transitionInstance = transition.call(viewTransitionDocument, () => {
+          if (token !== generation.current) {
+            applied = true;
+            return;
+          }
           flushSync(() => {
             request.apply();
             applied = true;
@@ -183,17 +187,36 @@ export function useThemeReveal() {
   }, [clear]);
 
   return useCallback(
-    (origin: HTMLElement | null, apply: () => void) => {
+    (
+      origin: HTMLElement | null,
+      apply: () => void,
+      options?: { skipAnimation?: boolean },
+    ) => {
       if (
+        options?.skipAnimation ||
         matchMedia('(prefers-reduced-motion: reduce)').matches ||
         typeof (document as ThemeViewTransitionDocument).startViewTransition !==
           'function'
       ) {
+        ++generation.current;
+        pending.current = null;
+        const item = active.current;
+        active.current = null;
+        if (item) {
+          item.animation?.cancel();
+          try {
+            item.transition.skipTransition();
+          } catch {
+            // The transition may already have completed or failed.
+          }
+          item.cleanup();
+        }
         apply();
         return;
       }
 
       if (active.current) {
+        ++generation.current;
         pending.current = { origin, apply };
         try {
           active.current.transition.skipTransition();

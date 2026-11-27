@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -88,6 +89,7 @@ export function HomePreview({
       : layout.navigationWidth === 'spacious'
         ? '19rem'
         : '17rem';
+  const previewIslandRef = useRef<HTMLDivElement>(null);
   const [islandMorph, setIslandMorph] = useState(false);
   const [prevIslandKey, setPrevIslandKey] = useState({
     mode: previewMode,
@@ -96,11 +98,17 @@ export function HomePreview({
   if (prevIslandKey.mode !== previewMode || prevIslandKey.size !== aiSize) {
     setPrevIslandKey({ mode: previewMode, size: aiSize });
     if (
-      prevIslandKey.mode !== previewMode ||
-      (previewMode === 'ai' && prevIslandKey.size !== aiSize)
+      (prevIslandKey.mode !== previewMode ||
+        (previewMode === 'ai' && prevIslandKey.size !== aiSize)) &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       setIslandMorph(true);
   }
+  useEffect(() => {
+    if (!islandMorph) return;
+    const timer = window.setTimeout(() => setIslandMorph(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [islandMorph]);
   const bookmarks = useBookmarks();
   // The preview never owns the accent quota and never reads the page session:
   // it just renders the current settings like a second tab opened later.
@@ -314,6 +322,7 @@ export function HomePreview({
                     />
                   </div>
                   <div
+                    ref={previewIslandRef}
                     className="home-preview-island"
                     data-testid="home-preview-island"
                     data-preview-mode={previewMode}
@@ -345,6 +354,10 @@ export function HomePreview({
                               animation.transitionProperty === 'height'),
                         );
                       if (!stillRunning) setIslandMorph(false);
+                    }}
+                    onTransitionCancel={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (previewMode === 'home') setIslandMorph(false);
                     }}
                   >
                     <div

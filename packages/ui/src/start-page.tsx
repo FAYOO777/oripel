@@ -158,28 +158,30 @@ function StartPageContent({
             : 'light'
           : themeMode;
       // A mode change can leave the visible theme unchanged (for example
-      // dark -> system while the system is dark). Do not reveal in that case.
-      if (
+      // dark -> system while the system is dark). Skip the reveal animation,
+      // while still routing through revealTheme so any in-flight reveal is superseded.
+      const skipAnimation =
         themeMode === preferences.themeMode ||
-        nextResolved === document.documentElement.dataset.theme
-      ) {
-        updatePreferences({ themeMode });
-        return;
-      }
+        nextResolved === document.documentElement.dataset.theme;
       const origin = document.querySelector<HTMLElement>(
         `[data-theme-option="${themeMode}"]`,
       );
-      revealTheme(origin, () => updatePreferences({ themeMode }));
+      revealTheme(origin, () => updatePreferences({ themeMode }), {
+        skipAnimation,
+      });
     },
     [preferences.themeMode, revealTheme, updatePreferences],
   );
   const changePalette = useCallback(
     (themePalette: ThemePalette) => {
-      if (themePalette === (preferences.themePalette ?? 'default')) return;
+      const skipAnimation =
+        themePalette === (preferences.themePalette ?? 'default');
       const origin = document.querySelector<HTMLElement>(
         `[data-theme-palette-option="${themePalette}"]`,
       );
-      revealTheme(origin, () => updatePreferences({ themePalette }));
+      revealTheme(origin, () => updatePreferences({ themePalette }), {
+        skipAnimation,
+      });
     },
     [preferences.themePalette, revealTheme, updatePreferences],
   );

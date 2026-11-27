@@ -182,6 +182,8 @@ export function validatePreferences(
   const layout = record(p.layout);
   member(layout.navigationWidth, ['compact', 'standard', 'spacious']);
   member(layout.searchWidth, ['compact', 'standard', 'spacious']);
+  if (layout.aiSize !== undefined)
+    member(layout.aiSize, ['medium', 'large', 'max']);
   if (p.backgroundSettings !== undefined) {
     const bg = record(p.backgroundSettings);
     member(bg.mode, ['wallpaper', 'solid']);
