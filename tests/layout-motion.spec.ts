@@ -54,7 +54,7 @@ test('navigation side switch plays 600ms WAAPI FLIP without residual transform',
       '.home-preview-navigation',
       '.home-preview-main',
     ];
-    return selectors.map((selector) => {
+    const items = selectors.map((selector) => {
       const el = document.querySelector<HTMLElement>(selector)!;
       const anims = el.getAnimations();
       const timing = anims[0]?.effect?.getComputedTiming();
@@ -66,6 +66,23 @@ test('navigation side switch plays 600ms WAAPI FLIP without residual transform',
         tx,
       };
     });
+    const previewMain = document
+      .querySelector<HTMLElement>('.home-preview-main')!
+      .getBoundingClientRect();
+    const previewIslandEl = document.querySelector<HTMLElement>(
+      '.home-preview-island',
+    )!;
+    const previewIsland = previewIslandEl.getBoundingClientRect();
+    const previewIslandCenterOffset = Math.abs(
+      previewIsland.left +
+        previewIsland.width / 2 -
+        (previewMain.left + previewMain.width / 2),
+    );
+    return {
+      items,
+      previewIslandAnims: previewIslandEl.getAnimations().length,
+      previewIslandCenterOffset,
+    };
   });
 
   await expect(page.locator('html')).toHaveAttribute(
@@ -76,11 +93,13 @@ test('navigation side switch plays 600ms WAAPI FLIP without residual transform',
   await expect(mirrorRow).not.toHaveAttribute('aria-hidden', 'true');
   await expect(mirrorRow).toHaveJSProperty('inert', false);
 
-  for (const item of mid) {
+  for (const item of mid.items) {
     expect(item.count).toBe(1);
     expect(item.duration).toBe(600);
     expect(Math.abs(item.tx)).toBeGreaterThan(5);
   }
+  expect(mid.previewIslandAnims).toBe(0);
+  expect(mid.previewIslandCenterOffset).toBeLessThan(0.5);
 
   // Wait for animations to finish and verify zero residual transform.
   await expect

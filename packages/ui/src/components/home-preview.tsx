@@ -174,7 +174,6 @@ export function HomePreview({
         recordFlipPositions([
           canvas.current.querySelector<HTMLElement>('.home-preview-navigation'),
           canvas.current.querySelector<HTMLElement>('.home-preview-main'),
-          canvas.current.querySelector<HTMLElement>('.home-preview-island'),
         ]);
       }
     };
@@ -192,7 +191,6 @@ export function HomePreview({
     const targets = [
       root.querySelector<HTMLElement>('.home-preview-navigation'),
       root.querySelector<HTMLElement>('.home-preview-main'),
-      root.querySelector<HTMLElement>('.home-preview-island'),
     ];
     const sideChanged =
       previousNavigationSide.current !== layout.navigationSide;
