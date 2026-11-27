@@ -96,6 +96,9 @@ export function useScrollEdges<T extends HTMLElement>(axis: 'x' | 'y') {
             ? element.clientWidth
             : 1;
       if (frame && Math.abs(element.scrollLeft - lastWritten) > 1) stop();
+      // Hand the strip back to the wheel before the browser advances a smooth reveal.
+      if (!frame)
+        element.scrollTo({ left: element.scrollLeft, behavior: 'auto' });
       target = clamp(
         (frame ? target : element.scrollLeft) + event.deltaY * unit,
       );

@@ -1,3 +1,4 @@
+import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
 import {
   useEffect,
   useId,
@@ -153,17 +154,8 @@ export function HomePreview({
       '[data-slot=tabs-trigger][data-state=active]',
     );
     if (!list || !tab) return;
-    const inset = list.scrollWidth > list.clientWidth ? 12 : 0;
-    // Use layout coordinates within this scaled, read-only strip. Never scroll
-    // an ancestor (scrollIntoView could move the actual settings page).
-    if (tab.offsetLeft < list.scrollLeft + inset)
-      list.scrollLeft = Math.max(0, tab.offsetLeft - inset);
-    else if (
-      tab.offsetLeft + tab.offsetWidth >
-      list.scrollLeft + list.clientWidth - inset
-    )
-      list.scrollLeft =
-        tab.offsetLeft + tab.offsetWidth - list.clientWidth + inset;
+    // Use layout coordinates in the scaled strip without scrolling its ancestors.
+    revealHorizontalItem(list, tab);
   }, [selected, categoriesRef, navigation]);
 
   useLayoutEffect(() => {

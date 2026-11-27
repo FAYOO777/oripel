@@ -33,6 +33,7 @@ import { GreetingPicker } from './greeting-picker';
 import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
+import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
 import {
@@ -111,15 +112,27 @@ export function SettingsNavigation({
   onSelect: (page: SettingsPage) => void;
 }) {
   const navRef = useScrollEdges<HTMLElement>('y');
+  const { pill } = useSlidingIndicator(
+    navRef,
+    page,
+    '[data-sidebar=menu-button]',
+    '[aria-current=page]',
+  );
   return (
     <nav
       ref={navRef}
       aria-label="设置导航"
       data-axis="y"
-      className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto"
+      className="nav-scroll relative h-full min-h-0 overflow-x-hidden overflow-y-auto"
     >
+      <span
+        ref={pill}
+        aria-hidden="true"
+        data-settings-nav-indicator=""
+        className="pointer-events-none absolute top-0 left-0 z-0 rounded-md bg-sidebar-accent"
+      />
       {sections.map((section) => (
-        <SidebarGroup key={section.label}>
+        <SidebarGroup key={section.label} className="z-10">
           <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
           <SidebarMenu>
             {section.items.map((item) => (
@@ -127,6 +140,7 @@ export function SettingsNavigation({
                 <SidebarMenuButton
                   aria-label={item.id === 'search' ? '搜索设置' : undefined}
                   isActive={page === item.id}
+                  className="data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
                   aria-current={page === item.id ? 'page' : undefined}
                   aria-controls={`settings-page-${item.id}`}
                   onClick={() => onSelect(item.id)}

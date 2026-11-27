@@ -3,8 +3,8 @@ import type { FavoriteCategory } from '@oripel/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
-import { motionTiming } from '../lib/motion';
-import { useReducedMotion } from '../lib/category-motion';
+import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
+import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
 
 interface Drag {
   id: string;
@@ -51,60 +51,13 @@ export function CategoryTabs({
   const currentIds = useRef(ids);
   const positions = useRef(new Map<string, number>());
   const key = ids.join('\0');
-  const indicator = useRef<HTMLSpanElement>(null);
-  const indicatorAnimation = useRef<Animation | null>(null);
-  const indicatorTarget = useRef<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const indicatorValue = useRef(value);
-  const reduce = useReducedMotion();
-
-  function alignIndicator(animate: boolean) {
-    const list = ref.current;
-    const pill = indicator.current;
-    const tab = list?.querySelector<HTMLElement>(
-      '[data-state="active"][data-category]',
-    );
-    if (!list || !pill || !tab) return;
-    const bounds = tab.getBoundingClientRect();
-    const parent = list.getBoundingClientRect();
-    const target = {
-      x: bounds.left - parent.left + list.scrollLeft,
-      y: bounds.top - parent.top + list.scrollTop,
-      width: bounds.width,
-      height: bounds.height,
-    };
-    const previous = indicatorTarget.current;
-    // CSSOM rounds fractional lengths when serializing inline styles. Compare
-    // measured geometry instead, so observer notifications cannot cancel a slide.
-    if (
-      previous &&
-      Math.abs(previous.x - target.x) < 0.01 &&
-      Math.abs(previous.y - target.y) < 0.01 &&
-      Math.abs(previous.width - target.width) < 0.01 &&
-      Math.abs(previous.height - target.height) < 0.01 &&
-      !reduce
-    )
-      return;
-    const current = getComputedStyle(pill);
-    const from = { transform: current.transform, width: current.width };
-    const next = {
-      transform: `translate(${target.x}px, ${target.y}px)`,
-      width: `${target.width}px`,
-    };
-    indicatorAnimation.current?.cancel();
-    indicatorAnimation.current = null;
-    indicatorTarget.current = target;
-    Object.assign(pill.style, next, { height: `${target.height}px` });
-    if (animate && !reduce)
-      indicatorAnimation.current = pill.animate(
-        [from, next],
-        motionTiming(pill, 'content'),
-      );
-  }
+  const { pill: indicator, align: alignIndicator } = useSlidingIndicator(
+    ref,
+    value,
+    '[data-category]',
+    '[data-state="active"][data-category]',
+    { drag },
+  );
 
   // Animate displaced tabs only; the dragged tab follows the pointer directly.
   useLayoutEffect(() => {
@@ -137,37 +90,14 @@ export function CategoryTabs({
       const selected = [
         ...list.querySelectorAll<HTMLElement>('[data-category]'),
       ].find((tab) => tab.dataset.category === value);
-      if (selected) {
-        const inset = list.scrollWidth > list.clientWidth ? 12 : 0;
-        if (selected.offsetLeft < list.scrollLeft + inset)
-          list.scrollLeft = Math.max(0, selected.offsetLeft - inset);
-        else if (
-          selected.offsetLeft + selected.offsetWidth >
-          list.scrollLeft + list.clientWidth - inset
-        )
-          list.scrollLeft =
-            selected.offsetLeft +
-            selected.offsetWidth -
-            list.clientWidth +
-            inset;
-      }
+      if (selected) revealHorizontalItem(list, selected);
     }
   }, [key, value, ref]);
 
-  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
-
   useLayoutEffect(() => {
-    alignIndicator(indicatorValue.current !== value && !drag.current?.started);
-    indicatorValue.current = value;
-    const resize = new ResizeObserver(() => alignIndicator(false));
-    if (ref.current) {
-      resize.observe(ref.current);
-      for (const tab of ref.current.querySelectorAll('[data-category]'))
-        resize.observe(tab);
-    }
-    return () => resize.disconnect();
+    if (drag.current?.started) alignIndicator();
   });
-  useLayoutEffect(() => () => indicatorAnimation.current?.cancel(), []);
+  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   function arrange() {
     const list = ref.current;
@@ -241,6 +171,8 @@ export function CategoryTabs({
         drag.current = null;
         return;
       }
+      // End an in-flight selection scroll before pointer-driven edge scrolling.
+      list.scrollTo({ left: list.scrollLeft, behavior: 'auto' });
       active.started = true;
       list.dataset.reordering = 'true';
       const tab = [
@@ -369,6 +301,8 @@ export function CategoryTabs({
             }}
             onClick={(event) => {
               event.currentTarget.focus({ preventScroll: true });
+              if (id === value && ref.current)
+                revealHorizontalItem(ref.current, event.currentTarget);
               onSelect(id);
             }}
           >

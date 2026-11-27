@@ -332,6 +332,11 @@ test('category motion and horizontal wheel scrolling run independently with corr
   await page.goto('/');
   await beginCategoryChange(page, '分类 10');
   await sampleCategoryMotion(page, 100);
+  await expect
+    .poll(() =>
+      tabs(page).evaluate((n) => n.scrollWidth - n.clientWidth - n.scrollLeft),
+    )
+    .toBeLessThan(1);
   const before = await tabs(page).evaluate((n) => n.scrollLeft);
   await tabs(page).hover();
   await page.mouse.wheel(0, -117);
@@ -774,6 +779,22 @@ test('native horizontal gestures and browser zoom cancel the wheel tail without 
   }
 });
 
+test('vertical wheel input takes over an unfinished smooth category reveal', async ({
+  page,
+}) => {
+  await useNavigationFixture(page);
+  await page.goto('/');
+  const list = tabs(page);
+  await list.evaluate((node) => {
+    node.scrollLeft = 140;
+    node.scrollTo({ left: node.scrollWidth, behavior: 'smooth' });
+    node.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -80, cancelable: true, bubbles: true }),
+    );
+  });
+  await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(60);
+});
+
 test('reduced motion uses immediate wheel movement and normalizes line and page deltas', async ({
   page,
 }) => {
@@ -900,6 +921,80 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         ).toBe(0);
       }
       expect(previous).toBe(1);
+    }
+  });
+}
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`clicking a partially shown category reveals it on either edge (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await useNavigationFixture(page);
+    await page.goto('/');
+    const list = tabs(page);
+    // The second left-edge click also covers an already selected tab.
+    for (const edge of ['right', 'left', 'left'] as const) {
+      const target = list.locator(
+        edge === 'right'
+          ? '[data-category=extra-3]'
+          : '[data-category=extra-2]',
+      );
+      const sample = await target.evaluateHandle((node: HTMLElement, edge) => {
+        const strip = node.closest<HTMLElement>('[role=tablist]')!;
+        strip.scrollLeft =
+          edge === 'right'
+            ? node.offsetLeft - strip.clientWidth + 14
+            : node.offsetLeft + node.offsetWidth - 14;
+        const start = strip.scrollLeft;
+        const end =
+          edge === 'right'
+            ? node.offsetLeft + node.offsetWidth - strip.clientWidth + 12
+            : node.offsetLeft - 12;
+        const bounds = node.getBoundingClientRect();
+        const clip = strip.getBoundingClientRect();
+        const x =
+          (Math.max(bounds.left, clip.left) +
+            Math.min(bounds.right, clip.right)) /
+          2;
+        const y = bounds.top + bounds.height / 2;
+        const frames: number[] = [];
+        let frame = 0;
+        const record = () => {
+          frames.push(strip.scrollLeft);
+          frame = requestAnimationFrame(record);
+        };
+        frame = requestAnimationFrame(record);
+        return {
+          x,
+          y,
+          start,
+          end,
+          stop: () => {
+            cancelAnimationFrame(frame);
+            return frames;
+          },
+        };
+      }, edge);
+      const { x, y, start, end } = await sample.evaluate(
+        ({ x, y, start, end }) => ({ x, y, start, end }),
+      );
+      expect(Math.abs(end - start)).toBeGreaterThan(20);
+      await page.mouse.click(x, y);
+      await expect(target).toHaveAttribute('aria-selected', 'true');
+      await expect
+        .poll(async () =>
+          Math.abs((await list.evaluate((node) => node.scrollLeft)) - end),
+        )
+        .toBeLessThan(1);
+      const frames = await sample.evaluate((record) => record.stop());
+      const intermediate = frames.filter(
+        (left) =>
+          left > Math.min(start, end) + 1 && left < Math.max(start, end) - 1,
+      );
+      if (reducedMotion === 'reduce') expect(intermediate).toEqual([]);
+      else expect(new Set(intermediate).size).toBeGreaterThan(1);
+      await sample.dispose();
     }
   });
 }

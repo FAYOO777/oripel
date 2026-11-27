@@ -2,7 +2,7 @@ import {
   selectBackgroundMode,
   selectBackgroundPreset,
 } from './settings-helpers';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockSuggestions } from './suggestion-fixture';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import {
@@ -61,6 +61,111 @@ async function finish(page: Page, expanded: boolean) {
   });
   await waitForSettings(page, expanded);
 }
+
+async function expectIndicatorAligned(indicator: Locator, target: Locator) {
+  await expect
+    .poll(async () => {
+      const pill = (await indicator.boundingBox())!;
+      const button = (await target.boundingBox())!;
+      return Math.max(
+        Math.abs(pill.x - button.x),
+        Math.abs(pill.y - button.y),
+        Math.abs(pill.width - button.width),
+        Math.abs(pill.height - button.height),
+      );
+    })
+    .toBeLessThan(0.2);
+}
+
+async function sampleIndicatorSlide(indicator: Locator) {
+  return indicator.evaluate(async (pill) => {
+    const animation = pill.getAnimations()[0]!;
+    animation.pause();
+    await animation.ready;
+    animation.currentTime = 0;
+    const from = pill.getBoundingClientRect().toJSON();
+    const duration = Number(animation.effect!.getTiming().duration);
+    animation.currentTime = duration / 2;
+    const middle = pill.getBoundingClientRect().toJSON();
+    animation.finish();
+    return { from, middle, duration };
+  });
+}
+
+test('mode and settings capsules slide, stay aligned when scrolling or resizing, and respect reduced motion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 380 });
+  await page.goto('/');
+  const sidebar = page.locator(
+    '[data-slot=sidebar-container] > [data-slot=sidebar-inner]',
+  );
+  const modes = sidebar.locator(
+    ':scope > [data-slot=sidebar-footer] [data-mode-switch]',
+  );
+  const modePill = modes.locator('[data-mode-indicator]');
+  const home = modes.getByRole('button', { name: '搜索', exact: true });
+  const settings = modes.getByRole('button', { name: '设置', exact: true });
+  await expectIndicatorAligned(modePill, home);
+  await settings.click();
+  const horizontal = await sampleIndicatorSlide(modePill);
+  expect(horizontal.duration).toBe(450);
+  expect(horizontal.middle.x).toBeLessThan(horizontal.from.x);
+  expect(horizontal.middle.x).toBeGreaterThan(
+    (await settings.boundingBox())!.x,
+  );
+  await expectIndicatorAligned(modePill, settings);
+  await waitForSettings(page, true);
+  await settings.hover();
+  await expect(settings).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+
+  const nav = navigation(page);
+  const navPill = nav.locator('[data-settings-nav-indicator]');
+  const appearance = nav.getByRole('button', { name: '主题与布局' });
+  const bookmarks = nav.getByRole('button', { name: '书签', exact: true });
+  await expectIndicatorAligned(navPill, appearance);
+  await bookmarks.click();
+  const vertical = await sampleIndicatorSlide(navPill);
+  expect(vertical.duration).toBe(450);
+  expect(vertical.middle.y).toBeGreaterThan(vertical.from.y);
+  expect(vertical.middle.y).toBeLessThan((await bookmarks.boundingBox())!.y);
+  await expectIndicatorAligned(navPill, bookmarks);
+  await expect(bookmarks).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const scrolled = await nav.evaluate((node) => node.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await nav.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await expectIndicatorAligned(navPill, bookmarks);
+
+  await appearance.click();
+  await page.getByRole('tab', { name: '布局', exact: true }).click();
+  const previewModes = page
+    .getByTestId('home-preview')
+    .locator('[data-mode-switch]');
+  const previewPill = previewModes.locator('[data-mode-indicator]');
+  const previewActive = previewModes.locator('[data-active=true]');
+  const before = (await modePill.boundingBox())!.width;
+  await page
+    .getByRole('radiogroup', { name: '导航岛宽度' })
+    .getByRole('radio', { name: '宽敞' })
+    .click();
+  await expect(sidebar).toHaveCSS('width', '288px');
+  expect((await modePill.boundingBox())!.width).toBeGreaterThan(before);
+  await expectIndicatorAligned(modePill, settings);
+  await expectIndicatorAligned(navPill, appearance);
+  await expectIndicatorAligned(previewPill, previewActive);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await bookmarks.click();
+  await expectIndicatorAligned(navPill, bookmarks);
+  expect(await navPill.evaluate((node) => node.getAnimations().length)).toBe(0);
+  await home.click();
+  await expectIndicatorAligned(modePill, home);
+  expect(await modePill.evaluate((node) => node.getAnimations().length)).toBe(
+    0,
+  );
+});
 
 test('one persistent island morphs in both directions while the left island and brand remain fixed', async ({
   page,

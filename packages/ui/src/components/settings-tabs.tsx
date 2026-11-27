@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { useContentSwitch } from '../hooks/use-content-switch';
-import { motionTiming } from '../lib/motion';
-import { useReducedMotion } from '../lib/category-motion';
+import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
+import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
 
 export function SettingsTabs({
   label,
@@ -18,57 +18,31 @@ export function SettingsTabs({
 }) {
   const content = useContentSwitch(value);
   const list = useScrollEdges<HTMLDivElement>('x');
-  const pill = useRef<HTMLSpanElement>(null);
-  const previous = useRef(value);
-  const animation = useRef<Animation | null>(null);
-  const reduce = useReducedMotion();
+  const { pill } = useSlidingIndicator(
+    list,
+    value,
+    '[role=tab]',
+    '[role=tab][data-state=active]',
+  );
   useLayoutEffect(() => {
     const node = list.current;
-    const indicator = pill.current;
-    if (!node || !indicator) return;
-    function align(moving = false) {
-      if (!node || !indicator) return;
+    if (!node) return;
+    const reveal = () => {
       const tab = node.querySelector<HTMLElement>(
         '[role=tab][data-state=active]',
       );
-      if (!tab) return;
-      const current = getComputedStyle(indicator);
-      const from = { transform: current.transform, width: current.width };
-      const target = {
-        transform: `translateX(${tab.offsetLeft}px)`,
-        width: `${tab.offsetWidth}px`,
-      };
-      animation.current?.cancel();
-      Object.assign(indicator.style, target);
-      if (moving && !reduce)
-        animation.current = indicator.animate(
-          [from, target],
-          motionTiming(indicator, 'content'),
-        );
-      const inset = node.scrollWidth > node.clientWidth ? 12 : 0;
-      if (tab.offsetLeft < node.scrollLeft + inset)
-        node.scrollTo({ left: Math.max(0, tab.offsetLeft - inset) });
-      else if (
-        tab.offsetLeft + tab.offsetWidth >
-        node.scrollLeft + node.clientWidth - inset
-      )
-        node.scrollTo({
-          left: tab.offsetLeft + tab.offsetWidth - node.clientWidth + inset,
-        });
-    }
-    align(previous.current !== value);
-    previous.current = value;
-    // Skip ResizeObserver's initial notification, so it cannot cancel a tab move.
+      if (tab) revealHorizontalItem(node, tab);
+    };
+    reveal();
     let width = node.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (node.clientWidth === width) return;
+      if (width === node.clientWidth) return;
       width = node.clientWidth;
-      align();
+      reveal();
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [value, list, reduce]);
-  useLayoutEffect(() => () => animation.current?.cancel(), []);
+  }, [value, list]);
   return (
     <Tabs value={value} onValueChange={onChange} className="settings-section">
       <div className="settings-subpanels">
@@ -84,7 +58,7 @@ export function SettingsTabs({
               ref={pill}
               aria-hidden="true"
               data-settings-indicator=""
-              className="pointer-events-none absolute inset-y-0 left-0 rounded-lg bg-sidebar-accent"
+              className="pointer-events-none absolute top-0 left-0 rounded-lg bg-sidebar-accent"
             />
             {tabs.map((tab) => (
               <TabsTrigger

@@ -393,21 +393,17 @@ for (const theme of ['light', 'dark'] as const)
         };
         const selected = node.querySelector<HTMLElement>('[data-active=true]')!;
         const other = node.querySelector<HTMLElement>('[aria-label="设置"]')!;
+        const indicator = node.querySelector<HTMLElement>(
+          '[data-mode-indicator]',
+        )!;
         const values = {
-          selected: getComputedStyle(selected).backgroundColor,
+          selected: getComputedStyle(indicator).backgroundColor,
+          selectedButton: getComputedStyle(selected).backgroundColor,
           icon: getComputedStyle(selected.querySelector('svg')!).color,
           other: getComputedStyle(other).backgroundColor,
           otherIcon: getComputedStyle(other.querySelector('svg')!).color,
-          expectedBackground: color(
-            document.documentElement.dataset.theme === 'light'
-              ? 'var(--sidebar-border)'
-              : 'var(--sidebar-accent)',
-          ),
-          expectedIcon: color(
-            document.documentElement.dataset.theme === 'light'
-              ? 'var(--sidebar-accent-foreground)'
-              : 'var(--muted-foreground)',
-          ),
+          expectedBackground: color('var(--sidebar-accent)'),
+          expectedIcon: color('var(--sidebar-accent-foreground)'),
           muted: color('var(--muted-foreground)'),
           sidebar: color('var(--sidebar)'),
         };
@@ -433,6 +429,7 @@ for (const theme of ['light', 'dark'] as const)
       });
     const normal = await sample();
     expect(normal.selected).toBe(normal.expectedBackground);
+    expect(normal.selectedButton).toBe('rgba(0, 0, 0, 0)');
     expect(normal.icon).toBe(normal.expectedIcon);
     expect(normal.otherIcon).toBe(normal.muted);
     await other.hover();
@@ -452,7 +449,9 @@ for (const theme of ['light', 'dark'] as const)
       );
     }
     await selected.hover();
-    expect((await sample()).selected).toBe(normal.selected);
+    const selectedHover = await sample();
+    expect(selectedHover.selected).toBe(normal.selected);
+    expect(selectedHover.selectedButton).toBe(normal.selectedButton);
     await page.mouse.move(1000, 1);
     await expect(page.locator('[data-slot=tooltip-content]')).toHaveCount(0);
     await page.screenshot({
@@ -471,7 +470,11 @@ for (const theme of ['light', 'dark'] as const)
       const active = page.locator(
         `${preview} [data-mode-switch] [data-active=true]`,
       );
-      await expect(active).toHaveCSS('background-color', normal.selected);
+      await expect(page.locator(`${preview} [data-mode-indicator]`)).toHaveCSS(
+        'background-color',
+        normal.selected,
+      );
+      await expect(active).toHaveCSS('background-color', normal.selectedButton);
       await expect(active.locator('svg')).toHaveCSS('color', normal.icon);
     }
   });

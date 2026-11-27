@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { BotMessageSquare, Search, Settings2 } from 'lucide-react';
+import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import type { IslandMode } from './primary-island';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 
@@ -16,13 +18,35 @@ export function NavigationModeSwitch({
   mode: IslandMode;
   onModeChange?: (mode: IslandMode) => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const { pill } = useSlidingIndicator(
+    list,
+    mode,
+    '[data-sidebar=menu-button]',
+    '[data-sidebar=menu-button][data-active=true]',
+    { scaled: !onModeChange },
+  );
   return (
-    <SidebarMenu className="grid grid-cols-3 gap-1" data-mode-switch="">
+    <SidebarMenu
+      ref={list}
+      className="relative grid grid-cols-3 gap-1"
+      data-mode-switch=""
+    >
+      <li
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 size-0"
+      >
+        <span
+          ref={pill}
+          data-mode-indicator=""
+          className="absolute top-0 left-0 rounded-md bg-sidebar-accent"
+        />
+      </li>
       {modes.map(({ mode: target, name, Icon }) => (
-        <SidebarMenuItem key={target} className="min-w-0">
+        <SidebarMenuItem key={target} className="z-10 min-w-0">
           <SidebarMenuButton
             asChild={!onModeChange}
-            className="justify-center px-1 hover:bg-sidebar-accent/50 data-[active=true]:hover:bg-sidebar-accent"
+            className="justify-center px-1 hover:bg-sidebar-accent/50 data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
             isActive={mode === target}
             {...(onModeChange
               ? {
