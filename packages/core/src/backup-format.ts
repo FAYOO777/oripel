@@ -8,6 +8,7 @@ import {
   IDENTITY_TEXT_LIMITS,
   isFaviconReference,
   isValidWordmarkColor,
+  isValidWordmarkFont,
   validateIdentityText,
 } from './identity';
 import { SEARCH_ENGINES } from './search';
@@ -226,6 +227,12 @@ export function validatePreferences(
       requireValue(
         isValidWordmarkColor(identity.wordmarkColor),
         '导航岛字标颜色设置无效。',
+      );
+    }
+    if (identity.wordmarkFont !== undefined) {
+      requireValue(
+        isValidWordmarkFont(identity.wordmarkFont),
+        '导航岛字标字体设置无效。',
       );
     }
     if (identity.favicon !== null) {

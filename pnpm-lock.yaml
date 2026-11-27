@@ -154,6 +154,24 @@ importers:
       '@dnd-kit/core':
         specifier: 6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fontsource/audiowide':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/bruno-ace':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/orbitron':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/sedgwick-ave-display':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/shrikhand':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/syncopate':
+        specifier: 5.3.0
+        version: 5.3.0
       '@oripel/core':
         specifier: workspace:*
         version: link:../core
@@ -1045,6 +1063,24 @@ packages:
   '@fluent/syntax@0.19.0':
     resolution: {integrity: sha512-5D2qVpZrgpjtqU4eNOcWGp1gnUCgjfM+vKGE2y03kKN6z5EBhtx0qdRFbg8QuNNj8wXNoX93KJoYb+NqoxswmQ==}
     engines: {node: '>=14.0.0', npm: '>=7.0.0'}
+
+  '@fontsource/audiowide@5.3.0':
+    resolution: {integrity: sha512-ECBdWgQPaCSuwlFyeXzV0i2DAGq0SKID7jxD1oHhYTObx3wz26YKs3F9Ic/EO369Anzld9IqxflRukJm6nVxpw==}
+
+  '@fontsource/bruno-ace@5.3.0':
+    resolution: {integrity: sha512-OHL9hA9NjaSF3b9bqGphYqzukqj+NESuCoAkGeVU6V9LRicSJDYwRQWoSPpd47w+0XGiCMAXgptZIdpSUk0+lA==}
+
+  '@fontsource/orbitron@5.3.0':
+    resolution: {integrity: sha512-+BhPsbUAo/AF7sRcf+TEexm+EWWkgTiR9Zwb7AhYIPkc5oplfvw0C45Oc2xlKPhwVEmxG8hHuA6/Ansbl+Bc6w==}
+
+  '@fontsource/sedgwick-ave-display@5.3.0':
+    resolution: {integrity: sha512-dMK26R4CmjHERtZlgwwZP/qQ68lGmF0WhM2AOxMo6E0WUR05CftL1pvFQzHRwVNeg4NParh2i/2B/Nia/+vPzg==}
+
+  '@fontsource/shrikhand@5.3.0':
+    resolution: {integrity: sha512-AWCCj1oNNpMK5hXfFo4JO5KyLhPrdBmpbA0wyIl4IUB05WTU0CGP2UgGX7Lcq/N8nS2+hcxzCPMSQ1R55FuMPg==}
+
+  '@fontsource/syncopate@5.3.0':
+    resolution: {integrity: sha512-JnZLv67POkOrQoOJDn+1ZYbA2md6PrN/tqA01d3JZiSUKzWWFHm55CutzfvmggZpiRCS0WnGYsEneKsX7Vpi7Q==}
 
   '@fregante/relaxed-json@2.0.0':
     resolution: {integrity: sha512-PyUXQWB42s4jBli435TDiYuVsadwRHnMc27YaLouINktvTWsL3FcKrRMGawTayFk46X+n5bE23RjUTWQwrukWw==}
@@ -6419,6 +6455,18 @@ snapshots:
   '@floating-ui/utils@0.2.12': {}
 
   '@fluent/syntax@0.19.0': {}
+
+  '@fontsource/audiowide@5.3.0': {}
+
+  '@fontsource/bruno-ace@5.3.0': {}
+
+  '@fontsource/orbitron@5.3.0': {}
+
+  '@fontsource/sedgwick-ave-display@5.3.0': {}
+
+  '@fontsource/shrikhand@5.3.0': {}
+
+  '@fontsource/syncopate@5.3.0': {}
 
   '@fregante/relaxed-json@2.0.0': {}
 

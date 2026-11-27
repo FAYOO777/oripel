@@ -924,3 +924,50 @@ test('backup validation accepts valid or omitted background pattern/opacity and 
     ),
   ).toThrow();
 });
+
+test('backup validation accepts valid or omitted identity.wordmarkFont and rejects invalid values', () => {
+  const portableNavigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete portableNavigation.openFolderIds;
+  const base = {
+    ...DEFAULT_PREFERENCES,
+    navigation: portableNavigation,
+    schemaVersion: 2,
+  };
+  const identity = {
+    tabTitle: '',
+    wordmark: '',
+    wordmarkColor: '',
+    favicon: null,
+  };
+  expect(() =>
+    validatePreferences(
+      { ...base, identity: { ...identity, wordmarkFont: 'orbitron' } },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...base, identity: { ...identity, wordmarkFont: '' } },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...base, identity: { ...identity, wordmarkFont: 'comic-sans' } },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...base, identity: { ...identity, wordmarkFont: 123 } },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+});

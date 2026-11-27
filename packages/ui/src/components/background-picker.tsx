@@ -12,12 +12,10 @@ import {
   WALLPAPER_OVERLAY_MAX,
   normalizeHex,
   resolvedSolidColor,
-  solidForeground,
   type BackgroundPatternId,
   type BackgroundSettings,
   type BackgroundUpdate,
 } from '@oripel/core/background';
-import { canvasPatternStyle } from '../lib/background-patterns';
 import { THEME_ENVIRONMENT, themeCanvasColor } from '@oripel/core/theme';
 import { usePreferences } from '../lib/use-preferences';
 import { db, liveQuery, type Wallpaper } from '@oripel/core/storage';
@@ -133,7 +131,6 @@ export function BackgroundPicker({
   const patternLabelId = useId();
   const pattern = background.pattern ?? DEFAULT_PATTERN;
   const patternOpacity = background.patternOpacity ?? DEFAULT_PATTERN_OPACITY;
-  const patternInk = solidForeground(effectiveColor);
   const [draft, setDraft] = useState(effectiveColor);
   const [lastColor, setLastColor] = useState(effectiveColor);
   const [colorError, setColorError] = useState('');
@@ -500,16 +497,6 @@ export function BackgroundPicker({
                       aria-label={`使用${option.name}底纹`}
                       className="h-8 px-2.5"
                     >
-                      {option.id !== 'none' && (
-                        <span
-                          aria-hidden="true"
-                          className="size-4 shrink-0 rounded-[4px] border border-input"
-                          style={{
-                            backgroundColor: effectiveColor,
-                            ...canvasPatternStyle(option.id, patternInk, true),
-                          }}
-                        />
-                      )}
                       {option.name}
                     </ToggleGroupItem>
                   ))}

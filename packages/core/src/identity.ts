@@ -212,6 +212,79 @@ export function wordmarkColorPresets(
 }
 
 export const WORDMARK_COLOR_PRESETS = wordmarkColorPresets('default', false);
+
+export const WORDMARK_FONTS = [
+  'vampiro',
+  'sedgwick',
+  'shrikhand',
+  'bruno-ace',
+  'syncopate',
+  'orbitron',
+  'audiowide',
+] as const;
+export type WordmarkFontId = (typeof WORDMARK_FONTS)[number];
+export const DEFAULT_WORDMARK_FONT: WordmarkFontId = 'vampiro';
+
+export interface WordmarkFontPreset {
+  id: WordmarkFontId;
+  name: string;
+  family: string;
+  weight: 400 | 700;
+  previewSize: number;
+}
+
+export const WORDMARK_FONT_PRESETS: readonly WordmarkFontPreset[] = [
+  {
+    id: 'vampiro',
+    name: 'Vampiro One',
+    family: "'Vampiro One', cursive",
+    weight: 400,
+    previewSize: 15,
+  },
+  {
+    id: 'sedgwick',
+    name: 'Sedgwick Ave Display',
+    family: "'Sedgwick Ave Display', cursive",
+    weight: 400,
+    previewSize: 14,
+  },
+  {
+    id: 'shrikhand',
+    name: 'Shrikhand',
+    family: "'Shrikhand', cursive",
+    weight: 400,
+    previewSize: 14,
+  },
+  {
+    id: 'bruno-ace',
+    name: 'Bruno Ace',
+    family: "'Bruno Ace', sans-serif",
+    weight: 400,
+    previewSize: 12,
+  },
+  {
+    id: 'syncopate',
+    name: 'Syncopate',
+    family: "'Syncopate', sans-serif",
+    weight: 700,
+    previewSize: 11,
+  },
+  {
+    id: 'orbitron',
+    name: 'Orbitron',
+    family: "'Orbitron', sans-serif",
+    weight: 700,
+    previewSize: 12,
+  },
+  {
+    id: 'audiowide',
+    name: 'Audiowide',
+    family: "'Audiowide', sans-serif",
+    weight: 400,
+    previewSize: 13,
+  },
+];
+
 export const IDENTITY_TEXT_LIMITS = { tabTitle: 60, wordmark: 24 } as const;
 export const FAVICON_SIZES = [16, 32, 48] as const;
 export type FaviconSize = (typeof FAVICON_SIZES)[number];
@@ -220,7 +293,20 @@ export interface IdentitySettings {
   tabTitle: string;
   wordmark: string;
   wordmarkColor: string;
+  wordmarkFont: string;
   favicon: FaviconReference | null;
+}
+export function parseWordmarkFont(value: unknown): string | null {
+  if (value === '') return '';
+  if (typeof value !== 'string') return null;
+  return WORDMARK_FONTS.includes(value as WordmarkFontId) ? value : null;
+}
+export function isValidWordmarkFont(value: unknown): value is string {
+  return parseWordmarkFont(value) !== null;
+}
+export function resolveWordmarkFont(value: string | undefined): WordmarkFontId {
+  const parsed = parseWordmarkFont(value ?? '');
+  return parsed ? (parsed as WordmarkFontId) : DEFAULT_WORDMARK_FONT;
 }
 export function parseWordmarkColor(value: unknown): string | null {
   if (value === '') return '';
@@ -282,6 +368,7 @@ export function parseIdentitySettings(value: unknown): IdentitySettings {
     tabTitle: text('tabTitle'),
     wordmark: text('wordmark'),
     wordmarkColor: parseWordmarkColor(record.wordmarkColor) ?? '',
+    wordmarkFont: parseWordmarkFont(record.wordmarkFont) ?? '',
     favicon: isFaviconReference(record.favicon) ? record.favicon : null,
   };
 }

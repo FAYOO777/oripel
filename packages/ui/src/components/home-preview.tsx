@@ -239,6 +239,7 @@ export function HomePreview({
                       readOnly
                       text={preferences.identity?.wordmark}
                       color={preferences.identity?.wordmarkColor}
+                      font={preferences.identity?.wordmarkFont}
                     />
                   </SidebarHeader>
                   <Tabs value={selected} className="min-h-0 flex-1 gap-1">

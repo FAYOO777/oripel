@@ -4,9 +4,12 @@ import {
   DEFAULT_TAB_TITLE,
   DEFAULT_WORDMARK,
   DEFAULT_WORDMARK_COLOR,
+  DEFAULT_WORDMARK_FONT,
   IDENTITY_TEXT_LIMITS,
   WORDMARK_COLOR_AUTO,
+  WORDMARK_FONT_PRESETS,
   parseIdentitySettings,
+  resolveWordmarkFont,
   validateIdentityText,
   validateWordmark,
   wordmarkColorPresets,
@@ -346,6 +349,48 @@ export function IdentityPicker() {
           </div>
           <div className="settings-group-row space-y-3">
             <div className="flex items-center justify-between gap-2">
+              <h3 className="type-label">字标字体</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => updateIdentity({ wordmarkFont: '' })}
+              >
+                恢复默认字体
+              </Button>
+            </div>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              spacing={2}
+              value={resolveWordmarkFont(value.wordmarkFont)}
+              onValueChange={(next) => {
+                if (!next) return;
+                updateIdentity({
+                  wordmarkFont: next === DEFAULT_WORDMARK_FONT ? '' : next,
+                });
+              }}
+              className="flex-wrap justify-start"
+              aria-label="字标字体"
+            >
+              {WORDMARK_FONT_PRESETS.map((option) => (
+                <ToggleGroupItem
+                  key={option.id}
+                  value={option.id}
+                  aria-label={`使用${option.name}字标字体`}
+                  className="h-8 px-2.5 leading-none"
+                  style={{
+                    fontFamily: option.family,
+                    fontWeight: option.weight,
+                    fontSize: `${option.previewSize}px`,
+                  }}
+                >
+                  {option.name}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+          <div className="settings-group-row space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="type-label">字标颜色</h3>
               <Button
                 variant="ghost"
@@ -388,15 +433,15 @@ export function IdentityPicker() {
                       style={{ backgroundColor: option.swatch }}
                     />
                   ) : (
-                    <svg
-                      viewBox="0 0 16 16"
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
+                    <span
+                      aria-hidden
+                      className="size-3.5 shrink-0 overflow-hidden rounded-full border border-input"
                     >
-                      <clipPath id={`wordmark-auto-clip-${option.id}`}>
-                        <circle cx="8" cy="8" r="6.5" />
-                      </clipPath>
-                      <g clipPath={`url(#wordmark-auto-clip-${option.id})`}>
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="block size-full"
+                        aria-hidden="true"
+                      >
                         <rect
                           x="0"
                           y="0"
@@ -411,17 +456,8 @@ export function IdentityPicker() {
                           height="16"
                           fill="#fafafa"
                         />
-                      </g>
-                      <circle
-                        cx="8"
-                        cy="8"
-                        r="6.5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeOpacity="0.25"
-                        strokeWidth="1"
-                      />
-                    </svg>
+                      </svg>
+                    </span>
                   )}
                   {option.name}
                 </ToggleGroupItem>

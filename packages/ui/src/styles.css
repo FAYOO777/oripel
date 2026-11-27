@@ -2,6 +2,12 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import './assets/fonts/noto-sans-sc.css';
+@import '@fontsource/sedgwick-ave-display/latin-400.css';
+@import '@fontsource/shrikhand/latin-400.css';
+@import '@fontsource/bruno-ace/latin-400.css';
+@import '@fontsource/syncopate/latin-700.css';
+@import '@fontsource/orbitron/latin-700.css';
+@import '@fontsource/audiowide/latin-400.css';
 
 @source './';
 @source '../../../apps/web/src';
@@ -993,6 +999,46 @@
   line-height: 32px;
   font-synthesis: none;
   transition: color var(--motion-theme) var(--motion-ease);
+}
+
+.brand-wordmark[data-font='sedgwick'] {
+  font-family: 'Sedgwick Ave Display', cursive;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.brand-wordmark[data-font='shrikhand'] {
+  font-family: 'Shrikhand', cursive;
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.brand-wordmark[data-font='bruno-ace'] {
+  font-family: 'Bruno Ace', sans-serif;
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.brand-wordmark[data-font='syncopate'] {
+  font-family: 'Syncopate', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.brand-wordmark[data-font='orbitron'] {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.brand-wordmark[data-font='audiowide'] {
+  font-family: 'Audiowide', sans-serif;
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 @media (prefers-reduced-motion: reduce) {

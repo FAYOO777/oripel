@@ -102,7 +102,13 @@ test('v1 migration copies all custom collections and preferences without rewriti
     themeMode: 'dark',
     themePalette: 'default',
     aiShareCatalog: false,
-    identity: { favicon: null, tabTitle: '', wordmark: '', wordmarkColor: '' },
+    identity: {
+      favicon: null,
+      tabTitle: '',
+      wordmark: '',
+      wordmarkColor: '',
+      wordmarkFont: '',
+    },
     engineOrder: [
       'duckduckgo',
       'bing',

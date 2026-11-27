@@ -173,7 +173,7 @@ export function HomeCanvas({
             wallpaperClassName,
           )}
           style={{
-            ...canvasPatternStyle(pattern, patternInk, false),
+            ...canvasPatternStyle(pattern, patternInk),
             opacity: patternOpacity / 100,
           }}
           aria-hidden="true"

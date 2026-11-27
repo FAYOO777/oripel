@@ -154,6 +154,7 @@ test('old preferences, nested unknown fields, Unicode limits remain compatible',
     tabTitle: '',
     wordmark: '',
     wordmarkColor: '',
+    wordmarkFont: '',
     favicon: null,
   });
   expect(parseWordmarkColor('')).toBe('');
@@ -1047,4 +1048,53 @@ test('wordmark color presets adapt to active themePalette and use crisp SVG for 
     .getByRole('radio', { name: '使用跟随主题色字标颜色', exact: true })
     .click();
   expect((await read(page)).identity.wordmarkColor).toBe('');
+});
+
+test('wordmark font presets update sidebar and preview without height jitter or truncation, persist, and reset', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page);
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+
+  const sidebarBrand = page.locator('[data-slot="sidebar"] .brand-wordmark');
+  const previewBrand = page.locator('.home-preview-canvas .brand-wordmark');
+  await expect(sidebarBrand).toHaveAttribute('data-font', 'vampiro');
+  await expect(previewBrand).toHaveAttribute('data-font', 'vampiro');
+
+  for (const [id, label] of [
+    ['sedgwick', 'Sedgwick Ave Display'],
+    ['shrikhand', 'Shrikhand'],
+    ['bruno-ace', 'Bruno Ace'],
+    ['syncopate', 'Syncopate'],
+    ['orbitron', 'Orbitron'],
+    ['audiowide', 'Audiowide'],
+  ] as const) {
+    await controls(page)
+      .getByRole('radio', { name: `使用${label}字标字体`, exact: true })
+      .click();
+    await expect(sidebarBrand).toHaveAttribute('data-font', id);
+    await expect(previewBrand).toHaveAttribute('data-font', id);
+    const metrics = await sidebarBrand.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(metrics.height).toBe(32);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+  }
+
+  expect((await read(page)).identity.wordmarkFont).toBe('audiowide');
+  await page.reload();
+  await expect(sidebarBrand).toHaveAttribute('data-font', 'audiowide');
+
+  await enterSettings(page);
+  await select(page, '名称与图标', 'identity');
+  await controls(page)
+    .getByRole('button', { name: '恢复默认字体', exact: true })
+    .click();
+  await expect(sidebarBrand).toHaveAttribute('data-font', 'vampiro');
+  expect((await read(page)).identity.wordmarkFont).toBe('');
 });

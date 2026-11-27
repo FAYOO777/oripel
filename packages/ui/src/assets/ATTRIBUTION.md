@@ -53,3 +53,13 @@
 
 - **点阵 / 网格 / 斜纹**：纯 CSS 渐变实现，参考 Pattern.css（Bansal），MIT License，https://github.com/bansal/pattern.css 。
 - **等高线 / 叠圆 / 电路 / 波浪 / 云纹**：通过 `hero-patterns` npm 包按需导入原版无缝矢量底纹（Steve Schoger，https://heropatterns.com/ ，CC BY 4.0）；所有 SVG 均在本地按当前画布反色动态着色，不发起任何外部请求。
+
+# 字标离线字体
+
+- **Sedgwick Ave Display**：`@fontsource/sedgwick-ave-display`（仅 Latin 子集，400 字重），SIL Open Font License 1.1（SIL OFL 1.1）。
+- **Shrikhand**：`@fontsource/shrikhand`（仅 Latin 子集，400 字重），SIL OFL 1.1。
+- **Bruno Ace**：`@fontsource/bruno-ace`（仅 Latin 子集，400 字重），SIL OFL 1.1。
+- **Syncopate**：`@fontsource/syncopate`（仅 Latin 子集，700 字重），SIL OFL 1.1。
+- **Orbitron**：`@fontsource/orbitron`（仅 Latin 子集，700 字重），SIL OFL 1.1。
+- **Audiowide**：`@fontsource/audiowide`（仅 Latin 子集，400 字重），SIL OFL 1.1。
+- 以上 6 款均随应用离线打包（`Vampiro One` 仍保留本地 `VampiroOne-Regular.ttf`），运行时不请求任何外部字体 CDN。

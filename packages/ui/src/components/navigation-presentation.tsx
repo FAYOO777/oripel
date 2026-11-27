@@ -1,4 +1,8 @@
-import { DEFAULT_WORDMARK, resolveWordmarkColor } from '@oripel/core/identity';
+import {
+  DEFAULT_WORDMARK,
+  resolveWordmarkColor,
+  resolveWordmarkFont,
+} from '@oripel/core/identity';
 import type { ComponentProps } from 'react';
 import type { FavoriteWebsite } from '@oripel/core/navigation';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
@@ -10,23 +14,37 @@ export function BrandWordmark({
   readOnly = false,
   text = '',
   color = '',
+  font = '',
 }: {
   readOnly?: boolean;
   text?: string | undefined;
   color?: string | undefined;
+  font?: string | undefined;
 }) {
   const custom = text.trim();
   const label = custom || DEFAULT_WORDMARK;
   const resolvedColor = resolveWordmarkColor(color);
+  const resolvedFont = resolveWordmarkFont(font);
   const style = resolvedColor ? { color: resolvedColor } : undefined;
   const className =
     'brand-wordmark rounded-sm focus-visible:outline-2 focus-visible:outline-ring';
   return readOnly ? (
-    <span className={className} style={style} title={label}>
+    <span
+      className={className}
+      data-font={resolvedFont}
+      style={style}
+      title={label}
+    >
       {label}
     </span>
   ) : (
-    <a href="/" className={className} style={style} title={label}>
+    <a
+      href="/"
+      className={className}
+      data-font={resolvedFont}
+      style={style}
+      title={label}
+    >
       {label}
     </a>
   );
