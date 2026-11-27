@@ -385,15 +385,8 @@ export function WebsiteManagement({
             id: 'categories',
             label: '分类管理',
             content: (
-              <ScrollArea
-                className="settings-controls-scroll"
-                viewportProps={{
-                  asChild: true,
-                  role: 'region',
-                  'aria-label': '分类管理内容',
-                }}
-              >
-                <motion.div layoutScroll className="management-controls">
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="management-controls-header">
                   <div className="management-toolbar">
                     <div>
                       <h2
@@ -431,70 +424,75 @@ export function WebsiteManagement({
                     )}
                   </div>
                   {categoryPage && batchToolbar}
-                  {categories.length ? (
-                    <CategoryOrder
-                      selection={categoryPage ? rowSelection : undefined}
-                      categories={categories}
-                      sites={catalog.sites}
-                      active={active && categoryPage && !editor && !multiselect}
-                      onOrder={(ids) => {
-                        // Pin even the initial/fallback selection before the first item changes.
-                        setViewing(category);
-                        change((current) => {
-                          const latest = favoriteCatalog(current).categories;
-                          const valid = [...new Set(ids)].filter((id) =>
-                            latest.some((item) => item.id === id),
-                          );
-                          return {
-                            ...current,
-                            categoryOrder: mergeCategoryOrder(
-                              current.categoryOrder,
-                              valid,
-                              latest,
-                            ),
-                          };
-                        }, '分类顺序已保存。');
-                      }}
-                      onEdit={(id, element) =>
-                        open({ type: 'category', id, category: '' }, element)
-                      }
-                      onDelete={(id, element) =>
-                        open(
-                          { type: 'delete-category', id, category: id },
-                          element,
-                        )
-                      }
-                    />
-                  ) : (
-                    <div className="w-full max-w-[50rem] overflow-hidden rounded-xl border border-dashed border-border/70">
-                      <ManagementEmptyState
-                        icon={FolderOpen}
-                        title="还没有分类"
-                        description="新增分类后即可添加网站。"
+                </div>
+                <ScrollArea
+                  className="settings-controls-scroll"
+                  viewportProps={{
+                    asChild: true,
+                    role: 'region',
+                    'aria-label': '分类管理内容',
+                  }}
+                >
+                  <motion.div
+                    layoutScroll
+                    className="management-controls management-controls-list"
+                  >
+                    {categories.length ? (
+                      <CategoryOrder
+                        selection={categoryPage ? rowSelection : undefined}
+                        categories={categories}
+                        sites={catalog.sites}
+                        active={
+                          active && categoryPage && !editor && !multiselect
+                        }
+                        onOrder={(ids) => {
+                          // Pin even the initial/fallback selection before the first item changes.
+                          setViewing(category);
+                          change((current) => {
+                            const latest = favoriteCatalog(current).categories;
+                            const valid = [...new Set(ids)].filter((id) =>
+                              latest.some((item) => item.id === id),
+                            );
+                            return {
+                              ...current,
+                              categoryOrder: mergeCategoryOrder(
+                                current.categoryOrder,
+                                valid,
+                                latest,
+                              ),
+                            };
+                          }, '分类顺序已保存。');
+                        }}
+                        onEdit={(id, element) =>
+                          open({ type: 'category', id, category: '' }, element)
+                        }
+                        onDelete={(id, element) =>
+                          open(
+                            { type: 'delete-category', id, category: id },
+                            element,
+                          )
+                        }
                       />
-                    </div>
-                  )}
-                </motion.div>
-              </ScrollArea>
+                    ) : (
+                      <div className="w-full max-w-[50rem] overflow-hidden rounded-xl border border-dashed border-border/70">
+                        <ManagementEmptyState
+                          icon={FolderOpen}
+                          title="还没有分类"
+                          description="新增分类后即可添加网站。"
+                        />
+                      </div>
+                    )}
+                  </motion.div>
+                </ScrollArea>
+              </div>
             ),
           },
           {
             id: 'websites',
             label: '网站管理',
             content: (
-              <ScrollArea
-                className="settings-controls-scroll"
-                viewportProps={{
-                  asChild: true,
-                  role: 'region',
-                  'aria-label': '网站管理内容',
-                }}
-              >
-                <motion.div
-                  layoutScroll
-                  className="website-manager website-order management-controls"
-                  data-testid="website-scroll"
-                >
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="management-controls-header">
                   <div className="management-toolbar">
                     <div>
                       <h2
@@ -551,6 +549,23 @@ export function WebsiteManagement({
                         onChange={setViewing}
                       />
                       {!categoryPage && batchToolbar}
+                    </>
+                  ) : null}
+                </div>
+                <ScrollArea
+                  className="settings-controls-scroll"
+                  viewportProps={{
+                    asChild: true,
+                    role: 'region',
+                    'aria-label': '网站管理内容',
+                  }}
+                >
+                  <motion.div
+                    layoutScroll
+                    className="website-manager website-order management-controls management-controls-list"
+                    data-testid="website-scroll"
+                  >
+                    {categories.length ? (
                       <div
                         ref={siteListRef}
                         inert={siteSwitch.phase === 'exiting' || undefined}
@@ -596,29 +611,29 @@ export function WebsiteManagement({
                           }
                         />
                       </div>
-                    </>
-                  ) : (
-                    <div className="py-8">
-                      <p className="mb-4 text-sm text-muted-foreground">
-                        请先新增分类，再添加网站。
-                      </p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          setTab('categories');
-                          open(
-                            { type: 'category', id: null, category: '' },
-                            e.currentTarget,
-                          );
-                        }}
-                      >
-                        新增分类
-                      </Button>
-                    </div>
-                  )}
-                </motion.div>
-              </ScrollArea>
+                    ) : (
+                      <div className="py-8">
+                        <p className="mb-4 text-sm text-muted-foreground">
+                          请先新增分类，再添加网站。
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            setTab('categories');
+                            open(
+                              { type: 'category', id: null, category: '' },
+                              e.currentTarget,
+                            );
+                          }}
+                        >
+                          新增分类
+                        </Button>
+                      </div>
+                    )}
+                  </motion.div>
+                </ScrollArea>
+              </div>
             ),
           },
         ]}

@@ -86,7 +86,7 @@ Oripel 正式品牌色为 `#C94E4E`、`#863030`、`#461B1B`。普通单选控件
 后续新增需要显示滚动条的应用内滚动区域，默认复用 [ScrollArea / ScrollBar](src/components/scroll-area.tsx)。组件通过现有 shadcn CLI 引入，基于已有 `radix-ui`；来源为 [shadcn Scroll Area](https://ui.shadcn.com/docs/components/radix/scroll-area)，许可沿用仓库的 SHADCN-LICENSE，不新增依赖或滚轮惯性系统。
 
 - **统一外观**：透明轨道、无箭头、6px 圆角中性滑块（10px 交互区域减去两侧各 2px 内边距）。普通、悬停、拖动色集中在 `styles.css` 的 `--scrollbar-*` 语义变量中，跟随深浅主题；不加分割线、阴影、发光或额外动画。高对比度模式使用系统色。
-- **显示规则**：默认 `type="auto"`，只有真实溢出时显示；不要求悬停才发现滚动条。轨道与视口四周保留 8px 间距，横向轨道使用相同规则。
+- **显示规则**：默认 `type="scroll"`、`scrollHideDelay={350}`，仅在发生滚动时淡现（`140ms ease`），停止滚动后快速隐身（`[data-state='hidden']` 设 `opacity: 0` 与 `pointer-events: none`，避免遮挡底层点击）；在 `prefers-reduced-motion: reduce` 下关闭过渡动画。轨道与视口四周保留 8px 间距，横向轨道使用相同规则。
 - **布局规则**：使用有界高度与 `min-height: 0`；Root 负责裁剪，Viewport 是唯一滚动容器，不在内外再叠加 `overflow: auto`。滑块覆盖在视口边缘，内容应在滚动条一侧预留至少 18px（轨道 10px＋边距 8px），出现或消失时不得挤动内容、遮挡按钮或改变岛屿边界。
 - **原生交互**：保留滚轮、触控板、触屏、键盘及拖动滑块行为，不用 transform 或自定义惯性模拟内容滚动。Viewport 默认可聚焦，必要时提供区域名称；焦点提示不能为了视觉简化而移除。
 - **引用方式**：Root 的 `className` 用于布局约束；通过 `viewportProps` 将内容 padding、可访问名称、scroll 事件或 ref 传给实际 Viewport，不把 Root 当作 `scrollTop` 的读写目标。默认已有纵向 ScrollBar；横向时复用 ScrollBar 的 orientation 能力，不创建独立皮肤。

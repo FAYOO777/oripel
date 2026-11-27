@@ -32,6 +32,7 @@ import { LayoutPicker } from './layout-picker';
 import { GreetingPicker } from './greeting-picker';
 import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
+import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
 import {
@@ -109,8 +110,14 @@ export function SettingsNavigation({
   page: SettingsPage;
   onSelect: (page: SettingsPage) => void;
 }) {
+  const navRef = useScrollEdges<HTMLElement>('y');
   return (
-    <nav aria-label="设置导航" className="h-full overflow-y-auto">
+    <nav
+      ref={navRef}
+      aria-label="设置导航"
+      data-axis="y"
+      className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto"
+    >
       {sections.map((section) => (
         <SidebarGroup key={section.label}>
           <SidebarGroupLabel>{section.label}</SidebarGroupLabel>

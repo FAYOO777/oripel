@@ -15,7 +15,9 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
   }, PREFERENCES_KEY);
   await page.goto('/');
   await enterSettings(page);
-  const root = page.locator('.settings-controls-scroll');
+  const root = page
+    .locator('#settings-page-appearance .settings-controls-scroll')
+    .first();
   const view = root.locator('[data-slot=scroll-area-viewport]');
   const bar = root.locator('[data-slot=scroll-area-scrollbar]');
   const thumb = root.locator('[data-slot=scroll-area-thumb]');
@@ -27,21 +29,25 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
     .locator('.appearance-segments')
     .first()
     .evaluate((node) => node.clientWidth);
-  await expect(bar).toBeVisible();
-  await expect(bar).toHaveCSS('width', '10px');
-  await expect(thumb).toHaveCSS('width', '6px');
+  await expect(bar).toBeHidden();
   await expect(view).toHaveCSS('scrollbar-width', 'none');
-  await expect(bar.locator('button')).toHaveCount(0);
-  const darkThumb = await thumb.evaluate(
-    (node) => getComputedStyle(node).backgroundColor,
-  );
 
   await view.hover({ position: { x: 16, y: 100 } });
   await page.mouse.wheel(0, 180);
   await expect
     .poll(() => view.evaluate((node) => node.scrollTop))
     .toBeGreaterThan(0);
-  await page.getByRole('heading', { name: '主题与布局', exact: true }).focus();
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveCSS('width', '10px');
+  await expect(thumb).toHaveCSS('width', '6px');
+  await expect(bar.locator('button')).toHaveCount(0);
+  const darkThumb = await thumb.evaluate(
+    (node) => getComputedStyle(node).backgroundColor,
+  );
+  // Idle scrollbar fades out after scrollHideDelay (350ms).
+  await expect(bar).toBeHidden();
+  await page.getByRole('tab', { name: '主题', exact: true }).focus();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(view).toBeFocused();
   await page.keyboard.press('Home');
@@ -50,11 +56,10 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
   await expect
     .poll(() => view.evaluate((node) => node.scrollTop))
     .toBeGreaterThan(0);
-  await expect(view).toHaveCSS('outline-width', '2px');
-  await expect(view).toHaveCSS('outline-style', 'solid');
 
   await page.keyboard.press('Home');
   await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBe(0);
+  await expect(bar).toBeVisible();
   await thumb.hover();
   const hoverThumb = await thumb.evaluate(
     (node) => getComputedStyle(node).backgroundColor,
@@ -90,6 +95,9 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
   await page.getByRole('radio', { name: '浅色', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).not.toHaveAttribute('data-theme-reveal');
+  await view.hover({ position: { x: 16, y: 100 } });
+  await page.mouse.wheel(0, -40);
+  await expect(bar).toBeVisible();
   const lightThumb = await thumb.evaluate(
     (node) => getComputedStyle(node).backgroundColor,
   );

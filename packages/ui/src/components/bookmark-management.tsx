@@ -222,80 +222,79 @@ export function BookmarkManagement({
   return (
     <div className="website-management bookmark-management">
       <div className="flex min-h-0 flex-1 flex-col">
+        <div className="management-controls-header">
+          <div className="management-toolbar">
+            <div>
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="type-section-title outline-none"
+              >
+                浏览器书签
+              </h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                直接管理当前浏览器书签，外部修改会自动同步。
+              </p>
+            </div>
+            {writable && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={saving || !parent}
+                  onClick={(e) =>
+                    begin({ type: 'folder', parentId: parent }, e.currentTarget)
+                  }
+                >
+                  <FolderPlus />
+                  新增文件夹
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={saving || !parent}
+                  onClick={(e) =>
+                    begin(
+                      { type: 'bookmark', parentId: parent },
+                      e.currentTarget,
+                    )
+                  }
+                >
+                  <Plus />
+                  新增书签
+                </Button>
+              </div>
+            )}
+          </div>
+          {writable ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="type-label shrink-0">当前添加位置</span>
+                <FolderSelect
+                  value={parent}
+                  disabled={saving}
+                  folders={folders}
+                  onChange={setLocation}
+                  label="当前添加位置"
+                  className="w-56 max-w-xs"
+                />
+              </div>
+              <p role="status" className="text-xs text-muted-foreground">
+                {statusSummary}
+              </p>
+            </div>
+          ) : (
+            hasBookmarkTree && (
+              <p role="status" className="mb-3 text-xs text-muted-foreground">
+                {statusSummary}
+              </p>
+            )
+          )}
+        </div>
         <ScrollArea
           className="settings-controls-scroll"
           viewportProps={{ role: 'region', 'aria-label': '书签管理内容' }}
         >
-          <div className="management-controls">
-            <div className="management-toolbar">
-              <div>
-                <h2
-                  ref={heading}
-                  tabIndex={-1}
-                  className="type-section-title outline-none"
-                >
-                  浏览器书签
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  直接管理当前浏览器书签，外部修改会自动同步。
-                </p>
-              </div>
-              {writable && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={saving || !parent}
-                    onClick={(e) =>
-                      begin(
-                        { type: 'folder', parentId: parent },
-                        e.currentTarget,
-                      )
-                    }
-                  >
-                    <FolderPlus />
-                    新增文件夹
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={saving || !parent}
-                    onClick={(e) =>
-                      begin(
-                        { type: 'bookmark', parentId: parent },
-                        e.currentTarget,
-                      )
-                    }
-                  >
-                    <Plus />
-                    新增书签
-                  </Button>
-                </div>
-              )}
-            </div>
-            {writable ? (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="type-label shrink-0">当前添加位置</span>
-                  <FolderSelect
-                    value={parent}
-                    disabled={saving}
-                    folders={folders}
-                    onChange={setLocation}
-                    label="当前添加位置"
-                    className="w-56 max-w-xs"
-                  />
-                </div>
-                <p role="status" className="text-xs text-muted-foreground">
-                  {statusSummary}
-                </p>
-              </div>
-            ) : (
-              hasBookmarkTree && (
-                <p role="status" className="mb-3 text-xs text-muted-foreground">
-                  {statusSummary}
-                </p>
-              )
-            )}
+          <div className="management-controls management-controls-list">
             {hasBookmarkTree ? (
               <div className="settings-group p-2">
                 <BookmarkDragTree

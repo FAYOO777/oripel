@@ -5,7 +5,8 @@ import { ScrollArea as ScrollAreaPrimitive } from 'radix-ui';
 function ScrollArea({
   className,
   children,
-  type = 'auto',
+  type = 'scroll',
+  scrollHideDelay = 350,
   viewportProps,
   ...props
 }: React.ComponentProps<typeof ScrollAreaPrimitive.Root> & {
@@ -16,6 +17,7 @@ function ScrollArea({
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
       type={type}
+      scrollHideDelay={scrollHideDelay}
       className={cn('relative min-h-0 min-w-0 overflow-hidden', className)}
       {...props}
     >

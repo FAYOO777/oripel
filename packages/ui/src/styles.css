@@ -1729,6 +1729,14 @@
   min-width: 0;
   padding: 24px 32px 32px;
 }
+.website-management .management-controls-header {
+  flex: none;
+  min-width: 0;
+  padding: 24px 32px 0;
+}
+.website-management .management-controls.management-controls-list {
+  padding-top: 0;
+}
 /* Bound Radix's measuring table to the viewport so long labels can truncate. */
 .website-management .management-controls > div {
   width: 100%;
@@ -1799,7 +1807,9 @@
   width: 100%;
   table-layout: fixed;
 }
-.bookmark-management .management-controls > * {
+.bookmark-management
+  :is(.management-controls, .management-controls-header)
+  > * {
   max-width: 50rem;
 }
 .website-management .management-toolbar {
@@ -1817,7 +1827,9 @@
 .website-management .website-manager {
   display: block;
 }
-.website-management .website-manager [data-slot='select-trigger'] {
+.website-management
+  :is(.website-manager, .management-controls-header)
+  [data-slot='select-trigger'] {
   margin-bottom: 16px;
 }
 .website-management .website-order-content {
@@ -1961,6 +1973,14 @@
   padding: var(--scrollbar-padding);
   margin: var(--scrollbar-inset);
   background: transparent;
+  transition: opacity 140ms ease;
+}
+[data-slot='scroll-area-scrollbar'][data-state='visible'] {
+  opacity: 1;
+}
+[data-slot='scroll-area-scrollbar'][data-state='hidden'] {
+  opacity: 0;
+  pointer-events: none;
 }
 [data-slot='scroll-area-scrollbar'][data-orientation='vertical'] {
   width: var(--scrollbar-size);
@@ -1974,6 +1994,7 @@
   transition: background-color 180ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
+  [data-slot='scroll-area-scrollbar'],
   [data-slot='scroll-area-thumb'] {
     transition: none;
   }
@@ -2242,7 +2263,8 @@
   }
   .settings-page-header,
   .settings-appearance-controls,
-  .website-management .management-controls {
+  .website-management .management-controls,
+  .website-management .management-controls-header {
     padding-inline: var(--settings-inline-inset);
   }
   .settings-subnav {
@@ -2312,6 +2334,12 @@
   }
   .website-management .management-controls {
     padding: 20px;
+  }
+  .website-management .management-controls-header {
+    padding: 20px 20px 0;
+  }
+  .website-management .management-controls.management-controls-list {
+    padding-top: 0;
   }
   .website-manager {
     padding: 20px 20px 0;
