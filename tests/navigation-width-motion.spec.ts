@@ -25,12 +25,11 @@ test('layout widths animate continuously while keeping settings and preview stab
   await expect(gap).toHaveCSS('width', '240px');
   await expect(root).not.toHaveAttribute('data-layout-motion');
   await enterSettings(page);
+  await page.getByRole('tab', { name: '布局', exact: true }).click();
   const island = page.getByTestId('primary-island');
   const preview = page.locator('.home-preview-viewport');
   await preview.evaluate((node) => node.setAttribute('data-retained', 'yes'));
-  const view = page.locator(
-    '.settings-controls-scroll [data-slot=scroll-area-viewport]',
-  );
+  const view = page.getByRole('region', { name: '布局设置内容', exact: true });
   await view.evaluate((node) => (node.scrollTop = 40));
   const scrollTop = await view.evaluate((node) => node.scrollTop);
   const choices = page.getByRole('radiogroup', {

@@ -59,8 +59,12 @@ export function PrimaryIsland({
       node.style.setProperty('--ai-viewport-height', `${aiBounds.height}px`);
       node.style.setProperty('--ai-viewport-width', `${aiBounds.width}px`);
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
-      // Lay out settings at their destination height throughout either direction.
+      // Lay out settings at their destination size throughout either direction.
       // The moving shell clips the unrevealed content instead of compressing it.
+      node.style.setProperty(
+        '--settings-viewport-width',
+        `${settingsBounds.width}px`,
+      );
       node.style.setProperty(
         '--settings-viewport-height',
         `${settingsBounds.height}px`,
@@ -228,20 +232,23 @@ export function PrimaryIsland({
       shell.current?.style.removeProperty('--ai-viewport-height');
       shell.current?.style.removeProperty('--ai-viewport-width');
     }
-    if (!busy && !animation.current && playbackFrame.current === null)
+    if (!busy && !animation.current && playbackFrame.current === null) {
+      shell.current?.style.removeProperty('--settings-viewport-width');
       shell.current?.removeAttribute('data-playing');
+    }
   }, [expanded, busy]);
-  useLayoutEffect(
-    () => () => {
-      sequence.current++;
+  useLayoutEffect(() => {
+    const node = shell.current;
+    return () => {
+      sequence.current += 1;
       if (playbackFrame.current !== null)
         cancelAnimationFrame(playbackFrame.current);
       playbackFrame.current = null;
       animation.current?.stop();
       animation.current = null;
-    },
-    [],
-  );
+      node?.style.removeProperty('--settings-viewport-width');
+    };
+  }, []);
 
   return (
     <>

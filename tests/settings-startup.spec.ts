@@ -173,8 +173,11 @@ test('reversing during preparation cancels stale playback without losing home in
   const home = await page.getByTestId('primary-island').boundingBox();
   const waiting = await page.evaluate(async () => {
     const shell = document.querySelector<HTMLElement>('.primary-island')!;
-    const toggle = document.querySelector<HTMLButtonElement>(
+    const settings = document.querySelector<HTMLButtonElement>(
       '[data-slot=sidebar-footer] button[aria-label="设置"]',
+    )!;
+    const home = document.querySelector<HTMLButtonElement>(
+      '[data-slot=sidebar-footer] button[aria-label="搜索"]',
     )!;
     const height = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
@@ -192,18 +195,18 @@ test('reversing during preparation cancels stale playback without losing home in
             !shell.getAnimations().some((a) => !(a instanceof CSSTransition));
           // Reverse after preparation but before any scheduled playback tick.
           queueMicrotask(() => {
-            toggle.click();
+            home.click();
             resolve();
           });
           return value;
         },
       });
     });
-    toggle.click();
+    settings.click();
     await reversed;
-    for (let i = 0; i < 6; i++) {
+    for (const button of [settings, home, settings, home, settings, home]) {
       await new Promise(requestAnimationFrame);
-      toggle.click();
+      button.click();
     }
     return preparing;
   });
@@ -224,8 +227,11 @@ test('reversing during preparation cancels stale playback without losing home in
       height: (node as HTMLElement).style.getPropertyValue(
         '--settings-viewport-height',
       ),
+      width: (node as HTMLElement).style.getPropertyValue(
+        '--settings-viewport-width',
+      ),
     })),
-  ).toEqual({ playing: false, height: '' });
+  ).toEqual({ playing: false, height: '', width: '' });
 });
 
 for (const viewport of [

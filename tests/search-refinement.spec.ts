@@ -6,6 +6,42 @@ import { parsePreferences } from '../packages/core/src/preferences';
 
 const inputName = '搜索或输入网址';
 
+test('search focus ring requires keyboard navigation and resets on pointer down or reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.getByRole('combobox', { name: inputName });
+  const island = page.locator('.primary-home .search-island');
+  const root = page.locator('html');
+  const ringShadow = /0px 0px 0px 2px/;
+  await expect(input).toBeFocused();
+  await expect(root).not.toHaveAttribute('data-keyboard-modality');
+  await expect(island).not.toHaveCSS('box-shadow', ringShadow);
+  await input.press('ArrowLeft');
+  await expect(root).not.toHaveAttribute('data-keyboard-modality');
+
+  const navigateBackToSearch = async () => {
+    await page.keyboard.press('Tab');
+    await expect(input).not.toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
+    await expect(root).toHaveAttribute('data-keyboard-modality', 'true');
+    await expect(island).toHaveCSS('box-shadow', ringShadow);
+  };
+
+  await navigateBackToSearch();
+  await input.click();
+  await expect(input).toBeFocused();
+  await expect(root).not.toHaveAttribute('data-keyboard-modality');
+  await expect(island).not.toHaveCSS('box-shadow', ringShadow);
+
+  await navigateBackToSearch();
+  await page.reload();
+  await expect(input).toBeFocused();
+  await expect(root).not.toHaveAttribute('data-keyboard-modality');
+  await expect(island).not.toHaveCSS('box-shadow', ringShadow);
+});
+
 test('engine choices share the island, preserve query and restore suggestions', async ({
   page,
 }) => {

@@ -1165,7 +1165,7 @@
   background: var(--card);
   box-shadow: var(--island-shadow);
 }
-:root:not([data-pointer-modality='true'])
+:root[data-keyboard-modality='true']
   .search-island:has([data-slot='input-group-control']:focus-visible) {
   border-color: var(--ring);
   box-shadow:
@@ -1400,6 +1400,14 @@
 .primary-island[data-expanded='true'] > .primary-settings {
   bottom: auto;
   height: var(--settings-viewport-height);
+}
+.primary-island[data-morphing='true']:not(
+    [data-settings-settled],
+    [data-ai-settled]
+  )
+  > .primary-settings {
+  inset: 0 auto auto 0;
+  width: var(--settings-viewport-width, 100%);
 }
 .search-stage[data-island-view='settings'] .primary-settings {
   opacity: 1;

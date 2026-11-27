@@ -121,6 +121,7 @@ function StartPageContent({
     const root = document.documentElement;
     const onPointerDown = () => {
       root.dataset.pointerModality = 'true';
+      delete root.dataset.keyboardModality;
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -141,6 +142,8 @@ function StartPageContent({
           ].includes(event.key))
       ) {
         delete root.dataset.pointerModality;
+        if (event.isTrusted && !event.isComposing && event.keyCode !== 229)
+          root.dataset.keyboardModality = 'true';
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -149,6 +152,7 @@ function StartPageContent({
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
       delete root.dataset.pointerModality;
+      delete root.dataset.keyboardModality;
     };
   }, []);
   const themePalette = preferences.themePalette ?? 'default';

@@ -41,15 +41,25 @@ async function selectPage(page: Page, name: string) {
     .getByRole('navigation', { name: '设置导航' })
     .getByRole('button', { name: section, exact: true })
     .click();
-  if (section === '主题与布局')
+  if (section === '主题与布局') {
+    await page
+      .getByRole('tab', {
+        name: name === '布局' ? '布局' : '主题',
+        exact: true,
+      })
+      .click();
     await page
       .getByRole('region', {
         name:
-          name === '主题' ? '界面主题' : name === '布局' ? '布局' : '画布背景',
+          name === '布局'
+            ? '布局设置内容'
+            : name === '壁纸'
+              ? '画布背景'
+              : '界面主题',
         exact: true,
       })
       .scrollIntoViewIfNeeded();
-  else if (name !== section)
+  } else if (name !== section)
     await page.getByRole('tab', { name, exact: true }).click();
   await expect(
     page.getByRole('heading', { name: section, exact: true }),
@@ -76,16 +86,15 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
       const target = document.querySelector<HTMLElement>(
         '.settings-destination',
       )!;
-      const toggle = () => {
+      const request = (settingsMode: boolean) => {
         const returnButton = shell.querySelector<HTMLButtonElement>(
           '.settings-page[data-active=true] .settings-page-header button:last-child',
         );
+        const label = settingsMode ? '设置' : '搜索';
         const button =
-          shell.dataset.expanded === 'true'
-            ? returnButton
-            : (document.querySelector<HTMLButtonElement>(
-                '[data-slot=sidebar-footer] button[aria-label="设置"]',
-              ) ?? returnButton);
+          document.querySelector<HTMLButtonElement>(
+            `[data-slot=sidebar-footer] button[aria-label="${label}"]`,
+          ) ?? returnButton;
         if (!button) throw new Error('Missing settings toggle');
         button.click();
       };
@@ -95,6 +104,15 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
         shell: number;
         settings: number;
         target: number;
+        shellWidth: number;
+        settingsWidth: number;
+        targetWidth: number;
+        opacity: number;
+        columns: {
+          left: number;
+          right: number;
+          frame: number;
+        } | null;
         busy: boolean;
         expanded: boolean;
         top: number;
@@ -111,7 +129,7 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
       }[] = [];
       let reversed = false;
       let resumed = false;
-      toggle();
+      request(expanded);
       while (performance.now() - started < 1000) {
         await new Promise(requestAnimationFrame);
         const time = performance.now() - started;
@@ -127,6 +145,14 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
           const active = settings.querySelector(
             '.settings-page[data-active=true]',
           )!;
+          const left = active.querySelector(
+            '.settings-personalization-controls > :first-child',
+          );
+          const right = settings.querySelector(
+            '.settings-shared-preview[data-visible=true] .settings-preview',
+          );
+          const frame = right?.querySelector('.home-preview-frame');
+          const destination = target.getBoundingClientRect();
           const scroll = [
             ...active.querySelectorAll<HTMLElement>(
               '.settings-controls-scroll [data-slot=scroll-area-viewport], .settings-page-scroll',
@@ -143,7 +169,19 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
             time,
             shell: bounds.height,
             settings: inner.height,
-            target: target.getBoundingClientRect().height,
+            target: destination.height,
+            shellWidth: bounds.width,
+            settingsWidth: inner.width,
+            targetWidth: destination.width,
+            opacity: Number(getComputedStyle(settings).opacity),
+            columns:
+              left && right && frame
+                ? {
+                    left: left.clientWidth,
+                    right: right.clientWidth,
+                    frame: frame.clientWidth,
+                  }
+                : null,
             busy,
             expanded: isExpanded,
             top: inner.top - bounds.top,
@@ -157,17 +195,31 @@ async function record(page: Page, expanded: boolean, interrupt = false) {
           });
         }
         // Reverse twice while running, then settle in the originally requested mode.
-        if (interrupt && time > 95 && !reversed) {
-          toggle();
+        if (
+          interrupt &&
+          busy &&
+          time > 95 &&
+          !reversed &&
+          isExpanded === expanded
+        ) {
+          request(!expanded);
           reversed = true;
-        }
-        if (interrupt && time > 190 && !resumed) {
-          toggle();
+        } else if (
+          interrupt &&
+          busy &&
+          time > 190 &&
+          reversed &&
+          !resumed &&
+          isExpanded !== expanded
+        ) {
+          request(expanded);
           resumed = true;
         }
         if (time > (interrupt ? 680 : 470) && !busy && isExpanded === expanded)
           break;
       }
+      if (interrupt && (!reversed || !resumed))
+        throw new Error('Both reversal requests must occur during playback');
       return frames;
     },
     { expanded, interrupt },
@@ -179,6 +231,7 @@ function assertFrames(frames: Awaited<ReturnType<typeof record>>) {
   expect(moving.length).toBeGreaterThan(2);
   for (const frame of moving) {
     expect(Math.abs(frame.settings - frame.target)).toBeLessThan(1);
+    expect(Math.abs(frame.settingsWidth - frame.targetWidth)).toBeLessThan(1);
     expect(Math.abs(frame.top)).toBeLessThan(1);
     expect(frame.clipped).toBe(true);
     expect(frame.rootOverflow).toBe(false);
@@ -188,6 +241,69 @@ function assertFrames(frames: Awaited<ReturnType<typeof record>>) {
     expect(frame.wallpaperOpacity).toBe('1');
   }
 }
+
+const settingsWidthLock = (page: Page) =>
+  primaryIsland(page).evaluate((node) =>
+    node.style.getPropertyValue('--settings-viewport-width'),
+  );
+
+test('mid-width settings keep both columns and the preview at their settled widths', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const opening = await record(page, true);
+  await waitForSettings(page, true);
+  const settled = opening.at(-1)!;
+  expect(settled.busy).toBe(false);
+  expect(settled.columns?.left).toBeGreaterThan(0);
+  expect(settled.columns?.right).toBeGreaterThan(0);
+  expect(settled.columns?.frame).toBeGreaterThan(0);
+  expect(await settingsWidthLock(page)).toBe('');
+
+  const closing = await record(page, false);
+  await waitForSettings(page, false);
+  expect(await settingsWidthLock(page)).toBe('');
+  const framesPath = info.outputPath('mid-width-frames.json');
+  await writeFile(framesPath, JSON.stringify({ opening, closing }, null, 2));
+  await info.attach('mid-width island frames', {
+    path: framesPath,
+    contentType: 'application/json',
+  });
+  for (const frames of [opening, closing]) {
+    assertFrames(frames);
+    const visible = frames.filter(
+      ({ busy, opacity }) => busy && opacity > 0.02,
+    );
+    expect(visible.length).toBeGreaterThan(2);
+    expect(
+      visible.some(
+        ({ opacity, shellWidth, targetWidth }) =>
+          opacity < 0.98 && Math.abs(shellWidth - targetWidth) > 8,
+      ),
+    ).toBe(true);
+    for (const frame of visible) {
+      expect(frame.columns, `${frame.time}ms`).toEqual(settled.columns);
+    }
+  }
+
+  await enterSettings(page);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect
+    .poll(() =>
+      page.locator('.primary-settings').evaluate((node) => {
+        const destination = document.querySelector('.settings-destination')!;
+        return node.clientWidth - destination.clientWidth;
+      }),
+    )
+    .toBe(0);
+  expect(
+    await page
+      .locator('.primary-settings')
+      .evaluate((node) => node.clientWidth),
+  ).toBeGreaterThan(settled.settingsWidth);
+  expect(await settingsWidthLock(page)).toBe('');
+});
 
 for (const viewport of viewports) {
   test(`settings keep target-height layout without transient scrollbars at ${viewport.width}x${viewport.height}`, async ({
@@ -273,9 +389,11 @@ for (const viewport of viewports) {
     await page.goto('/');
     assertFrames(await record(page, true, true));
     await waitForSettings(page, true);
+    expect(await settingsWidthLock(page)).toBe('');
     const preview = await page.getByTestId('home-preview').elementHandle();
     assertFrames(await record(page, false, true));
     await waitForSettings(page, false);
+    expect(await settingsWidthLock(page)).toBe('');
     expect(
       await primaryIsland(page).evaluate((n) =>
         n.style.getPropertyValue('--settings-viewport-height'),
@@ -308,10 +426,7 @@ test('target height follows viewport resizes, and genuinely long controls still 
       .toBe(viewport.height - 16);
   }
   for (const [name, selector] of [
-    [
-      '壁纸',
-      '[data-slot=scroll-area-viewport][aria-label="主题与布局设置内容"]',
-    ],
+    ['壁纸', '[data-slot=scroll-area-viewport][aria-label="主题设置内容"]'],
     ['网站管理', '[data-slot=scroll-area-viewport][aria-label="网站管理内容"]'],
     ['书签', '[data-slot=scroll-area-viewport][aria-label="书签管理内容"]'],
   ]) {
@@ -340,12 +455,17 @@ test('target height follows viewport resizes, and genuinely long controls still 
   );
 });
 
-test('reduced motion uses the final height immediately and releases the temporary height on return', async ({
+test('reduced motion uses the final settings size immediately and releases the temporary dimensions', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await enterSettings(page);
+  expect(await settingsWidthLock(page)).toBe('');
+  const destination = await page.locator('.settings-destination').boundingBox();
+  expect(await page.locator('.primary-settings').boundingBox()).toEqual(
+    destination,
+  );
   expect(
     await page
       .locator('.primary-settings')
@@ -360,6 +480,7 @@ test('reduced motion uses the final height immediately and releases the temporar
     )
     .evaluate((n: HTMLButtonElement) => n.click());
   await waitForSettings(page, false);
+  expect(await settingsWidthLock(page)).toBe('');
   expect(
     await primaryIsland(page).evaluate((n) =>
       n.style.getPropertyValue('--settings-viewport-height'),
