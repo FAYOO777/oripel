@@ -4,8 +4,10 @@ import {
   type BookmarkDirectory,
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
+import { cn } from 'cn';
 import { ChevronRight, Folder } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { motion } from 'motion/react';
+import type { ComponentProps, ReactNode } from 'react';
 import {
   Collapsible,
   CollapsibleContent,
@@ -19,6 +21,11 @@ import {
   SidebarMenuSubItem,
 } from './sidebar';
 
+const BOOKMARK_LAYOUT_TRANSITION = {
+  duration: 0.6,
+  ease: [0.45, 0, 0.55, 1],
+} as const;
+
 interface BookmarkTreeProps {
   openFolders: ReadonlySet<string>;
   scope: string;
@@ -29,6 +36,50 @@ interface BookmarkTreeProps {
   renderActions?: (node: BookmarkNode) => ReactNode;
   renderRow?: (node: BookmarkNode, row: ReactNode) => ReactNode;
   depth?: number;
+  animateRootLayout?: boolean;
+  layoutDependency?: unknown;
+  reduceMotion?: boolean;
+}
+
+function BookmarkRootListItem({
+  animateLayout,
+  layoutDependency,
+  bare = false,
+  className,
+  children,
+  ...props
+}: Pick<ComponentProps<'li'>, 'role' | 'className' | 'id'> & {
+  [key: `data-${string}`]: unknown;
+  animateLayout: boolean;
+  layoutDependency?: unknown;
+  bare?: boolean;
+  children?: ReactNode;
+}) {
+  if (animateLayout)
+    return (
+      <motion.li
+        data-slot={bare ? undefined : 'sidebar-menu-item'}
+        data-sidebar={bare ? undefined : 'menu-item'}
+        className={bare ? className : cn('group/menu-item relative', className)}
+        layout="position"
+        layoutDependency={layoutDependency}
+        transition={BOOKMARK_LAYOUT_TRANSITION}
+        {...props}
+      >
+        {children}
+      </motion.li>
+    );
+  if (bare)
+    return (
+      <li className={className} {...props}>
+        {children}
+      </li>
+    );
+  return (
+    <SidebarMenuItem className={className} {...props}>
+      {children}
+    </SidebarMenuItem>
+  );
 }
 
 export function BookmarkTreeItems({
@@ -39,26 +90,39 @@ export function BookmarkTreeItems({
   nodes: readonly BookmarkNode[];
   nested?: boolean;
 }) {
+  const animateRoot =
+    !nested && Boolean(props.animateRootLayout) && !props.reduceMotion;
   return nodes.map((node) => {
     if (node.kind === 'folder')
-      return <BookmarkFolderItem key={node.id} folder={node} {...props} />;
-    if (node.kind === 'separator')
-      return props.renderRow ? (
-        <li key={node.id} data-bookmark-id={node.id} role="separator">
-          {props.renderRow(
-            node,
-            <div className="mx-2 my-1 border-t border-border" />,
-          )}
-        </li>
-      ) : (
-        <li
+      return (
+        <BookmarkFolderItem
           key={node.id}
-          data-bookmark-id={node.id}
-          role="separator"
-          className="mx-2 my-1 border-t border-border"
+          folder={node}
+          nested={nested}
+          {...props}
         />
       );
-    const Row = nested ? SidebarMenuSubItem : SidebarMenuItem;
+    if (node.kind === 'separator')
+      return (
+        <BookmarkRootListItem
+          key={node.id}
+          bare
+          animateLayout={animateRoot}
+          layoutDependency={props.layoutDependency}
+          data-bookmark-id={node.id}
+          role="separator"
+          className={
+            props.renderRow ? undefined : 'mx-2 my-1 border-t border-border'
+          }
+        >
+          {props.renderRow
+            ? props.renderRow(
+                node,
+                <div className="mx-2 my-1 border-t border-border" />,
+              )
+            : null}
+        </BookmarkRootListItem>
+      );
     const Link = nested ? SidebarMenuSubButton : SidebarMenuButton;
     const disabled = !canOpenBookmark(node.url);
     const content = (
@@ -95,19 +159,29 @@ export function BookmarkTreeItems({
         )}
       </Link>
     );
-    return (
-      <Row key={node.id} data-bookmark-id={node.id}>
-        {props.renderActions
-          ? wrapRow(
-              node,
-              <div className="bookmark-manage-row flex min-w-0 items-center gap-1 border-t border-border py-2">
-                {content}
-                {props.renderActions(node)}
-              </div>,
-              props.renderRow,
-            )
-          : content}
-      </Row>
+    const body = props.renderActions
+      ? wrapRow(
+          node,
+          <div className="bookmark-manage-row flex min-w-0 items-center gap-1 border-t border-border py-2">
+            {content}
+            {props.renderActions(node)}
+          </div>,
+          props.renderRow,
+        )
+      : content;
+    return nested ? (
+      <SidebarMenuSubItem key={node.id} data-bookmark-id={node.id}>
+        {body}
+      </SidebarMenuSubItem>
+    ) : (
+      <BookmarkRootListItem
+        key={node.id}
+        animateLayout={animateRoot}
+        layoutDependency={props.layoutDependency}
+        data-bookmark-id={node.id}
+      >
+        {body}
+      </BookmarkRootListItem>
     );
   });
 }
@@ -115,9 +189,11 @@ export function BookmarkTreeItems({
 // Existing height animation and disclosure structure, now using native mixed children.
 export function BookmarkFolderItem({
   folder,
+  nested = false,
   ...props
 }: BookmarkTreeProps & {
   folder: BookmarkDirectory;
+  nested?: boolean;
 }) {
   const {
     openFolders,
@@ -126,7 +202,11 @@ export function BookmarkFolderItem({
     readOnly = false,
     renderActions,
     onFolderSelect,
+    animateRootLayout,
+    layoutDependency,
+    reduceMotion,
   } = props;
+  const animateRoot = !nested && Boolean(animateRootLayout) && !reduceMotion;
   const key = bookmarkFolderKey(scope, folder.id);
   const open = openFolders.has(key);
   const label = (
@@ -166,7 +246,12 @@ export function BookmarkFolderItem({
         if (!readOnly || onFolderSelect) onToggle(key, next);
       }}
     >
-      <SidebarMenuItem className="bookmark-folder" data-folder={folder.id}>
+      <BookmarkRootListItem
+        animateLayout={animateRoot}
+        layoutDependency={layoutDependency}
+        className="bookmark-folder"
+        data-folder={folder.id}
+      >
         {renderActions
           ? wrapRow(
               folder,
@@ -219,7 +304,7 @@ export function BookmarkFolderItem({
             </div>
           </div>
         </CollapsibleContent>
-      </SidebarMenuItem>
+      </BookmarkRootListItem>
     </Collapsible>
   );
 }

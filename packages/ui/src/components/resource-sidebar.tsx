@@ -51,9 +51,15 @@ import { SettingsNavigation, type SettingsPage } from './settings-content';
 import type { NavigationSide } from '@oripel/core/preferences';
 import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
-import { useNavigationExpandMotion } from '../hooks/use-navigation-expand-motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
+import { LayoutGroup, motion } from 'motion/react';
+
+const ISLAND_EASE = [0.45, 0, 0.55, 1] as const;
+const ISLAND_LAYOUT_TRANSITION = {
+  duration: 0.6,
+  ease: ISLAND_EASE,
+} as const;
 
 function FavoritePanel({
   category,
@@ -62,6 +68,9 @@ function FavoritePanel({
   inactive = false,
   sites,
   readOnly = false,
+  activeLayoutId,
+  expandDependency,
+  enableLayout = false,
 }: {
   category: string;
   order: string[];
@@ -69,28 +78,50 @@ function FavoritePanel({
   inactive?: boolean;
   sites: FavoriteWebsite[];
   readOnly?: boolean;
+  activeLayoutId?: string | undefined;
+  expandDependency?: boolean | undefined;
+  enableLayout?: boolean;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('y');
   const items = categorySites(category, order, sites);
   useLayoutEffect(() => {
     if (!inactive && ref.current) ref.current.scrollTop = 0;
   }, [inactive, ref]);
-  return (
-    <TabsContent
-      ref={ref}
-      forceMount
-      value={category}
-      aria-hidden={inactive || undefined}
-      inert={inactive}
-      className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
-      data-axis="y"
-    >
+  const menu = (
+    <>
       <WebsiteMenu sites={items} onNavigate={onNavigate} readOnly={readOnly} />
       {readOnly && !items.length && (
         <p className="px-2 py-3 text-sm text-muted-foreground">
           该分类还没有网站。
         </p>
       )}
+    </>
+  );
+  return (
+    <TabsContent
+      ref={ref}
+      asChild
+      forceMount
+      value={category}
+      aria-hidden={inactive || undefined}
+      inert={inactive}
+      className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 pt-0 pb-2"
+      data-axis="y"
+    >
+      <motion.div layoutScroll={enableLayout}>
+        {activeLayoutId ? (
+          <motion.div
+            layoutId={activeLayoutId}
+            layout="position"
+            layoutDependency={expandDependency}
+            transition={ISLAND_LAYOUT_TRANSITION}
+          >
+            {menu}
+          </motion.div>
+        ) : (
+          menu
+        )}
+      </motion.div>
     </TabsContent>
   );
 }
@@ -113,6 +144,8 @@ function FavoritePanels({
   onNavigate,
   sites,
   readOnly = false,
+  enableLayout = false,
+  expandDependency,
 }: {
   category: string;
   categories: FavoriteCategory[];
@@ -120,6 +153,8 @@ function FavoritePanels({
   onNavigate: () => void;
   sites: FavoriteWebsite[];
   readOnly?: boolean;
+  enableLayout?: boolean;
+  expandDependency?: boolean | undefined;
 }) {
   const reduce = useReducedMotion();
   const [slide, setSlide] = useState({
@@ -190,7 +225,7 @@ function FavoritePanels({
   const inactive = slide.active !== category;
   return (
     <div
-      className="relative h-full min-h-0 overflow-hidden"
+      className="relative min-h-0 flex-1 overflow-hidden"
       data-category-viewport=""
       data-direction={slide.direction}
       data-phase={slide.phase}
@@ -211,6 +246,13 @@ function FavoritePanels({
           inactive={inactive}
           sites={sites}
           readOnly={readOnly}
+          enableLayout={enableLayout}
+          expandDependency={expandDependency}
+          activeLayoutId={
+            enableLayout && !inactive
+              ? `nav-active-sites-${slide.active}`
+              : undefined
+          }
         />
       </div>
     </div>
@@ -223,17 +265,38 @@ function CategoryBoard({
   sites,
   orders,
   onNavigate,
+  expanded,
+  reduceMotion,
 }: {
   selected: string;
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
   orders: Record<string, string[]>;
   onNavigate: () => void;
+  expanded: boolean;
+  reduceMotion: boolean;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('x', true);
+  useLayoutEffect(() => {
+    const board = scroll.current;
+    if (!board) return;
+    const active = board.querySelector<HTMLElement>(
+      '[data-navigation-column][data-selected="true"]',
+    );
+    if (!active) return;
+    const x = active.offsetLeft - board.clientLeft;
+    if (
+      x < board.scrollLeft ||
+      x + active.offsetWidth > board.scrollLeft + board.clientWidth
+    )
+      board.scrollTo({ left: Math.max(0, x - 12), behavior: 'auto' });
+  }, [scroll]);
+
+  let nonSelectedOrder = 0;
   return (
-    <div
+    <motion.div
       ref={scroll}
+      layoutScroll={!reduceMotion}
       className="nav-scroll relative flex h-full gap-1.5 overflow-x-auto overflow-y-hidden px-3 py-2"
       data-axis="x"
       data-board-scroll=""
@@ -241,60 +304,118 @@ function CategoryBoard({
       aria-label="常用网站看板"
       tabIndex={0}
     >
-      {categories.map((category) => (
-        <BoardColumn
-          key={category.id}
-          id={category.id}
-          name={category.name}
-          selected={category.id === selected}
-          sites={categorySites(category.id, orders[category.id] ?? [], sites)}
-          onNavigate={onNavigate}
-        />
-      ))}
-    </div>
+      {categories.map((category) => {
+        const isSelected = category.id === selected;
+        const revealIndex = isSelected ? -1 : nonSelectedOrder++;
+        return (
+          <BoardColumn
+            key={category.id}
+            id={category.id}
+            name={category.name}
+            selected={isSelected}
+            revealIndex={revealIndex}
+            expanded={expanded}
+            reduceMotion={reduceMotion}
+            sites={categorySites(category.id, orders[category.id] ?? [], sites)}
+            onNavigate={onNavigate}
+          />
+        );
+      })}
+    </motion.div>
   );
 }
 
 function BoardColumn({
   id,
   selected,
+  revealIndex,
+  expanded,
+  reduceMotion,
   name,
   sites,
   onNavigate,
 }: {
   id: string;
   selected: boolean;
+  revealIndex: number;
+  expanded: boolean;
+  reduceMotion: boolean;
   name: string;
   sites: FavoriteWebsite[];
   onNavigate: () => void;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('y');
+  const list = <WebsiteMenu sites={sites} onNavigate={onNavigate} />;
   return (
     <section
       className="flex w-40 shrink-0 flex-col"
       aria-label={name}
       data-navigation-column=""
+      data-selected={selected ? 'true' : undefined}
     >
       <h2
-        className="type-label shrink-0 truncate px-2 py-1.5 text-muted-foreground"
+        className="type-label flex h-8 shrink-0 items-center px-2 text-muted-foreground"
         title={name}
       >
-        <span
-          className="inline-block max-w-full truncate align-top"
-          data-nav-title={id}
-        >
-          {name}
-        </span>
+        {reduceMotion ? (
+          <span
+            className="inline-block max-w-full truncate"
+            data-nav-title={id}
+          >
+            {name}
+          </span>
+        ) : (
+          <motion.span
+            layoutId={`nav-cat-title-${id}`}
+            layout="position"
+            layoutDependency={expanded}
+            transition={ISLAND_LAYOUT_TRANSITION}
+            className="inline-block max-w-full truncate"
+            data-nav-title={id}
+          >
+            {name}
+          </motion.span>
+        )}
       </h2>
-      <div
-        ref={scroll}
-        className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-        data-axis="y"
-        data-board-sites={id}
-        data-board-selected={selected}
-      >
-        <WebsiteMenu sites={sites} onNavigate={onNavigate} />
-      </div>
+      {selected || reduceMotion ? (
+        <div
+          ref={scroll}
+          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+          data-axis="y"
+          data-board-sites={id}
+          data-board-selected={selected}
+        >
+          {selected && !reduceMotion ? (
+            <motion.div
+              layoutId={`nav-active-sites-${id}`}
+              layout="position"
+              layoutDependency={expanded}
+              transition={ISLAND_LAYOUT_TRANSITION}
+            >
+              {list}
+            </motion.div>
+          ) : (
+            list
+          )}
+        </div>
+      ) : (
+        <motion.div
+          ref={scroll}
+          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+          data-axis="y"
+          data-board-sites={id}
+          data-board-selected={false}
+          initial={{ opacity: 0, y: 8, filter: 'blur(2px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{
+            duration: 0.225,
+            delay: Math.min(0.375, 0.17 + revealIndex * 0.035),
+            ease: ISLAND_EASE,
+          }}
+        >
+          {list}
+        </motion.div>
+      )}
     </section>
   );
 }
@@ -372,17 +493,191 @@ function ResourceNavigation({
       });
   }, [split, previewMode, favoritesId, bookmarksId, percent]);
 
-  const [boardVisited, setBoardVisited] = useState(false);
-  if (expanded && !boardVisited) setBoardVisited(true);
+  const reduce = useReducedMotion();
+  const isBoard = expanded && !previewMode;
   const expandLabel = expanded ? '收起导航' : '展开导航';
   const ExpandIcon =
     (side === 'left') !== expanded ? ChevronRight : ChevronLeft;
-  const home = useRef<HTMLDivElement>(null);
-  const captureExpand = useNavigationExpandMotion(
-    home,
-    expanded,
-    selected,
-    side,
+
+  const navigationTabs = (
+    <Tabs
+      value={selected}
+      onValueChange={onViewing}
+      className="h-full min-h-0 gap-0"
+    >
+      <ResizablePanelGroup
+        groupRef={split}
+        orientation="vertical"
+        className="min-h-0 flex-1"
+        defaultLayout={{
+          [favoritesId]: percent,
+          [bookmarksId]: 100 - percent,
+        }}
+        onLayoutChanged={(layout, meta) => {
+          if (!previewMode && meta.isUserInteraction)
+            updatePreferences((current) => ({
+              navigation: {
+                ...current.navigation,
+                favoritesPercent: Math.min(
+                  99,
+                  Math.max(1, (meta.requestedLayout ?? layout)[favoritesId]!),
+                ),
+              },
+            }));
+        }}
+      >
+        <ResizablePanel
+          id={favoritesId}
+          className="relative"
+          style={{ overflow: 'clip' }}
+          defaultSize="60%"
+          minSize={previewMode ? 60 : 120}
+          data-preview-area={previewMode ? 'sites' : undefined}
+          data-preview-muted={
+            previewMode && previewArea === 'bookmarks' ? '' : undefined
+          }
+        >
+          {categories.length ? (
+            isBoard ? (
+              <div
+                className="navigation-favorites-layer"
+                data-board-layer=""
+                data-active="true"
+              >
+                <CategoryBoard
+                  selected={selected}
+                  categories={categories}
+                  sites={catalog.sites}
+                  orders={navigation.siteOrder}
+                  onNavigate={onNavigate}
+                  expanded={isBoard}
+                  reduceMotion={reduce}
+                />
+              </div>
+            ) : (
+              <div
+                className="navigation-favorites-layer flex flex-col pt-2"
+                data-narrow-layer=""
+                data-active="true"
+              >
+                <CategoryTabs
+                  categories={categories}
+                  value={selected}
+                  onSelect={onViewing}
+                  titleLayout={!previewMode}
+                  reducedMotion={reduce}
+                  expandDependency={isBoard}
+                  onReorder={
+                    previewMode
+                      ? undefined
+                      : (ids) =>
+                          updatePreferences((current) => ({
+                            navigation: {
+                              ...current.navigation,
+                              categoryOrder: mergeCategoryOrder(
+                                current.navigation.categoryOrder,
+                                ids,
+                                favoriteCatalog(current.navigation).categories,
+                              ),
+                            },
+                          }))
+                  }
+                />
+                <FavoritePanels
+                  category={selected}
+                  categories={categories}
+                  orders={navigation.siteOrder}
+                  onNavigate={onNavigate}
+                  sites={catalog.sites}
+                  readOnly={previewMode}
+                  enableLayout={!previewMode && !reduce}
+                  expandDependency={isBoard}
+                />
+              </div>
+            )
+          ) : (
+            <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
+              <p>暂无常用网站</p>
+              {!previewMode && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-3"
+                  onClick={() => {
+                    onManageSites();
+                    setOpenMobile(false);
+                  }}
+                >
+                  前往设置
+                </Button>
+              )}
+            </div>
+          )}
+        </ResizablePanel>
+        <ResizableHandle
+          aria-label="调整网站与书签区域高度"
+          className="mx-3 aria-[orientation=horizontal]:w-auto"
+        />
+        <ResizablePanel
+          id={bookmarksId}
+          defaultSize="40%"
+          minSize={previewMode ? 80 : 140}
+          data-preview-area={previewMode ? 'bookmarks' : undefined}
+          data-preview-muted={
+            previewMode && previewArea === 'sites' ? '' : undefined
+          }
+        >
+          <motion.section
+            ref={bookmarksRef}
+            layoutScroll={!previewMode && !reduce}
+            className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
+            data-axis="y"
+            aria-label="书签文件夹"
+          >
+            <SidebarGroup>
+              <SidebarGroupLabel className="type-label text-muted-foreground">
+                书签
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <BookmarkStatus readOnly={previewMode} />
+                <SidebarMenu
+                  className={
+                    previewMode ? undefined : 'navigation-bookmark-grid'
+                  }
+                >
+                  <BookmarkTreeItems
+                    nodes={bookmarkRoots(bookmarks.nodes)}
+                    scope={bookmarks.scope}
+                    openFolders={openFolders}
+                    onNavigate={onNavigate}
+                    readOnly={previewMode}
+                    animateRootLayout={!previewMode}
+                    layoutDependency={isBoard}
+                    reduceMotion={reduce}
+                    {...(onBookmarkFolder
+                      ? { onFolderSelect: onBookmarkFolder }
+                      : {})}
+                    onToggle={(id, open) =>
+                      updatePreferences((current) => {
+                        const next = new Set(current.navigation.openFolderIds);
+                        if (open) next.add(id);
+                        else next.delete(id);
+                        return {
+                          navigation: {
+                            ...current.navigation,
+                            openFolderIds: [...next],
+                          },
+                        };
+                      })
+                    }
+                  />
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </motion.section>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </Tabs>
   );
 
   return (
@@ -404,10 +699,7 @@ function ResourceNavigation({
                 aria-label={expandLabel}
                 aria-expanded={expanded}
                 disabled={busy}
-                onClick={() => {
-                  captureExpand();
-                  onToggleExpanded();
-                }}
+                onClick={onToggleExpanded}
               >
                 <ExpandIcon aria-hidden="true" />
               </Button>
@@ -429,7 +721,6 @@ function ResourceNavigation({
         className="navigation-modes relative overflow-hidden"
       >
         <div
-          ref={home}
           className="navigation-home navigation-mode-layer"
           data-navigation-side={previewMode ? undefined : side}
           data-half-width={expanded}
@@ -437,196 +728,13 @@ function ResourceNavigation({
           aria-hidden={settings || undefined}
           inert={settings || busy}
         >
-          <Tabs
-            value={selected}
-            onValueChange={onViewing}
-            className="h-full min-h-0 gap-1"
-          >
-            {categories.length > 0 && (
-              <div
-                className="navigation-category-strip"
-                data-expanded={expanded}
-                inert={expanded}
-                aria-hidden={expanded || undefined}
-              >
-                <div className="min-h-0 overflow-clip">
-                  <CategoryTabs
-                    categories={categories}
-                    value={selected}
-                    onSelect={onViewing}
-                    onReorder={
-                      previewMode
-                        ? undefined
-                        : (ids) =>
-                            updatePreferences((current) => ({
-                              navigation: {
-                                ...current.navigation,
-                                categoryOrder: mergeCategoryOrder(
-                                  current.navigation.categoryOrder,
-                                  ids,
-                                  favoriteCatalog(current.navigation)
-                                    .categories,
-                                ),
-                              },
-                            }))
-                    }
-                  />
-                </div>
-              </div>
-            )}
-            <ResizablePanelGroup
-              groupRef={split}
-              orientation="vertical"
-              className="min-h-0 flex-1"
-              defaultLayout={{
-                [favoritesId]: percent,
-                [bookmarksId]: 100 - percent,
-              }}
-              onLayoutChanged={(layout, meta) => {
-                if (!previewMode && meta.isUserInteraction)
-                  updatePreferences((current) => ({
-                    navigation: {
-                      ...current.navigation,
-                      favoritesPercent: Math.min(
-                        99,
-                        Math.max(
-                          1,
-                          (meta.requestedLayout ?? layout)[favoritesId]!,
-                        ),
-                      ),
-                    },
-                  }));
-              }}
-            >
-              <ResizablePanel
-                id={favoritesId}
-                className="relative"
-                style={{ overflow: 'clip' }}
-                defaultSize="60%"
-                minSize={previewMode ? 60 : 120}
-                data-preview-area={previewMode ? 'sites' : undefined}
-                data-preview-muted={
-                  previewMode && previewArea === 'bookmarks' ? '' : undefined
-                }
-              >
-                {categories.length ? (
-                  <>
-                    <div
-                      className="navigation-favorites-layer"
-                      data-narrow-layer=""
-                      data-active={!expanded}
-                      inert={expanded}
-                      aria-hidden={expanded || undefined}
-                    >
-                      <FavoritePanels
-                        category={selected}
-                        categories={categories}
-                        orders={navigation.siteOrder}
-                        onNavigate={onNavigate}
-                        sites={catalog.sites}
-                        readOnly={previewMode}
-                      />
-                    </div>
-                    {boardVisited && (
-                      <div
-                        className="navigation-favorites-layer"
-                        data-board-layer=""
-                        data-active={expanded}
-                        inert={!expanded}
-                        aria-hidden={!expanded || undefined}
-                      >
-                        <CategoryBoard
-                          selected={selected}
-                          categories={categories}
-                          sites={catalog.sites}
-                          orders={navigation.siteOrder}
-                          onNavigate={onNavigate}
-                        />
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
-                    <p>暂无常用网站</p>
-                    {!previewMode && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="-ml-3"
-                        onClick={() => {
-                          onManageSites();
-                          setOpenMobile(false);
-                        }}
-                      >
-                        前往设置
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </ResizablePanel>
-              <ResizableHandle
-                aria-label="调整网站与书签区域高度"
-                className="mx-3 aria-[orientation=horizontal]:w-auto"
-              />
-              <ResizablePanel
-                id={bookmarksId}
-                defaultSize="40%"
-                minSize={previewMode ? 80 : 140}
-                data-preview-area={previewMode ? 'bookmarks' : undefined}
-                data-preview-muted={
-                  previewMode && previewArea === 'sites' ? '' : undefined
-                }
-              >
-                <section
-                  ref={bookmarksRef}
-                  className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
-                  data-axis="y"
-                  aria-label="书签文件夹"
-                >
-                  <SidebarGroup>
-                    <SidebarGroupLabel className="type-label text-muted-foreground">
-                      书签
-                    </SidebarGroupLabel>
-                    <SidebarGroupContent>
-                      <BookmarkStatus readOnly={previewMode} />
-                      <SidebarMenu
-                        className={
-                          previewMode ? undefined : 'navigation-bookmark-grid'
-                        }
-                      >
-                        <BookmarkTreeItems
-                          nodes={bookmarkRoots(bookmarks.nodes)}
-                          scope={bookmarks.scope}
-                          openFolders={openFolders}
-                          onNavigate={onNavigate}
-                          readOnly={previewMode}
-                          {...(onBookmarkFolder
-                            ? { onFolderSelect: onBookmarkFolder }
-                            : {})}
-                          onToggle={(id, open) =>
-                            updatePreferences((current) => {
-                              const next = new Set(
-                                current.navigation.openFolderIds,
-                              );
-                              if (open) next.add(id);
-                              else next.delete(id);
-                              return {
-                                navigation: {
-                                  ...current.navigation,
-                                  openFolderIds: [...next],
-                                },
-                              };
-                            })
-                          }
-                        />
-                      </SidebarMenu>
-                    </SidebarGroupContent>
-                  </SidebarGroup>
-                </section>
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          </Tabs>
-          {onToggleExpanded && <div data-nav-flight="" aria-hidden="true" />}
+          {previewMode ? (
+            navigationTabs
+          ) : (
+            <LayoutGroup id="resource-navigation-expand">
+              {navigationTabs}
+            </LayoutGroup>
+          )}
         </div>
         {!previewMode && (
           <div

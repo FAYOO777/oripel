@@ -77,7 +77,7 @@ export function CategoryTab(props: ComponentProps<typeof TabsTrigger>) {
     <TabsTrigger
       {...props}
       className={cn(
-        'z-10 shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 type-label after:hidden focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none dark:data-[state=active]:bg-sidebar-accent',
+        'z-10 h-full shrink-0 flex-none touch-pan-y rounded-lg border-0 px-2.5 py-1.5 type-label text-muted-foreground after:hidden hover:text-sidebar-foreground focus-visible:ring-0 focus-visible:outline-none group-data-[variant=default]/tabs-list:data-[state=active]:shadow-none data-[state=active]:text-sidebar-foreground dark:text-muted-foreground dark:hover:text-sidebar-foreground dark:data-[state=active]:bg-sidebar-accent dark:data-[state=active]:text-sidebar-foreground',
         props.className,
       )}
     />

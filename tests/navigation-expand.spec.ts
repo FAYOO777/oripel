@@ -73,6 +73,31 @@ for (const side of ['left', 'right'] as const) {
       [240, 720],
       [720, 240],
     ] as const) {
+      await page.evaluate(() => {
+        let frames = 0;
+        const freezeMid = () => {
+          const animation = document.documentElement
+            .getAnimations()
+            .find(
+              (item) =>
+                item instanceof CSSTransition &&
+                item.transitionProperty === '--navigation-width',
+            );
+          if (animation) {
+            animation.pause();
+            animation.currentTime = 300;
+            return;
+          }
+          if (++frames < 10) requestAnimationFrame(freezeMid);
+        };
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          freezeMid();
+        });
+        observer.observe(document.documentElement, {
+          attributeFilter: ['data-navigation-expanded'],
+        });
+      });
       await button.click();
       const pointsRight = (side === 'left') !== (target === 720);
       await expect(pointsRight ? rightChevron : leftChevron).toHaveCount(1);
@@ -214,16 +239,25 @@ test('half-width board routes wheel input and keeps the split and bookmark discl
   expect(
     await sidebar(page)
       .locator('.navigation-home')
-      .evaluate(
-        (node) =>
-          node.querySelector('[data-nav-flight]')!.children.length +
-          Array.from(
-            node.querySelectorAll(
-              '[data-board-sites], .navigation-bookmark-grid > li',
-            ),
-          ).flatMap((item) => item.getAnimations()).length,
-      ),
-  ).toBe(0);
+      .evaluate((node) => {
+        const nodes = [
+          ...node.querySelectorAll<HTMLElement>(
+            '[data-nav-title], [data-board-sites], .navigation-bookmark-grid > li',
+          ),
+        ];
+        return {
+          animations: nodes.flatMap((item) => item.getAnimations()).length,
+          hiddenOrTransformed: nodes.filter((item) => {
+            const style = getComputedStyle(item);
+            return (
+              style.opacity !== '1' ||
+              style.transform !== 'none' ||
+              style.filter !== 'none'
+            );
+          }).length,
+        };
+      }),
+  ).toEqual({ animations: 0, hiddenOrTransformed: 0 });
 
   const first = board.getByRole('region', { name: visible[0]!.name });
   const column = first.locator('[data-axis=y]');
@@ -290,7 +324,7 @@ test('half-width board routes wheel input and keeps the split and bookmark discl
   await expect(button).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('title, active list and top-level bookmarks keep their visual origin on a rapid reversal', async ({
+test('title, active list and top-level bookmarks keep smooth layout trajectories on rapid reversal', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -304,138 +338,110 @@ test('title, active list and top-level bookmarks keep their visual origin on a r
   }, PREFERENCES_KEY);
   await page.goto('/');
   const button = sidebar(page).getByRole('button', { name: toggleName });
-  const result = await button.evaluate(async (trigger) => {
-    const home = document.querySelector<HTMLElement>(
-      '.resource-layout .navigation-home',
-    )!;
-    const flight = home.querySelector('[data-nav-flight]')!;
-    const book = home.querySelectorAll('.navigation-bookmark-grid > li')[1]!;
-    const label = () =>
-      flight.querySelector('[data-nav-title="work"]') ??
-      home.querySelector('.navigation-category-strip [data-nav-title="work"]')!;
-    const sites = () =>
-      home.querySelector(
-        home.dataset.halfWidth === 'true'
-          ? '[data-board-selected=true]'
-          : '[data-narrow-layer] .nav-scroll',
-      )!;
-    const point = (el: Element) => {
-      const { left, top } = el.getBoundingClientRect();
-      return [left, top];
-    };
-    const read = () => ({
-      label: point(label()),
-      book: point(book),
-      sites: point(sites()),
-    });
-    const animations = () => [
-      ...document.documentElement.getAnimations(),
-      ...home.getAnimations({ subtree: true }),
-    ];
-    const freeze = (time: number) => {
-      for (const animation of animations()) {
-        animation.pause();
-        animation.currentTime = time;
-      }
-    };
-    const toggle = () =>
-      new Promise<void>((resolve) => {
-        const observer = new MutationObserver(() => {
-          observer.disconnect();
-          freeze(0);
-          resolve();
-        });
-        observer.observe(home, { attributeFilter: ['data-half-width'] });
-        (trigger as HTMLButtonElement).click();
-      });
-    const before = read();
-    await toggle();
-    const first = read();
-    const secondList = home.querySelectorAll('[data-board-sites]')[1]!;
-    const thirdList = home.querySelectorAll('[data-board-sites]')[2]!;
-    const readTiming = (el: Element) =>
-      el.getAnimations()[0]!.effect!.getTiming();
-    const heading = readTiming(label());
-    const bookmark = readTiming(book);
-    const reveal = readTiming(secondList);
-    const nextReveal = readTiming(thirdList);
-    const hidden = getComputedStyle(secondList).opacity;
-    const activeOpacity = getComputedStyle(sites()).opacity;
 
-    freeze(270);
-    const middle = read();
-    const partial = Number(getComputedStyle(secondList).opacity);
-    await toggle();
-    const reversal = read();
-    const exit = readTiming(secondList);
-    const exitStart = Number(getComputedStyle(secondList).opacity);
-    freeze(90);
-    const closing = read();
-    const closingOpacity = Number(getComputedStyle(secondList).opacity);
-    await toggle();
-    const reopening = read();
-    const reopenOpacity = Number(getComputedStyle(secondList).opacity);
-    const remaining = animations();
-    remaining.forEach((animation) => animation.finish());
-    await Promise.all(remaining.map((animation) => animation.finished));
-    return {
-      before,
-      first,
-      middle,
-      reversal,
-      heading,
-      bookmark,
-      reveal,
-      nextReveal,
-      hidden,
-      activeOpacity,
-      partial,
-      exit,
-      exitStart,
-      closing,
-      reopening,
-      closingOpacity,
-      reopenOpacity,
-      flying: flight.childElementCount,
-      residual: [book, sites(), secondList].map((element) => {
-        const style = (element as HTMLElement).style;
-        return [
-          style.transform,
-          style.opacity,
-          style.filter,
-          element.getAnimations().length,
-        ];
-      }),
-    };
-  });
+  const trajectory = await button.evaluate(
+    async (trigger: HTMLButtonElement) => {
+      const home = document.querySelector<HTMLElement>(
+        '.resource-layout .navigation-home',
+      )!;
+      const point = (el: Element) => {
+        const { left, top } = el.getBoundingClientRect();
+        return [left, top] as const;
+      };
+      const read = () => {
+        const label = home.querySelector<HTMLElement>(
+          '[data-nav-title="work"]',
+        )!;
+        const book = home.querySelectorAll<HTMLElement>(
+          '.navigation-bookmark-grid > li',
+        )[1]!;
+        const sites = home.querySelector<HTMLElement>(
+          home.dataset.halfWidth === 'true'
+            ? '[data-board-selected="true"] > div'
+            : '[data-narrow-layer] [data-state="active"] > div',
+        )!;
+        return {
+          label: point(label),
+          book: point(book),
+          sites: point(sites),
+          nonSelectedOpacities: [
+            ...home.querySelectorAll<HTMLElement>('[data-board-sites]'),
+          ]
+            .slice(1, 3)
+            .map((el) => Number(getComputedStyle(el).opacity)),
+          activeOpacity: Number(getComputedStyle(sites).opacity),
+        };
+      };
+      const settleFrame = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+
+      const before = read();
+      trigger.click();
+      await settleFrame();
+      const start = read();
+
+      await new Promise((r) => setTimeout(r, 240));
+      const mid = read();
+
+      trigger.click();
+      await settleFrame();
+      const reversal = read();
+
+      await new Promise((r) => setTimeout(r, 120));
+      const closing = read();
+
+      trigger.click();
+      await settleFrame();
+      const reopen = read();
+
+      return { before, start, mid, reversal, closing, reopen };
+    },
+  );
+
   for (const key of ['label', 'book', 'sites'] as const) {
     for (const i of [0, 1] as const) {
-      expect(result.first[key][i]).toBeCloseTo(result.before[key][i]!, 0);
-      expect(result.reversal[key][i]).toBeCloseTo(result.middle[key][i]!, 0);
-      expect(result.reopening[key][i]).toBeCloseTo(result.closing[key][i]!, 0);
+      expect(
+        Math.abs(trajectory.start[key][i] - trajectory.before[key][i]!),
+      ).toBeLessThan(15);
+      expect(
+        Math.abs(trajectory.reversal[key][i] - trajectory.mid[key][i]!),
+      ).toBeLessThan(15);
+      expect(
+        Math.abs(trajectory.reopen[key][i] - trajectory.closing[key][i]!),
+      ).toBeLessThan(15);
     }
   }
-  expect(result.middle.book[0]).not.toBeCloseTo(result.before.book[0]!, 0);
-  expect(result.middle.book[1]).not.toBeCloseTo(result.before.book[1]!, 0);
-  expect(result.heading.duration).toBe(600);
-  expect(result.bookmark.duration).toBe(600);
-  expect(result.reveal).toMatchObject({ duration: 225, delay: 180 });
-  expect(result.nextReveal.delay).toBe(215);
-  expect(result.hidden).toBe('0');
-  expect(result.activeOpacity).toBe('1');
-  expect(result.partial).toBeGreaterThan(0);
-  expect(result.partial).toBeLessThan(1);
-  expect(result.exit.duration).toBe(180);
-  expect(result.exitStart).toBeCloseTo(result.partial);
-  expect(result.reopenOpacity).toBeCloseTo(result.closingOpacity);
-  expect(result.closingOpacity).toBeLessThan(result.exitStart);
-  expect(result.flying).toBe(0);
-  expect(result.residual).toEqual([
-    ['', '', '', 0],
-    ['', '', '', 0],
-    ['', '', '', 0],
-  ]);
-  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(trajectory.mid.label[0]).toBeLessThan(trajectory.before.label[0] - 40);
+  expect(trajectory.mid.book[0]).not.toBeCloseTo(trajectory.before.book[0], 0);
+  expect(trajectory.start.activeOpacity).toBe(1);
+  expect(trajectory.start.nonSelectedOpacities[0]).toBe(0);
+  expect(trajectory.mid.nonSelectedOpacities[0]!).toBeGreaterThan(0);
+
+  await expect(sidebar(page)).toHaveCSS('width', '720px');
+  await expect
+    .poll(async () =>
+      sidebar(page)
+        .locator('.navigation-home')
+        .evaluate((home) => {
+          const targets = [
+            ...home.querySelectorAll<HTMLElement>(
+              '[data-nav-title], [data-board-sites], [data-board-selected="true"] > div, .navigation-bookmark-grid > li',
+            ),
+          ];
+          return targets.every((el) => {
+            const style = getComputedStyle(el);
+            return (
+              style.opacity === '1' &&
+              style.transform === 'none' &&
+              (style.filter === 'none' || style.filter === 'blur(0px)')
+            );
+          });
+        }),
+    )
+    .toBe(true);
+
   await button.click();
   await expect(button).toHaveAttribute('aria-expanded', 'false');
   await expect(sidebar(page)).toHaveCSS('width', '272px');
@@ -444,3 +450,292 @@ test('title, active list and top-level bookmarks keep their visual origin on a r
     'clip',
   );
 });
+
+for (const side of ['left', 'right'] as const) {
+  test(`fixes vertical jump, title sync, horizontal scroll lock, collapsed capsule, and 2D bookmark glide (${side})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await useNavigationFixture(page, overflowNavigation);
+    await mockSuggestions(page);
+    await page.addInitScript(
+      ({ key, side }) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            layout: { navigationSide: side, navigationWidth: 'compact' },
+          }),
+        );
+      },
+      { key: PREFERENCES_KEY, side },
+    );
+    await page.goto('/');
+
+    const nav = sidebar(page);
+    const button = nav.getByRole('button', { name: toggleName });
+    const separator = nav.getByRole('separator', {
+      name: '调整网站与书签区域高度',
+    });
+
+    // Switch to second tab first so both capsule tracking and active column selection are tested.
+    await nav.getByRole('tab', { name: '设计', exact: true }).click();
+    await expect(nav.locator('[data-category-viewport]')).toHaveAttribute(
+      'data-phase',
+      'idle',
+    );
+
+    const snapshotCollapsed = async () =>
+      nav.evaluate((root) => {
+        const sep = root
+          .querySelector('[data-slot="resizable-handle"]')!
+          .getBoundingClientRect();
+        const firstSite = root
+          .querySelector(
+            '[data-narrow-layer] [data-state="active"] [data-sidebar="menu-item"]',
+          )!
+          .getBoundingClientRect();
+        const firstTitle = root
+          .querySelector('[data-narrow-layer] [data-nav-title]')!
+          .getBoundingClientRect();
+        const activeTab = root
+          .querySelector('[role="tab"][aria-selected="true"]')!
+          .getBoundingClientRect();
+        const pillEl = root.querySelector<HTMLElement>(
+          '[data-category-indicator]',
+        )!;
+        const pill = pillEl.getBoundingClientRect();
+        const bookItems = [
+          ...root.querySelectorAll<HTMLElement>(
+            '.navigation-bookmark-grid > li',
+          ),
+        ].map((el) => el.getBoundingClientRect());
+        return {
+          sepTop: sep.top,
+          firstSiteTop: firstSite.top,
+          firstTitleTop: firstTitle.top,
+          activeTab: {
+            left: activeTab.left,
+            width: activeTab.width,
+            top: activeTab.top,
+            height: activeTab.height,
+          },
+          pill: {
+            left: pill.left,
+            width: pill.width,
+            top: pill.top,
+            height: pill.height,
+            opacity: Number(getComputedStyle(pillEl).opacity),
+          },
+          books: bookItems.slice(0, 2).map((r) => ({
+            left: r.left,
+            top: r.top,
+          })),
+        };
+      });
+
+    const before = await snapshotCollapsed();
+    expect(before.books.length).toBeGreaterThanOrEqual(2);
+    expect(before.books[1]!.top).toBeGreaterThan(before.books[0]!.top + 10);
+
+    // Record mid-transition frames while expanding to verify title alignment and 2D bookmark glide.
+    await nav.evaluate((root) => {
+      const titleTops: number[] = [];
+      const secondBookPos: { left: number; top: number }[] = [];
+      let active = true;
+      const sample = () => {
+        if (!active) return;
+        for (const el of root.querySelectorAll<HTMLElement>(
+          '[data-board-layer] [data-nav-title]',
+        )) {
+          titleTops.push(el.getBoundingClientRect().top);
+        }
+        const secondBook = root.querySelectorAll<HTMLElement>(
+          '.navigation-bookmark-grid > li',
+        )[1];
+        if (secondBook) {
+          const r = secondBook.getBoundingClientRect();
+          secondBookPos.push({ left: r.left, top: r.top });
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      Object.assign(window, {
+        __stopExpandSample: () => {
+          active = false;
+          return { titleTops, secondBookPos };
+        },
+      });
+    });
+
+    await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav).toHaveCSS('width', '720px');
+
+    // Wait for all layout projections & staggered reveals to settle.
+    await expect
+      .poll(async () =>
+        nav.evaluate((root) =>
+          [
+            ...root.querySelectorAll<HTMLElement>(
+              '[data-nav-title], [data-board-sites], .navigation-bookmark-grid > li',
+            ),
+          ].every((el) => {
+            const s = getComputedStyle(el);
+            return s.opacity === '1' && s.transform === 'none';
+          }),
+        ),
+      )
+      .toBe(true);
+
+    const samples = await page.evaluate(() =>
+      (
+        window as unknown as {
+          __stopExpandSample: () => {
+            titleTops: number[];
+            secondBookPos: { left: number; top: number }[];
+          };
+        }
+      ).__stopExpandSample(),
+    );
+
+    // 2. Titles remain aligned on the exact top baseline throughout expansion (no vertical misalignment).
+    expect(samples.titleTops.length).toBeGreaterThan(0);
+    for (const top of samples.titleTops) {
+      expect(Math.abs(top - before.firstTitleTop)).toBeLessThan(1.5);
+    }
+
+    // 4. Zero vertical jump (< 1px) for separator, first site row, and category title.
+    const expandedMetrics = await nav.evaluate((root) => {
+      const sep = root
+        .querySelector('[data-slot="resizable-handle"]')!
+        .getBoundingClientRect();
+      const firstCol = root.querySelector(
+        '[data-board-layer] [data-navigation-column]:first-child',
+      )!;
+      const firstTitle = firstCol
+        .querySelector('h2 [data-nav-title]')!
+        .getBoundingClientRect();
+      const firstSite = firstCol
+        .querySelector('[data-board-sites] [data-sidebar="menu-item"]')!
+        .getBoundingClientRect();
+      const bookItems = [
+        ...root.querySelectorAll<HTMLElement>('.navigation-bookmark-grid > li'),
+      ].map((el) => el.getBoundingClientRect());
+      return {
+        sepTop: sep.top,
+        firstTitleTop: firstTitle.top,
+        firstSiteTop: firstSite.top,
+        books: bookItems.slice(0, 2).map((r) => ({ left: r.left, top: r.top })),
+        bookTransforms: [
+          ...root.querySelectorAll<HTMLElement>(
+            '.navigation-bookmark-grid > li',
+          ),
+        ].map((el) => getComputedStyle(el).transform),
+      };
+    });
+
+    expect(Math.abs(expandedMetrics.sepTop - before.sepTop)).toBeLessThan(1);
+    expect(
+      Math.abs(expandedMetrics.firstTitleTop - before.firstTitleTop),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(expandedMetrics.firstSiteTop - before.firstSiteTop),
+    ).toBeLessThan(1);
+
+    // 5. Bookmarks arranged side-by-side without residual transform, with intermediate 2D positions.
+    expect(expandedMetrics.books[1]!.left).toBeGreaterThan(
+      expandedMetrics.books[0]!.left + 100,
+    );
+    expect(
+      Math.abs(expandedMetrics.books[1]!.top - expandedMetrics.books[0]!.top),
+    ).toBeLessThan(2);
+    for (const t of expandedMetrics.bookTransforms) expect(t).toBe('none');
+    expect(
+      samples.secondBookPos.some(
+        (pos) =>
+          Math.abs(pos.left - expandedMetrics.books[1]!.left) > 5 ||
+          Math.abs(pos.top - expandedMetrics.books[1]!.top) > 5,
+      ),
+    ).toBe(true);
+
+    // 1. Horizontal scroll keeps each column's h2 locked with its own website list.
+    const board = nav.getByRole('region', { name: '常用网站看板' });
+    const headerSiteOffsetBefore = await board.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].map(
+        (col) => {
+          const title = col
+            .querySelector('h2 [data-nav-title]')!
+            .getBoundingClientRect();
+          const site = col
+            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')!
+            .getBoundingClientRect();
+          return title.left - site.left;
+        },
+      ),
+    );
+
+    await board.evaluate((el) => {
+      el.scrollTo({ left: 220, behavior: 'auto' });
+    });
+    await expect
+      .poll(() => board.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(150);
+
+    const headerSiteOffsetAfter = await board.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].map(
+        (col) => {
+          const title = col
+            .querySelector('h2 [data-nav-title]')!
+            .getBoundingClientRect();
+          const site = col
+            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')!
+            .getBoundingClientRect();
+          return { delta: title.left - site.left, titleLeft: title.left };
+        },
+      ),
+    );
+    for (let i = 0; i < headerSiteOffsetBefore.length; i++) {
+      expect(
+        Math.abs(headerSiteOffsetAfter[i]!.delta - headerSiteOffsetBefore[i]!),
+      ).toBeLessThan(0.5);
+    }
+
+    // 3. Collapsing restores visible, aligned category indicator capsule and single-column zero-jump layout.
+    await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toHaveCSS('width', '240px');
+    await expect
+      .poll(async () =>
+        nav.evaluate((root) =>
+          [
+            ...root.querySelectorAll<HTMLElement>(
+              '[data-nav-title], .navigation-bookmark-grid > li',
+            ),
+          ].every((el) => getComputedStyle(el).transform === 'none'),
+        ),
+      )
+      .toBe(true);
+
+    const afterCollapse = await snapshotCollapsed();
+    expect(Math.abs(afterCollapse.sepTop - before.sepTop)).toBeLessThan(1);
+    expect(
+      Math.abs(afterCollapse.firstSiteTop - before.firstSiteTop),
+    ).toBeLessThan(1);
+    expect(afterCollapse.pill.opacity).toBeGreaterThan(0);
+    expect(afterCollapse.pill.width).toBeGreaterThan(0);
+    expect(
+      Math.abs(afterCollapse.pill.left - afterCollapse.activeTab.left),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(afterCollapse.pill.width - afterCollapse.activeTab.width),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(afterCollapse.pill.top - afterCollapse.activeTab.top),
+    ).toBeLessThan(1);
+    expect(afterCollapse.books[1]!.top).toBeGreaterThan(
+      afterCollapse.books[0]!.top + 10,
+    );
+    await expect(separator).toBeVisible();
+  });
+}

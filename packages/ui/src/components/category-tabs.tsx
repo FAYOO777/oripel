@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { motion } from 'motion/react';
 import type { FavoriteCategory } from '@oripel/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
+
+const TITLE_TRANSITION = { duration: 0.6, ease: [0.45, 0, 0.55, 1] } as const;
 
 interface Drag {
   id: string;
@@ -36,11 +39,17 @@ export function CategoryTabs({
   value,
   onSelect,
   onReorder,
+  titleLayout = false,
+  reducedMotion = false,
+  expandDependency,
 }: {
   categories: FavoriteCategory[];
   value: string;
   onSelect: (id: string) => void;
   onReorder?: ((ids: string[]) => void) | undefined;
+  titleLayout?: boolean;
+  reducedMotion?: boolean;
+  expandDependency?: boolean | undefined;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('x');
   const drag = useRef<Drag | null>(null);
@@ -93,6 +102,26 @@ export function CategoryTabs({
       if (selected) revealHorizontalItem(list, selected);
     }
   }, [key, value, ref]);
+
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const syncOverflow = () => {
+      const contentWidth = [
+        ...list.querySelectorAll<HTMLElement>('[data-category]'),
+      ].reduce(
+        (max, tab) => Math.max(max, tab.offsetLeft + tab.offsetWidth),
+        0,
+      );
+      list.dataset.overflow = String(contentWidth > list.clientWidth + 1);
+    };
+    syncOverflow();
+    const observer = new ResizeObserver(syncOverflow);
+    observer.observe(list);
+    for (const tab of list.querySelectorAll('[data-category]'))
+      observer.observe(tab);
+    return () => observer.disconnect();
+  }, [key, ref]);
 
   useLayoutEffect(() => {
     if (drag.current?.started) alignIndicator();
@@ -224,7 +253,8 @@ export function CategoryTabs({
   return (
     <TabsList
       ref={ref}
-      className="nav-scroll category-tabs relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0"
+      asChild
+      className="nav-scroll category-tabs relative mx-3 h-8 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0 group-data-[orientation=horizontal]/tabs:h-8"
       data-axis="x"
       tabIndex={-1}
       aria-label="常用网站分类"
@@ -257,59 +287,76 @@ export function CategoryTabs({
         }
       }}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 size-0"
-      >
+      <motion.div layoutScroll={titleLayout && !reducedMotion}>
         <span
-          ref={indicator}
-          data-category-indicator=""
-          className="category-indicator absolute top-0 left-0 rounded-lg bg-sidebar-accent"
-        />
-      </span>
-      {ids.map((id) => {
-        const category = categories.find((category) => category.id === id);
-        if (!category) return null;
-        return (
-          <CategoryTab
-            key={id}
-            value={id}
-            data-category={id}
-            onPointerDown={(event) => {
-              if (
-                !onReorder ||
-                event.button ||
-                event.ctrlKey ||
-                event.altKey ||
-                event.metaKey ||
-                event.shiftKey
-              )
-                return;
-              const bounds = event.currentTarget.getBoundingClientRect();
-              drag.current = {
-                id,
-                pointerId: event.pointerId,
-                startX: event.clientX,
-                startY: event.clientY,
-                x: event.clientX,
-                offset: event.clientX - bounds.left,
-                started: false,
-              };
-            }}
-            onMouseDown={(event) => {
-              if (event.button === 0) event.preventDefault();
-            }}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              if (id === value && ref.current)
-                revealHorizontalItem(ref.current, event.currentTarget);
-              onSelect(id);
-            }}
-          >
-            <span data-nav-title={id}>{category.name}</span>
-          </CategoryTab>
-        );
-      })}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 size-0"
+        >
+          <span
+            ref={indicator}
+            data-category-indicator=""
+            className="category-indicator absolute top-0 left-0 rounded-lg bg-sidebar-accent"
+          />
+        </span>
+        {ids.map((id) => {
+          const category = categories.find((category) => category.id === id);
+          if (!category) return null;
+          return (
+            <CategoryTab
+              key={id}
+              value={id}
+              data-category={id}
+              onPointerDown={(event) => {
+                if (
+                  !onReorder ||
+                  event.button ||
+                  event.ctrlKey ||
+                  event.altKey ||
+                  event.metaKey ||
+                  event.shiftKey
+                )
+                  return;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                drag.current = {
+                  id,
+                  pointerId: event.pointerId,
+                  startX: event.clientX,
+                  startY: event.clientY,
+                  x: event.clientX,
+                  offset: event.clientX - bounds.left,
+                  started: false,
+                };
+              }}
+              onMouseDown={(event) => {
+                if (event.button === 0) event.preventDefault();
+              }}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                if (id === value && ref.current)
+                  revealHorizontalItem(ref.current, event.currentTarget);
+                onSelect(id);
+              }}
+            >
+              {titleLayout && !reducedMotion ? (
+                <motion.span
+                  layoutId={`nav-cat-title-${id}`}
+                  layout="position"
+                  layoutDependency={expandDependency}
+                  transition={TITLE_TRANSITION}
+                  className="inline-block truncate"
+                  data-nav-title={id}
+                >
+                  {category.name}
+                </motion.span>
+              ) : (
+                <span className="inline-block truncate" data-nav-title={id}>
+                  {category.name}
+                </span>
+              )}
+            </CategoryTab>
+          );
+        })}
+      </motion.div>
     </TabsList>
   );
 }

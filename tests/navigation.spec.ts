@@ -1084,7 +1084,7 @@ test('dragging to a horizontal edge scrolls and reorders without wheel interfere
   await expect(selected(page)).toHaveText('设计');
 });
 
-test('default 60/40 excludes the category bar; user resizing survives refresh and category/folder changes', async ({
+test('default 60/40 keeps category bar inside favorites panel; user resizing survives refresh and category/folder changes', async ({
   page,
   context,
 }) => {
@@ -1097,8 +1097,13 @@ test('default 60/40 excludes the category bar; user resizing survives refresh an
   const group = (await page
     .locator('[data-slot=resizable-panel-group]')
     .boundingBox())!;
+  const favorites = (await panels.first().boundingBox())!;
   const bar = (await tabs(page).boundingBox())!;
-  expect(group.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(bar.y).toBeGreaterThanOrEqual(group.y);
+  expect(bar.y).toBeGreaterThanOrEqual(favorites.y);
+  expect(bar.y + bar.height).toBeLessThanOrEqual(
+    favorites.y + favorites.height,
+  );
   expect((await saved(page)).navigation?.favoritesPercent ?? null).toBeNull();
   await grip(page).focus();
   await grip(page).press('ArrowUp');
