@@ -6,8 +6,7 @@ import { useReducedMotion } from '../lib/category-motion';
 import {
   cancelFlip,
   playHorizontalFlip,
-  prepareHorizontalFlip,
-  recordFlipPositions,
+  captureHorizontalFlip,
   type FlipSnapshot,
 } from '../lib/motion';
 import type { IslandMode } from './primary-island';
@@ -40,21 +39,24 @@ export function NavigationModeSwitch({
   const flipping = useRef(false);
   const flipGeneration = useRef(0);
   useLayoutEffect(() => {
-    const items =
-      list.current?.querySelectorAll<HTMLElement>('[data-navigation-mode]') ??
-      [];
+    const node = list.current;
+    if (!node) return;
+    const items = node.querySelectorAll<HTMLElement>('[data-navigation-mode]');
     if (
       previous.current.mirrored !== mirrored &&
       previous.current.navigationSide === 'right' &&
       navigationSide === 'right'
     ) {
-      pendingFlip.current = prepareHorizontalFlip(items);
+      pendingFlip.current = captureHorizontalFlip(items);
       forceMove.current = true;
-    } else if (reduce) {
+    } else if (reduce || previous.current.mirrored !== mirrored) {
       for (const item of items) cancelFlip(item);
     }
+    // React can reorder the keyed buttons before this effect. Explicit grid
+    // placement keeps their old visual order until after the live snapshot.
+    node.dataset.mirrored = String(mirrored);
   });
-  const { pill } = useSlidingIndicator(
+  const { pill, align } = useSlidingIndicator(
     list,
     mode,
     '[data-sidebar=menu-button]',
@@ -68,33 +70,24 @@ export function NavigationModeSwitch({
   useLayoutEffect(() => {
     forceMove.current = false;
     previous.current = { mirrored, navigationSide };
-    const items =
-      list.current?.querySelectorAll<HTMLElement>('[data-navigation-mode]') ??
-      [];
     if (pendingFlip.current.length > 0) {
       const snapshots = pendingFlip.current;
       pendingFlip.current = [];
       const generation = ++flipGeneration.current;
       flipping.current = !reduce;
       playHorizontalFlip(snapshots, 'content', reduce, () => {
-        if (flipGeneration.current === generation) flipping.current = false;
+        if (flipGeneration.current !== generation) return;
+        flipping.current = false;
+        // A resize during playback may have moved the final button target.
+        align();
       });
-    } else {
-      if (reduce) flipping.current = false;
-      recordFlipPositions(items);
+    } else if (reduce) {
+      flipping.current = false;
     }
-  }, [mirrored, navigationSide, reduce]);
+  }, [mirrored, navigationSide, reduce, align]);
   useLayoutEffect(() => {
     const node = list.current;
-    const onResize = () => {
-      if (!node) return;
-      recordFlipPositions(
-        node.querySelectorAll<HTMLElement>('[data-navigation-mode]'),
-      );
-    };
-    window.addEventListener('resize', onResize);
     return () => {
-      window.removeEventListener('resize', onResize);
       flipGeneration.current += 1;
       flipping.current = false;
       for (const item of node?.querySelectorAll<HTMLElement>(

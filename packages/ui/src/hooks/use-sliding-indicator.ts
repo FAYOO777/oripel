@@ -80,10 +80,9 @@ export function useSlidingIndicator(
   );
 
   useLayoutEffect(() => {
-    align(
-      (previous.current !== value || Boolean(forceMove?.current)) &&
-        !drag?.current?.started,
-    );
+    const move = previous.current !== value || Boolean(forceMove?.current);
+    if (move || reduce || !skipObserver?.current)
+      align(move && !drag?.current?.started);
     previous.current = value;
     const node = container.current;
     if (!node) return;

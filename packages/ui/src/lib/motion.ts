@@ -84,8 +84,14 @@ function readFlipState(
   }
   const rect = element.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
-  const scale =
-    (element.offsetWidth > 0 ? rect.width / element.offsetWidth : 1) || 1;
+  // offsetWidth rounds fractional grid tracks, which skews even an unscaled
+  // translation. Use the resolved border-box width where available.
+  const style = getComputedStyle(element);
+  const layoutWidth =
+    style.boxSizing === 'border-box'
+      ? Number.parseFloat(style.width)
+      : element.offsetWidth;
+  const scale = layoutWidth > 0 ? rect.width / layoutWidth : 1;
   return { left: rect.left, scale };
 }
 
@@ -129,6 +135,20 @@ export function prepareHorizontalFlip(
     if (!prev) continue;
     snapshots.push({ element, left: prev.left + tx * prev.scale });
   }
+  return snapshots;
+}
+
+/** Capture live viewport geometry before an imperative layout change. */
+export function captureHorizontalFlip(
+  elements: Iterable<HTMLElement | null | undefined>,
+): FlipSnapshot[] {
+  const snapshots: FlipSnapshot[] = [];
+  for (const element of elements) {
+    if (!element) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width && rect.height) snapshots.push({ element, left: rect.left });
+  }
+  for (const { element } of snapshots) cancelFlip(element);
   return snapshots;
 }
 

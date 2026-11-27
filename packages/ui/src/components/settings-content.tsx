@@ -42,8 +42,7 @@ import { useReducedMotion } from '../lib/category-motion';
 import {
   cancelFlip,
   playHorizontalFlip,
-  prepareHorizontalFlip,
-  recordFlipPositions,
+  captureHorizontalFlip,
 } from '../lib/motion';
 import { ScrollArea } from './scroll-area';
 import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
@@ -375,52 +374,26 @@ export function SettingsContent({
       navigationSide === 'right';
     previousMirror.current = { mirrored, navigationSide };
     const root = document.documentElement;
-    const targets = container
-      ? [
-          container.querySelector<HTMLElement>(
-            ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
-          ),
-          container.querySelector<HTMLElement>(
-            ".settings-shared-preview[data-visible='true'] > :is(.settings-preview, .management-preview)",
-          ),
-        ]
-      : [];
-    const snapshots = mirrorSwitched ? prepareHorizontalFlip(targets) : [];
+    const targets =
+      container?.querySelectorAll<HTMLElement>(
+        ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *, " +
+          ".settings-shared-preview[data-visible='true'] > .settings-preview > .home-preview, " +
+          ".settings-shared-preview[data-visible='true'] > .management-preview > *",
+      ) ?? [];
+    // The preview column swaps its inline padding. Measure the visible
+    // children so the animation also compensates for that content offset.
+    const snapshots =
+      mirrorSwitched && visible && !reduce
+        ? captureHorizontalFlip(targets)
+        : [];
     if (mirrored) root.dataset.mirrorRight = 'true';
     else delete root.dataset.mirrorRight;
-    if (mirrorSwitched) {
-      playHorizontalFlip(snapshots, 'content', reduce);
+    if (reduce) {
+      for (const element of targets) cancelFlip(element);
     } else {
-      if (reduce) {
-        for (const el of targets) cancelFlip(el);
-      }
-      recordFlipPositions(targets);
+      playHorizontalFlip(snapshots, 'content', false);
     }
-  }, [
-    mirrored,
-    navigationSide,
-    page,
-    content.displayed,
-    active,
-    visible,
-    reduce,
-  ]);
-  useLayoutEffect(() => {
-    const container = ref.current;
-    if (!container) return;
-    const onResize = () => {
-      recordFlipPositions([
-        container.querySelector<HTMLElement>(
-          ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
-        ),
-        container.querySelector<HTMLElement>(
-          ".settings-shared-preview[data-visible='true'] > :is(.settings-preview, .management-preview)",
-        ),
-      ]);
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [mirrored, navigationSide, content.displayed, visible, reduce]);
   const [generalVisited, setGeneralVisited] = useState(false);
   if (page === 'general' && !generalVisited) setGeneralVisited(true);
   const [sitesVisited, setSitesVisited] = useState(false);

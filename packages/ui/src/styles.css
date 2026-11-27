@@ -1006,6 +1006,22 @@
   }
 }
 
+/* Pin the visual order until the mode switch has captured its first FLIP rects. */
+[data-mode-switch] > [data-navigation-mode] {
+  grid-row: 1;
+}
+[data-mode-switch] > [data-navigation-mode='settings'],
+[data-mode-switch][data-mirrored='true'] > [data-navigation-mode='home'] {
+  grid-column: 1;
+}
+[data-mode-switch] > [data-navigation-mode='ai'] {
+  grid-column: 2;
+}
+[data-mode-switch] > [data-navigation-mode='home'],
+[data-mode-switch][data-mirrored='true'] > [data-navigation-mode='settings'] {
+  grid-column: 3;
+}
+
 .brand-wordmark {
   display: block;
   min-width: 0;

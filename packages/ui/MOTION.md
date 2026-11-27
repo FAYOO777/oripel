@@ -43,7 +43,7 @@
 
 导航换边时，桌面端导航岛（`[data-slot='sidebar-container']`）、已落定的设置岛（`.primary-island[data-settings-settled]` 或首页主内容区）及 `HomePreview` 内的小导航岛与小主画布／搜索岛容器在用户主动切换 `navigationSide` 时执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-island` 600ms 与 `--motion-ease`），连续切换从当前视觉坐标续接，结束不残留 `transform`；布局面板中的「同步镜像底部按钮与设置预览」开关行使用 `grid-template-rows: 0fr ↔ 1fr` 与 `opacity`（300ms `--motion-greeting` `--motion-ease`）柔和展开／收起，收起态保持 `inert` 与 `aria-hidden`。已在进行的主岛形变从当前几何重新测量目标。
 
-仅当 `navigationSide === 'right'` 且用户主动切换 `mirrorRightLayout` 时，宽屏（`>= 1280px`）设置页编辑列与可见共享预览容器、以及底部三枚模式按钮执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-content` 450ms 与 `--motion-ease`），底部模式激活胶囊同步滑动至目标按钮；首次加载恢复偏好、视口 Resize 与 `prefers-reduced-motion` 不播放 FLIP。
+仅当 `navigationSide === 'right'` 且用户主动切换 `mirrorRightLayout` 时，宽屏（`>= 1280px`）设置页编辑列与可见共享预览的内容、以及底部三枚模式按钮执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-content` 450ms 与 `--motion-ease`），切换前读取实时视觉坐标，反向时从在途位置续接，预览内容起点包含列内边距变化。底部模式激活胶囊同步滑动至目标按钮；首次加载恢复偏好、视口 Resize 与 `prefers-reduced-motion` 不播放 FLIP。
 
 搜索宽度使用同样注册的 `--search-width` 和同一时长／曲线，真实首页与实时预览共用插值后的最大宽度；窄空间继续由现有响应式规则约束。仅搜索布局变化，已展开设置岛的视口边界不参与，不新增预览专用计算或重挂载。两条属性可独立中断和重新定向，切换一个预设不重启另一条在途过渡。
 

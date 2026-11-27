@@ -188,7 +188,7 @@ test('mirrorRightLayout toggle plays 450ms WAAPI FLIP on columns, mode buttons a
       ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
     )!;
     const preview = document.querySelector<HTMLElement>(
-      ".settings-shared-preview[data-visible='true'] > .settings-preview",
+      ".settings-shared-preview[data-visible='true'] > .settings-preview > .home-preview",
     )!;
     const buttons = Array.from(
       document.querySelectorAll<HTMLElement>(
@@ -247,7 +247,7 @@ test('mirrorRightLayout toggle plays 450ms WAAPI FLIP on columns, mode buttons a
           ".settings-page[data-active='true'] > .settings-page-body.settings-appearance > *",
         )!;
         const preview = document.querySelector<HTMLElement>(
-          ".settings-shared-preview[data-visible='true'] > .settings-preview",
+          ".settings-shared-preview[data-visible='true'] > .settings-preview > .home-preview",
         )!;
         const buttons = Array.from(
           document.querySelectorAll<HTMLElement>(
@@ -294,6 +294,103 @@ test('mirrorRightLayout toggle plays 450ms WAAPI FLIP on columns, mode buttons a
   expect(settled.dw).toBeLessThan(0.5);
   expect(settled.scrollTop).toBe(scrollBeforeClick);
   await expect(mirror).toBeFocused();
+});
+
+test('mirror starts from the visible pixels after changing sides and when reversed in flight', async ({
+  page,
+}) => {
+  await mockSuggestions(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const layout = await openLayoutTab(page);
+  await layout.getByRole('radio', { name: '右侧', exact: true }).click();
+  const shell = page.getByTestId('primary-island');
+  await expect(shell).toHaveCSS('transform', 'none');
+  const mirror = layout.getByRole('switch', {
+    name: '同步镜像底部按钮与设置预览',
+  });
+  await mirror.scrollIntoViewIfNeeded();
+
+  const result = await mirror.evaluate(async (toggle) => {
+    const root = document.documentElement;
+    const card = document.querySelector(
+      '[aria-label="布局设置内容"] .settings-group',
+    )!;
+    const frame = document.querySelector('.home-preview-frame')!;
+    const preview = frame.closest('.home-preview')!;
+    const controls = card.closest('.settings-page-body > *')!;
+    const footer = document.querySelector(
+      '.resource-layout [data-slot=sidebar-container] [data-mode-switch]',
+    )!;
+    const buttons = ['settings', 'home'].map((mode) =>
+      footer.querySelector(`[data-navigation-mode="${mode}"]`)!,
+    );
+    const pill = footer.querySelector('[data-mode-indicator]')!;
+    const animated = [controls, preview, ...buttons, pill];
+    const positions = () =>
+      [card, frame, ...buttons, pill].map(
+        (node) => node.getBoundingClientRect().left,
+      );
+    const frameTick = () => new Promise(requestAnimationFrame);
+    const switchAndSample = () => {
+      const before = positions();
+      return new Promise<{
+        before: number[];
+        first: number[];
+        elapsed: number[];
+      }>((resolve) => {
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          resolve({
+            before,
+            first: positions(),
+            elapsed: animated.map((node) =>
+              Number(node.getAnimations()[0]?.currentTime ?? -1),
+            ),
+          });
+        });
+        observer.observe(root, { attributeFilter: ['data-mirror-right'] });
+        (toggle as HTMLButtonElement).click();
+      });
+    };
+
+    const opening = await switchAndSample();
+    let time = 0;
+    while (time < 125) {
+      await frameTick();
+      time = Number(preview.getAnimations()[0]?.currentTime ?? 450);
+    }
+    const middle = positions();
+    const closing = await switchAndSample();
+    await Promise.all(
+      animated.flatMap((node) =>
+        node.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    return {
+      opening,
+      middle,
+      closing,
+      final: positions(),
+      transforms: animated
+        .slice(0, -1)
+        .map((node) => getComputedStyle(node).transform),
+    };
+  });
+
+  for (const { before, first, elapsed } of [result.opening, result.closing]) {
+    for (const time of elapsed) {
+      expect(time).toBeGreaterThanOrEqual(0);
+      expect(time).toBeLessThan(45);
+    }
+    expect(first.map((left, index) => Math.abs(left - before[index]!))).toEqual(
+      before.map(() => expect.closeTo(0, 0)),
+    );
+  }
+  expect(result.middle[0]! - result.opening.before[0]!).toBeGreaterThan(5);
+  expect(result.opening.before[1]! - result.middle[1]!).toBeGreaterThan(5);
+  expect(result.final).toEqual(result.opening.before);
+  expect(result.transforms).toEqual(['none', 'none', 'none', 'none']);
 });
 
 test('rapid reverse continues from current visual position and reduced motion skips FLIP', async ({
