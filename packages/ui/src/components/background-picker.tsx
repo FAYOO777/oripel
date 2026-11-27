@@ -489,7 +489,9 @@ export function BackgroundPicker({
                       { id: 'diagonal', name: '斜纹' },
                       { id: 'topography', name: '等高线' },
                       { id: 'circles', name: '叠圆' },
-                      { id: 'leopard', name: '豹纹' },
+                      { id: 'circuit', name: '电路' },
+                      { id: 'wiggle', name: '波浪' },
+                      { id: 'clouds', name: '云纹' },
                     ] as const
                   ).map((option) => (
                     <ToggleGroupItem

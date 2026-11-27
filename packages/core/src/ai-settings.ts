@@ -335,7 +335,9 @@ const BACKGROUND_PATTERN_LABELS: Record<BackgroundPatternId, string> = {
   diagonal: '斜纹',
   topography: '等高线',
   circles: '叠圆',
-  leopard: '豹纹',
+  circuit: '电路',
+  wiggle: '波浪',
+  clouds: '云纹',
 };
 
 function currentBackgroundState(preferences: Preferences): {

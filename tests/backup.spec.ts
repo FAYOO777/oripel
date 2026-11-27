@@ -880,7 +880,7 @@ test('backup validation accepts valid or omitted background pattern/opacity and 
     validatePreferences(
       {
         ...base,
-        backgroundSettings: { ...bg, pattern: 'leopard', patternOpacity: 24 },
+        backgroundSettings: { ...bg, pattern: 'circuit', patternOpacity: 24 },
       },
       new Set(),
       new Set(),
@@ -888,7 +888,7 @@ test('backup validation accepts valid or omitted background pattern/opacity and 
   ).not.toThrow();
   expect(() =>
     validatePreferences(
-      { ...base, backgroundSettings: { ...bg, pattern: 'stripes' } },
+      { ...base, backgroundSettings: { ...bg, pattern: 'leopard' } },
       new Set(),
       new Set(),
     ),

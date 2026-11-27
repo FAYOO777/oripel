@@ -52,4 +52,4 @@
 # 纯色画布底纹
 
 - **点阵 / 网格 / 斜纹**：纯 CSS 渐变实现，参考 Pattern.css（Bansal），MIT License，https://github.com/bansal/pattern.css 。
-- **等高线 / 叠圆 / 豹纹**：本地静态内联无缝 SVG 数据，参考 Hero Patterns 风格（Steve Schoger），CC BY 4.0，https://heropatterns.com/ ；所有 SVG 均在本地按当前画布反色动态着色，不发起任何外部请求。
+- **等高线 / 叠圆 / 电路 / 波浪 / 云纹**：通过 `hero-patterns` npm 包按需导入原版无缝矢量底纹（Steve Schoger，https://heropatterns.com/ ，CC BY 4.0）；所有 SVG 均在本地按当前画布反色动态着色，不发起任何外部请求。

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { backgroundSettings } from '../packages/core/src/background';
+import {
+  backgroundSettings,
+  parseBackgroundPattern,
+} from '../packages/core/src/background';
 import {
   parsePreferences,
   PREFERENCES_KEY,
@@ -309,14 +312,14 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
     await homePattern.evaluate((el) => getComputedStyle(el).backgroundImage),
   ).toContain('255, 255, 255');
 
-  // Select '豹纹' (leopard) -> inline SVG data URL, no remount
-  await page.getByRole('radio', { name: '使用豹纹底纹', exact: true }).click();
-  const leopardLayer = page.locator(
-    '.start-page > [data-canvas-pattern="leopard"]',
+  // Select '电路' (circuit) -> official hero-patterns SVG data URL, no remount
+  await page.getByRole('radio', { name: '使用电路底纹', exact: true }).click();
+  const circuitLayer = page.locator(
+    '.start-page > [data-canvas-pattern="circuit"]',
   );
-  await expect(leopardLayer).toHaveCount(1);
+  await expect(circuitLayer).toHaveCount(1);
   expect(
-    await leopardLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
+    await circuitLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
   ).toContain('data:image/svg+xml');
   await expect(previewCanvas).toHaveAttribute(
     'data-pattern-test-retained',
@@ -327,22 +330,25 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   const slider = page.getByRole('slider', { name: '底纹强度' });
   await slider.focus();
   await slider.press('End');
-  await expect(leopardLayer).toHaveCSS('opacity', '0.4');
+  await expect(circuitLayer).toHaveCSS('opacity', '0.4');
   await expect(
-    previewCanvas.locator('[data-canvas-pattern="leopard"]'),
+    previewCanvas.locator('[data-canvas-pattern="circuit"]'),
   ).toHaveCSS('opacity', '0.4');
 
   // Auto-invert to dark ink (#000000) on light solid ('云白')
   await page.getByRole('radio', { name: '使用云白背景', exact: true }).click();
   expect(
-    await leopardLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
+    await circuitLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
   ).toContain('%23000000');
 
   // Reload persists pattern and opacity
   await page.reload();
   await expect(
-    page.locator('.start-page > [data-canvas-pattern="leopard"]'),
+    page.locator('.start-page > [data-canvas-pattern="circuit"]'),
   ).toHaveCSS('opacity', '0.4');
+
+  // Legacy removed 'leopard' value safely falls back to 'none'
+  expect(parseBackgroundPattern('leopard')).toBe('none');
 
   // Upload wallpaper -> hides pattern layer; switch back to solid -> restores pattern
   await enterSettings(page);
@@ -366,6 +372,6 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   );
   await selectBackgroundMode(page, '纯色');
   await expect(
-    page.locator('.start-page > [data-canvas-pattern="leopard"]'),
+    page.locator('.start-page > [data-canvas-pattern="circuit"]'),
   ).toHaveCSS('opacity', '0.4');
 });

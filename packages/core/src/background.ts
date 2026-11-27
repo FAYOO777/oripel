@@ -8,7 +8,9 @@ export const BACKGROUND_PATTERNS = [
   'diagonal',
   'topography',
   'circles',
-  'leopard',
+  'circuit',
+  'wiggle',
+  'clouds',
 ] as const;
 export type BackgroundPatternId = (typeof BACKGROUND_PATTERNS)[number];
 export const DEFAULT_PATTERN: BackgroundPatternId = 'none';
