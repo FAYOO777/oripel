@@ -4503,6 +4503,8 @@ test('Pel match_site_icons previews matches with checkboxes, skips existing logo
   const card = assistant.getByLabel('Pel 结果').last();
   await expect(card).toHaveAttribute('data-ai-state', 'pending');
   const previewCard = card.getByTestId('ai-icon-match-preview-card');
+  await expect(previewCard.locator('[data-slot="scroll-area"]')).toHaveCount(1);
+  await expect(previewCard.locator('ul')).not.toHaveClass(/overflow-y-auto/);
   await expect(previewCard).toContainText(
     '匹配到 2 个，其余 1 个本地库未收录保持不变（已设图标的 1 个已跳过）',
   );
@@ -4577,4 +4579,158 @@ test('Pel first-message send animates sidebar auto-expand and composer FLIP when
       (window as unknown as { __composerFlips?: number }).__composerFlips ?? 0,
   );
   expect(flips).toBeGreaterThanOrEqual(1);
+});
+
+test('session switch animates message flow and empty state smoothly without replaying on follow-up messages or reduced motion', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await mockDiscussion(page, () => ({
+    message: '已收到。',
+    title: '会话动效测试',
+  }));
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await page.evaluate(() => {
+    const orig = Element.prototype.animate;
+    const log: Array<{ target: string; duration: number | undefined }> = [];
+    (window as unknown as { __sessionAnims?: typeof log }).__sessionAnims = log;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this instanceof HTMLElement) {
+        const duration =
+          typeof options === 'number'
+            ? options
+            : typeof options?.duration === 'number'
+              ? options.duration
+              : undefined;
+        if (this.hasAttribute('data-ai-message-flow'))
+          log.push({ target: 'message-flow', duration });
+        else if (this.classList.contains('ai-empty'))
+          log.push({ target: 'empty', duration });
+        else if (this.classList.contains('ai-empty-suggestions'))
+          log.push({ target: 'empty-suggestions', duration });
+      }
+      return orig.call(this, keyframes, options);
+    };
+  });
+
+  // 1. Empty -> first message animates message flow (240ms) without residual styles.
+  await ask(page, '第一条消息');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __sessionAnims?: Array<{ target: string }>;
+            }
+          ).__sessionAnims?.filter((a) => a.target === 'message-flow').length ??
+          0,
+      ),
+    )
+    .toBe(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const flow = document.querySelector<HTMLElement>(
+          '[data-ai-message-flow]',
+        )!;
+        return (
+          flow.getAnimations().length === 0 &&
+          flow.style.opacity === '' &&
+          flow.style.transform === ''
+        );
+      }),
+    )
+    .toBe(true);
+
+  // 2. Follow-up message in the same session must not replay message-flow entrance.
+  await ask(page, '第二条消息');
+  const countAfterFollowUp = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __sessionAnims?: Array<{ target: string }>;
+        }
+      ).__sessionAnims?.filter((a) => a.target === 'message-flow').length ?? 0,
+  );
+  expect(countAfterFollowUp).toBe(1);
+
+  // 3. History -> New session animates empty heading + chips (220ms).
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await expect(assistant.getByText('想整理什么？')).toBeVisible();
+  const emptyLog = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __sessionAnims?: Array<{ target: string; duration?: number }>;
+        }
+      ).__sessionAnims ?? [],
+  );
+  expect(
+    emptyLog.filter((a) => a.target === 'empty' && a.duration === 220),
+  ).toHaveLength(1);
+  expect(
+    emptyLog.filter(
+      (a) => a.target === 'empty-suggestions' && a.duration === 220,
+    ),
+  ).toHaveLength(1);
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const empty = document.querySelector<HTMLElement>('.ai-empty')!;
+        const chips = document.querySelector<HTMLElement>(
+          '.ai-empty-suggestions',
+        )!;
+        return (
+          empty.getAnimations().length === 0 &&
+          chips.getAnimations().length === 0 &&
+          empty.style.opacity === '' &&
+          empty.style.transform === '' &&
+          chips.style.opacity === '' &&
+          chips.style.transform === ''
+        );
+      }),
+    )
+    .toBe(true);
+
+  // 4. New session -> saved history conversation animates message-flow (240ms).
+  await assistant
+    .getByRole('button', { name: '会话动效测试', exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __sessionAnims?: Array<{ target: string }>;
+            }
+          ).__sessionAnims?.filter((a) => a.target === 'message-flow').length ??
+          0,
+      ),
+    )
+    .toBe(2);
+
+  // 5. Reduced motion skips entrance animations.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const beforeReduced = await page.evaluate(
+    () =>
+      (window as unknown as { __sessionAnims?: unknown[] }).__sessionAnims
+        ?.length ?? 0,
+  );
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await assistant
+    .getByRole('button', { name: '会话动效测试', exact: true })
+    .click();
+  const afterReduced = await page.evaluate(
+    () =>
+      (window as unknown as { __sessionAnims?: unknown[] }).__sessionAnims
+        ?.length ?? 0,
+  );
+  expect(afterReduced).toBe(beforeReduced);
 });

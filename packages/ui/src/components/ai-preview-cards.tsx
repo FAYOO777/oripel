@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from './select';
+import { ScrollArea } from './scroll-area';
 import { WebsiteIcon } from './website-icon';
 
 function formatHost(url: string): string {
@@ -295,54 +296,59 @@ export function AiIconMatchPreviewCard({
         个本地库未收录保持不变（已设图标的 {matchPlan.skippedCustomCount}{' '}
         个已跳过）
       </p>
-      <ul className="max-h-64 divide-y divide-border/50 overflow-y-auto pr-1">
-        {matchPlan.matches.map((item) => {
-          const checked = selectedIds.has(item.siteId);
-          return (
-            <li
-              key={item.siteId}
-              className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
-            >
-              <label className="flex min-w-0 flex-1 items-center gap-2.5">
-                {showCheckboxes && (
-                  <input
-                    type="checkbox"
-                    aria-label={`应用 ${item.name} 图标`}
-                    checked={checked}
-                    onChange={(event) =>
-                      onToggle?.(item.siteId, event.target.checked)
-                    }
-                    className="size-4 shrink-0 rounded border-border accent-foreground"
-                  />
-                )}
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45">
-                  <WebsiteIcon
-                    site={{ name: item.name, logo: item.logo }}
-                    className="size-4 text-foreground"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p
-                    className={
-                      checked || !showCheckboxes
-                        ? 'truncate type-label text-foreground'
-                        : 'truncate type-label text-muted-foreground line-through'
-                    }
-                  >
-                    {item.name}
-                  </p>
-                  <p className="truncate type-meta text-muted-foreground">
-                    {formatHost(item.url)}
-                  </p>
-                </div>
-              </label>
-              <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-2 py-0.5 type-meta text-muted-foreground">
-                {item.categoryName}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <ScrollArea
+        className="max-h-64"
+        viewportProps={{ className: 'max-h-64 pr-5' }}
+      >
+        <ul className="divide-y divide-border/50">
+          {matchPlan.matches.map((item) => {
+            const checked = selectedIds.has(item.siteId);
+            return (
+              <li
+                key={item.siteId}
+                className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
+              >
+                <label className="flex min-w-0 flex-1 items-center gap-2.5">
+                  {showCheckboxes && (
+                    <input
+                      type="checkbox"
+                      aria-label={`应用 ${item.name} 图标`}
+                      checked={checked}
+                      onChange={(event) =>
+                        onToggle?.(item.siteId, event.target.checked)
+                      }
+                      className="size-4 shrink-0 rounded border-border accent-foreground"
+                    />
+                  )}
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45">
+                    <WebsiteIcon
+                      site={{ name: item.name, logo: item.logo }}
+                      className="size-4 text-foreground"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p
+                      className={
+                        checked || !showCheckboxes
+                          ? 'truncate type-label text-foreground'
+                          : 'truncate type-label text-muted-foreground line-through'
+                      }
+                    >
+                      {item.name}
+                    </p>
+                    <p className="truncate type-meta text-muted-foreground">
+                      {formatHost(item.url)}
+                    </p>
+                  </div>
+                </label>
+                <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-2 py-0.5 type-meta text-muted-foreground">
+                  {item.categoryName}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </ScrollArea>
       {showCheckboxes && selectedIds.size === 0 && (
         <p className="type-meta text-muted-foreground">
           请至少勾选 1 个网站，或点击取消。

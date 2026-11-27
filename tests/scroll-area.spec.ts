@@ -128,4 +128,11 @@ test('shared appearance scrollbar keeps native input and stable geometry across 
     }),
     contentType: 'application/json',
   });
+
+  // Verify .nav-scroll stays scrollbar-width: none while non-nav-scroll keeps native fallback.
+  const navScrollWidth = await page
+    .locator('.nav-scroll')
+    .first()
+    .evaluate((el) => getComputedStyle(el).scrollbarWidth);
+  expect(navScrollWidth).toBe('none');
 });

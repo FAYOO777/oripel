@@ -561,6 +561,78 @@ export function AiAssistant({
     };
   }, [hasMessages, active]);
   useLayoutEffect(() => () => composerAnimation.current?.cancel(), []);
+  const messageFlowRef = useRef<HTMLDivElement>(null);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const emptySuggestionsRef = useRef<HTMLDivElement>(null);
+  const sessionEntranceAnimations = useRef<Animation[]>([]);
+  const prevSessionView = useRef<{
+    sessionId: string | null;
+    hasMessages: boolean;
+  }>({
+    sessionId: h.selected?.id ?? null,
+    hasMessages,
+  });
+  const cancelSessionEntrance = () => {
+    for (const anim of sessionEntranceAnimations.current) anim.cancel();
+    sessionEntranceAnimations.current = [];
+  };
+  useLayoutEffect(() => {
+    const nextSessionId = h.selected?.id ?? null;
+    const prev = prevSessionView.current;
+    prevSessionView.current = { sessionId: nextSessionId, hasMessages };
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    if (!active || reducedMotion) {
+      cancelSessionEntrance();
+      return;
+    }
+    const enteredMessages =
+      (!prev.hasMessages && hasMessages) ||
+      (prev.hasMessages &&
+        hasMessages &&
+        prev.sessionId !== null &&
+        nextSessionId !== null &&
+        prev.sessionId !== nextSessionId);
+    const returnedToEmpty = prev.hasMessages && !hasMessages;
+    if (!enteredMessages && !returnedToEmpty) return;
+
+    cancelSessionEntrance();
+    const nextAnimations: Animation[] = [];
+    const play = (
+      node: HTMLElement | null,
+      offsetY: number,
+      duration: number,
+    ) => {
+      if (!node) return;
+      const easing =
+        getComputedStyle(node).getPropertyValue('--motion-ease').trim() ||
+        'cubic-bezier(0.45, 0, 0.55, 1)';
+      const anim = node.animate(
+        [
+          { opacity: 0, transform: `translateY(${offsetY}px)` },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration, easing },
+      );
+      anim.addEventListener(
+        'finish',
+        () => {
+          sessionEntranceAnimations.current =
+            sessionEntranceAnimations.current.filter((item) => item !== anim);
+        },
+        { once: true },
+      );
+      nextAnimations.push(anim);
+    };
+    if (enteredMessages) play(messageFlowRef.current, 8, 240);
+    else if (returnedToEmpty) {
+      play(emptyRef.current, 6, 220);
+      play(emptySuggestionsRef.current, 6, 220);
+    }
+    sessionEntranceAnimations.current = nextAnimations;
+  }, [hasMessages, h.selected?.id, active]);
+  useLayoutEffect(() => () => cancelSessionEntrance(), []);
   const turnsRef = useRef<Turn[]>([]);
   const sessionTitle = useRef<string | undefined>(undefined);
   const nextId = useRef(0);
@@ -2193,202 +2265,11 @@ export function AiAssistant({
                 },
               }}
             >
-              {pastEntries.length > 0 && (
-                <div
-                  role="region"
-                  aria-label="聊天历史"
-                  className="mb-8 space-y-8"
-                >
-                  {pastEntries.length > visibleCount && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        const n = viewport.current;
-                        if (n)
-                          historyAnchor.current = {
-                            top: n.scrollTop,
-                            height: n.scrollHeight,
-                          };
-                        setVisibleCount((n) => n + 20);
-                      }}
-                    >
-                      加载更早记录
-                    </Button>
-                  )}
-                  {pastEntries.slice(-visibleCount).map((entry) => {
-                    const isPlainDiscussionHistory =
-                      !entry.operation || entry.state === 'ready';
-                    const entryBadge =
-                      !isPlainDiscussionHistory && entry.operation
-                        ? historyEntryBadge(entry.state)
-                        : null;
-                    const cleanedTitle = cleanHistoryTitle(entry.title);
-                    const cleanedLines = isPlainDiscussionHistory
-                      ? filterPlainDiscussionLines(entry.lines)
-                      : filterHistoryLines(entry.lines);
-                    const isSettledHistory =
-                      !isPlainDiscussionHistory &&
-                      entry.operation &&
-                      (entry.state === 'saved' || entry.state === 'cancelled');
-                    const historyDetails = (
-                      <>
-                        {cleanedTitle && cleanedTitle !== '管理讨论' && (
-                          <h3 className="type-label text-foreground">
-                            {cleanedTitle}
-                          </h3>
-                        )}
-                        <AiMessageLines
-                          lines={cleanedLines}
-                          fields={entry.operation}
-                        />
-                        {entry.error && (
-                          <p className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 type-body text-destructive">
-                            <AlertCircle
-                              aria-hidden="true"
-                              className="mt-1 size-4 shrink-0"
-                            />
-                            <span>{entry.error}</span>
-                          </p>
-                        )}
-                        {!isSettledHistory && entry.note && (
-                          <p className="type-meta text-muted-foreground">
-                            {entry.note}
-                          </p>
-                        )}
-                        {entry.executionAt && (
-                          <time className="block type-meta text-muted-foreground">
-                            操作时间：
-                            {new Date(entry.executionAt).toLocaleString()}
-                          </time>
-                        )}
-                      </>
-                    );
-                    return (
-                      <section
-                        key={entry.id}
-                        aria-label="历史消息"
-                        className="space-y-3 [overflow-wrap:anywhere]"
-                      >
-                        <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
-                          {entry.text}
-                        </div>
-                        <div
-                          className={
-                            !isPlainDiscussionHistory && entry.operation
-                              ? isSettledHistory
-                                ? 'settings-group px-4 py-3 opacity-90'
-                                : 'settings-group opacity-90'
-                              : 'space-y-2.5'
-                          }
-                        >
-                          {isSettledHistory ? (
-                            <AiSettledDisclosure
-                              onExplore={() => {
-                                following.current = false;
-                                scrollPosition.current =
-                                  viewport.current?.scrollTop ?? 0;
-                                setAway(true);
-                              }}
-                              summary={
-                                entry.state === 'saved' ? (
-                                  <div className="flex items-center gap-2 type-body text-foreground">
-                                    <CheckCircle2
-                                      aria-hidden="true"
-                                      className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                    />
-                                    <span>{summarizeHistoryEntry(entry)}</span>
-                                  </div>
-                                ) : (
-                                  <div className="type-body text-muted-foreground">
-                                    已取消 · 未修改数据
-                                  </div>
-                                )
-                              }
-                            >
-                              {historyDetails}
-                            </AiSettledDisclosure>
-                          ) : !isPlainDiscussionHistory && entry.operation ? (
-                            <>
-                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
-                                <div className="min-w-0 space-y-0.5">
-                                  {cleanedTitle &&
-                                    cleanedTitle !== '管理讨论' && (
-                                      <h3 className="type-label text-foreground">
-                                        {cleanedTitle}
-                                      </h3>
-                                    )}
-                                  <p className="type-meta text-muted-foreground">
-                                    {['running', 'loading'].includes(
-                                      entry.state,
-                                    )
-                                      ? '结果未确认，请核查；不会自动执行。'
-                                      : entry.state === 'unsaved'
-                                        ? '当时已应用但未保存，请核查。'
-                                        : '执行失败'}
-                                  </p>
-                                </div>
-                                {entryBadge && (
-                                  <StatusBadge
-                                    label={entryBadge.label}
-                                    tone={entryBadge.tone}
-                                  />
-                                )}
-                              </div>
-                              <div className="space-y-2.5 px-4 py-3">
-                                {historyDetails}
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              {cleanedTitle &&
-                                cleanedTitle !== '管理讨论' &&
-                                cleanedTitle !== '操作草案 · 只读' &&
-                                cleanedTitle !== '需要补充信息' &&
-                                !Object.values(draftLabels).includes(
-                                  cleanedTitle,
-                                ) && (
-                                  <h3 className="type-label">{cleanedTitle}</h3>
-                                )}
-                              {['running', 'loading'].includes(entry.state) && (
-                                <p className="text-muted-foreground">
-                                  请求中断，结果未确认。
-                                </p>
-                              )}
-                              <AiMessageLines lines={cleanedLines} />
-                              {entry.error && (
-                                <p className="text-destructive">
-                                  {entry.error}
-                                </p>
-                              )}
-                              {entry.note && (
-                                <p className="text-muted-foreground">
-                                  {entry.note}
-                                </p>
-                              )}
-                            </>
-                          )}
-                        </div>
-                        <time className="block type-meta text-muted-foreground">
-                          {new Date(entry.at).toLocaleString()}
-                        </time>
-                      </section>
-                    );
-                  })}
-                  <div className="flex items-center gap-3 type-meta text-muted-foreground">
-                    <span className="h-px flex-1 bg-border" />
-                    <span>以上为历史记录 · 可以继续聊天，旧操作不可重放</span>
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                </div>
-              )}
-              {restriction && (
-                <div className="mb-4 flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2 type-meta text-muted-foreground">
-                  <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-                  <span>当前只规划，不会执行修改。</span>
-                </div>
-              )}
               {!hasMessages && (
-                <div className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center">
+                <div
+                  ref={emptyRef}
+                  className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center"
+                >
                   <h2 className="type-display">想整理什么？</h2>
                   {configured && !preferences.aiShareCatalog && (
                     <p className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 type-meta text-muted-foreground">
@@ -2406,643 +2287,861 @@ export function AiAssistant({
                   )}
                 </div>
               )}
-              <ol ref={content} className="space-y-8" aria-label="本次会话">
-                {turns.map((item) => {
-                  const hasSubstantiveAction = Boolean(
-                    (item.draft?.steps.length ?? 0) > 0 ||
-                    Boolean(item.draft?.settings) ||
-                    Boolean(item.result?.plan) ||
-                    Boolean(item.result?.settingsPlan) ||
-                    item.result?.kind === 'multi',
-                  );
-                  const isZeroOpDraft = Boolean(
-                    item.draftVersion && !hasSubstantiveAction,
-                  );
-                  const isPlanCard = Boolean(
-                    hasSubstantiveAction &&
-                    (item.draftVersion ||
-                      item.result?.kind === 'multi' ||
-                      item.result?.plan ||
-                      item.result?.settingsPlan),
-                  );
-                  const isDraftCurrent =
-                    Boolean(item.draftVersion) &&
-                    item.draftVersion === planning.current.version &&
-                    planning.current.draft === item.draft;
-                  const isStaleMulti =
-                    item.result?.kind === 'multi' &&
-                    item.state === 'pending' &&
-                    ((Boolean(item.draftVersion) &&
-                      item.multiPlan?.baseline !==
-                        multiNavigationVersion(preferences.navigation)) ||
-                      (Boolean(item.result.settingsPlan) &&
-                        staleSettings(item.result.settingsPlan!)));
-                  const isStaleSingle =
-                    item.result?.kind === 'plan' &&
-                    Boolean(item.result.plan || item.result.settingsPlan) &&
-                    item.state === 'pending' &&
-                    ((Boolean(item.result.plan) && stale(item.result.plan!)) ||
-                      (Boolean(item.result.settingsPlan) &&
-                        staleSettings(item.result.settingsPlan!)));
-                  const isStale = isStaleMulti || isStaleSingle;
-                  const canConfirmMulti =
-                    item.result?.kind === 'multi' &&
-                    item.state === 'pending' &&
-                    (!item.draftVersion || currentDraft(item));
-                  const canConfirmSingle =
-                    item.result?.kind === 'plan' &&
-                    Boolean(item.result.plan || item.result.settingsPlan) &&
-                    item.state === 'pending' &&
-                    (!item.draftVersion || currentDraft(item));
-                  const cardBadge: { label: string; tone: BadgeTone } | null =
-                    isPlanCard
-                      ? item.state === 'pending'
-                        ? isStale
-                          ? { label: '已过期', tone: 'failed' }
-                          : { label: '待确认', tone: 'pending' }
-                        : item.state === 'running'
-                          ? { label: '执行中', tone: 'running' }
-                          : item.state === 'saved'
-                            ? { label: '已保存', tone: 'saved' }
-                            : item.state === 'unsaved'
-                              ? { label: '待保存', tone: 'failed' }
-                              : item.state === 'failed'
-                                ? { label: '执行失败', tone: 'failed' }
-                                : item.state === 'cancelled'
-                                  ? { label: '已取消', tone: 'muted' }
-                                  : item.draftVersion && !isDraftCurrent
-                                    ? { label: '已失效', tone: 'muted' }
-                                    : { label: '草案预览', tone: 'muted' }
-                      : null;
-                  const cardBorderTone = isPlanCard
-                    ? item.state === 'pending' && !isStale
-                      ? 'border-foreground/20 dark:border-foreground/25'
-                      : item.state === 'failed' ||
-                          item.state === 'unsaved' ||
-                          isStale
-                        ? 'border-destructive/35'
-                        : item.state === 'cancelled' ||
-                            (item.draftVersion && !isDraftCurrent)
-                          ? 'opacity-85'
-                          : undefined
-                    : undefined;
-                  const isSupersededDraft = Boolean(
-                    !isZeroOpDraft &&
-                    item.draftVersion &&
-                    planning.current.draft !== item.draft &&
-                    item.state === 'ready',
-                  );
-                  const isSettledCompact = Boolean(
-                    isPlanCard &&
-                    (item.state === 'saved' || item.state === 'cancelled'),
-                  );
-                  const bodyNodes = (
-                    <>
-                      {item.result &&
-                        item.result.title !== '管理讨论' &&
-                        !isZeroOpDraft &&
-                        !isSettledCompact && (
-                          <div
-                            className={cn(
-                              'flex flex-wrap items-center justify-between gap-2',
-                              isPlanCard && 'border-b border-border/50 pb-2.5',
-                            )}
-                            {...(item.draftVersion
-                              ? { 'data-draft-version': item.draftVersion }
-                              : {})}
-                          >
-                            <h2 className="type-label text-foreground">
-                              {formatCardTitle(item)}
-                            </h2>
-                            {cardBadge && (
-                              <StatusBadge
-                                label={cardBadge.label}
-                                tone={cardBadge.tone}
-                              />
-                            )}
-                          </div>
-                        )}
-                      {(hasSubstantiveAction ||
-                        !['ready'].includes(item.state)) &&
-                        !isSettledCompact &&
-                        !(item.state === 'pending' && !isStale) && (
-                          <p
-                            className={cn(
-                              'type-body',
-                              item.state === 'loading'
-                                ? 'flex items-center gap-2 text-muted-foreground'
-                                : isStale
-                                  ? 'text-destructive'
-                                  : 'text-muted-foreground',
-                            )}
-                          >
-                            {item.state === 'loading' && (
-                              <Loader2
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                              />
-                            )}
-                            <span>{status(item)}</span>
-                          </p>
-                        )}
-                      {item.draftVersion &&
-                        restriction &&
-                        planning.current.draft === item.draft &&
-                        item.state === 'ready' && (
-                          <div>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy || Boolean(h.error)}
-                              onClick={() => {
-                                if (
-                                  job.current ||
-                                  planning.current.draft !== item.draft ||
-                                  !item.draft
-                                )
-                                  return;
-                                planning.current.allowConfirmation();
-                                setRestriction(false);
-                                const prepared = prepareDraft(
-                                  item.draft,
-                                  item.draftVersion!,
-                                  item.result!,
-                                );
-                                updateTurns((items) =>
-                                  items.map((t) =>
-                                    t.id === item.id
-                                      ? { ...t, ...prepared }
-                                      : t,
-                                  ),
-                                );
-                              }}
-                            >
-                              解除只规划限制（不执行）
-                            </Button>
-                          </div>
-                        )}
-                      {item.result?.kind === 'multi' &&
-                        item.result.settingsPlan && (
-                          <AiSettingsPreviewCard
-                            settingsPlan={item.result.settingsPlan}
-                            allItems={item.settingsCandidates}
-                            editable={canConfirmMulti && !isStale}
-                            hasNavOperations
-                            onToggleKey={(key, checked) =>
-                              toggleSettingItem(item.id, key, checked)
-                            }
+              <div ref={messageFlowRef} data-ai-message-flow="">
+                {pastEntries.length > 0 && (
+                  <div
+                    role="region"
+                    aria-label="聊天历史"
+                    className="mb-8 space-y-8"
+                  >
+                    {pastEntries.length > visibleCount && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          const n = viewport.current;
+                          if (n)
+                            historyAnchor.current = {
+                              top: n.scrollTop,
+                              height: n.scrollHeight,
+                            };
+                          setVisibleCount((n) => n + 20);
+                        }}
+                      >
+                        加载更早记录
+                      </Button>
+                    )}
+                    {pastEntries.slice(-visibleCount).map((entry) => {
+                      const isPlainDiscussionHistory =
+                        !entry.operation || entry.state === 'ready';
+                      const entryBadge =
+                        !isPlainDiscussionHistory && entry.operation
+                          ? historyEntryBadge(entry.state)
+                          : null;
+                      const cleanedTitle = cleanHistoryTitle(entry.title);
+                      const cleanedLines = isPlainDiscussionHistory
+                        ? filterPlainDiscussionLines(entry.lines)
+                        : filterHistoryLines(entry.lines);
+                      const isSettledHistory =
+                        !isPlainDiscussionHistory &&
+                        entry.operation &&
+                        (entry.state === 'saved' ||
+                          entry.state === 'cancelled');
+                      const historyDetails = (
+                        <>
+                          {cleanedTitle && cleanedTitle !== '管理讨论' && (
+                            <h3 className="type-label text-foreground">
+                              {cleanedTitle}
+                            </h3>
+                          )}
+                          <AiMessageLines
+                            lines={cleanedLines}
+                            fields={entry.operation}
                           />
-                        )}
-                      {item.result &&
-                      (item.result.kind === 'multi' ||
-                        (item.draftVersion &&
-                          Boolean(item.result.steps?.length))) ? (
-                        <div className="space-y-3">
-                          {item.result.kind !== 'multi' && (
-                            <AiMessageLines
-                              lines={item.result.lines.filter(
-                                (line) =>
-                                  !item.result?.steps?.some(
-                                    (step, index) =>
-                                      line ===
-                                      [
-                                        `步骤 ${index + 1}：${step.title}`,
-                                        ...step.lines,
-                                      ].join('\n'),
-                                  ) &&
-                                  !line.startsWith(
-                                    `草案 v${item.draftVersion} · 只读记录；`,
-                                  ) &&
-                                  line !==
-                                    `草案操作数量：${item.draft?.steps.length}` &&
-                                  line !==
-                                    '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                  !Object.values(draftLabels).some(
-                                    (label) => label === line,
-                                  ),
+                          {entry.error && (
+                            <p className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 type-body text-destructive">
+                              <AlertCircle
+                                aria-hidden="true"
+                                className="mt-1 size-4 shrink-0"
+                              />
+                              <span>{entry.error}</span>
+                            </p>
+                          )}
+                          {!isSettledHistory && entry.note && (
+                            <p className="type-meta text-muted-foreground">
+                              {entry.note}
+                            </p>
+                          )}
+                          {entry.executionAt && (
+                            <time className="block type-meta text-muted-foreground">
+                              操作时间：
+                              {new Date(entry.executionAt).toLocaleString()}
+                            </time>
+                          )}
+                        </>
+                      );
+                      return (
+                        <section
+                          key={entry.id}
+                          aria-label="历史消息"
+                          className="space-y-3 [overflow-wrap:anywhere]"
+                        >
+                          <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
+                            {entry.text}
+                          </div>
+                          <div
+                            className={
+                              !isPlainDiscussionHistory && entry.operation
+                                ? isSettledHistory
+                                  ? 'settings-group px-4 py-3 opacity-90'
+                                  : 'settings-group opacity-90'
+                                : 'space-y-2.5'
+                            }
+                          >
+                            {isSettledHistory ? (
+                              <AiSettledDisclosure
+                                onExplore={() => {
+                                  following.current = false;
+                                  scrollPosition.current =
+                                    viewport.current?.scrollTop ?? 0;
+                                  setAway(true);
+                                }}
+                                summary={
+                                  entry.state === 'saved' ? (
+                                    <div className="flex items-center gap-2 type-body text-foreground">
+                                      <CheckCircle2
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                      />
+                                      <span>
+                                        {summarizeHistoryEntry(entry)}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="type-body text-muted-foreground">
+                                      已取消 · 未修改数据
+                                    </div>
+                                  )
+                                }
+                              >
+                                {historyDetails}
+                              </AiSettledDisclosure>
+                            ) : !isPlainDiscussionHistory && entry.operation ? (
+                              <>
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
+                                  <div className="min-w-0 space-y-0.5">
+                                    {cleanedTitle &&
+                                      cleanedTitle !== '管理讨论' && (
+                                        <h3 className="type-label text-foreground">
+                                          {cleanedTitle}
+                                        </h3>
+                                      )}
+                                    <p className="type-meta text-muted-foreground">
+                                      {['running', 'loading'].includes(
+                                        entry.state,
+                                      )
+                                        ? '结果未确认，请核查；不会自动执行。'
+                                        : entry.state === 'unsaved'
+                                          ? '当时已应用但未保存，请核查。'
+                                          : '执行失败'}
+                                    </p>
+                                  </div>
+                                  {entryBadge && (
+                                    <StatusBadge
+                                      label={entryBadge.label}
+                                      tone={entryBadge.tone}
+                                    />
+                                  )}
+                                </div>
+                                <div className="space-y-2.5 px-4 py-3">
+                                  {historyDetails}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                {cleanedTitle &&
+                                  cleanedTitle !== '管理讨论' &&
+                                  cleanedTitle !== '操作草案 · 只读' &&
+                                  cleanedTitle !== '需要补充信息' &&
+                                  !Object.values(draftLabels).includes(
+                                    cleanedTitle,
+                                  ) && (
+                                    <h3 className="type-label">
+                                      {cleanedTitle}
+                                    </h3>
+                                  )}
+                                {['running', 'loading'].includes(
+                                  entry.state,
+                                ) && (
+                                  <p className="text-muted-foreground">
+                                    请求中断，结果未确认。
+                                  </p>
+                                )}
+                                <AiMessageLines lines={cleanedLines} />
+                                {entry.error && (
+                                  <p className="text-destructive">
+                                    {entry.error}
+                                  </p>
+                                )}
+                                {entry.note && (
+                                  <p className="text-muted-foreground">
+                                    {entry.note}
+                                  </p>
+                                )}
+                              </>
+                            )}
+                          </div>
+                          <time className="block type-meta text-muted-foreground">
+                            {new Date(entry.at).toLocaleString()}
+                          </time>
+                        </section>
+                      );
+                    })}
+                    <div className="flex items-center gap-3 type-meta text-muted-foreground">
+                      <span className="h-px flex-1 bg-border" />
+                      <span>以上为历史记录 · 可以继续聊天，旧操作不可重放</span>
+                      <span className="h-px flex-1 bg-border" />
+                    </div>
+                  </div>
+                )}
+                {restriction && (
+                  <div className="mb-4 flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2 type-meta text-muted-foreground">
+                    <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+                    <span>当前只规划，不会执行修改。</span>
+                  </div>
+                )}
+                <ol ref={content} className="space-y-8" aria-label="本次会话">
+                  {turns.map((item) => {
+                    const hasSubstantiveAction = Boolean(
+                      (item.draft?.steps.length ?? 0) > 0 ||
+                      Boolean(item.draft?.settings) ||
+                      Boolean(item.result?.plan) ||
+                      Boolean(item.result?.settingsPlan) ||
+                      item.result?.kind === 'multi',
+                    );
+                    const isZeroOpDraft = Boolean(
+                      item.draftVersion && !hasSubstantiveAction,
+                    );
+                    const isPlanCard = Boolean(
+                      hasSubstantiveAction &&
+                      (item.draftVersion ||
+                        item.result?.kind === 'multi' ||
+                        item.result?.plan ||
+                        item.result?.settingsPlan),
+                    );
+                    const isDraftCurrent =
+                      Boolean(item.draftVersion) &&
+                      item.draftVersion === planning.current.version &&
+                      planning.current.draft === item.draft;
+                    const isStaleMulti =
+                      item.result?.kind === 'multi' &&
+                      item.state === 'pending' &&
+                      ((Boolean(item.draftVersion) &&
+                        item.multiPlan?.baseline !==
+                          multiNavigationVersion(preferences.navigation)) ||
+                        (Boolean(item.result.settingsPlan) &&
+                          staleSettings(item.result.settingsPlan!)));
+                    const isStaleSingle =
+                      item.result?.kind === 'plan' &&
+                      Boolean(item.result.plan || item.result.settingsPlan) &&
+                      item.state === 'pending' &&
+                      ((Boolean(item.result.plan) &&
+                        stale(item.result.plan!)) ||
+                        (Boolean(item.result.settingsPlan) &&
+                          staleSettings(item.result.settingsPlan!)));
+                    const isStale = isStaleMulti || isStaleSingle;
+                    const canConfirmMulti =
+                      item.result?.kind === 'multi' &&
+                      item.state === 'pending' &&
+                      (!item.draftVersion || currentDraft(item));
+                    const canConfirmSingle =
+                      item.result?.kind === 'plan' &&
+                      Boolean(item.result.plan || item.result.settingsPlan) &&
+                      item.state === 'pending' &&
+                      (!item.draftVersion || currentDraft(item));
+                    const cardBadge: { label: string; tone: BadgeTone } | null =
+                      isPlanCard
+                        ? item.state === 'pending'
+                          ? isStale
+                            ? { label: '已过期', tone: 'failed' }
+                            : { label: '待确认', tone: 'pending' }
+                          : item.state === 'running'
+                            ? { label: '执行中', tone: 'running' }
+                            : item.state === 'saved'
+                              ? { label: '已保存', tone: 'saved' }
+                              : item.state === 'unsaved'
+                                ? { label: '待保存', tone: 'failed' }
+                                : item.state === 'failed'
+                                  ? { label: '执行失败', tone: 'failed' }
+                                  : item.state === 'cancelled'
+                                    ? { label: '已取消', tone: 'muted' }
+                                    : item.draftVersion && !isDraftCurrent
+                                      ? { label: '已失效', tone: 'muted' }
+                                      : { label: '草案预览', tone: 'muted' }
+                        : null;
+                    const cardBorderTone = isPlanCard
+                      ? item.state === 'pending' && !isStale
+                        ? 'border-foreground/20 dark:border-foreground/25'
+                        : item.state === 'failed' ||
+                            item.state === 'unsaved' ||
+                            isStale
+                          ? 'border-destructive/35'
+                          : item.state === 'cancelled' ||
+                              (item.draftVersion && !isDraftCurrent)
+                            ? 'opacity-85'
+                            : undefined
+                      : undefined;
+                    const isSupersededDraft = Boolean(
+                      !isZeroOpDraft &&
+                      item.draftVersion &&
+                      planning.current.draft !== item.draft &&
+                      item.state === 'ready',
+                    );
+                    const isSettledCompact = Boolean(
+                      isPlanCard &&
+                      (item.state === 'saved' || item.state === 'cancelled'),
+                    );
+                    const bodyNodes = (
+                      <>
+                        {item.result &&
+                          item.result.title !== '管理讨论' &&
+                          !isZeroOpDraft &&
+                          !isSettledCompact && (
+                            <div
+                              className={cn(
+                                'flex flex-wrap items-center justify-between gap-2',
+                                isPlanCard &&
+                                  'border-b border-border/50 pb-2.5',
                               )}
+                              {...(item.draftVersion
+                                ? { 'data-draft-version': item.draftVersion }
+                                : {})}
+                            >
+                              <h2 className="type-label text-foreground">
+                                {formatCardTitle(item)}
+                              </h2>
+                              {cardBadge && (
+                                <StatusBadge
+                                  label={cardBadge.label}
+                                  tone={cardBadge.tone}
+                                />
+                              )}
+                            </div>
+                          )}
+                        {(hasSubstantiveAction ||
+                          !['ready'].includes(item.state)) &&
+                          !isSettledCompact &&
+                          !(item.state === 'pending' && !isStale) && (
+                            <p
+                              className={cn(
+                                'type-body',
+                                item.state === 'loading'
+                                  ? 'flex items-center gap-2 text-muted-foreground'
+                                  : isStale
+                                    ? 'text-destructive'
+                                    : 'text-muted-foreground',
+                              )}
+                            >
+                              {item.state === 'loading' && (
+                                <Loader2
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                                />
+                              )}
+                              <span>{status(item)}</span>
+                            </p>
+                          )}
+                        {item.draftVersion &&
+                          restriction &&
+                          planning.current.draft === item.draft &&
+                          item.state === 'ready' && (
+                            <div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy || Boolean(h.error)}
+                                onClick={() => {
+                                  if (
+                                    job.current ||
+                                    planning.current.draft !== item.draft ||
+                                    !item.draft
+                                  )
+                                    return;
+                                  planning.current.allowConfirmation();
+                                  setRestriction(false);
+                                  const prepared = prepareDraft(
+                                    item.draft,
+                                    item.draftVersion!,
+                                    item.result!,
+                                  );
+                                  updateTurns((items) =>
+                                    items.map((t) =>
+                                      t.id === item.id
+                                        ? { ...t, ...prepared }
+                                        : t,
+                                    ),
+                                  );
+                                }}
+                              >
+                                解除只规划限制（不执行）
+                              </Button>
+                            </div>
+                          )}
+                        {item.result?.kind === 'multi' &&
+                          item.result.settingsPlan && (
+                            <AiSettingsPreviewCard
+                              settingsPlan={item.result.settingsPlan}
+                              allItems={item.settingsCandidates}
+                              editable={canConfirmMulti && !isStale}
+                              hasNavOperations
+                              onToggleKey={(key, checked) =>
+                                toggleSettingItem(item.id, key, checked)
+                              }
                             />
                           )}
-                          <ol
-                            aria-label="多步骤计划"
-                            className={cn(
-                              '-mx-4 divide-y divide-border/50',
-                              !isSettledCompact && 'border-t border-border/50',
-                            )}
-                          >
-                            {item.result.steps?.map((step, index) => {
-                              const state =
-                                item.multiOutcomes?.[index]?.state ??
-                                (item.state === 'pending'
-                                  ? 'waiting'
-                                  : 'not_run');
-                              const outcomeMessage =
-                                item.multiOutcomes?.[index]?.message;
-                              const outcomeAt = item.multiOutcomes?.[index]?.at;
-                              const depBadge =
-                                step.dependsOn.length > 0 ? (
-                                  <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                                    依赖：
-                                    {step.dependsOn
-                                      .map((key) => `步骤 ${key.slice(1)}`)
-                                      .join('、')}
-                                  </span>
-                                ) : null;
-                              const stepBadge =
-                                item.result?.kind === 'multi' ? (
-                                  <StatusBadge
-                                    label={
-                                      state === 'completed' &&
-                                      item.state === 'saved'
-                                        ? '已保存'
-                                        : multiStepLabel(state)
-                                    }
-                                    tone={stepTone(state)}
-                                  />
-                                ) : null;
-                              const stepBadges =
-                                depBadge || stepBadge ? (
-                                  <>
-                                    {depBadge}
-                                    {stepBadge}
-                                  </>
-                                ) : null;
-                              const categoryLine = step.lines.find((line) =>
-                                /^(?:所属分类|目标分类)：/u.test(line),
-                              );
-                              const categoryName = categoryLine
-                                ? categoryLine.replace(
-                                    /^(?:所属分类|目标分类)：/u,
-                                    '',
-                                  )
-                                : undefined;
-                              const filteredLines = step.lines.filter(
-                                (line) => !/^预计影响：(?!.*删除)/u.test(line),
-                              );
-                              return (
-                                <li
-                                  key={step.key}
-                                  data-step-state={state}
-                                  className="space-y-1.5 px-4 py-2.5"
-                                >
-                                  {step.sitePreview ? (
-                                    <AiCompactSiteRow
-                                      sitePreview={step.sitePreview}
-                                      categoryName={categoryName}
-                                      actionLabel={step.title}
-                                      hideSuggestedBadge={
-                                        item.state === 'saved'
-                                      }
-                                      badges={stepBadges}
-                                    />
-                                  ) : (
-                                    <>
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h3 className="type-label text-foreground">
-                                          步骤 {index + 1}：{step.title}
-                                        </h3>
-                                        {stepBadges && (
-                                          <div className="flex flex-wrap items-center gap-2">
-                                            {stepBadges}
-                                          </div>
-                                        )}
-                                      </div>
-                                      {filteredLines.length > 0 && (
-                                        <AiMessageLines
-                                          lines={filteredLines}
-                                          fields
-                                        />
-                                      )}
-                                    </>
-                                  )}
-                                  {outcomeMessage && state !== 'completed' && (
-                                    <p className="type-meta text-muted-foreground">
-                                      {outcomeMessage}
-                                    </p>
-                                  )}
-                                  {outcomeAt && state !== 'completed' && (
-                                    <time className="block type-meta text-muted-foreground">
-                                      {new Date(outcomeAt).toLocaleString()}
-                                    </time>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ol>
-                        </div>
-                      ) : (
-                        item.result &&
-                        (item.result.settingsPlan ||
-                        item.result.iconMatchPreview ||
-                        (item.result.sitePreview &&
-                          item.result.plan?.intent.action === 'create_site') ? (
-                          <div className="space-y-2.5">
-                            {item.result.settingsPlan && (
-                              <AiSettingsPreviewCard
-                                settingsPlan={item.result.settingsPlan}
-                                allItems={item.settingsCandidates}
-                                editable={canConfirmSingle && !isStale}
-                                hasNavOperations={Boolean(item.result.plan)}
-                                onToggleKey={(key, checked) =>
-                                  toggleSettingItem(item.id, key, checked)
-                                }
-                              />
-                            )}
-                            {item.result.iconMatchPreview && (
-                              <AiIconMatchPreviewCard
-                                matchPlan={item.result.iconMatchPreview}
-                                selectedIds={
-                                  new Set(
-                                    item.result.plan?.iconMatches?.map(
-                                      (m) => m.siteId,
-                                    ) ??
-                                      item.result.iconMatchPreview.matches.map(
-                                        (m) => m.siteId,
-                                      ),
-                                  )
-                                }
-                                editable={canConfirmSingle && !isStale}
-                                onToggle={(siteId, checked) =>
-                                  toggleIconMatchItem(item.id, siteId, checked)
-                                }
-                              />
-                            )}
-                            {item.result.sitePreview &&
-                            item.result.plan?.intent.action ===
-                              'create_site' ? (
-                              <AiSitePreviewCard
-                                sitePreview={item.result.sitePreview}
-                                categoryName={item.result.plan.intent.category}
-                                categories={orderedCategories(
-                                  preferences.navigation.categoryOrder,
-                                  favoriteCatalog(preferences.navigation)
-                                    .categories,
-                                )}
-                                canEditCategory={canConfirmSingle && !isStale}
-                                hideSuggestedBadge={item.state === 'saved'}
-                                onChangeCategory={(categoryName) =>
-                                  changeSiteCategory(item.id, categoryName)
-                                }
-                              />
-                            ) : item.result.plan &&
-                              !item.result.iconMatchPreview ? (
+                        {item.result &&
+                        (item.result.kind === 'multi' ||
+                          (item.draftVersion &&
+                            Boolean(item.result.steps?.length))) ? (
+                          <div className="space-y-3">
+                            {item.result.kind !== 'multi' && (
                               <AiMessageLines
-                                lines={item.result.lines}
-                                fields
-                                sitePreview={item.result.sitePreview}
-                                hideSuggestedBadge={item.state === 'saved'}
+                                lines={item.result.lines.filter(
+                                  (line) =>
+                                    !item.result?.steps?.some(
+                                      (step, index) =>
+                                        line ===
+                                        [
+                                          `步骤 ${index + 1}：${step.title}`,
+                                          ...step.lines,
+                                        ].join('\n'),
+                                    ) &&
+                                    !line.startsWith(
+                                      `草案 v${item.draftVersion} · 只读记录；`,
+                                    ) &&
+                                    line !==
+                                      `草案操作数量：${item.draft?.steps.length}` &&
+                                    line !==
+                                      '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                    !Object.values(draftLabels).some(
+                                      (label) => label === line,
+                                    ),
+                                )}
                               />
-                            ) : null}
+                            )}
+                            <ol
+                              aria-label="多步骤计划"
+                              className={cn(
+                                '-mx-4 divide-y divide-border/50',
+                                !isSettledCompact &&
+                                  'border-t border-border/50',
+                              )}
+                            >
+                              {item.result.steps?.map((step, index) => {
+                                const state =
+                                  item.multiOutcomes?.[index]?.state ??
+                                  (item.state === 'pending'
+                                    ? 'waiting'
+                                    : 'not_run');
+                                const outcomeMessage =
+                                  item.multiOutcomes?.[index]?.message;
+                                const outcomeAt =
+                                  item.multiOutcomes?.[index]?.at;
+                                const depBadge =
+                                  step.dependsOn.length > 0 ? (
+                                    <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                                      依赖：
+                                      {step.dependsOn
+                                        .map((key) => `步骤 ${key.slice(1)}`)
+                                        .join('、')}
+                                    </span>
+                                  ) : null;
+                                const stepBadge =
+                                  item.result?.kind === 'multi' ? (
+                                    <StatusBadge
+                                      label={
+                                        state === 'completed' &&
+                                        item.state === 'saved'
+                                          ? '已保存'
+                                          : multiStepLabel(state)
+                                      }
+                                      tone={stepTone(state)}
+                                    />
+                                  ) : null;
+                                const stepBadges =
+                                  depBadge || stepBadge ? (
+                                    <>
+                                      {depBadge}
+                                      {stepBadge}
+                                    </>
+                                  ) : null;
+                                const categoryLine = step.lines.find((line) =>
+                                  /^(?:所属分类|目标分类)：/u.test(line),
+                                );
+                                const categoryName = categoryLine
+                                  ? categoryLine.replace(
+                                      /^(?:所属分类|目标分类)：/u,
+                                      '',
+                                    )
+                                  : undefined;
+                                const filteredLines = step.lines.filter(
+                                  (line) =>
+                                    !/^预计影响：(?!.*删除)/u.test(line),
+                                );
+                                return (
+                                  <li
+                                    key={step.key}
+                                    data-step-state={state}
+                                    className="space-y-1.5 px-4 py-2.5"
+                                  >
+                                    {step.sitePreview ? (
+                                      <AiCompactSiteRow
+                                        sitePreview={step.sitePreview}
+                                        categoryName={categoryName}
+                                        actionLabel={step.title}
+                                        hideSuggestedBadge={
+                                          item.state === 'saved'
+                                        }
+                                        badges={stepBadges}
+                                      />
+                                    ) : (
+                                      <>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <h3 className="type-label text-foreground">
+                                            步骤 {index + 1}：{step.title}
+                                          </h3>
+                                          {stepBadges && (
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              {stepBadges}
+                                            </div>
+                                          )}
+                                        </div>
+                                        {filteredLines.length > 0 && (
+                                          <AiMessageLines
+                                            lines={filteredLines}
+                                            fields
+                                          />
+                                        )}
+                                      </>
+                                    )}
+                                    {outcomeMessage &&
+                                      state !== 'completed' && (
+                                        <p className="type-meta text-muted-foreground">
+                                          {outcomeMessage}
+                                        </p>
+                                      )}
+                                    {outcomeAt && state !== 'completed' && (
+                                      <time className="block type-meta text-muted-foreground">
+                                        {new Date(outcomeAt).toLocaleString()}
+                                      </time>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ol>
                           </div>
                         ) : (
-                          <AiMessageLines
-                            lines={
-                              isZeroOpDraft
-                                ? item.result.lines.filter(
-                                    (line) =>
-                                      !line.startsWith(
-                                        `草案 v${item.draftVersion} · 只读记录；`,
-                                      ) &&
-                                      line !== '草案操作数量：0' &&
-                                      line !==
-                                        '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                      !/^待补充：/u.test(line) &&
-                                      (!/^暂不支持：/u.test(line) ||
-                                        Boolean(
-                                          item.draft?.unhandled.some(
-                                            (u) =>
-                                              !item.result?.lines[0]?.includes(
-                                                u,
-                                              ),
-                                          ),
-                                        )) &&
-                                      !Object.values(draftLabels).some(
-                                        (label) => label === line,
-                                      ),
-                                  )
-                                : item.result.lines
-                            }
-                            fields={Boolean(item.result.plan)}
-                            sitePreview={item.result.sitePreview}
-                            hideSuggestedBadge={item.state === 'saved'}
-                          />
-                        ))
-                      )}
-                      {item.note &&
-                        item.state !== 'saved' &&
-                        item.result?.kind !== 'multi' && (
-                          <p className="type-meta text-muted-foreground">
-                            {item.note}
+                          item.result &&
+                          (item.result.settingsPlan ||
+                          item.result.iconMatchPreview ||
+                          (item.result.sitePreview &&
+                            item.result.plan?.intent.action ===
+                              'create_site') ? (
+                            <div className="space-y-2.5">
+                              {item.result.settingsPlan && (
+                                <AiSettingsPreviewCard
+                                  settingsPlan={item.result.settingsPlan}
+                                  allItems={item.settingsCandidates}
+                                  editable={canConfirmSingle && !isStale}
+                                  hasNavOperations={Boolean(item.result.plan)}
+                                  onToggleKey={(key, checked) =>
+                                    toggleSettingItem(item.id, key, checked)
+                                  }
+                                />
+                              )}
+                              {item.result.iconMatchPreview && (
+                                <AiIconMatchPreviewCard
+                                  matchPlan={item.result.iconMatchPreview}
+                                  selectedIds={
+                                    new Set(
+                                      item.result.plan?.iconMatches?.map(
+                                        (m) => m.siteId,
+                                      ) ??
+                                        item.result.iconMatchPreview.matches.map(
+                                          (m) => m.siteId,
+                                        ),
+                                    )
+                                  }
+                                  editable={canConfirmSingle && !isStale}
+                                  onToggle={(siteId, checked) =>
+                                    toggleIconMatchItem(
+                                      item.id,
+                                      siteId,
+                                      checked,
+                                    )
+                                  }
+                                />
+                              )}
+                              {item.result.sitePreview &&
+                              item.result.plan?.intent.action ===
+                                'create_site' ? (
+                                <AiSitePreviewCard
+                                  sitePreview={item.result.sitePreview}
+                                  categoryName={
+                                    item.result.plan.intent.category
+                                  }
+                                  categories={orderedCategories(
+                                    preferences.navigation.categoryOrder,
+                                    favoriteCatalog(preferences.navigation)
+                                      .categories,
+                                  )}
+                                  canEditCategory={canConfirmSingle && !isStale}
+                                  hideSuggestedBadge={item.state === 'saved'}
+                                  onChangeCategory={(categoryName) =>
+                                    changeSiteCategory(item.id, categoryName)
+                                  }
+                                />
+                              ) : item.result.plan &&
+                                !item.result.iconMatchPreview ? (
+                                <AiMessageLines
+                                  lines={item.result.lines}
+                                  fields
+                                  sitePreview={item.result.sitePreview}
+                                  hideSuggestedBadge={item.state === 'saved'}
+                                />
+                              ) : null}
+                            </div>
+                          ) : (
+                            <AiMessageLines
+                              lines={
+                                isZeroOpDraft
+                                  ? item.result.lines.filter(
+                                      (line) =>
+                                        !line.startsWith(
+                                          `草案 v${item.draftVersion} · 只读记录；`,
+                                        ) &&
+                                        line !== '草案操作数量：0' &&
+                                        line !==
+                                          '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                        !/^待补充：/u.test(line) &&
+                                        (!/^暂不支持：/u.test(line) ||
+                                          Boolean(
+                                            item.draft?.unhandled.some(
+                                              (u) =>
+                                                !item.result?.lines[0]?.includes(
+                                                  u,
+                                                ),
+                                            ),
+                                          )) &&
+                                        !Object.values(draftLabels).some(
+                                          (label) => label === line,
+                                        ),
+                                    )
+                                  : item.result.lines
+                              }
+                              fields={Boolean(item.result.plan)}
+                              sitePreview={item.result.sitePreview}
+                              hideSuggestedBadge={item.state === 'saved'}
+                            />
+                          ))
+                        )}
+                        {item.note &&
+                          item.state !== 'saved' &&
+                          item.result?.kind !== 'multi' && (
+                            <p className="type-meta text-muted-foreground">
+                              {item.note}
+                            </p>
+                          )}
+                        {item.error && (
+                          <p
+                            role="alert"
+                            className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
+                          >
+                            <AlertCircle
+                              aria-hidden="true"
+                              className="mt-1 size-4 shrink-0"
+                            />
+                            <span>{item.error}</span>
                           </p>
                         )}
-                      {item.error && (
-                        <p
-                          role="alert"
-                          className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
-                        >
-                          <AlertCircle
-                            aria-hidden="true"
-                            className="mt-1 size-4 shrink-0"
-                          />
-                          <span>{item.error}</span>
-                        </p>
-                      )}
-                      {(canConfirmMulti || canConfirmSingle) && (
+                        {(canConfirmMulti || canConfirmSingle) && (
+                          <div
+                            className={cn(
+                              'flex flex-wrap items-center gap-3 border-t border-border/50 pt-3',
+                              isStale ? 'justify-between' : 'justify-end',
+                            )}
+                          >
+                            {isStale && (
+                              <p className="type-meta text-destructive">
+                                数据已变化，请重新生成计划。
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  cancelPlan(item.id);
+                                  composer.current?.focus({
+                                    preventScroll: true,
+                                  });
+                                }}
+                              >
+                                取消
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                  busy ||
+                                  !configured ||
+                                  Boolean(h.error) ||
+                                  isStale ||
+                                  (item.result?.plan?.intent.action ===
+                                    'match_site_icons' &&
+                                    !item.result.plan.iconMatches?.length)
+                                }
+                                onClick={(event) => {
+                                  const origin = event.currentTarget;
+                                  composer.current?.focus({
+                                    preventScroll: true,
+                                  });
+                                  if (canConfirmMulti)
+                                    void confirmMulti(item.id, origin);
+                                  else void confirmPlan(item.id, origin);
+                                }}
+                              >
+                                {item.draftVersion ? '确认并执行' : '确认执行'}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        {item.result?.kind === 'multi' &&
+                          item.state === 'failed' &&
+                          saveStatus.state !== 'saved' && (
+                            <div className="space-y-2 border-t border-border/75 pt-3">
+                              <p className="type-body text-muted-foreground">
+                                本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                              </p>
+                              <PreferenceSaveNotice />
+                            </div>
+                          )}
+                        {item.suggestCatalogShare &&
+                          !preferences.aiShareCatalog && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
+                              <span>
+                                未向模型共享本地目录，Pel
+                                无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={onRequestSettings}
+                              >
+                                前往 Pel 设置
+                              </Button>
+                            </div>
+                          )}
+                        {item.state === 'unsaved' && <PreferenceSaveNotice />}
+                        {item.result && item.result.total > 100 && (
+                          <p className="type-meta text-muted-foreground">
+                            仅展示前 100 项，共 {item.result.total}{' '}
+                            项。请缩小查询范围。
+                          </p>
+                        )}
+                      </>
+                    );
+                    return (
+                      <li
+                        key={item.id}
+                        data-ai-turn={item.id}
+                        className={cn(
+                          'min-w-0 space-y-3 [overflow-wrap:anywhere]',
+                          turns.length === 1 &&
+                            !pastEntries.length &&
+                            'ai-first-message-enter',
+                        )}
+                      >
                         <div
-                          className={cn(
-                            'flex flex-wrap items-center gap-3 border-t border-border/50 pt-3',
-                            isStale ? 'justify-between' : 'justify-end',
-                          )}
+                          aria-label="用户消息"
+                          className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45"
                         >
-                          {isStale && (
-                            <p className="type-meta text-destructive">
-                              数据已变化，请重新生成计划。
-                            </p>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                cancelPlan(item.id);
-                                composer.current?.focus({
-                                  preventScroll: true,
-                                });
-                              }}
-                            >
-                              取消
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={
-                                busy ||
-                                !configured ||
-                                Boolean(h.error) ||
-                                isStale ||
-                                (item.result?.plan?.intent.action ===
-                                  'match_site_icons' &&
-                                  !item.result.plan.iconMatches?.length)
-                              }
-                              onClick={(event) => {
-                                const origin = event.currentTarget;
-                                composer.current?.focus({
-                                  preventScroll: true,
-                                });
-                                if (canConfirmMulti)
-                                  void confirmMulti(item.id, origin);
-                                else void confirmPlan(item.id, origin);
-                              }}
-                            >
-                              {item.draftVersion ? '确认并执行' : '确认执行'}
-                            </Button>
-                          </div>
+                          <span className="sr-only">你：</span>
+                          {item.text}
                         </div>
-                      )}
-                      {item.result?.kind === 'multi' &&
-                        item.state === 'failed' &&
-                        saveStatus.state !== 'saved' && (
-                          <div className="space-y-2 border-t border-border/75 pt-3">
-                            <p className="type-body text-muted-foreground">
-                              本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
-                            </p>
-                            <PreferenceSaveNotice />
-                          </div>
-                        )}
-                      {item.suggestCatalogShare &&
-                        !preferences.aiShareCatalog && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
-                            <span>
-                              未向模型共享本地目录，Pel
-                              无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
-                            </span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={onRequestSettings}
-                            >
-                              前往 Pel 设置
-                            </Button>
-                          </div>
-                        )}
-                      {item.state === 'unsaved' && <PreferenceSaveNotice />}
-                      {item.result && item.result.total > 100 && (
-                        <p className="type-meta text-muted-foreground">
-                          仅展示前 100 项，共 {item.result.total}{' '}
-                          项。请缩小查询范围。
-                        </p>
-                      )}
-                    </>
-                  );
-                  return (
-                    <li
-                      key={item.id}
-                      data-ai-turn={item.id}
-                      className={cn(
-                        'min-w-0 space-y-3 [overflow-wrap:anywhere]',
-                        turns.length === 1 &&
-                          !pastEntries.length &&
-                          'ai-first-message-enter',
-                      )}
-                    >
-                      <div
-                        aria-label="用户消息"
-                        className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45"
-                      >
-                        <span className="sr-only">你：</span>
-                        {item.text}
-                      </div>
-                      <section
-                        aria-label="Pel 结果"
-                        data-ai-state={item.state}
-                        className={
-                          isPlanCard
-                            ? cn(
-                                'settings-group',
-                                isSettledCompact ? 'px-4 py-3' : 'p-4',
-                                cardBorderTone,
-                              )
-                            : 'space-y-2.5'
-                        }
-                      >
-                        <span className="sr-only">Pel：</span>
-                        {isSettledCompact ? (
-                          <AiSettledDisclosure
-                            onExplore={() => {
-                              following.current = false;
-                              scrollPosition.current =
-                                viewport.current?.scrollTop ?? 0;
-                              setAway(true);
-                            }}
-                            summary={
-                              item.state === 'saved' ? (
-                                <div
-                                  className="flex items-center gap-2 type-body text-foreground"
-                                  {...(item.draftVersion
-                                    ? {
-                                        'data-draft-version': item.draftVersion,
-                                      }
-                                    : {})}
-                                >
-                                  <CheckCircle2
-                                    aria-hidden="true"
-                                    className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                  />
-                                  <span>{summarizeSavedTurn(item)}</span>
-                                </div>
-                              ) : (
-                                <div
-                                  className="type-body text-muted-foreground"
-                                  {...(item.draftVersion
-                                    ? {
-                                        'data-draft-version': item.draftVersion,
-                                      }
-                                    : {})}
-                                >
-                                  已取消 · 未修改数据
-                                </div>
-                              )
-                            }
-                          >
-                            {bodyNodes}
-                          </AiSettledDisclosure>
-                        ) : (
-                          <AiPlanDisclosure
-                            onExplore={() => {
-                              following.current = false;
-                              scrollPosition.current =
-                                viewport.current?.scrollTop ?? 0;
-                              setAway(true);
-                            }}
-                            collapsed={isSupersededDraft}
-                            summary={
-                              isSupersededDraft ? (
-                                <span
-                                  className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
-                                  data-draft-version={item.draftVersion}
-                                >
-                                  <span>历史方案 · 已更新</span>
-                                  {cardBadge && (
-                                    <StatusBadge
-                                      label={cardBadge.label}
-                                      tone={cardBadge.tone}
+                        <section
+                          aria-label="Pel 结果"
+                          data-ai-state={item.state}
+                          className={
+                            isPlanCard
+                              ? cn(
+                                  'settings-group',
+                                  isSettledCompact ? 'px-4 py-3' : 'p-4',
+                                  cardBorderTone,
+                                )
+                              : 'space-y-2.5'
+                          }
+                        >
+                          <span className="sr-only">Pel：</span>
+                          {isSettledCompact ? (
+                            <AiSettledDisclosure
+                              onExplore={() => {
+                                following.current = false;
+                                scrollPosition.current =
+                                  viewport.current?.scrollTop ?? 0;
+                                setAway(true);
+                              }}
+                              summary={
+                                item.state === 'saved' ? (
+                                  <div
+                                    className="flex items-center gap-2 type-body text-foreground"
+                                    {...(item.draftVersion
+                                      ? {
+                                          'data-draft-version':
+                                            item.draftVersion,
+                                        }
+                                      : {})}
+                                  >
+                                    <CheckCircle2
+                                      aria-hidden="true"
+                                      className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                                     />
-                                  )}
-                                </span>
-                              ) : null
-                            }
-                          >
-                            {bodyNodes}
-                          </AiPlanDisclosure>
-                        )}
-                      </section>
-                    </li>
-                  );
-                })}
-              </ol>
+                                    <span>{summarizeSavedTurn(item)}</span>
+                                  </div>
+                                ) : (
+                                  <div
+                                    className="type-body text-muted-foreground"
+                                    {...(item.draftVersion
+                                      ? {
+                                          'data-draft-version':
+                                            item.draftVersion,
+                                        }
+                                      : {})}
+                                  >
+                                    已取消 · 未修改数据
+                                  </div>
+                                )
+                              }
+                            >
+                              {bodyNodes}
+                            </AiSettledDisclosure>
+                          ) : (
+                            <AiPlanDisclosure
+                              onExplore={() => {
+                                following.current = false;
+                                scrollPosition.current =
+                                  viewport.current?.scrollTop ?? 0;
+                                setAway(true);
+                              }}
+                              collapsed={isSupersededDraft}
+                              summary={
+                                isSupersededDraft ? (
+                                  <span
+                                    className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
+                                    data-draft-version={item.draftVersion}
+                                  >
+                                    <span>历史方案 · 已更新</span>
+                                    {cardBadge && (
+                                      <StatusBadge
+                                        label={cardBadge.label}
+                                        tone={cardBadge.tone}
+                                      />
+                                    )}
+                                  </span>
+                                ) : null
+                              }
+                            >
+                              {bodyNodes}
+                            </AiPlanDisclosure>
+                          )}
+                        </section>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
             </ScrollArea>
             {away && (
               <Button
@@ -3388,7 +3487,10 @@ export function AiAssistant({
             )}
           </form>
           {!hasMessages && (
-            <div className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6">
+            <div
+              ref={emptySuggestionsRef}
+              className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6"
+            >
               {configured && (
                 <div className="flex flex-wrap justify-center gap-2">
                   {[
