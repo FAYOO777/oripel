@@ -7,6 +7,7 @@ import {
 import {
   parseThemeMode,
   parseThemePalette,
+  THEME_CANVAS_COLORS,
   THEME_ENVIRONMENT,
   THEME_PALETTES,
 } from '../packages/core/src/theme';
@@ -16,7 +17,7 @@ import { applyDocumentTheme } from '../packages/ui/src/lib/theme';
 // Vite's HTML processing so it remains a classic script (modules are deferred).
 // A content hash avoids stale bootstrap code, including in the PWA precache.
 export function themeBootstrap(): Plugin {
-  const source = `(()=>{const THEME_PALETTES=${JSON.stringify(THEME_PALETTES)};let mode='dark';let palette='default';try{const raw=localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)})??localStorage.getItem(${JSON.stringify(LEGACY_PREFERENCES_KEY)});const value=JSON.parse(raw??'null');const obj=value&&typeof value==='object'&&!Array.isArray(value)?value:null;mode=(${parseThemeMode.toString()})(obj?obj.themeMode:undefined);palette=(${parseThemePalette.toString()})(obj?obj.themePalette:undefined);}catch{}(${applyDocumentTheme.toString()})(mode,${JSON.stringify(THEME_ENVIRONMENT)},palette);})();`;
+  const source = `(()=>{const THEME_PALETTES=${JSON.stringify(THEME_PALETTES)};const THEME_CANVAS_COLORS=${JSON.stringify(THEME_CANVAS_COLORS)};const ENV=${JSON.stringify(THEME_ENVIRONMENT)};let mode='dark';let palette='default';let obj=null;try{const raw=localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)})??localStorage.getItem(${JSON.stringify(LEGACY_PREFERENCES_KEY)});const value=JSON.parse(raw??'null');obj=value&&typeof value==='object'&&!Array.isArray(value)?value:null;mode=(${parseThemeMode.toString()})(obj?obj.themeMode:undefined);palette=(${parseThemePalette.toString()})(obj?obj.themePalette:undefined);}catch{}const resolved=mode==='system'?(matchMedia(ENV.systemQuery).matches?'dark':'light'):mode;let canvasColor;const bs=obj&&obj.backgroundSettings&&typeof obj.backgroundSettings==='object'&&!Array.isArray(obj.backgroundSettings)?obj.backgroundSettings:null;const isWallpaper=Boolean(bs&&typeof bs.wallpaperId==='string'&&bs.wallpaperId.length>0&&bs.wallpaperId.length<=200&&bs.mode!=='solid');if(!isWallpaper){const hex=bs&&typeof bs.color==='string'&&/^#[0-9a-f]{6}$/i.test(bs.color.trim())?bs.color.trim().toLowerCase():null;const legacy=obj?obj.background:undefined;const follow=bs&&typeof bs.followTheme==='boolean'?bs.followTheme:(!hex||hex==='#151819')&&!((legacy&&legacy!=='ink')&&!(bs&&typeof bs.color==='string'));if(follow){const entry=THEME_CANVAS_COLORS[palette]||THEME_CANVAS_COLORS.default;canvasColor=resolved==='light'?entry.light:entry.dark;}else if(hex){canvasColor=hex;}}(${applyDocumentTheme.toString()})(mode,ENV,palette,canvasColor);})();`;
   const name = `theme-init-${createHash('sha256').update(source).digest('hex').slice(0, 12)}.js`;
   return {
     name: 'fff-theme-bootstrap',

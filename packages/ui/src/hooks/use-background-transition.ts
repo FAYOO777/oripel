@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cubicBezier } from 'motion';
 import {
+  resolvedSolidColor,
   solidForeground,
   type BackgroundSettings,
 } from '@oripel/core/background';
+import type { ThemePalette } from '@oripel/core/theme';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionCurve, motionTiming } from '../lib/motion';
 import type { RetainWallpaper } from './use-wallpaper';
@@ -217,12 +219,16 @@ export class BackgroundTransition {
 export function useBackgroundTransition(
   settings: BackgroundSettings,
   wallpaper: { url: string; ready: boolean; retain: RetainWallpaper },
+  palette: ThemePalette = 'default',
+  resolvedTheme: 'light' | 'dark' = 'dark',
 ) {
   const reduced = useReducedMotion();
+  const effectiveColor = resolvedSolidColor(settings, palette, resolvedTheme);
   const [scene] = useState(
     () =>
       new BackgroundTransition({
         ...settings,
+        color: effectiveColor,
         mode:
           settings.mode === 'wallpaper' && wallpaper.url
             ? 'wallpaper'
@@ -234,6 +240,12 @@ export function useBackgroundTransition(
     pending: settings.mode === 'wallpaper' && !wallpaper.ready,
     selection: settings.wallpaperId,
   });
+  const prevState = useRef({
+    mode: settings.mode,
+    followTheme: Boolean(settings.followTheme),
+    palette,
+    resolvedTheme,
+  });
   const lifetime = useRef(0);
   useLayoutEffect(() => {
     const version = ++lifetime.current;
@@ -244,7 +256,8 @@ export function useBackgroundTransition(
         if (lifetime.current === version) scene.dispose();
       });
   }, [scene]);
-  const { mode, color, wallpaperId } = settings;
+  const { mode, wallpaperId } = settings;
+  const followTheme = Boolean(settings.followTheme);
   const { url, ready, retain } = wallpaper;
   useLayoutEffect(() => {
     if (initial.current.selection !== wallpaperId || mode !== 'wallpaper')
@@ -253,17 +266,37 @@ export function useBackgroundTransition(
       if (reduced) scene.finish();
       return;
     }
+    const prev = prevState.current;
+    const themeLinkedChange =
+      mode === 'solid' &&
+      followTheme &&
+      prev.mode === 'solid' &&
+      prev.followTheme &&
+      (prev.palette !== palette || prev.resolvedTheme !== resolvedTheme);
+    prevState.current = { mode, followTheme, palette, resolvedTheme };
     const restoring = initial.current.pending;
     initial.current.pending = false;
     scene.update(
       {
         mode: mode === 'wallpaper' && url ? 'wallpaper' : 'solid',
-        color,
+        color: effectiveColor,
         url: mode === 'wallpaper' ? url : '',
       },
-      reduced || restoring,
+      reduced || restoring || themeLinkedChange,
       retain,
     );
-  }, [scene, mode, color, wallpaperId, url, ready, reduced, retain]);
+  }, [
+    scene,
+    mode,
+    effectiveColor,
+    followTheme,
+    palette,
+    resolvedTheme,
+    wallpaperId,
+    url,
+    ready,
+    reduced,
+    retain,
+  ]);
   return scene;
 }

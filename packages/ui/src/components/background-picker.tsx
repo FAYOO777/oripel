@@ -2,15 +2,17 @@ import { beginDataWrite } from '@oripel/core/data-activity';
 import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import {
-  SOLID_BACKGROUNDS,
   DEFAULT_WALLPAPER_OVERLAY,
   DEFAULT_WALLPAPER_BLUR,
   WALLPAPER_BLUR_MAX,
   WALLPAPER_OVERLAY_MAX,
   normalizeHex,
+  resolvedSolidColor,
   type BackgroundSettings,
   type BackgroundUpdate,
 } from '@oripel/core/background';
+import { THEME_ENVIRONMENT, themeCanvasColor } from '@oripel/core/theme';
+import { usePreferences } from '../lib/use-preferences';
 import { db, liveQuery, type Wallpaper } from '@oripel/core/storage';
 import {
   deleteWallpaper,
@@ -99,12 +101,34 @@ export function BackgroundPicker({
       unsubscribe();
     };
   }, [active, retry]);
-  const [draft, setDraft] = useState(background.color);
-  const [lastColor, setLastColor] = useState(background.color);
+  const [preferences] = usePreferences();
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+      : true,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const media = window.matchMedia(THEME_ENVIRONMENT.systemQuery);
+    const onChange = () => setSystemDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  const palette = preferences.themePalette ?? 'default';
+  const resolvedTheme: 'light' | 'dark' =
+    preferences.themeMode === 'system'
+      ? systemDark
+        ? 'dark'
+        : 'light'
+      : preferences.themeMode;
+  const followColor = themeCanvasColor(palette, resolvedTheme);
+  const effectiveColor = resolvedSolidColor(background, palette, resolvedTheme);
+  const [draft, setDraft] = useState(effectiveColor);
+  const [lastColor, setLastColor] = useState(effectiveColor);
   const [colorError, setColorError] = useState('');
-  if (lastColor !== background.color) {
-    setLastColor(background.color);
-    setDraft(background.color);
+  if (lastColor !== effectiveColor) {
+    setLastColor(effectiveColor);
+    setDraft(effectiveColor);
     setColorError('');
   }
   function commitColor() {
@@ -115,7 +139,7 @@ export function BackgroundPicker({
     }
     setColorError('');
     setDraft(color);
-    onChange({ color });
+    onChange({ mode: 'solid', followTheme: false, color });
   }
   async function upload(file: File) {
     const finishWrite = beginDataWrite();
@@ -322,17 +346,45 @@ export function BackgroundPicker({
                 type="single"
                 variant="outline"
                 spacing={2}
-                value={background.color}
-                onValueChange={(color) => {
-                  if (color) onChange({ color });
+                value={background.followTheme ? 'follow' : background.color}
+                onValueChange={(value) => {
+                  if (!value) return;
+                  if (value === 'follow') {
+                    onChange({ mode: 'solid', followTheme: true });
+                  } else {
+                    onChange({
+                      mode: 'solid',
+                      followTheme: false,
+                      color: value,
+                    });
+                  }
                 }}
                 className="flex-wrap justify-start"
                 aria-label="纯色预设"
               >
-                {SOLID_BACKGROUNDS.map((option) => (
+                {[
+                  {
+                    id: 'follow',
+                    name: '跟随主题',
+                    value: 'follow',
+                    color: followColor,
+                  },
+                  {
+                    id: 'ink',
+                    name: '墨黑',
+                    value: '#151819',
+                    color: '#151819',
+                  },
+                  {
+                    id: 'cloud',
+                    name: '云白',
+                    value: '#eef0f2',
+                    color: '#eef0f2',
+                  },
+                ].map((option) => (
                   <ToggleGroupItem
                     key={option.id}
-                    value={option.color}
+                    value={option.value}
                     aria-label={`使用${option.name}背景`}
                     className="h-8 px-2.5"
                   >
@@ -351,9 +403,13 @@ export function BackgroundPicker({
                   <Input
                     type="color"
                     aria-label="选择背景颜色"
-                    value={background.color}
+                    value={effectiveColor}
                     onChange={(event) =>
-                      onChange({ color: event.target.value })
+                      onChange({
+                        mode: 'solid',
+                        followTheme: false,
+                        color: event.target.value,
+                      })
                     }
                     className="w-12 cursor-pointer p-1"
                   />

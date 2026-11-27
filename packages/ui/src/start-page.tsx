@@ -34,7 +34,11 @@ import { SidebarTrigger } from './components/sidebar';
 import { NavigationModeSwitch } from './components/navigation-mode-switch';
 import { usePreferences } from './lib/use-preferences';
 import { cn } from './lib/utils';
-import { backgroundSettings, legacyBackground } from '@oripel/core/background';
+import {
+  backgroundSettings,
+  legacyBackground,
+  resolvedSolidColor,
+} from '@oripel/core/background';
 import { useWallpaper } from './hooks/use-wallpaper';
 import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';
@@ -147,7 +151,30 @@ function StartPageContent({
       delete root.dataset.pointerModality;
     };
   }, []);
-  useTheme(preferences.themeMode, preferences.themePalette ?? 'default');
+  const themePalette = preferences.themePalette ?? 'default';
+  const background = backgroundSettings(preferences);
+  const resolvedTheme = useTheme(
+    preferences.themeMode,
+    themePalette,
+    background.mode === 'solid'
+      ? resolvedSolidColor(
+          background,
+          themePalette,
+          preferences.themeMode === 'system'
+            ? matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+              ? 'dark'
+              : 'light'
+            : preferences.themeMode,
+        )
+      : undefined,
+  );
+  const wallpaper = useWallpaper(background.wallpaperId);
+  const backgroundScene = useBackgroundTransition(
+    background,
+    wallpaper,
+    themePalette,
+    resolvedTheme,
+  );
   const revealTheme = useThemeReveal();
   const changeTheme = useCallback(
     (themeMode: ThemeMode) => {
@@ -185,9 +212,6 @@ function StartPageContent({
     },
     [preferences.themePalette, revealTheme, updatePreferences],
   );
-  const background = backgroundSettings(preferences);
-  const wallpaper = useWallpaper(background.wallpaperId);
-  const backgroundScene = useBackgroundTransition(background, wallpaper);
   useEffect(() => {
     const missingId = wallpaper.missingId;
     if (!missingId) return;

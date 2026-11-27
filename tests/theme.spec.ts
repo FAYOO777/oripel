@@ -828,3 +828,52 @@ test('collapsible more palettes expands, links Oripel wordmark --brand, and auto
   ).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('radio', { name: /神奈川/ })).toBeChecked();
 });
+
+test('followTheme canvas background tracks themePalette and themeMode, boots without flash, and respects manual solid colors', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto('/');
+
+  // Default dark canvas is #151819
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(21, 24, 25)',
+  );
+
+  await enterSettings(page);
+  await page.getByRole('radio', { name: /拿铁/ }).click();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(24, 24, 37)',
+  );
+
+  await page.getByRole('radio', { name: '浅色', exact: true }).click();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(228, 232, 240)',
+  );
+
+  // Blocking bootstrap applies the linked canvas color to <html> before React runs
+  await page.route('**/*entry*', (route) => route.abort());
+  await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+  await expect(page.locator('html')).toHaveCSS(
+    'background-color',
+    'rgb(228, 232, 240)',
+  );
+
+  // Switching to a manual solid color locks followTheme=false across palette changes
+  await page.unroute('**/*entry*');
+  await page.reload();
+  await enterSettings(page);
+  await page.getByRole('radio', { name: '使用墨黑背景', exact: true }).click();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(21, 24, 25)',
+  );
+  await page.getByRole('radio', { name: /极北/ }).click();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(21, 24, 25)',
+  );
+});

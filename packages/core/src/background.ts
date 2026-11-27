@@ -1,9 +1,11 @@
 import type { BackgroundId, Preferences } from './preferences';
+import { themeCanvasColor, type ThemePalette } from './theme';
 
 export interface BackgroundSettings {
   mode: 'wallpaper' | 'solid';
   wallpaperId: string | null;
   color: string;
+  followTheme?: boolean;
   wallpaperOverlay: number;
   wallpaperBlur: number;
 }
@@ -54,16 +56,29 @@ export function parseBackgroundSettings(
     record.wallpaperId.length <= 200
       ? record.wallpaperId
       : null;
+  const mode = wallpaperId && record.mode !== 'solid' ? 'wallpaper' : 'solid';
+  const parsedColor =
+    typeof record.color === 'string'
+      ? (normalizeHex(record.color) ?? fallback)
+      : fallback;
+  const hasExplicitColor =
+    typeof record.color === 'string' &&
+    normalizeHex(record.color) !== null &&
+    normalizeHex(record.color) !== '#151819';
+  const followTheme =
+    typeof record.followTheme === 'boolean'
+      ? record.followTheme
+      : mode === 'solid' &&
+        !hasExplicitColor &&
+        !(legacy !== 'ink' && typeof record.color !== 'string');
   return {
     ...record,
     // null used to mean the bundled wallpaper. It now means no image selected;
     // retain real uploaded IDs and the remembered color without rewriting data.
-    mode: wallpaperId && record.mode !== 'solid' ? 'wallpaper' : 'solid',
+    mode,
     wallpaperId,
-    color:
-      typeof record.color === 'string'
-        ? (normalizeHex(record.color) ?? fallback)
-        : fallback,
+    color: parsedColor,
+    followTheme,
     wallpaperOverlay: effectValue(
       record.wallpaperOverlay,
       DEFAULT_WALLPAPER_OVERLAY,
@@ -75,6 +90,16 @@ export function parseBackgroundSettings(
       WALLPAPER_BLUR_MAX,
     ),
   };
+}
+
+export function resolvedSolidColor(
+  settings: Pick<BackgroundSettings, 'color' | 'followTheme'>,
+  palette: ThemePalette = 'default',
+  resolvedTheme: 'light' | 'dark' = 'dark',
+): string {
+  return settings.followTheme
+    ? themeCanvasColor(palette, resolvedTheme)
+    : settings.color;
 }
 
 export function backgroundSettings(

@@ -180,6 +180,11 @@ export function validatePreferences(
   if (p.backgroundSettings !== undefined) {
     const bg = record(p.backgroundSettings);
     member(bg.mode, ['wallpaper', 'solid']);
+    if (bg.followTheme !== undefined)
+      requireValue(
+        typeof bg.followTheme === 'boolean',
+        '主题联动画布设置无效。',
+      );
     requireValue(
       typeof bg.color === 'string' &&
         /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(bg.color),

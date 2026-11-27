@@ -25,7 +25,7 @@ import {
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import { THEME_PALETTES, type ThemeMode, type ThemePalette } from './theme';
 
-export type SolidPresetId = (typeof SOLID_BACKGROUNDS)[number]['id'];
+export type SolidPresetId = (typeof SOLID_BACKGROUNDS)[number]['id'] | 'follow';
 
 export interface AiSettingsPatch {
   themeMode?: ThemeMode;
@@ -82,9 +82,10 @@ const SETTINGS_KEYS = [
 const THEME_MODES = ['dark', 'light', 'system'] as const;
 const WIDTH_PRESETS = ['compact', 'standard', 'spacious'] as const;
 const AI_SIZE_PRESETS = ['medium', 'large', 'max'] as const;
-const BACKGROUND_IDS = SOLID_BACKGROUNDS.map(
-  (item) => item.id,
-) as readonly SolidPresetId[];
+const BACKGROUND_IDS = [
+  'follow',
+  ...SOLID_BACKGROUNDS.map((item) => item.id),
+] as readonly SolidPresetId[];
 const ENGINE_IDS = SEARCH_ENGINES.map(
   (item) => item.id,
 ) as readonly SearchEngineId[];
@@ -320,6 +321,9 @@ function currentBackgroundState(preferences: Preferences): {
   if (bg.mode === 'wallpaper') {
     return { id: 'wallpaper', label: '自定义壁纸' };
   }
+  if (bg.followTheme) {
+    return { id: 'follow', label: '跟随主题' };
+  }
   const preset = SOLID_BACKGROUNDS.find((item) => item.color === bg.color);
   return preset
     ? { id: preset.id, label: preset.name, swatch: preset.color }
@@ -449,18 +453,30 @@ export function previewAiSettingsPlan(
   }
   if (patch.background !== undefined) {
     const currentBg = currentBackgroundState(preferences);
-    const preset = SOLID_BACKGROUNDS.find(
-      (item) => item.id === patch.background,
-    )!;
-    if (currentBg.id !== preset.id) {
-      push({
-        key: 'background',
-        label: '背景',
-        from: currentBg.label,
-        to: preset.name,
-        ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
-        toSwatch: preset.color,
-      });
+    if (patch.background === 'follow') {
+      if (currentBg.id !== 'follow') {
+        push({
+          key: 'background',
+          label: '背景',
+          from: currentBg.label,
+          to: '跟随主题',
+          ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
+        });
+      }
+    } else {
+      const preset = SOLID_BACKGROUNDS.find(
+        (item) => item.id === patch.background,
+      )!;
+      if (currentBg.id !== preset.id) {
+        push({
+          key: 'background',
+          label: '背景',
+          from: currentBg.label,
+          to: preset.name,
+          ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
+          toSwatch: preset.color,
+        });
+      }
     }
   }
   const currentSearchWidth = preferences.layout?.searchWidth ?? 'standard';
@@ -624,15 +640,22 @@ export function applyAiSettingsPlan(
     next.themePalette = patch.themePalette;
   }
   if (patch.background !== undefined) {
-    const preset = SOLID_BACKGROUNDS.find(
-      (item) => item.id === patch.background,
-    )!;
     const currentBg = backgroundSettings(preferences);
-    const nextBg: BackgroundSettings = {
-      ...currentBg,
-      mode: 'solid',
-      color: preset.color,
-    };
+    const nextBg: BackgroundSettings =
+      patch.background === 'follow'
+        ? {
+            ...currentBg,
+            mode: 'solid',
+            followTheme: true,
+          }
+        : {
+            ...currentBg,
+            mode: 'solid',
+            followTheme: false,
+            color: SOLID_BACKGROUNDS.find(
+              (item) => item.id === patch.background,
+            )!.color,
+          };
     next.backgroundSettings = nextBg;
     next.background = legacyBackground(nextBg) as BackgroundId;
   }

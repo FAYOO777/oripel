@@ -10,6 +10,7 @@ export function applyDocumentTheme(
   mode: ThemeMode,
   environment: typeof THEME_ENVIRONMENT,
   palette: ThemePalette = 'default',
+  canvasColor?: string,
 ) {
   const resolved =
     mode === 'system'
@@ -18,15 +19,16 @@ export function applyDocumentTheme(
         : 'light'
       : mode;
   const root = document.documentElement;
+  const surfaceColor = canvasColor || environment.colors[resolved];
   root.classList.toggle('dark', resolved === 'dark');
   root.dataset.theme = resolved;
   root.dataset.themeMode = mode;
   root.dataset.themePalette = palette;
   root.style.colorScheme = resolved;
-  root.style.backgroundColor = environment.colors[resolved];
+  root.style.backgroundColor = surfaceColor;
   for (const [name, content] of [
     ['color-scheme', resolved],
-    ['theme-color', environment.colors[resolved]],
+    ['theme-color', surfaceColor],
   ]) {
     let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
     if (!meta) {

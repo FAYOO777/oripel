@@ -823,3 +823,37 @@ test('backup validation accepts valid or omitted layout.aiSize and rejects inval
     ),
   ).toThrow();
 });
+
+test('backup validation accepts boolean or omitted backgroundSettings.followTheme and rejects non-boolean values', () => {
+  const portableNavigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete portableNavigation.openFolderIds;
+  const base = {
+    ...DEFAULT_PREFERENCES,
+    navigation: portableNavigation,
+    schemaVersion: 2,
+  };
+  const bg = {
+    mode: 'solid',
+    wallpaperId: null,
+    color: '#151819',
+    wallpaperOverlay: 50,
+    wallpaperBlur: 0,
+  };
+  expect(() =>
+    validatePreferences(
+      { ...base, backgroundSettings: { ...bg, followTheme: true } },
+      new Set(),
+      new Set(),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...base, backgroundSettings: { ...bg, followTheme: 'yes' } },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+});

@@ -31,9 +31,9 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
   await selectBackgroundMode(page, '壁纸');
   const preview = page.locator('.home-preview-canvas');
   await preview.evaluate((node) => node.setAttribute('data-retained', 'yes'));
-  const view = page.locator(
-    '.settings-controls-scroll [data-slot=scroll-area-viewport]',
-  );
+  const view = page
+    .locator('.settings-controls-scroll [data-slot=scroll-area-viewport]')
+    .first();
   const file = page.getByLabel('上传壁纸文件');
   for (const [name, color] of [
     ['first.png', '#b24848'],

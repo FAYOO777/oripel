@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   THEME_ENVIRONMENT,
   type ThemeMode,
@@ -7,11 +7,30 @@ import {
 import { parseMotionDuration } from '../lib/motion';
 import { applyDocumentTheme } from '../lib/theme';
 
-export function useTheme(mode: ThemeMode, palette: ThemePalette = 'default') {
+export function useTheme(
+  mode: ThemeMode,
+  palette: ThemePalette = 'default',
+  canvasColor?: string,
+): 'light' | 'dark' {
   const initialized = useRef(false);
   const cleanupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined'
+      ? matchMedia(THEME_ENVIRONMENT.systemQuery).matches
+      : true,
+  );
+
+  useEffect(() => {
+    const media = matchMedia(THEME_ENVIRONMENT.systemQuery);
+    const onChange = () => setSystemDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: 'light' | 'dark' =
+    mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
 
   useLayoutEffect(
     () => () => {
@@ -49,7 +68,7 @@ export function useTheme(mode: ThemeMode, palette: ThemePalette = 'default') {
           }, duration + 50);
         }
       }
-      applyDocumentTheme(mode, THEME_ENVIRONMENT, palette);
+      applyDocumentTheme(mode, THEME_ENVIRONMENT, palette, canvasColor);
       initialized.current = true;
     };
     apply();
@@ -57,5 +76,7 @@ export function useTheme(mode: ThemeMode, palette: ThemePalette = 'default') {
       media.addEventListener('change', apply);
       return () => media.removeEventListener('change', apply);
     }
-  }, [mode, palette]);
+  }, [mode, palette, canvasColor]);
+
+  return resolvedTheme;
 }
