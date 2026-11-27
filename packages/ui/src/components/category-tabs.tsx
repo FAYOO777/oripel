@@ -306,7 +306,7 @@ export function CategoryTabs({
               onSelect(id);
             }}
           >
-            {category.name}
+            <span data-nav-title={id}>{category.name}</span>
           </CategoryTab>
         );
       })}

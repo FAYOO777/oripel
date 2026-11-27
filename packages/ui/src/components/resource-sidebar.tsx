@@ -16,12 +16,7 @@ import {
   type FavoriteWebsite,
 } from '@oripel/core/navigation';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
-import {
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
 import { useGroupRef } from 'react-resizable-panels';
 import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
@@ -56,6 +51,7 @@ import { SettingsNavigation, type SettingsPage } from './settings-content';
 import type { NavigationSide } from '@oripel/core/preferences';
 import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
+import { useNavigationExpandMotion } from '../hooks/use-navigation-expand-motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
 
@@ -222,11 +218,13 @@ function FavoritePanels({
 }
 
 function CategoryBoard({
+  selected,
   categories,
   sites,
   orders,
   onNavigate,
 }: {
+  selected: string;
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
   orders: Record<string, string[]>;
@@ -236,8 +234,9 @@ function CategoryBoard({
   return (
     <div
       ref={scroll}
-      className="nav-scroll flex h-full gap-2 overflow-x-auto overflow-y-hidden px-3 py-2"
+      className="nav-scroll relative flex h-full gap-1.5 overflow-x-auto overflow-y-hidden px-3 py-2"
       data-axis="x"
+      data-board-scroll=""
       role="region"
       aria-label="常用网站看板"
       tabIndex={0}
@@ -245,7 +244,9 @@ function CategoryBoard({
       {categories.map((category) => (
         <BoardColumn
           key={category.id}
+          id={category.id}
           name={category.name}
+          selected={category.id === selected}
           sites={categorySites(category.id, orders[category.id] ?? [], sites)}
           onNavigate={onNavigate}
         />
@@ -255,27 +256,42 @@ function CategoryBoard({
 }
 
 function BoardColumn({
+  id,
+  selected,
   name,
   sites,
   onNavigate,
 }: {
+  id: string;
+  selected: boolean;
   name: string;
   sites: FavoriteWebsite[];
   onNavigate: () => void;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('y');
   return (
-    <section className="flex w-52 shrink-0 flex-col" aria-label={name}>
+    <section
+      className="flex w-40 shrink-0 flex-col"
+      aria-label={name}
+      data-navigation-column=""
+    >
       <h2
         className="type-label shrink-0 truncate px-2 py-1.5 text-muted-foreground"
         title={name}
       >
-        {name}
+        <span
+          className="inline-block max-w-full truncate align-top"
+          data-nav-title={id}
+        >
+          {name}
+        </span>
       </h2>
       <div
         ref={scroll}
         className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
         data-axis="y"
+        data-board-sites={id}
+        data-board-selected={selected}
       >
         <WebsiteMenu sites={sites} onNavigate={onNavigate} />
       </div>
@@ -360,13 +376,14 @@ function ResourceNavigation({
   if (expanded && !boardVisited) setBoardVisited(true);
   const expandLabel = expanded ? '收起导航' : '展开导航';
   const ExpandIcon =
-    side === 'left'
-      ? expanded
-        ? PanelLeftClose
-        : PanelLeftOpen
-      : expanded
-        ? PanelRightClose
-        : PanelRightOpen;
+    (side === 'left') !== expanded ? ChevronRight : ChevronLeft;
+  const home = useRef<HTMLDivElement>(null);
+  const captureExpand = useNavigationExpandMotion(
+    home,
+    expanded,
+    selected,
+    side,
+  );
 
   return (
     <>
@@ -383,11 +400,14 @@ function ResourceNavigation({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="hidden text-muted-foreground md:inline-flex"
+                className="hidden text-muted-foreground/60 hover:text-foreground md:inline-flex"
                 aria-label={expandLabel}
                 aria-expanded={expanded}
                 disabled={busy}
-                onClick={onToggleExpanded}
+                onClick={() => {
+                  captureExpand();
+                  onToggleExpanded();
+                }}
               >
                 <ExpandIcon aria-hidden="true" />
               </Button>
@@ -409,7 +429,10 @@ function ResourceNavigation({
         className="navigation-modes relative overflow-hidden"
       >
         <div
+          ref={home}
           className="navigation-home navigation-mode-layer"
+          data-navigation-side={previewMode ? undefined : side}
+          data-half-width={expanded}
           data-active={!settings}
           aria-hidden={settings || undefined}
           inert={settings || busy}
@@ -478,6 +501,7 @@ function ResourceNavigation({
               <ResizablePanel
                 id={favoritesId}
                 className="relative"
+                style={{ overflow: 'clip' }}
                 defaultSize="60%"
                 minSize={previewMode ? 60 : 120}
                 data-preview-area={previewMode ? 'sites' : undefined}
@@ -489,6 +513,7 @@ function ResourceNavigation({
                   <>
                     <div
                       className="navigation-favorites-layer"
+                      data-narrow-layer=""
                       data-active={!expanded}
                       inert={expanded}
                       aria-hidden={expanded || undefined}
@@ -505,11 +530,13 @@ function ResourceNavigation({
                     {boardVisited && (
                       <div
                         className="navigation-favorites-layer"
+                        data-board-layer=""
                         data-active={expanded}
                         inert={!expanded}
                         aria-hidden={!expanded || undefined}
                       >
                         <CategoryBoard
+                          selected={selected}
                           categories={categories}
                           sites={catalog.sites}
                           orders={navigation.siteOrder}
@@ -599,6 +626,7 @@ function ResourceNavigation({
               </ResizablePanel>
             </ResizablePanelGroup>
           </Tabs>
+          {onToggleExpanded && <div data-nav-flight="" aria-hidden="true" />}
         </div>
         {!previewMode && (
           <div
