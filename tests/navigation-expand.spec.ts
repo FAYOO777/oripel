@@ -357,9 +357,6 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         const label = home.querySelector<HTMLElement>(
           '[data-narrow-layer] [data-nav-title="work"], [data-board-layer] [data-nav-title="work"]',
         )!;
-        const book = home.querySelectorAll<HTMLElement>(
-          '.navigation-bookmark-grid > li',
-        )[1]!;
         const sites = home.querySelector<HTMLElement>(
           home.dataset.halfWidth === 'true'
             ? '[data-board-layer] [data-board-selected="true"] > div'
@@ -367,7 +364,6 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         )!;
         return {
           label: point(label),
-          book: point(book),
           sites: point(sites),
           nonSelectedOpacities: [
             ...home.querySelectorAll<HTMLElement>('[data-board-sites]'),
@@ -437,7 +433,7 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
     },
   );
 
-  for (const key of ['label', 'book', 'sites'] as const) {
+  for (const key of ['label', 'sites'] as const) {
     for (const i of [0, 1] as const) {
       expect(
         Math.abs(trajectory.start[key][i] - trajectory.before[key][i]!),
@@ -451,7 +447,6 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
     }
   }
   expect(trajectory.mid.label[0]).toBeLessThan(trajectory.before.label[0] - 40);
-  expect(trajectory.mid.book[0]).not.toBeCloseTo(trajectory.before.book[0], 0);
   expect(trajectory.reversal.widthDuration).toBe(600);
   expect(trajectory.reopen.widthDuration).toBe(600);
   expect(trajectory.start.activeOpacity).toBe(1);
@@ -682,21 +677,19 @@ for (const rate of [1, 0.25, 0.1]) {
     expect(result.openingMiddleWidth).toBeLessThan(600);
     expect(result.openingSamples).toMatchObject([
       { ...native, duration: 600, delay: 0 },
-      { ...native, duration: 600, delay: 0 },
+      { ...native, duration: 200, delay: 260 },
       { ...native, duration: 225, delay: 260 },
       { ...native, duration: 600, delay: 0 },
     ]);
     expect(result.closingSamples).toMatchObject([
       { ...native, rate, duration: 160, delay: 0 },
       { ...native, rate, duration: 200, delay: 360 },
-      { ...native, rate, duration: 600, delay: 0 },
+      { ...native, rate, duration: 200, delay: 320 },
       { ...native, rate, duration: 600, delay: 0 },
     ]);
     for (const sample of [...result.openingSamples, ...result.closingSamples])
       expect(sample.drift).toBeLessThan(2);
-    expect(result.bookKeyframe).toMatch(
-      /^translate\((-?[1-9][\d.]*px),\s*(-?[1-9][\d.]*px)\)$/,
-    );
+    expect(result.bookKeyframe).toBe('translateY(6px)');
     expect(result.beforeScroll).toBeGreaterThan(0);
     expect(result.exitScroll).toBe(result.beforeScroll);
     expect(result.early.time).toBe(50);
@@ -713,7 +706,7 @@ for (const rate of [1, 0.25, 0.1]) {
 }
 
 for (const side of ['left', 'right'] as const) {
-  test(`fixes vertical jump, title sync, horizontal scroll lock, collapsed capsule, and 2D bookmark glide (${side})`, async ({
+  test(`fixes vertical jump, title sync, horizontal scroll lock, collapsed capsule, and bookmark layout (${side})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -799,10 +792,9 @@ for (const side of ['left', 'right'] as const) {
     expect(before.books.length).toBeGreaterThanOrEqual(2);
     expect(before.books[1]!.top).toBeGreaterThan(before.books[0]!.top + 10);
 
-    // Record mid-transition frames while expanding to verify title alignment and 2D bookmark glide.
+    // Record mid-transition frames while expanding to verify title alignment and bookmark layout.
     await nav.evaluate((root) => {
       const titleTops: number[] = [];
-      const secondBookPos: { left: number; top: number }[] = [];
       let active = true;
       const sample = () => {
         if (!active) return;
@@ -811,20 +803,13 @@ for (const side of ['left', 'right'] as const) {
         )) {
           titleTops.push(el.getBoundingClientRect().top);
         }
-        const secondBook = root.querySelectorAll<HTMLElement>(
-          '.navigation-bookmark-grid > li',
-        )[1];
-        if (secondBook) {
-          const r = secondBook.getBoundingClientRect();
-          secondBookPos.push({ left: r.left, top: r.top });
-        }
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
       Object.assign(window, {
         __stopExpandSample: () => {
           active = false;
-          return { titleTops, secondBookPos };
+          return { titleTops };
         },
       });
     });
@@ -854,7 +839,6 @@ for (const side of ['left', 'right'] as const) {
         window as unknown as {
           __stopExpandSample: () => {
             titleTops: number[];
-            secondBookPos: { left: number; top: number }[];
           };
         }
       ).__stopExpandSample(),
@@ -904,7 +888,7 @@ for (const side of ['left', 'right'] as const) {
       Math.abs(expandedMetrics.firstSiteTop - before.firstSiteTop),
     ).toBeLessThan(1);
 
-    // 5. Bookmarks arranged side-by-side without residual transform, with intermediate 2D positions.
+    // 5. Bookmarks settle side by side with clean styles.
     expect(expandedMetrics.books[1]!.left).toBeGreaterThan(
       expandedMetrics.books[0]!.left + 100,
     );
@@ -912,14 +896,6 @@ for (const side of ['left', 'right'] as const) {
       Math.abs(expandedMetrics.books[1]!.top - expandedMetrics.books[0]!.top),
     ).toBeLessThan(2);
     for (const t of expandedMetrics.bookTransforms) expect(t).toBe('none');
-    expect(
-      samples.secondBookPos.some(
-        (pos) =>
-          Math.abs(pos.left - expandedMetrics.books[1]!.left) > 5 ||
-          Math.abs(pos.top - expandedMetrics.books[1]!.top) > 5,
-      ),
-    ).toBe(true);
-
     // 1. Horizontal scroll keeps each column's h2 locked with its own website list.
     const board = nav.getByRole('region', { name: '常用网站看板' });
     const headerSiteOffsetBefore = await board.evaluate((el) =>
@@ -1574,3 +1550,120 @@ test('selected category title color transitions in sync with capsule fade across
   });
   expect(reducedCollapse).toEqual({ animations: 0, inlineColor: '' });
 });
+
+for (const side of ['left', 'right'] as const) {
+  test(`root bookmarks never collide during expansion or collapse (${side})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await useNavigationFixture(page, overflowNavigation);
+    await mockSuggestions(page);
+    await page.addInitScript(
+      ({ key, side }) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            layout: { navigationSide: side, navigationWidth: 'spacious' },
+          }),
+        );
+      },
+      { key: PREFERENCES_KEY, side },
+    );
+    await page.goto('/');
+    const trigger = sidebar(page).getByRole('button', { name: toggleName });
+    await trigger.evaluate(async (button: HTMLButtonElement) => {
+      const root = button.closest('[data-slot="sidebar-container"]')!;
+      const grid = root.querySelector<HTMLElement>(
+        '.navigation-bookmark-grid',
+      )!;
+      const first = grid.firstElementChild!;
+      const second = grid.children[1]!;
+      const header = (item: Element) =>
+        item.querySelector(':scope > button')!.getBoundingClientRect();
+      for (const delay of [260, 320]) {
+        const before = header(first);
+        const beforeSecond = header(second);
+        const committed = new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(button, { attributeFilter: ['aria-expanded'] });
+        });
+        button.click();
+        await committed;
+        const animations = document.getAnimations();
+        for (const animation of animations) animation.pause();
+        const outgoing = grid.querySelector('[data-bookmark-exit="0"]')!;
+        for (let time = 0; time <= 600; time += 5) {
+          for (const animation of animations) animation.currentTime = time;
+          const front = header(first);
+          if (
+            Math.abs(front.top - before.top) >= 0.5 ||
+            getComputedStyle(first).opacity !== '1'
+          )
+            throw new Error(
+              `First bookmark moved vertically or faded at ${time}ms`,
+            );
+          if (time === 0) {
+            const start = header(outgoing);
+            if (
+              Math.abs(start.left - beforeSecond.left) >= 0.5 ||
+              Math.abs(start.top - beforeSecond.top) >= 0.5 ||
+              Math.abs(front.right - before.right) >= 0.5
+            )
+              throw new Error(
+                'Bookmark exit or first arrow jumped on the first frame',
+              );
+          }
+          const opacity = (node: Element) =>
+            Number(getComputedStyle(node).opacity);
+          if (time < 160 && opacity(outgoing) <= 0)
+            throw new Error(`Missing outgoing bookmark at ${time}ms`);
+          if (time <= delay && opacity(second) !== 0)
+            throw new Error(`Incoming bookmark visible too early at ${time}ms`);
+          for (const item of [outgoing, second]) {
+            if (!opacity(item)) continue;
+            const back = header(item);
+            if (
+              front.left < back.right &&
+              front.right > back.left &&
+              front.top < back.bottom &&
+              front.bottom > back.top
+            )
+              throw new Error(`Visible bookmark rows collided at ${time}ms`);
+          }
+        }
+        for (const animation of animations) animation.finish();
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        if (grid.querySelector('[data-bookmark-exit]'))
+          throw new Error('Exit snapshot survived');
+        for (const item of [grid, first, second]) {
+          const style = getComputedStyle(item);
+          if (
+            style.transform !== 'none' ||
+            style.opacity !== '1' ||
+            style.filter !== 'none'
+          )
+            throw new Error('Bookmark animation styles survived');
+        }
+      }
+    });
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await trigger.click();
+    const grid = sidebar(page).locator('.navigation-bookmark-grid');
+    await expect(grid).toHaveCSS('transform', 'none');
+    await expect(grid.locator('[data-bookmark-exit]')).toHaveCount(0);
+    const [first, second] = await grid
+      .locator(':scope > li')
+      .evaluateAll((items) =>
+        items.slice(0, 2).map((item) => item.getBoundingClientRect().toJSON()),
+      );
+    expect(second.left).toBeGreaterThanOrEqual(first.right);
+    expect(second.top).toBe(first.top);
+  });
+}

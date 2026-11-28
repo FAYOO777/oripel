@@ -44,6 +44,46 @@ function readSelectedColor(home: HTMLElement, selected: string) {
   return getComputedStyle(node).color;
 }
 
+const bookmarkGrid = '.navigation-bookmark-grid';
+
+function captureBookmarks(home: HTMLElement) {
+  const grid = home.querySelector<HTMLElement>(bookmarkGrid);
+  const first = grid?.firstElementChild;
+  if (!grid || !first) return;
+  const bounds = grid.getBoundingClientRect();
+  const items = Array.from(grid.children).filter(
+    (item): item is HTMLElement => item instanceof HTMLElement,
+  );
+  const exits = items.filter((item) => item.hasAttribute('data-bookmark-exit'));
+  const live = items.filter((item) => !item.hasAttribute('data-bookmark-exit'));
+  return {
+    left: bounds.left,
+    firstWidth: first.getBoundingClientRect().width,
+    exits: live.slice(1).flatMap((item, index) => {
+      const outgoing = pose(item).opacity
+        ? item
+        : exits.find((node) => node.dataset.bookmarkExit === String(index));
+      if (!outgoing) return [];
+      const visual = pose(outgoing);
+      if (!visual.opacity) return [];
+      const rect = outgoing.getBoundingClientRect();
+      const copy = outgoing.cloneNode(true) as HTMLElement;
+      copy.inert = true;
+      copy.setAttribute('aria-hidden', 'true');
+      copy.dataset.bookmarkExit = String(index);
+      for (const child of copy.querySelectorAll('[id]'))
+        child.removeAttribute('id');
+      Object.assign(copy.style, {
+        position: 'absolute',
+        left: `${rect.left - bounds.left}px`,
+        top: `${rect.top - bounds.top}px`,
+        width: `${rect.width}px`,
+      });
+      return [{ copy, visual }];
+    }),
+  };
+}
+
 function capture(home: HTMLElement, expanded: boolean, selected: string) {
   const board = home.querySelector<HTMLElement>(boardScroll);
   const narrow = home.querySelector<HTMLElement>(
@@ -71,13 +111,7 @@ function capture(home: HTMLElement, expanded: boolean, selected: string) {
   return {
     titles,
     firstTitle: firstTitle?.getBoundingClientRect(),
-    books: Array.from(
-      home.querySelectorAll('.navigation-bookmark-grid > li'),
-      (item) => ({
-        item,
-        rect: item.getBoundingClientRect(),
-      }),
-    ),
+    books: captureBookmarks(home),
     narrow: active ? pose(active) : undefined,
     activeScrollTop: expanded
       ? board?.querySelector('[data-board-selected="true"]')?.scrollTop
@@ -295,18 +329,63 @@ export function useNavigationExpandMotion(
       }
     }
 
-    for (const { item, rect } of before.books)
-      if (home.contains(item)) {
-        const last = item.getBoundingClientRect();
-        const x = rect.left - last.left;
-        const y = rect.top - last.top;
-        if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5)
-          play(
-            item,
-            [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
-            structure,
-          );
+    const grid = home.querySelector<HTMLElement>(bookmarkGrid);
+    const bookSnapshots: HTMLElement[] = [];
+    if (grid && before.books) {
+      const [first, ...remaining] = Array.from(grid.children);
+      const offset = before.books.left - grid.getBoundingClientRect().left;
+      if (Math.abs(offset) > 0.5)
+        play(
+          grid,
+          [{ transform: `translateX(${offset}px)` }, { transform: 'none' }],
+          structure,
+        );
+
+      const exitDuration = 160;
+      const entranceDelay = expanded ? 260 : 320;
+      const targetWidth = first?.getBoundingClientRect().width;
+      if (first && targetWidth !== before.books.firstWidth) {
+        const width = `${before.books.firstWidth}px`;
+        // Hold the arrow at its original inset until the outgoing rows are gone.
+        play(
+          first,
+          [
+            { width, offset: 0 },
+            {
+              width,
+              offset: exitDuration / entranceDelay,
+              easing: content.easing ?? 'linear',
+            },
+            { width: `${targetWidth}px`, offset: 1 },
+          ],
+          { duration: entranceDelay },
+        );
       }
+
+      for (const { copy, visual } of before.books.exits) {
+        grid.append(copy);
+        bookSnapshots.push(copy);
+        removeAfter(copy, [
+          play(
+            copy,
+            [
+              { opacity: visual.opacity, filter: visual.filter },
+              { opacity: 0, filter: blur },
+            ],
+            { ...content, duration: exitDuration, fill: 'both' },
+          ),
+        ]);
+      }
+      for (const item of remaining)
+        play(
+          item,
+          [
+            { opacity: 0, transform: 'translateY(6px)', filter: blur },
+            { ...focused, transform: 'none' },
+          ],
+          { ...content, duration: 200, delay: entranceDelay },
+        );
+    }
 
     if (expanded) {
       if (before.outgoing && !keepFirst && before.narrow?.opacity) {
@@ -470,6 +549,7 @@ export function useNavigationExpandMotion(
       for (const animation of animations) animation.cancel();
       animations.clear();
       overlay.replaceChildren();
+      for (const copy of bookSnapshots) copy.remove();
     };
     window.addEventListener('resize', clear);
     return () => {

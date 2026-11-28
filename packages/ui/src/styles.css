@@ -1238,6 +1238,7 @@
     right: auto;
   }
   .navigation-bookmark-grid {
+    position: relative;
     display: grid;
     width: calc(var(--navigation-inner) - 1rem);
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
@@ -1245,7 +1246,6 @@
     column-gap: 12px;
   }
   .navigation-home[data-navigation-side='right'] .navigation-bookmark-grid {
-    position: relative;
     left: calc(100% - var(--navigation-inner) + 1rem);
   }
 }
