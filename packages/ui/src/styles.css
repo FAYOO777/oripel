@@ -35,11 +35,6 @@
 
 /* Shared interpolated lengths drive the actual layout and read-only preview.
    Unregistered custom properties would switch discretely instead. */
-@property --navigation-width {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 272px;
-}
 @property --navigation-preset-width {
   syntax: '<length>';
   inherits: true;
@@ -968,8 +963,7 @@
 }
 
 :root[data-layout-motion] {
-  transition-property:
-    --navigation-width, --navigation-preset-width, --search-width;
+  transition-property: --navigation-preset-width, --search-width;
   transition-duration: var(--motion-island);
   transition-timing-function: var(--motion-ease);
 }
@@ -980,11 +974,22 @@
   }
 }
 
-/* Consumers use the same interpolated length, with no second width transition
-   or anchor-relative correction trailing behind the shared layout. */
+/* Only the desktop sidebar boxes interpolate the actual navigation width.
+   Left/right retain the Sidebar defaults when layout motion is enabled. */
 .resource-layout
   :is([data-slot='sidebar-gap'], [data-slot='sidebar-container']) {
   transition-property: left, right;
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  :root[data-layout-motion]
+    .resource-layout
+    :is([data-slot='sidebar-gap'], [data-slot='sidebar-container']) {
+    transition:
+      left 200ms linear,
+      right 200ms linear,
+      width var(--motion-island) var(--motion-ease);
+  }
 }
 
 @layer base {

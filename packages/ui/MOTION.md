@@ -39,13 +39,13 @@
 
 ## 岛屿宽度形变
 
-导航宽度预设复用 `--motion-island`（600ms）和 `--motion-ease`。`@property` 将 `--navigation-width` 注册为可继承的 `<length>`，根节点 CSS Transition 提供唯一的当前宽度；导航实体、布局占位、稳定设置岛靠导航侧的边界及预览同步继承，不缩放文字、不逐帧 WAAPI 纠偏，Sidebar 不另加第二层 width 补间。
+导航实体与布局占位直接过渡自身的 `width`。`--navigation-width` 是普通自定义属性，仅在状态切换时提供目标值。稳定设置岛、Pel 目标与预览使用根节点注册的 `--navigation-preset-width`。切宽度预设时，局部 `width` 与根节点预设在同一帧各自按 `--motion-island`（600ms）和 `--motion-ease` 插值。
 
 导航换边时，桌面端导航岛（`[data-slot='sidebar-container']`）、已落定的设置岛（`.primary-island[data-settings-settled]` 或首页主内容区）及 `HomePreview` 内的小导航岛与小主画布／搜索岛容器在用户主动切换 `navigationSide` 时执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-island` 600ms 与 `--motion-ease`），连续切换从当前视觉坐标续接，结束不残留 `transform`；布局面板中的「同步镜像底部按钮与设置预览」开关行使用 `grid-template-rows: 0fr ↔ 1fr` 与 `opacity`（300ms `--motion-greeting` `--motion-ease`）柔和展开／收起，收起态保持 `inert` 与 `aria-hidden`。已在进行的主岛形变从当前几何重新测量目标。
 
 仅当 `navigationSide === 'right'` 且用户主动切换 `mirrorRightLayout` 时，宽屏（`>= 1280px`）设置页编辑列与可见共享预览的内容、以及底部三枚模式按钮执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-content` 450ms 与 `--motion-ease`），切换前读取实时视觉坐标，反向时从在途位置续接，预览内容起点包含列内边距变化。底部模式激活胶囊同步滑动至目标按钮；首次加载恢复偏好、视口 Resize 与 `prefers-reduced-motion` 不播放 FLIP。
 
-桌面首页半屏导航的 CSS 宽度过渡与内容原生 WAAPI 共用 600ms 结构时钟、`DocumentTimeline` 和起点。首组选中且看板位于横滚原点时，首列标题与网站行沿岛边保持同一 X/Y 内距，右侧导航的看板整体随岛边移动。可见分组标题在独立的不可交互层中沿 600ms 二维 FLIP 往返于标签和列头之间，绕开标签条与看板各自的滚动裁剪，网站保留在所属列。快速反切从当前宽度与视觉状态续接。
+桌面首页半屏导航的 sidebar-container `width` 过渡与内容原生 WAAPI 共用 600ms 结构时钟、`DocumentTimeline` 和起点。首组选中且看板位于横滚原点时，首列标题与网站行沿岛边保持同一 X/Y 内距，右侧导航的看板整体随岛边移动。可见分组标题在独立的不可交互层中沿 600ms 二维 FLIP 往返于标签和列头之间，绕开标签条与看板各自的滚动裁剪，网站保留在所属列。快速反切时，导航实体与占位以各自的当前渲染宽度重置过渡起点，内容从当前视觉状态续接，重新播放完整 600ms。
 
 书签网格按目标栏宽排版。首项保持可见，在其余项退场后调整行宽。非首项的原位快照在 0–160ms 淡出，目标项展开时在 260–460ms、收起时在 320–520ms 淡入，仅做 6px 纵移和 2px 模糊。
 
@@ -55,7 +55,7 @@
 
 设置进出场和反向打断期间，设置层在主壳左上按设置锚点的目标宽高排版，由主壳裁剪。落定时回到共享 CSS 定位并释放临时宽度变量，稳定设置页继续随视口和导航宽度调整。
 
-`StartPage` 仅在首次实际偏好变化后启用宽度过渡；初次恢复保存值直接呈现。连续选择交给 CSS Transition 中断／重新定向，不积压动画；reduced-motion 即时应用。视口 Resize 不改变宽度预设，不为 Resize 新增动画。不支持属性注册的旧浏览器保留即时布局回退。
+`StartPage` 仅在首次实际偏好变化或半屏展开后启用宽度过渡；初次恢复保存值直接呈现。连续选择交给 CSS Transition 中断／重新定向，不积压动画；reduced-motion 即时应用。半屏导航在视口 Resize 时直接应用新的响应式尺寸并清理在途侧栏宽度过渡。不支持属性注册的旧浏览器直接应用根级宽度预设。
 
 `tests/navigation-width-motion.spec.ts` 用 rAF 采样检查导航实体／占位／设置岛／预览的同步几何，以及预览搜索宽度变化时外部设置岛保持固定，并覆盖快速重新选择、持久化、预览和滚动保留、首页往返与 reduced-motion；原始逐帧数据写入 `.output/navigation-width-motion/`。
 

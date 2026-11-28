@@ -678,7 +678,7 @@ for (const viewport of [
           live:
             parseFloat(
               getComputedStyle(document.documentElement).getPropertyValue(
-                '--navigation-width',
+                '--navigation-preset-width',
               ),
             ) - 16,
           miniature:
@@ -758,7 +758,7 @@ for (const viewport of [
       () =>
         parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue(
-            '--navigation-width',
+            '--navigation-preset-width',
           ),
         ) - 16,
     );

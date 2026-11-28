@@ -76,16 +76,21 @@ for (const side of ['left', 'right'] as const) {
       await page.evaluate(() => {
         let frames = 0;
         const freezeMid = () => {
-          const animation = document.documentElement
+          const animations = document
             .getAnimations()
-            .find(
+            .filter(
               (item) =>
                 item instanceof CSSTransition &&
-                item.transitionProperty === '--navigation-width',
+                item.transitionProperty === 'width' &&
+                (item.effect as KeyframeEffect).target?.matches(
+                  '.resource-layout :is([data-slot=sidebar-gap], [data-slot=sidebar-container])',
+                ),
             );
-          if (animation) {
-            animation.pause();
-            animation.currentTime = 300;
+          if (animations.length) {
+            for (const animation of animations) {
+              animation.pause();
+              animation.currentTime = 300;
+            }
             return;
           }
           if (++frames < 10) requestAnimationFrame(freezeMid);
@@ -101,34 +106,40 @@ for (const side of ['left', 'right'] as const) {
       await button.click();
       const pointsRight = (side === 'left') !== (target === 720);
       await expect(pointsRight ? rightChevron : leftChevron).toHaveCount(1);
-      const timing = await page.evaluate(() => {
-        const animation = document.documentElement
+      const timing = await sidebar(page).evaluate((nav) => {
+        const animation = nav
           .getAnimations()
           .find(
-            (animation) =>
-              animation instanceof CSSTransition &&
-              animation.transitionProperty === '--navigation-width',
+            (item) =>
+              item instanceof CSSTransition &&
+              item.transitionProperty === 'width',
           )!;
-        animation.pause();
-        animation.currentTime = 300;
         return animation.effect!.getTiming().duration;
       });
       expect(timing).toBe(600);
       const middle = await geometry(page);
       expect(middle.width).toBeCloseTo((start + target) / 2, 0);
+      const middleLayout = await page.evaluate(() => ({
+        gap: document
+          .querySelector('.resource-layout [data-slot=sidebar-gap]')!
+          .getBoundingClientRect().width,
+        rootTransitions: getComputedStyle(
+          document.documentElement,
+        ).transitionProperty.split(', '),
+      }));
+      expect(middleLayout.gap).toBe(middle.width);
+      expect(middleLayout.rootTransitions).not.toContain('--navigation-width');
       expect(side === 'left' ? middle.left : middle.right).toBe(
         side === 'left' ? 0 : 1440,
       );
       expectCentered(middle);
       await page.evaluate(() => {
-        document.documentElement
-          .getAnimations()
-          .find(
-            (animation) =>
-              animation instanceof CSSTransition &&
-              animation.transitionProperty === '--navigation-width',
-          )!
-          .finish();
+        const boxes = document.querySelectorAll(
+          '.resource-layout :is([data-slot=sidebar-gap], [data-slot=sidebar-container])',
+        );
+        for (const box of boxes) {
+          for (const animation of box.getAnimations()) animation.finish();
+        }
       });
       await expect(sidebar(page)).toHaveCSS('width', `${target}px`);
       const widths = await sidebar(page)
@@ -145,6 +156,38 @@ for (const side of ['left', 'right'] as const) {
 
     await button.click();
     await expect(sidebar(page)).toHaveCSS('width', '720px');
+    const resize = await page.evaluateHandle(() => {
+      const boxes = document.querySelectorAll(
+        '.resource-layout :is([data-slot=sidebar-gap], [data-slot=sidebar-container])',
+      );
+      const result = new Promise((resolve) => {
+        window.addEventListener(
+          'resize',
+          () => {
+            resolve(
+              Array.from(boxes, (box) => ({
+                width: box.getBoundingClientRect().width,
+                animating: box
+                  .getAnimations()
+                  .some(
+                    (animation) =>
+                      animation instanceof CSSTransition &&
+                      animation.transitionProperty === 'width',
+                  ),
+              })),
+            );
+          },
+          { once: true },
+        );
+      });
+      return { result };
+    });
+    await page.setViewportSize({ width: 1360, height: 900 });
+    expect(await resize.evaluate(({ result }) => result)).toEqual([
+      { width: 680, animating: false },
+      { width: 680, animating: false },
+    ]);
+    await page.setViewportSize({ width: 1440, height: 900 });
     // Settings must already have the saved-width destination while navigation is wide.
     const target = page.locator('.settings-destination');
     await expect(target).toHaveCSS('width', '1192px');
@@ -207,13 +250,13 @@ test('half-width board routes wheel input and keeps the split and bookmark discl
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   expect((await geometry(page)).width).toBe(720);
   expect(
-    await page.evaluate(() =>
-      document.documentElement
+    await sidebar(page).evaluate((nav) =>
+      nav
         .getAnimations()
         .some(
           (animation) =>
             animation instanceof CSSTransition &&
-            animation.transitionProperty === '--navigation-width',
+            animation.transitionProperty === 'width',
         ),
     ),
   ).toBe(false);
@@ -349,6 +392,10 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
       const home = document.querySelector<HTMLElement>(
         '.resource-layout .navigation-home',
       )!;
+      const nav = trigger.closest('[data-slot=sidebar-container]')!;
+      const gap = document.querySelector(
+        '.resource-layout [data-slot=sidebar-gap]',
+      )!;
       const point = (el: Element) => {
         const { left, top } = el.getBoundingClientRect();
         return [left, top] as const;
@@ -365,18 +412,20 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         return {
           label: point(label),
           sites: point(sites),
+          width: nav.getBoundingClientRect().width,
+          reserved: gap.getBoundingClientRect().width,
           nonSelectedOpacities: [
             ...home.querySelectorAll<HTMLElement>('[data-board-sites]'),
           ]
             .slice(1, 3)
             .map((el) => Number(getComputedStyle(el).opacity)),
           activeOpacity: Number(getComputedStyle(sites).opacity),
-          widthDuration: document.documentElement
+          widthDuration: nav
             .getAnimations()
             .find(
               (animation) =>
                 animation instanceof CSSTransition &&
-                animation.transitionProperty === '--navigation-width',
+                animation.transitionProperty === 'width',
             )
             ?.effect?.getTiming().duration,
         };
@@ -398,12 +447,12 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         await committed;
         const animations = [
           ...home.getAnimations({ subtree: true }),
-          ...documentRoot
-            .getAnimations()
+          ...[nav, gap]
+            .flatMap((box) => box.getAnimations())
             .filter(
               (animation) =>
                 animation instanceof CSSTransition &&
-                animation.transitionProperty === '--navigation-width',
+                animation.transitionProperty === 'width',
             ),
         ];
         for (const animation of animations) animation.pause();
@@ -432,6 +481,15 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
       return { before, start, mid, reversal, closing, reopen };
     },
   );
+
+  for (const frame of Object.values(trajectory))
+    expect(Math.abs(frame.width - frame.reserved)).toBeLessThan(0.05);
+  expect(
+    Math.abs(trajectory.reversal.width - trajectory.mid.width),
+  ).toBeLessThan(0.05);
+  expect(
+    Math.abs(trajectory.reopen.width - trajectory.closing.width),
+  ).toBeLessThan(0.05);
 
   for (const key of ['label', 'sites'] as const) {
     for (const i of [0, 1] as const) {
@@ -504,12 +562,12 @@ for (const rate of [1, 0.25, 0.1]) {
           );
         const time = (animation: Animation) => Number(animation.currentTime);
         const widthTransition = () =>
-          document
+          nav
             .getAnimations()
             .find(
               (item) =>
                 item instanceof CSSTransition &&
-                item.transitionProperty === '--navigation-width',
+                item.transitionProperty === 'width',
             )!;
         const get = (selector: string) =>
           nav.querySelector<HTMLElement>(selector)!;

@@ -29,11 +29,14 @@ export class GreetingContrast {
     this.request();
   };
   private transition = (event: TransitionEvent) => {
-    if (
-      event.target !== document.documentElement ||
-      !['--navigation-width', '--search-width'].includes(event.propertyName)
-    )
-      return;
+    const { target, propertyName } = event;
+    const search =
+      target === document.documentElement && propertyName === '--search-width';
+    const navigation =
+      propertyName === 'width' &&
+      target instanceof Element &&
+      target.matches('.resource-layout [data-slot="sidebar-container"]');
+    if (!search && !navigation) return;
     if (event.type === 'transitionrun')
       this.transitions.add(event.propertyName);
     else this.transitions.delete(event.propertyName);

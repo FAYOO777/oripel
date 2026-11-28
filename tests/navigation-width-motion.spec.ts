@@ -107,6 +107,7 @@ test('layout widths animate continuously while keeping settings and preview stab
     const root = document.documentElement;
     const nav = document.querySelector('[data-slot=sidebar-inner]')!;
     const gap = document.querySelector('[data-slot=sidebar-gap]')!;
+    const sidebar = document.querySelector('[data-slot=sidebar-container]')!;
     const island = document.querySelector('.primary-island')!;
     const preview = document.querySelector('.home-preview-navigation')!;
     const frames: [
@@ -123,7 +124,7 @@ test('layout widths animate continuously while keeping settings and preview stab
     const began = performance.now();
     let active = true;
     const recordEvent = (event: TransitionEvent) => {
-      if (event.target === root && event.propertyName === '--navigation-width')
+      if (event.target === sidebar && event.propertyName === 'width')
         events.push({
           type: event.type,
           at: performance.now() - began,
@@ -226,8 +227,15 @@ test('layout widths animate continuously while keeping settings and preview stab
   await search.getByRole('radio', { name: '紧凑', exact: true }).click();
   await expect(previewSearch).toHaveCSS('width', '480px');
   expect(
-    await root.evaluate((node) =>
-      node.getAnimations().some((effect) => effect.playState === 'running'),
+    await page.evaluate(() =>
+      [
+        document.documentElement,
+        ...document.querySelectorAll(
+          '.resource-layout :is([data-slot=sidebar-gap], [data-slot=sidebar-container])',
+        ),
+      ]
+        .flatMap((node) => node.getAnimations())
+        .some((effect) => effect.playState === 'running'),
     ),
   ).toBe(false);
   await page.reload();

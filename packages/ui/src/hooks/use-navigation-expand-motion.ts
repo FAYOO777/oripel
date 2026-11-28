@@ -132,13 +132,13 @@ function capture(home: HTMLElement, expanded: boolean, selected: string) {
   };
 }
 
-export function navigationWidthTransition(root: HTMLElement) {
-  return root
-    .getAnimations()
+export function navigationWidthTransition(sidebar: Element | null) {
+  return sidebar
+    ?.getAnimations()
     .find(
       (animation) =>
         animation instanceof CSSTransition &&
-        animation.transitionProperty === '--navigation-width',
+        animation.transitionProperty === 'width',
     );
 }
 
@@ -524,7 +524,9 @@ export function useNavigationExpandMotion(
     let disposed = false;
     queueMicrotask(() => {
       if (disposed) return;
-      const width = navigationWidthTransition(document.documentElement);
+      const width = navigationWidthTransition(
+        home.closest('[data-slot="sidebar-container"]'),
+      );
       if (!width) return;
       void Promise.all([
         width.ready,

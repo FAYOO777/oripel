@@ -57,6 +57,8 @@ import {
 // greeting slot still reserves its line height, so the search island never
 // changes position because of the display toggle.
 const ZERO_WIDTH_SPACE = '​';
+const NAVIGATION_BOXES =
+  ".resource-layout :is([data-slot='sidebar-gap'], [data-slot='sidebar-container'])";
 
 export function StartPage({
   bookmarkSource,
@@ -118,10 +120,10 @@ function StartPageContent({
     )
       ? document.getElementById('search-canvas')
       : null;
-    const flipTargets = [
-      document.querySelector<HTMLElement>("[data-slot='sidebar-container']"),
-      settledIsland ?? homeMain,
-    ];
+    const sidebar = document.querySelector<HTMLElement>(
+      ".resource-layout [data-slot='sidebar-container']",
+    );
+    const flipTargets = [sidebar, settledIsland ?? homeMain];
     const sideChanged = previousNavigationSide.current !== navigationSide;
     const snapshots = sideChanged ? prepareHorizontalFlip(flipTargets) : [];
     // Opt in only after an actual preference change. Restoring a saved preset
@@ -138,22 +140,30 @@ function StartPageContent({
     const reversing =
       !reduce &&
       navigationExpanded !== (root.dataset.navigationExpanded === 'true') &&
-      navigationWidthTransition(root);
-    const savedTransition = root.style.transitionProperty;
-    if (reversing) {
-      const width =
-        getComputedStyle(root).getPropertyValue('--navigation-width');
-      root.style.transitionProperty =
-        '--navigation-preset-width, --search-width';
-      root.style.setProperty('--navigation-width', width);
-      getComputedStyle(root).getPropertyValue('--navigation-width');
+      navigationWidthTransition(sidebar);
+    const reseed = reversing
+      ? Array.from(
+          document.querySelectorAll<HTMLElement>(NAVIGATION_BOXES),
+          (box) => ({
+            box,
+            width: getComputedStyle(box).width,
+            transition: box.style.transitionProperty,
+            inlineWidth: box.style.width,
+          }),
+        )
+      : [];
+    for (const { box, width } of reseed) {
+      box.style.transitionProperty = 'left, right';
+      box.style.width = width;
     }
+    if (sidebar && reseed.length)
+      getComputedStyle(sidebar).getPropertyValue('width');
     root.dataset.navigationWidth = navigationWidth;
     if (navigationExpanded) root.dataset.navigationExpanded = 'true';
     else delete root.dataset.navigationExpanded;
-    if (reversing) {
-      root.style.transitionProperty = savedTransition;
-      root.style.removeProperty('--navigation-width');
+    for (const { box, transition, inlineWidth } of reseed) {
+      box.style.transitionProperty = transition;
+      box.style.width = inlineWidth;
     }
     root.dataset.searchWidth = searchWidth;
     root.dataset.aiSize = aiSize;
@@ -183,6 +193,11 @@ function StartPageContent({
   ]);
   useLayoutEffect(() => {
     const onResize = () => {
+      // A viewport-dependent half-width is responsive, even when transitions
+      // have been enabled for user actions.
+      if (document.documentElement.dataset.navigationExpanded === 'true')
+        for (const box of document.querySelectorAll(NAVIGATION_BOXES))
+          navigationWidthTransition(box)?.cancel();
       const settledIsland = document.querySelector<HTMLElement>(
         '.primary-island[data-settings-settled]',
       );
