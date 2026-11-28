@@ -1195,6 +1195,14 @@
   pointer-events: none;
 }
 
+/* Keep the outgoing capsule behind live text and the traveling labels above it. */
+.navigation-favorites-layer[data-active='true'] {
+  z-index: 1;
+}
+.navigation-motion-overlay :is([data-narrow-exit], [data-board-exit]) {
+  z-index: 2;
+}
+
 /* Lock destination geometry while the outer sidebar animates its width. */
 .navigation-favorites-layer {
   position: absolute;

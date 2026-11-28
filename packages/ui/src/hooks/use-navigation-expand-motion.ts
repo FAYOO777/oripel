@@ -42,7 +42,25 @@ function capture(home: HTMLElement, expanded: boolean) {
   );
   const active = narrow?.querySelector<HTMLElement>(narrowList);
   const firstTitle = (expanded ? board : narrow)?.querySelector(titleSelector);
+  const source = expanded ? board : narrow?.querySelector(strip);
+  const titles = new Map<string, DOMRect>();
+  if (source) {
+    const clip = source.getBoundingClientRect();
+    const shell = home.getBoundingClientRect();
+    for (const label of source.querySelectorAll<HTMLElement>(titleSelector)) {
+      const rect = label.getBoundingClientRect();
+      if (
+        rect.right > Math.max(clip.left, shell.left) &&
+        rect.left < Math.min(clip.right, shell.right)
+      )
+        titles.set(label.dataset.navTitle!, rect);
+    }
+  }
+  // Reversal starts at the text currently on screen, including a label in flight.
+  for (const label of home.querySelectorAll<HTMLElement>('[data-flying-title]'))
+    titles.set(label.dataset.flyingTitle!, label.getBoundingClientRect());
   return {
+    titles,
     firstTitle: firstTitle?.getBoundingClientRect(),
     books: Array.from(
       home.querySelectorAll('.navigation-bookmark-grid > li'),
@@ -170,6 +188,72 @@ export function useNavigationExpandMotion(
       }
     }
 
+    // Travel above both scroll masks. Coordinates are local to the moving shell
+    // so right-hand navigation follows its left edge during the same width tween.
+    const destination = expanded ? board : narrow;
+    const listeners = new AbortController();
+    if (destination) {
+      const scope = overlay.getBoundingClientRect();
+      const layer = destination.getBoundingClientRect();
+      const scroller = expanded ? board : destination.querySelector(strip);
+      const initialScroll = scroller?.scrollLeft;
+      const flights: Animation[] = [];
+      // If the user scrolls the strip itself, hand its labels back to live layout.
+      scroller?.addEventListener(
+        'scroll',
+        () => {
+          if (scroller.scrollLeft !== initialScroll)
+            for (const flight of flights) flight.cancel();
+        },
+        { signal: listeners.signal },
+      );
+      const labels = destination.querySelectorAll<HTMLElement>(titleSelector);
+      for (const [index, label] of labels.entries()) {
+        if (index === 0 && keepFirst) continue;
+        const id = label.dataset.navTitle!;
+        const from = before.titles.get(id);
+        if (!from) {
+          play(label, [{ opacity: 0 }, { opacity: 1 }], {
+            ...content,
+            delay: expanded ? 260 : 320,
+          });
+          continue;
+        }
+        const rect = label.getBoundingClientRect();
+        const x = rect.left - layer.left;
+        const y = rect.top - scope.top;
+        const copy = document.createElement('span');
+        copy.textContent = label.textContent;
+        copy.dataset.flyingTitle = id;
+        const style = getComputedStyle(label);
+        Object.assign(copy.style, {
+          position: 'absolute',
+          left: `${x}px`,
+          top: `${y}px`,
+          width: `${rect.width}px`,
+          font: style.font,
+          color: style.color,
+          letterSpacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+        });
+        copy.className = 'z-10 truncate';
+        overlay.append(copy);
+        const flight = play(
+          copy,
+          [
+            {
+              transform: `translate(${from.left - scope.left - x}px, ${from.top - scope.top - y}px)`,
+            },
+            { transform: 'none' },
+          ],
+          structure,
+        );
+        const hidden = play(label, [{ opacity: 0 }, { opacity: 0 }], structure);
+        flights.push(flight, hidden);
+        removeAfter(copy, [flight, hidden]);
+      }
+    }
+
     for (const { item, rect } of before.books)
       if (home.contains(item)) {
         const last = item.getBoundingClientRect();
@@ -189,11 +273,7 @@ export function useNavigationExpandMotion(
         exit.removeAttribute('data-narrow-layer');
         exit.dataset.narrowExit = '';
         const tabs = exit.querySelector<HTMLElement>(strip);
-        const title = tabs?.querySelector('[role="tab"][aria-selected="true"]');
-        // Keep the selected label over its own list as the narrow view leaves.
-        for (const tab of tabs?.querySelectorAll<HTMLElement>('[role="tab"]') ??
-          [])
-          if (tab !== title) tab.style.visibility = 'hidden';
+        if (tabs) tabs.style.visibility = 'hidden';
         tabs?.querySelector(pillSelector)?.remove();
         for (const node of exit.querySelectorAll('[id]'))
           node.removeAttribute('id');
@@ -210,9 +290,7 @@ export function useNavigationExpandMotion(
           duration: 160,
           fill: 'both',
         };
-        const effects = [play(list, frames, exitTiming)];
-        if (title) effects.push(play(title, frames, exitTiming));
-        removeAfter(exit, effects);
+        removeAfter(exit, [play(list, frames, exitTiming)]);
       }
 
       const columns = Array.from(board?.querySelectorAll(columnSelector) ?? []);
@@ -226,9 +304,8 @@ export function useNavigationExpandMotion(
         };
         const timing = {
           ...content,
-          delay: prior?.opacity ? 0 : Math.min(375, 180 + index * 35),
+          delay: prior?.opacity ? 0 : Math.min(375, 260 + index * 28),
         };
-        play(column.querySelector('h2')!, [start, focused], timing);
         play(
           list,
           [
@@ -243,7 +320,8 @@ export function useNavigationExpandMotion(
         const { rect, opacity } = before.pill;
         const scope = overlay.getBoundingClientRect();
         const pill = document.createElement('span');
-        pill.className = 'absolute rounded-lg bg-sidebar-accent';
+        pill.className =
+          'pointer-events-none absolute z-0 rounded-lg bg-sidebar-accent';
         pill.dataset.categoryIndicatorExit = '';
         Object.assign(pill.style, {
           [side]: `${side === 'left' ? rect.left - scope.left : scope.right - rect.right}px`,
@@ -278,15 +356,15 @@ export function useNavigationExpandMotion(
           const prior = before.board?.lists.get(list.dataset.boardSites!);
           if (!prior) return [];
           list.scrollTop = prior.scrollTop;
+          column.querySelector('h2')!.style.visibility = 'hidden';
           const start = { opacity: prior.opacity, filter: prior.filter };
           const end = { opacity: 0, filter: blur };
           const timing: KeyframeAnimationOptions = {
             ...content,
-            duration: 180,
+            duration: 160,
             fill: 'both',
           };
           return [
-            play(column.querySelector('h2')!, [start, end], timing),
             play(
               list,
               [
@@ -301,9 +379,6 @@ export function useNavigationExpandMotion(
       }
 
       const enterNarrow = { ...content, delay: 320, duration: 220 };
-      const labels = Array.from(narrow?.querySelectorAll(titleSelector) ?? []);
-      for (const label of labels.slice(keepFirst ? 1 : 0))
-        play(label, [{ opacity: 0 }, { opacity: 1 }], enterNarrow);
       if (active && !keepFirst)
         play(
           active,
@@ -321,7 +396,7 @@ export function useNavigationExpandMotion(
         play(pill, [{ opacity: before.pill?.opacity ?? 0 }, { opacity: 1 }], {
           ...content,
           delay: 360,
-          duration: 180,
+          duration: 200,
         });
     }
 
@@ -350,6 +425,7 @@ export function useNavigationExpandMotion(
     });
     const clear = () => {
       disposed = true;
+      listeners.abort();
       for (const animation of animations) animation.cancel();
       animations.clear();
       overlay.replaceChildren();

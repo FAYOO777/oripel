@@ -420,7 +420,7 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
       const before = read();
       const expand = await toggle();
       const start = expand(0);
-      const mid = expand(240);
+      const mid = expand(320);
 
       const collapse = await toggle();
       const reversal = collapse(0);
@@ -570,10 +570,8 @@ for (const rate of [1, 0.25, 0.1]) {
           'opacity',
         );
         const heading = animationFor(
-          get(
-            '[data-board-layer] [data-board-selected="false"]',
-          ).parentElement!.querySelector('h2')!,
-          'opacity',
+          get('[data-flying-title="design"]'),
+          'transform',
         );
         const outgoingPill = get('[data-category-indicator-exit]');
         const pillExit = animationFor(outgoingPill, 'opacity');
@@ -593,8 +591,7 @@ for (const rate of [1, 0.25, 0.1]) {
         const bookKeyframe = (book.effect as KeyframeEffect).getKeyframes()[0]!
           .transform;
         const openingMiddleWidth = nav.getBoundingClientRect().width;
-        for (const animation of [opening, title, book, other])
-          animation.finish();
+        for (const animation of document.getAnimations()) animation.finish();
         await frame();
 
         const board = get('[data-board-layer] [data-board-scroll]');
@@ -612,8 +609,8 @@ for (const rate of [1, 0.25, 0.1]) {
           'transform',
         );
         const closingTitle = animationFor(
-          get('[data-narrow-layer] [data-nav-title="design"]'),
-          'opacity',
+          get('[data-flying-title]'),
+          'transform',
         );
         // Seek the closing timeline so the early exit is sampled even if
         // the next browser paint takes longer than the full 200ms exit.
@@ -686,14 +683,14 @@ for (const rate of [1, 0.25, 0.1]) {
     expect(result.openingSamples).toMatchObject([
       { ...native, duration: 600, delay: 0 },
       { ...native, duration: 600, delay: 0 },
-      { ...native, duration: 225, delay: 180 },
-      { ...native, duration: 225, delay: 180 },
+      { ...native, duration: 225, delay: 260 },
+      { ...native, duration: 600, delay: 0 },
     ]);
     expect(result.closingSamples).toMatchObject([
-      { ...native, rate, duration: 180, delay: 0 },
-      { ...native, rate, duration: 180, delay: 360 },
+      { ...native, rate, duration: 160, delay: 0 },
+      { ...native, rate, duration: 200, delay: 360 },
       { ...native, rate, duration: 600, delay: 0 },
-      { ...native, rate, duration: 220, delay: 320 },
+      { ...native, rate, duration: 600, delay: 0 },
     ]);
     for (const sample of [...result.openingSamples, ...result.closingSamples])
       expect(sample.drift).toBeLessThan(2);
@@ -1072,6 +1069,23 @@ for (const side of ['left', 'right'] as const) {
       )!;
       const pillStart = pill.getBoundingClientRect().toJSON();
       const pillOpacity = () => Number(getComputedStyle(pill).opacity);
+      // Hit-test both painted surfaces at t=0, where the opaque capsule
+      // covered the first title in the recorded regression.
+      const overlay = pill.parentElement!;
+      const title = root.querySelector<HTMLElement>(
+        '[data-board-layer] [data-nav-title]',
+      )!;
+      const rect = title.getBoundingClientRect();
+      overlay.inert = false;
+      pill.style.pointerEvents = 'auto';
+      const stack = document.elementsFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      const titleOnTop =
+        stack.includes(title) && stack.indexOf(pill) > stack.indexOf(title);
+      overlay.inert = true;
+      pill.style.removeProperty('pointer-events');
       const startOpacity = pillOpacity();
       const start = positions(true);
       for (const animation of animations) animation.currentTime = 90;
@@ -1100,6 +1114,7 @@ for (const side of ['left', 'right'] as const) {
         pillBefore,
         pillStart,
         pillMid,
+        titleOnTop,
         startOpacity,
         middleOpacity,
       };
@@ -1122,6 +1137,7 @@ for (const side of ['left', 'right'] as const) {
         expect(Math.abs(frame[axis] - results.pillBefore[axis])).toBeLessThan(
           0.5,
         );
+    expect(results.titleOnTop).toBe(true);
     expect(results.startOpacity).toBe(1);
     expect(results.middleOpacity).toBeGreaterThan(0);
     expect(results.middleOpacity).toBeLessThan(1);
@@ -1169,7 +1185,6 @@ test('third group swaps in place and the collapsed pill lights only its selected
             return {
               title: title.getBoundingClientRect().left,
               sites: read(sites),
-              heading: opacity(title.parentElement!),
             };
           },
         );
@@ -1196,22 +1211,28 @@ test('third group swaps in place and the collapsed pill lights only its selected
       }
       const narrow = '[data-narrow-layer] [data-state="active"].nav-scroll';
       const oldX = get(narrow).getBoundingClientRect().left;
+      const tabX = get('[data-nav-title="daily"]').getBoundingClientRect().left;
+      const flightX = () =>
+        get('[data-flying-title="daily"]').getBoundingClientRect().left;
       const opening = await switchMode();
       opening.seek(0);
+      const firstX = flightX();
       const start = columns('[data-board-layer]');
       opening.seek(90);
-      const outgoingTab = read(
-        get('[data-narrow-exit] [role="tab"][aria-selected="true"]'),
-      );
       const outgoing = read(
         get('[data-narrow-exit] [data-state="active"].nav-scroll'),
       );
-      opening.seek(300);
+      opening.seek(400);
+      const middleX = flightX();
       const middle = columns('[data-board-layer]');
       opening.finish();
       await Promise.resolve();
 
       const closing = await switchMode();
+      closing.seek(0);
+      const returnStart = flightX();
+      closing.seek(200);
+      const returnMiddle = flightX();
       closing.seek(80);
       const exit = columns('[data-board-exit]');
       const stillHidden = opacity(get(narrow));
@@ -1229,7 +1250,11 @@ test('third group swaps in place and the collapsed pill lights only its selected
       return {
         oldX,
         outgoing,
-        outgoingTab,
+        tabX,
+        firstX,
+        middleX,
+        returnStart,
+        returnMiddle,
         start,
         middle,
         exit,
@@ -1244,7 +1269,13 @@ test('third group swaps in place and the collapsed pill lights only its selected
   expect(Math.abs(frames.oldX - frames.outgoing.x)).toBeLessThan(0.5);
   expect(frames.outgoing.opacity).toBeGreaterThan(0);
   expect(frames.outgoing.opacity).toBeLessThan(1);
-  expect(frames.outgoingTab.opacity).toBeCloseTo(frames.outgoing.opacity, 5);
+  expect(Math.abs(frames.firstX - frames.tabX)).toBeLessThan(0.5);
+  expect(frames.middleX).toBeGreaterThan(frames.tabX + 1);
+  expect(frames.middleX).toBeLessThan(frames.start[2]!.title - 1);
+  expect(Math.abs(frames.returnStart - frames.start[2]!.title)).toBeLessThan(
+    0.5,
+  );
+  expect(Math.abs(frames.returnMiddle - frames.middleX)).toBeLessThan(0.5);
   expect(frames.middle[2]!.sites.opacity).toBeGreaterThan(0);
   expect(frames.exit[2]!.sites.opacity).toBeGreaterThan(0);
   expect(frames.exit[2]!.sites.opacity).toBeLessThan(1);
@@ -1253,7 +1284,6 @@ test('third group swaps in place and the collapsed pill lights only its selected
     for (const column of [frames.middle[index]!, frames.exit[index]!]) {
       expect(Math.abs(column.sites.x - initial.sites.x)).toBeLessThan(0.5);
       expect(Math.abs(column.title - initial.title)).toBeLessThan(0.5);
-      expect(column.heading).toBeCloseTo(column.sites.opacity, 5);
     }
   }
   expect(frames.stillHidden).toBe(0);
