@@ -303,6 +303,11 @@ test('half-width board routes wheel input and keeps the split and bookmark discl
   await button.click();
   await expect(button).toHaveAttribute('aria-expanded', 'false');
   await expect(board).toHaveCount(0);
+  await expect(sidebar(page).locator('[data-board-exit]')).toHaveCount(0);
+  await expect(sidebar(page).locator('[data-category-indicator]')).toHaveCSS(
+    'opacity',
+    '1',
+  );
   await expect(
     page.getByRole('tablist', { name: '常用网站分类' }),
   ).toBeVisible();
@@ -349,9 +354,9 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         return [left, top] as const;
       };
       const read = () => {
-        const label = home.querySelector<HTMLElement>(
-          '[data-nav-title="work"]',
-        )!;
+        const label =
+          home.querySelector<HTMLElement>('[data-nav-flying-title="work"]') ??
+          home.querySelector<HTMLElement>('[data-nav-title="work"]')!;
         const book = home.querySelectorAll<HTMLElement>(
           '.navigation-bookmark-grid > li',
         )[1]!;
@@ -370,31 +375,63 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
             .slice(1, 3)
             .map((el) => Number(getComputedStyle(el).opacity)),
           activeOpacity: Number(getComputedStyle(sites).opacity),
+          widthDuration: document.documentElement
+            .getAnimations()
+            .find(
+              (animation) =>
+                animation instanceof CSSTransition &&
+                animation.transitionProperty === '--navigation-width',
+            )
+            ?.effect?.getTiming().duration,
         };
       };
-      const settleFrame = () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
+      // Sample the inversion before a slow headless paint advances the clock.
+      const documentRoot = document.documentElement;
+      async function toggle() {
+        const committed = new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(documentRoot, {
+            attributes: true,
+            attributeFilter: ['data-navigation-expanded'],
+          });
+        });
+        trigger.click();
+        await committed;
+        const animations = [
+          ...home.getAnimations({ subtree: true }),
+          ...documentRoot
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation instanceof CSSTransition &&
+                animation.transitionProperty === '--navigation-width',
+            ),
+        ];
+        for (const animation of animations) animation.pause();
+        return (time: number) => {
+          for (const animation of animations) animation.currentTime = time;
+          return read();
+        };
+      }
 
       const before = read();
-      trigger.click();
-      await settleFrame();
-      const start = read();
+      const expand = await toggle();
+      const start = expand(0);
+      const mid = expand(240);
 
-      await new Promise((r) => setTimeout(r, 240));
-      const mid = read();
+      const collapse = await toggle();
+      const reversal = collapse(0);
+      const closing = collapse(120);
 
-      trigger.click();
-      await settleFrame();
-      const reversal = read();
-
-      await new Promise((r) => setTimeout(r, 120));
-      const closing = read();
-
-      trigger.click();
-      await settleFrame();
-      const reopen = read();
+      const expandAgain = await toggle();
+      const reopen = expandAgain(0);
+      for (const animation of document.getAnimations()) {
+        if (animation.playState === 'paused' || animation.pending)
+          animation.play();
+      }
 
       return { before, start, mid, reversal, closing, reopen };
     },
@@ -415,6 +452,8 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
   }
   expect(trajectory.mid.label[0]).toBeLessThan(trajectory.before.label[0] - 40);
   expect(trajectory.mid.book[0]).not.toBeCloseTo(trajectory.before.book[0], 0);
+  expect(trajectory.reversal.widthDuration).toBe(600);
+  expect(trajectory.reopen.widthDuration).toBe(600);
   expect(trajectory.start.activeOpacity).toBe(1);
   expect(trajectory.start.nonSelectedOpacities[0]).toBe(0);
   expect(trajectory.mid.nonSelectedOpacities[0]!).toBeGreaterThan(0);
@@ -450,6 +489,215 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
     'clip',
   );
 });
+
+for (const rate of [1, 0.25]) {
+  test(`native navigation motion stays on the width clock at ${rate}×`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await useNavigationFixture(page, overflowNavigation);
+    await mockSuggestions(page);
+    await page.goto('/');
+    const button = sidebar(page).getByRole('button', { name: toggleName });
+
+    const result = await button.evaluate(
+      async (trigger: HTMLButtonElement, rate) => {
+        const nav = trigger.closest('[data-slot="sidebar-container"]')!;
+        const frame = () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+        const time = (animation: Animation) => Number(animation.currentTime);
+        const widthTransition = () =>
+          document
+            .getAnimations()
+            .find(
+              (item) =>
+                item instanceof CSSTransition &&
+                item.transitionProperty === '--navigation-width',
+            )!;
+        const get = (selector: string) =>
+          nav.querySelector<HTMLElement>(selector)!;
+        const animationFor = (node: HTMLElement, property: string) =>
+          node
+            .getAnimations()
+            .find((item) =>
+              (item.effect as KeyframeEffect)
+                .getKeyframes()
+                .some((key) => property in key),
+            )!;
+        async function setRate(animations: Animation[]) {
+          for (const animation of document.getAnimations())
+            animation.updatePlaybackRate(rate);
+          await Promise.all(animations.map((animation) => animation.ready));
+        }
+        async function reach(animation: Animation, target: number) {
+          while (time(animation) < target) await frame();
+        }
+        const summary = (animation: Animation, width: Animation) => ({
+          native: animation.constructor === Animation,
+          documentTimeline: animation.timeline === document.timeline,
+          duration: animation.effect!.getTiming().duration,
+          delay: animation.effect!.getTiming().delay,
+          drift: Math.abs(time(animation) - time(width)),
+        });
+
+        function toggle() {
+          return new Promise<void>((resolve) => {
+            const observer = new MutationObserver(() => {
+              observer.disconnect();
+              resolve();
+            });
+            observer.observe(document.documentElement, {
+              attributes: true,
+              attributeFilter: ['data-navigation-expanded'],
+            });
+            trigger.click();
+          });
+        }
+        await toggle();
+        const opening = widthTransition();
+        const title = animationFor(
+          get('[data-board-layer] [data-nav-title="work"]'),
+          'transform',
+        );
+        const book = animationFor(
+          get('.navigation-bookmark-grid > li:nth-child(2)'),
+          'transform',
+        );
+        const other = animationFor(
+          get('[data-board-selected="false"]'),
+          'opacity',
+        );
+        await setRate([opening, title, book, other]);
+        const beginning = time(opening);
+        const timelineStart = Number(document.timeline.currentTime);
+        await reach(opening, beginning + 50);
+        const elapsedRatio =
+          (time(opening) - beginning) /
+          (Number(document.timeline.currentTime) - timelineStart);
+        await reach(opening, 280);
+        const openingSamples = [title, book, other].map((motion) =>
+          summary(motion, opening),
+        );
+        const widthDuration = opening.effect!.getTiming().duration;
+        const bookKeyframe = (book.effect as KeyframeEffect).getKeyframes()[0]!
+          .transform;
+        const openingMiddleWidth = nav.getBoundingClientRect().width;
+        for (const animation of [opening, title, book, other])
+          animation.finish();
+        await frame();
+
+        const board = get('[data-board-layer] [data-board-scroll]');
+        board.scrollLeft = 220;
+        const beforeScroll = board.scrollLeft;
+        const exitSelector = '[data-board-exit] [data-board-selected="false"]';
+        await toggle();
+        const closing = widthTransition();
+        const exitList = get(exitSelector);
+        const exit = animationFor(exitList, 'opacity');
+        const pill = get('[data-category-indicator]');
+        const fade = animationFor(pill, 'opacity');
+        const closingBook = animationFor(
+          get('.navigation-bookmark-grid > li:nth-child(2)'),
+          'transform',
+        );
+        const closingTitle = animationFor(
+          get('[data-nav-flying-title]'),
+          'transform',
+        );
+        // Seek the closing timeline so the early exit is sampled even if
+        // the next browser paint takes longer than the full 200ms exit.
+        const closingAnimations = [
+          closing,
+          ...nav.getAnimations({ subtree: true }),
+        ];
+        for (const animation of closingAnimations) {
+          animation.pause();
+          animation.currentTime = 50;
+        }
+        await setRate(closingAnimations);
+        const closingSamples = [exit, fade, closingBook, closingTitle].map(
+          (motion) => ({
+            ...summary(motion, closing),
+            rate: motion.playbackRate,
+          }),
+        );
+        const exitScroll = get(
+          '[data-board-exit] [data-board-scroll]',
+        ).scrollLeft;
+        const exitRect = exitList.getBoundingClientRect();
+        const navRect = nav.getBoundingClientRect();
+        const early = {
+          time: time(exit),
+          opacity: Number(getComputedStyle(exitList).opacity),
+          pill: Number(getComputedStyle(pill).opacity),
+          visibleWidth:
+            Math.min(exitRect.right, navRect.right) -
+            Math.max(exitRect.left, navRect.left),
+        };
+        fade.currentTime = 340;
+        const middlePill = Number(getComputedStyle(pill).opacity);
+        fade.currentTime = 50;
+        for (const animation of closingAnimations) animation.play();
+        await exit.finished;
+        await frame();
+        const exitRemoved = !nav.querySelector('[data-board-exit]');
+        await fade.finished;
+        return {
+          openingSamples,
+          widthDuration,
+          elapsedRatio,
+          bookKeyframe,
+          openingMiddleWidth,
+          closingSamples,
+          early,
+          exitRemoved,
+          beforeScroll,
+          exitScroll,
+          middlePill,
+          pillSettled: getComputedStyle(pill).opacity,
+          inlineOpacity: pill.style.opacity,
+        };
+      },
+      rate,
+    );
+
+    const native = { native: true, documentTimeline: true };
+    expect(result.widthDuration).toBe(600);
+    expect(result.elapsedRatio).toBeCloseTo(rate, 1);
+    expect(result.openingMiddleWidth).toBeGreaterThan(420);
+    expect(result.openingMiddleWidth).toBeLessThan(600);
+    expect(result.openingSamples).toMatchObject([
+      { ...native, duration: 600, delay: 0 },
+      { ...native, duration: 600, delay: 0 },
+      { ...native, duration: 225, delay: 170 },
+    ]);
+    expect(result.closingSamples).toMatchObject([
+      { ...native, rate, duration: 200, delay: 0 },
+      { ...native, rate, duration: 200, delay: 240 },
+      { ...native, rate, duration: 600, delay: 0 },
+      { ...native, rate, duration: 600, delay: 0 },
+    ]);
+    for (const sample of [...result.openingSamples, ...result.closingSamples])
+      expect(sample.drift).toBeLessThan(2);
+    expect(result.bookKeyframe).toMatch(
+      /^translate\((-?[1-9][\d.]*px),\s*(-?[1-9][\d.]*px)\)$/,
+    );
+    expect(result.beforeScroll).toBeGreaterThan(0);
+    expect(result.exitScroll).toBe(result.beforeScroll);
+    expect(result.early.time).toBe(50);
+    expect(result.early.opacity).toBeGreaterThan(0.7);
+    expect(result.early.visibleWidth).toBeGreaterThan(0);
+    expect(result.early.opacity).toBeLessThan(1);
+    expect(result.early.pill).toBe(0);
+    expect(result.exitRemoved).toBe(true);
+    expect(result.middlePill).toBeGreaterThan(0);
+    expect(result.middlePill).toBeLessThan(1);
+    expect(result.pillSettled).toBe('1');
+    expect(result.inlineOpacity).toBe('');
+  });
+}
 
 for (const side of ['left', 'right'] as const) {
   test(`fixes vertical jump, title sync, horizontal scroll lock, collapsed capsule, and 2D bookmark glide (${side})`, async ({
@@ -572,7 +820,7 @@ for (const side of ['left', 'right'] as const) {
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     await expect(nav).toHaveCSS('width', '720px');
 
-    // Wait for all layout projections & staggered reveals to settle.
+    // Wait for the FLIPs and staggered reveals to settle.
     await expect
       .poll(async () =>
         nav.evaluate((root) =>

@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import {
   categorySites,
@@ -53,13 +54,7 @@ import { usePreferences } from '../lib/use-preferences';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
-import { LayoutGroup, motion } from 'motion/react';
-
-const ISLAND_EASE = [0.45, 0, 0.55, 1] as const;
-const ISLAND_LAYOUT_TRANSITION = {
-  duration: 0.6,
-  ease: ISLAND_EASE,
-} as const;
+import { useNavigationExpandMotion } from '../hooks/use-navigation-expand-motion';
 
 function FavoritePanel({
   category,
@@ -68,9 +63,6 @@ function FavoritePanel({
   inactive = false,
   sites,
   readOnly = false,
-  activeLayoutId,
-  expandDependency,
-  enableLayout = false,
 }: {
   category: string;
   order: string[];
@@ -78,9 +70,6 @@ function FavoritePanel({
   inactive?: boolean;
   sites: FavoriteWebsite[];
   readOnly?: boolean;
-  activeLayoutId?: string | undefined;
-  expandDependency?: boolean | undefined;
-  enableLayout?: boolean;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('y');
   const items = categorySites(category, order, sites);
@@ -108,20 +97,9 @@ function FavoritePanel({
       className="nav-scroll h-full min-h-0 overflow-x-hidden overflow-y-auto px-2 pt-0 pb-2"
       data-axis="y"
     >
-      <motion.div layoutScroll={enableLayout}>
-        {activeLayoutId ? (
-          <motion.div
-            layoutId={activeLayoutId}
-            layout="position"
-            layoutDependency={expandDependency}
-            transition={ISLAND_LAYOUT_TRANSITION}
-          >
-            {menu}
-          </motion.div>
-        ) : (
-          menu
-        )}
-      </motion.div>
+      <div>
+        <div data-navigation-site-content="">{menu}</div>
+      </div>
     </TabsContent>
   );
 }
@@ -144,8 +122,6 @@ function FavoritePanels({
   onNavigate,
   sites,
   readOnly = false,
-  enableLayout = false,
-  expandDependency,
 }: {
   category: string;
   categories: FavoriteCategory[];
@@ -153,8 +129,6 @@ function FavoritePanels({
   onNavigate: () => void;
   sites: FavoriteWebsite[];
   readOnly?: boolean;
-  enableLayout?: boolean;
-  expandDependency?: boolean | undefined;
 }) {
   const reduce = useReducedMotion();
   const [slide, setSlide] = useState({
@@ -246,13 +220,6 @@ function FavoritePanels({
           inactive={inactive}
           sites={sites}
           readOnly={readOnly}
-          enableLayout={enableLayout}
-          expandDependency={expandDependency}
-          activeLayoutId={
-            enableLayout && !inactive
-              ? `nav-active-sites-${slide.active}`
-              : undefined
-          }
         />
       </div>
     </div>
@@ -265,16 +232,12 @@ function CategoryBoard({
   sites,
   orders,
   onNavigate,
-  expanded,
-  reduceMotion,
 }: {
   selected: string;
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
   orders: Record<string, string[]>;
   onNavigate: () => void;
-  expanded: boolean;
-  reduceMotion: boolean;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('x', true);
   useLayoutEffect(() => {
@@ -292,11 +255,9 @@ function CategoryBoard({
       board.scrollTo({ left: Math.max(0, x - 12), behavior: 'auto' });
   }, [scroll]);
 
-  let nonSelectedOrder = 0;
   return (
-    <motion.div
+    <div
       ref={scroll}
-      layoutScroll={!reduceMotion}
       className="nav-scroll relative flex h-full gap-1.5 overflow-x-auto overflow-y-hidden px-3 py-2"
       data-axis="x"
       data-board-scroll=""
@@ -304,48 +265,34 @@ function CategoryBoard({
       aria-label="常用网站看板"
       tabIndex={0}
     >
-      {categories.map((category) => {
-        const isSelected = category.id === selected;
-        const revealIndex = isSelected ? -1 : nonSelectedOrder++;
-        return (
-          <BoardColumn
-            key={category.id}
-            id={category.id}
-            name={category.name}
-            selected={isSelected}
-            revealIndex={revealIndex}
-            expanded={expanded}
-            reduceMotion={reduceMotion}
-            sites={categorySites(category.id, orders[category.id] ?? [], sites)}
-            onNavigate={onNavigate}
-          />
-        );
-      })}
-    </motion.div>
+      {categories.map((category) => (
+        <BoardColumn
+          key={category.id}
+          id={category.id}
+          name={category.name}
+          selected={category.id === selected}
+          sites={categorySites(category.id, orders[category.id] ?? [], sites)}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </div>
   );
 }
 
 function BoardColumn({
   id,
   selected,
-  revealIndex,
-  expanded,
-  reduceMotion,
   name,
   sites,
   onNavigate,
 }: {
   id: string;
   selected: boolean;
-  revealIndex: number;
-  expanded: boolean;
-  reduceMotion: boolean;
   name: string;
   sites: FavoriteWebsite[];
   onNavigate: () => void;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('y');
-  const list = <WebsiteMenu sites={sites} onNavigate={onNavigate} />;
   return (
     <section
       className="flex w-40 shrink-0 flex-col"
@@ -357,65 +304,21 @@ function BoardColumn({
         className="type-label flex h-8 shrink-0 items-center px-2 text-muted-foreground"
         title={name}
       >
-        {reduceMotion ? (
-          <span
-            className="inline-block max-w-full truncate"
-            data-nav-title={id}
-          >
-            {name}
-          </span>
-        ) : (
-          <motion.span
-            layoutId={`nav-cat-title-${id}`}
-            layout="position"
-            layoutDependency={expanded}
-            transition={ISLAND_LAYOUT_TRANSITION}
-            className="inline-block max-w-full truncate"
-            data-nav-title={id}
-          >
-            {name}
-          </motion.span>
-        )}
+        <span className="inline-block max-w-full truncate" data-nav-title={id}>
+          {name}
+        </span>
       </h2>
-      {selected || reduceMotion ? (
-        <div
-          ref={scroll}
-          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-          data-axis="y"
-          data-board-sites={id}
-          data-board-selected={selected}
-        >
-          {selected && !reduceMotion ? (
-            <motion.div
-              layoutId={`nav-active-sites-${id}`}
-              layout="position"
-              layoutDependency={expanded}
-              transition={ISLAND_LAYOUT_TRANSITION}
-            >
-              {list}
-            </motion.div>
-          ) : (
-            list
-          )}
+      <div
+        ref={scroll}
+        className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        data-axis="y"
+        data-board-sites={id}
+        data-board-selected={selected}
+      >
+        <div data-navigation-site-content="">
+          <WebsiteMenu sites={sites} onNavigate={onNavigate} />
         </div>
-      ) : (
-        <motion.div
-          ref={scroll}
-          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-          data-axis="y"
-          data-board-sites={id}
-          data-board-selected={false}
-          initial={{ opacity: 0, y: 8, filter: 'blur(2px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{
-            duration: 0.225,
-            delay: Math.min(0.375, 0.17 + revealIndex * 0.035),
-            ease: ISLAND_EASE,
-          }}
-        >
-          {list}
-        </motion.div>
-      )}
+      </div>
     </section>
   );
 }
@@ -431,6 +334,7 @@ function ResourceNavigation({
   side = 'left',
   expanded = false,
   onToggleExpanded,
+  captureExpandMotion,
   busy,
   settingsPage,
   onSettingsPage,
@@ -448,6 +352,7 @@ function ResourceNavigation({
   side?: NavigationSide;
   expanded?: boolean;
   onToggleExpanded?: () => void;
+  captureExpandMotion?: RefObject<(() => void) | null>;
   busy: boolean;
   settingsPage: SettingsPage;
   onSettingsPage: (page: SettingsPage) => void;
@@ -493,8 +398,16 @@ function ResourceNavigation({
       });
   }, [split, previewMode, favoritesId, bookmarksId, percent]);
 
-  const reduce = useReducedMotion();
   const isBoard = expanded && !previewMode;
+  const home = useRef<HTMLDivElement>(null);
+  const favorites = useRef<HTMLDivElement>(null);
+  useNavigationExpandMotion(
+    home,
+    favorites,
+    captureExpandMotion,
+    isBoard,
+    side,
+  );
   const expandLabel = expanded ? '收起导航' : '展开导航';
   const ExpandIcon =
     (side === 'left') !== expanded ? ChevronRight : ChevronLeft;
@@ -550,8 +463,6 @@ function ResourceNavigation({
                   sites={catalog.sites}
                   orders={navigation.siteOrder}
                   onNavigate={onNavigate}
-                  expanded={isBoard}
-                  reduceMotion={reduce}
                 />
               </div>
             ) : (
@@ -564,9 +475,6 @@ function ResourceNavigation({
                   categories={categories}
                   value={selected}
                   onSelect={onViewing}
-                  titleLayout={!previewMode}
-                  reducedMotion={reduce}
-                  expandDependency={isBoard}
                   onReorder={
                     previewMode
                       ? undefined
@@ -590,8 +498,6 @@ function ResourceNavigation({
                   onNavigate={onNavigate}
                   sites={catalog.sites}
                   readOnly={previewMode}
-                  enableLayout={!previewMode && !reduce}
-                  expandDependency={isBoard}
                 />
               </div>
             )
@@ -613,6 +519,14 @@ function ResourceNavigation({
               )}
             </div>
           )}
+          {!previewMode && (
+            <div
+              ref={favorites}
+              className="navigation-motion-overlay"
+              aria-hidden="true"
+              inert
+            />
+          )}
         </ResizablePanel>
         <ResizableHandle
           aria-label="调整网站与书签区域高度"
@@ -627,9 +541,8 @@ function ResourceNavigation({
             previewMode && previewArea === 'sites' ? '' : undefined
           }
         >
-          <motion.section
+          <section
             ref={bookmarksRef}
-            layoutScroll={!previewMode && !reduce}
             className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
             data-axis="y"
             aria-label="书签文件夹"
@@ -651,9 +564,6 @@ function ResourceNavigation({
                     openFolders={openFolders}
                     onNavigate={onNavigate}
                     readOnly={previewMode}
-                    animateRootLayout={!previewMode}
-                    layoutDependency={isBoard}
-                    reduceMotion={reduce}
                     {...(onBookmarkFolder
                       ? { onFolderSelect: onBookmarkFolder }
                       : {})}
@@ -674,7 +584,7 @@ function ResourceNavigation({
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-          </motion.section>
+          </section>
         </ResizablePanel>
       </ResizablePanelGroup>
     </Tabs>
@@ -721,6 +631,7 @@ function ResourceNavigation({
         className="navigation-modes relative overflow-hidden"
       >
         <div
+          ref={home}
           className="navigation-home navigation-mode-layer"
           data-navigation-side={previewMode ? undefined : side}
           data-half-width={expanded}
@@ -728,13 +639,7 @@ function ResourceNavigation({
           aria-hidden={settings || undefined}
           inert={settings || busy}
         >
-          {previewMode ? (
-            navigationTabs
-          ) : (
-            <LayoutGroup id="resource-navigation-expand">
-              {navigationTabs}
-            </LayoutGroup>
-          )}
+          {navigationTabs}
         </div>
         {!previewMode && (
           <div
@@ -835,6 +740,7 @@ export function ResourceLayout({
   side,
   expanded,
   onToggleExpanded,
+  captureExpandMotion,
   children,
   footer,
   settings,
@@ -848,6 +754,7 @@ export function ResourceLayout({
   side: NavigationSide;
   expanded: boolean;
   onToggleExpanded: () => void;
+  captureExpandMotion: RefObject<(() => void) | null>;
   children: (viewing: string) => ReactNode;
   footer: ReactNode;
   settings: boolean;
@@ -898,6 +805,7 @@ export function ResourceLayout({
           side={side}
           expanded={expanded}
           onToggleExpanded={onToggleExpanded}
+          captureExpandMotion={captureExpandMotion}
           busy={busy}
           settingsPage={settingsPage}
           onSettingsPage={onSettingsPage}

@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { motion } from 'motion/react';
 import type { FavoriteCategory } from '@oripel/core/navigation';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
-
-const TITLE_TRANSITION = { duration: 0.6, ease: [0.45, 0, 0.55, 1] } as const;
 
 interface Drag {
   id: string;
@@ -39,17 +36,11 @@ export function CategoryTabs({
   value,
   onSelect,
   onReorder,
-  titleLayout = false,
-  reducedMotion = false,
-  expandDependency,
 }: {
   categories: FavoriteCategory[];
   value: string;
   onSelect: (id: string) => void;
   onReorder?: ((ids: string[]) => void) | undefined;
-  titleLayout?: boolean;
-  reducedMotion?: boolean;
-  expandDependency?: boolean | undefined;
 }) {
   const ref = useScrollEdges<HTMLDivElement>('x');
   const drag = useRef<Drag | null>(null);
@@ -287,7 +278,7 @@ export function CategoryTabs({
         }
       }}
     >
-      <motion.div layoutScroll={titleLayout && !reducedMotion}>
+      <div>
         <span
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-0 size-0"
@@ -337,26 +328,13 @@ export function CategoryTabs({
                 onSelect(id);
               }}
             >
-              {titleLayout && !reducedMotion ? (
-                <motion.span
-                  layoutId={`nav-cat-title-${id}`}
-                  layout="position"
-                  layoutDependency={expandDependency}
-                  transition={TITLE_TRANSITION}
-                  className="inline-block truncate"
-                  data-nav-title={id}
-                >
-                  {category.name}
-                </motion.span>
-              ) : (
-                <span className="inline-block truncate" data-nav-title={id}>
-                  {category.name}
-                </span>
-              )}
+              <span className="inline-block truncate" data-nav-title={id}>
+                {category.name}
+              </span>
             </CategoryTab>
           );
         })}
-      </motion.div>
+      </div>
     </TabsList>
   );
 }

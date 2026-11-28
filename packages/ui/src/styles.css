@@ -1189,6 +1189,18 @@
 .nav-scroll[data-before='false'][data-after='false'] {
   mask-image: none;
 }
+.navigation-motion-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.navigation-flying-title {
+  position: absolute;
+}
+[data-nav-flight-hidden] {
+  visibility: hidden;
+}
+
 /* Lock destination geometry while the outer sidebar animates its width. */
 .navigation-favorites-layer {
   position: absolute;
@@ -1209,7 +1221,8 @@
   .navigation-home[data-navigation-side] [data-narrow-layer] {
     width: var(--navigation-narrow-inner);
   }
-  .navigation-home[data-navigation-side] [data-board-layer] {
+  .navigation-home[data-navigation-side]
+    :is([data-board-layer], [data-board-exit]) {
     width: var(--navigation-wide-inner);
   }
   .navigation-home[data-navigation-side='right'] .navigation-favorites-layer {

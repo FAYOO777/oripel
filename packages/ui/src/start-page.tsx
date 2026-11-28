@@ -43,6 +43,7 @@ import { useWallpaper } from './hooks/use-wallpaper';
 import { useBackgroundTransition } from './hooks/use-background-transition';
 import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
+import { navigationWidthTransition } from './hooks/use-navigation-expand-motion';
 import { useDailyGreeting } from './lib/use-daily-greeting';
 import { useReducedMotion } from './lib/category-motion';
 import {
@@ -100,6 +101,7 @@ function StartPageContent({
     mirrorRightLayout,
   } = parseLayoutPreferences(preferences.layout);
   const [navigationExpanded, setNavigationExpanded] = useState(false);
+  const captureExpandMotion = useRef<(() => void) | null>(null);
   const mirrored = navigationSide === 'right' && mirrorRightLayout;
   const reduce = useReducedMotion();
   const previousLayout = useRef({ navigationWidth, searchWidth, aiSize });
@@ -131,9 +133,28 @@ function StartPageContent({
       navigationExpanded
     )
       root.setAttribute('data-layout-motion', '');
+    // Native CSS reversals otherwise shorten only the width transition. Reseed
+    // it at the rendered width so the new structural FLIPs also get 600ms.
+    const reversing =
+      !reduce &&
+      navigationExpanded !== (root.dataset.navigationExpanded === 'true') &&
+      navigationWidthTransition(root);
+    const savedTransition = root.style.transitionProperty;
+    if (reversing) {
+      const width =
+        getComputedStyle(root).getPropertyValue('--navigation-width');
+      root.style.transitionProperty =
+        '--navigation-preset-width, --search-width';
+      root.style.setProperty('--navigation-width', width);
+      getComputedStyle(root).getPropertyValue('--navigation-width');
+    }
     root.dataset.navigationWidth = navigationWidth;
     if (navigationExpanded) root.dataset.navigationExpanded = 'true';
     else delete root.dataset.navigationExpanded;
+    if (reversing) {
+      root.style.transitionProperty = savedTransition;
+      root.style.removeProperty('--navigation-width');
+    }
     root.dataset.searchWidth = searchWidth;
     root.dataset.aiSize = aiSize;
     root.dataset.navigationSide = navigationSide;
@@ -384,7 +405,11 @@ function StartPageContent({
             direction: input.selectionDirection,
           };
       }
-      if (next !== 'home') setNavigationExpanded(false);
+      if (next !== 'home') {
+        if (document.documentElement.dataset.navigationExpanded === 'true')
+          captureExpandMotion.current?.();
+        setNavigationExpanded(false);
+      }
       modeRef.current = next;
       setBusy(true);
       setMode(next);
@@ -464,7 +489,11 @@ function StartPageContent({
         navigationRef={bindNavigation}
         side={navigationSide}
         expanded={navigationExpanded}
-        onToggleExpanded={() => setNavigationExpanded((expanded) => !expanded)}
+        captureExpandMotion={captureExpandMotion}
+        onToggleExpanded={() => {
+          captureExpandMotion.current?.();
+          setNavigationExpanded((expanded) => !expanded);
+        }}
         settings={settings}
         aiActive={mode === 'ai'}
         busy={busy}

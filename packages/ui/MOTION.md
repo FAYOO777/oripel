@@ -45,7 +45,9 @@
 
 仅当 `navigationSide === 'right'` 且用户主动切换 `mirrorRightLayout` 时，宽屏（`>= 1280px`）设置页编辑列与可见共享预览的内容、以及底部三枚模式按钮执行原生 WAAPI `translateX(dx) → translateX(0)` FLIP（复用 `--motion-content` 450ms 与 `--motion-ease`），切换前读取实时视觉坐标，反向时从在途位置续接，预览内容起点包含列内边距变化。底部模式激活胶囊同步滑动至目标按钮；首次加载恢复偏好、视口 Resize 与 `prefers-reduced-motion` 不播放 FLIP。
 
-桌面首页半屏导航复用根级 `--navigation-width` 的 600ms 宽度过渡，Sidebar 占位与实体共用当前长度。真实导航岛外包独立 `LayoutGroup`（不与管理页及首页预览共享），将 `CategoryTabs` 置于上半 `ResizablePanel` 内并与看板列头统一 32px（`h-8`）高度与顶部间距，使首列首条网站与中间分割线保持零纵向跳动。展开／收起时，收起态标签文字与展开态各 `<section>` 自带列头 `<h2>` 文字通过 `layoutId` 与 `layout="position"`（600ms 结构曲线，横向容器标记 `layoutScroll`）仅插值位移，不拉伸变形、不脱离所属 `<section>`。当前分组网站列表通过 `layoutId` 与 `layout="position"` 连续呈现，其余分组列表从 170ms 起按 35ms 错峰进入，复用 225ms `--motion-content-half` 的透明度、8px 纵移与 2px 模糊（总时长不超过 600ms 岛体过渡）；书签滚动区标记 `layoutScroll`，顶层书签 `motion.li` 仅绑定展开态依赖执行 600ms `layout="position"` 二维并列滑位（不干扰文件夹折叠展开）。预览及设置／Pel 目标独立读取保存宽度 `--navigation-preset-width`，减弱动效无延迟直接到达目标布局。
+桌面首页半屏导航复用根级 `--navigation-width` 的 600ms 过渡，Sidebar 占位与实体共用当前长度。收起态 `CategoryTabs` 保留在上半 `ResizablePanel` 内，与各 160px 看板列的 `<h2>` 共用 32px 高度与顶部间距，切换前后首条网站与分割线纵向位置一致。每次切换先读取可见标题、当前分组网站及顶层书签的实时屏幕坐标，再用原生 WAAPI 播放 600ms 二维 FLIP。各组列头仍归属自己的列并随看板一起横滚。收起时跨出窄栏滚动裁剪区的标题用临时副本穿过裁剪区，归位后交回真实标签。
+
+宽度过渡与内容使用同一个 `DocumentTimeline` 和起始时刻，快速反切时从当前宽度重启完整的 600ms 结构过渡。非激活网站从 170ms 起按 35ms 错峰入场，延迟上限为 375ms，位移 8px、模糊 2px，历时 225ms。收起时保留不可交互的看板快照并还原横滚与各列纵滚偏移，其他分组网站在 200ms 内淡出、下移 8px 并模糊至 2px，完成后移除快照。窄栏选中胶囊仅在收起时延迟 240ms、用 200ms 淡入。反向切换读取当前视觉位置和透明度后取消旧动画。预览及设置／Pel 目标仍使用已保存的 `--navigation-preset-width`，减弱动效直接应用目标布局并清理快照。
 
 搜索宽度使用同样注册的 `--search-width` 和同一时长／曲线，真实首页与实时预览共用插值后的最大宽度；窄空间继续由现有响应式规则约束。仅搜索布局变化，已展开设置岛的视口边界不参与，不新增预览专用计算或重挂载。两条属性可独立中断和重新定向，切换一个预设不重启另一条在途过渡。
 
