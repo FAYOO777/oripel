@@ -29,7 +29,10 @@ import {
 } from '@oripel/core/search';
 import type { SuggestionTransport } from '@oripel/core/online-suggestions';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferencesSelector,
+  equalPreferenceValues,
+} from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
@@ -71,8 +74,13 @@ export function SearchBox({
   openSearchTab?: (url: string) => Promise<void>;
 }) {
   const bookmarks = useBookmarks();
-  const [preferences] = usePreferences();
-  const { sites } = favoriteCatalog(preferences.navigation);
+  const { sites, searchOpenMode } = usePreferencesSelector(
+    ({ navigation, searchOpenMode }) => ({
+      sites: favoriteCatalog(navigation).sites,
+      searchOpenMode,
+    }),
+    equalPreferenceValues,
+  );
   const [query, setQuery] = useState('');
   const [openError, setOpenError] = useState('');
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
@@ -290,7 +298,7 @@ export function SearchBox({
     }
     void openSearchDestination(
       url,
-      preferences.searchOpenMode ?? 'current',
+      searchOpenMode ?? 'current',
       openSearchTab,
     ).catch(() => setOpenError('无法打开搜索结果，请重试或使用链接菜单打开。'));
   }
@@ -628,7 +636,7 @@ export function SearchBox({
                               if (
                                 event.button !== 0 ||
                                 hasSearchModifier(event) ||
-                                preferences.searchOpenMode !== 'new-tab'
+                                searchOpenMode !== 'new-tab'
                               )
                                 return;
                               event.preventDefault();

@@ -7,6 +7,7 @@ import {
   recordFlipPositions,
 } from '../lib/motion';
 import {
+  memo,
   useEffect,
   useId,
   useLayoutEffect,
@@ -35,7 +36,7 @@ import {
   CategoryTab,
   WebsiteMenu,
 } from './navigation-presentation';
-import { BookmarkTreeItems } from './bookmark-folder';
+import { PreferenceBookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
 import { bookmarkRoots } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
@@ -63,6 +64,10 @@ import {
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { useDailyGreeting } from '../lib/use-daily-greeting';
+import {
+  equalPreferenceValues,
+  usePreferencesSelector,
+} from '../lib/use-preferences';
 import { useNavigationViewing } from '../lib/navigation-viewing-context';
 
 // A desktop presentation viewport, scaled as one surface. Never mount StartPage,
@@ -75,14 +80,26 @@ const noop = () => {};
 // real home page), so the preview island cannot change position either.
 const ZERO_WIDTH_SPACE = '​';
 
-export function HomePreview({
+function HomePreviewView({
   preferences,
+  visible,
   category: categoryProp,
   wallpaperUrl,
   backgroundScene,
   previewMode = 'home',
 }: {
-  preferences: Preferences;
+  preferences: Pick<
+    Preferences,
+    | 'layout'
+    | 'greetingSettings'
+    | 'background'
+    | 'backgroundSettings'
+    | 'themePalette'
+    | 'themeMode'
+    | 'identity'
+    | 'engine'
+  >;
+  visible: boolean;
   category?: string;
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
@@ -140,8 +157,16 @@ export function HomePreview({
   const categoriesRef = useScrollEdges<HTMLDivElement>('x');
   const sitesRef = useScrollEdges<HTMLDivElement>('y');
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
-  const navigation = preferences.navigation;
-  const catalog = favoriteCatalog(navigation);
+  const navigation = usePreferencesSelector(
+    ({ navigation }) => ({
+      catalog: favoriteCatalog(navigation),
+      categoryOrder: navigation.categoryOrder,
+      siteOrder: navigation.siteOrder,
+      favoritesPercent: navigation.favoritesPercent,
+    }),
+    equalPreferenceValues,
+  );
+  const { catalog } = navigation;
   const categories = visibleCategories(
     navigation.categoryOrder,
     catalog.categories,
@@ -156,7 +181,6 @@ export function HomePreview({
     catalog.sites,
   );
   const percent = navigation.favoritesPercent ?? 60;
-  const openFolders = new Set(navigation.openFolderIds);
 
   useLayoutEffect(() => {
     const list = categoriesRef.current;
@@ -329,10 +353,10 @@ export function HomePreview({
                           <SidebarGroupContent>
                             <BookmarkStatus readOnly />
                             <SidebarMenu>
-                              <BookmarkTreeItems
+                              <PreferenceBookmarkTreeItems
                                 nodes={bookmarkRoots(bookmarks.nodes)}
                                 scope={bookmarks.scope}
-                                openFolders={openFolders}
+                                visible={visible}
                                 onToggle={noop}
                                 onNavigate={noop}
                                 readOnly
@@ -500,3 +524,5 @@ export function HomePreview({
     </aside>
   );
 }
+
+export const HomePreview = memo(HomePreviewView);

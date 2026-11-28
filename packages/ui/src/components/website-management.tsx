@@ -57,7 +57,10 @@ import {
 } from '@oripel/core/brand-match';
 import { formatResultUrl } from '@oripel/core/search';
 import {
-  usePreferences,
+  usePreferencesSelector,
+  equalPreferenceValues,
+  updatePreferences as update,
+  readPreferences,
   usePreferencePersistence,
 } from '../lib/use-preferences';
 import { useReducedMotion } from '../lib/category-motion';
@@ -112,15 +115,20 @@ export function WebsiteManagement({
   tab: string;
   onTabChange: (tab: string) => void;
 }) {
-  const [preferences, update] = usePreferences();
+  const { catalog, categoryOrder, siteOrder } = usePreferencesSelector(
+    ({ navigation }) => ({
+      catalog: favoriteCatalog(navigation),
+      categoryOrder: navigation.categoryOrder,
+      siteOrder: navigation.siteOrder,
+    }),
+    equalPreferenceValues,
+  );
   const [saveStatus] = usePreferencePersistence();
-  const nav = preferences.navigation;
-  const catalog = favoriteCatalog(nav);
-  const categories = orderedCategories(nav.categoryOrder, catalog.categories);
+  const categories = orderedCategories(categoryOrder, catalog.categories);
   const category = categories.some((c) => c.id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
-  const sites = categorySites(category, nav.siteOrder[category], catalog.sites);
+  const sites = categorySites(category, siteOrder[category], catalog.sites);
   const reduceMotion = useReducedMotion();
   const siteListRef = useRef<HTMLDivElement>(null);
   const siteListAnimation = useRef<{ id: string; value: Animation } | null>(
@@ -188,7 +196,7 @@ export function WebsiteManagement({
       ? sites
       : categorySites(
           displayedCategory,
-          nav.siteOrder[displayedCategory],
+          siteOrder[displayedCategory],
           catalog.sites,
         );
   const [selectionScope, setSelectionScope] = useState({
@@ -255,9 +263,10 @@ export function WebsiteManagement({
     setNotice('');
     setIconMatchNotice('');
     setMatchingIcons(true);
+    const navigation = readPreferences().navigation;
     try {
       const brandIndex = await loadBrandIndex();
-      const matchPlan = planWebsiteIconMatches(nav, brandIndex, {
+      const matchPlan = planWebsiteIconMatches(navigation, brandIndex, {
         categoryId: category,
         onlyUnset: true,
       });

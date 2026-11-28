@@ -44,13 +44,17 @@ import {
 } from './sidebar';
 import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
-import { BookmarkTreeItems } from './bookmark-folder';
+import { PreferenceBookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
 import { bookmarkRoots } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import type { NavigationSide } from '@oripel/core/preferences';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  equalPreferenceValues,
+  updatePreferences,
+  usePreferencesSelector,
+} from '../lib/use-preferences';
 import { NavigationViewingProvider } from '../lib/navigation-viewing';
 import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import { motionBlur, motionTiming } from '../lib/motion';
@@ -344,6 +348,7 @@ function ResourceNavigation({
   onViewing,
   onManageSites,
   previewMode = false,
+  previewVisible = true,
   previewArea,
   onBookmarkFolder,
 }: {
@@ -362,34 +367,38 @@ function ResourceNavigation({
   onViewing: (value: string) => void;
   onManageSites: () => void;
   previewMode?: boolean;
+  previewVisible?: boolean;
   previewArea?: ManagementArea;
   onBookmarkFolder?: (id: string) => void;
 }) {
   const { setOpenMobile } = useSidebar();
-  const [preferences, updatePreferences] = usePreferences();
-  const navigation = preferences.navigation;
-  const catalog = favoriteCatalog(navigation);
+  const { catalog, categoryOrder, siteOrder, favoritesPercent, identity } =
+    usePreferencesSelector(
+      ({ navigation, identity }) => ({
+        catalog: favoriteCatalog(navigation),
+        categoryOrder: navigation.categoryOrder,
+        siteOrder: navigation.siteOrder,
+        favoritesPercent: navigation.favoritesPercent,
+        identity,
+      }),
+      equalPreferenceValues,
+    );
   // Management shows empty categories too; the real home keeps its existing filter.
   const categories = previewMode
-    ? orderedCategories(navigation.categoryOrder, catalog.categories)
-    : visibleCategories(
-        navigation.categoryOrder,
-        catalog.categories,
-        catalog.sites,
-      );
+    ? orderedCategories(categoryOrder, catalog.categories)
+    : visibleCategories(categoryOrder, catalog.categories, catalog.sites);
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
   const bookmarks = useBookmarks();
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
-  const openFolders = new Set(navigation.openFolderIds);
   const onNavigate = () => {
     if (!previewMode) setOpenMobile(false);
   };
   const instanceId = useId();
   const favoritesId = previewMode ? `${instanceId}-favorites` : 'favorites';
   const bookmarksId = previewMode ? `${instanceId}-bookmarks` : 'bookmarks';
-  const percent = navigation.favoritesPercent ?? 60;
+  const percent = favoritesPercent ?? 60;
   const split = useGroupRef();
   useLayoutEffect(() => {
     // defaultLayout only seeds the first layout; a mounted preview follows later saved splits.
@@ -465,7 +474,7 @@ function ResourceNavigation({
                   selected={selected}
                   categories={categories}
                   sites={catalog.sites}
-                  orders={navigation.siteOrder}
+                  orders={siteOrder}
                   onNavigate={onNavigate}
                 />
               </div>
@@ -498,7 +507,7 @@ function ResourceNavigation({
                 <FavoritePanels
                   category={selected}
                   categories={categories}
-                  orders={navigation.siteOrder}
+                  orders={siteOrder}
                   onNavigate={onNavigate}
                   sites={catalog.sites}
                   readOnly={previewMode}
@@ -562,10 +571,10 @@ function ResourceNavigation({
                     previewMode ? undefined : 'navigation-bookmark-grid'
                   }
                 >
-                  <BookmarkTreeItems
+                  <PreferenceBookmarkTreeItems
                     nodes={bookmarkRoots(bookmarks.nodes)}
                     scope={bookmarks.scope}
-                    openFolders={openFolders}
+                    visible={previewMode ? previewVisible : !settings}
                     onNavigate={onNavigate}
                     readOnly={previewMode}
                     {...(onBookmarkFolder
@@ -598,9 +607,9 @@ function ResourceNavigation({
     <>
       <SidebarHeader className="flex-row items-center justify-between px-5 pt-4 pb-3">
         <BrandWordmark
-          text={preferences.identity?.wordmark}
-          color={preferences.identity?.wordmarkColor}
-          font={preferences.identity?.wordmarkFont}
+          text={identity?.wordmark}
+          color={identity?.wordmarkColor}
+          font={identity?.wordmarkFont}
         />
         {!previewMode && !settings && !aiActive && onToggleExpanded && (
           <Tooltip>
@@ -679,12 +688,14 @@ export function NavigationIslandPreview({
   onCategory,
   onBookmarkFolder,
   activeArea,
+  visible = true,
   mirrored = false,
 }: {
   category: string;
   onCategory: (id: string) => void;
   onBookmarkFolder?: (id: string) => void;
   activeArea: ManagementArea;
+  visible?: boolean;
   mirrored?: boolean;
 }) {
   const navigationRef = useRef<HTMLDivElement>(null);
@@ -707,6 +718,7 @@ export function NavigationIslandPreview({
       >
         <ResourceNavigation
           previewMode
+          previewVisible={visible}
           previewArea={activeArea}
           {...(onBookmarkFolder ? { onBookmarkFolder } : {})}
           navigationRef={navigationRef}
@@ -769,14 +781,16 @@ export function ResourceLayout({
   onManageSites: () => void;
 }) {
   // Survive the mobile Sheet portal closing while switching page modes.
-  const [preferences] = usePreferences();
-  const catalog = favoriteCatalog(preferences.navigation);
-  const initialViewing =
-    visibleCategories(
-      preferences.navigation.categoryOrder,
-      catalog.categories,
-      catalog.sites,
-    )[0]?.id ?? '';
+  const initialViewing = usePreferencesSelector(({ navigation }) => {
+    const catalog = favoriteCatalog(navigation);
+    return (
+      visibleCategories(
+        navigation.categoryOrder,
+        catalog.categories,
+        catalog.sites,
+      )[0]?.id ?? ''
+    );
+  });
   return (
     <NavigationViewingProvider initial={initialViewing}>
       <SidebarProvider

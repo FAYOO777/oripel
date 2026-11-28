@@ -10,7 +10,11 @@ import { Reorder, useDragControls } from 'motion/react';
 import { parseEngineOrder } from '@oripel/core/preferences';
 import { SEARCH_ENGINES, type SearchEngineId } from '@oripel/core/search';
 import { useReducedMotion } from '../lib/category-motion';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferencesSelector,
+  equalPreferenceValues,
+  updatePreferences as update,
+} from '../lib/use-preferences';
 import { cn } from '../lib/utils';
 import { Button } from './button';
 import { Label } from './label';
@@ -27,7 +31,22 @@ import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 export function SearchSettings() {
-  const [preferences, update] = usePreferences();
+  const preferences = usePreferencesSelector(
+    ({
+      engine,
+      engineOrder,
+      enabledEngineIds,
+      searchOpenMode,
+      onlineSuggestions,
+    }) => ({
+      engine,
+      engineOrder,
+      enabledEngineIds,
+      searchOpenMode,
+      onlineSuggestions,
+    }),
+    equalPreferenceValues,
+  );
   const [moreOpen, setMoreOpen] = useState(false);
   const order = parseEngineOrder(
     preferences.engineOrder,

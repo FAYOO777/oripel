@@ -17,7 +17,10 @@ import {
   AI_HISTORY_EXECUTION_LOCK,
   type useAiHistory,
 } from '../lib/use-ai-history';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferencesSelector,
+  updatePreferences,
+} from '../lib/use-preferences';
 import { Button } from './button';
 import {
   Collapsible,
@@ -73,7 +76,9 @@ export function AiSettings({
   configuration: AiConfiguration;
   visible: boolean;
 }) {
-  const [preferences, updatePreferences] = usePreferences();
+  const aiShareCatalog = usePreferencesSelector(
+    (prefs) => prefs.aiShareCatalog,
+  );
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearFeedback, setClearFeedback] = useState<Feedback | null>(null);
@@ -593,7 +598,7 @@ export function AiSettings({
             <Switch
               id="ai-share-catalog"
               aria-describedby="ai-share-catalog-description"
-              checked={Boolean(preferences.aiShareCatalog)}
+              checked={Boolean(aiShareCatalog)}
               onCheckedChange={(aiShareCatalog) =>
                 updatePreferences({ aiShareCatalog })
               }

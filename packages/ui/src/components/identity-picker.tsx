@@ -23,7 +23,11 @@ import {
 } from '@oripel/core/favicon';
 import { beginDataWrite } from '@oripel/core/data-activity';
 import { wallpaperError } from '@oripel/core/wallpapers';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferencesSelector,
+  equalPreferenceValues,
+  updatePreferences as update,
+} from '../lib/use-preferences';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { DEFAULT_FAVICON_URL } from '../hooks/use-tab-identity';
 import { DraftField } from './draft-field';
@@ -36,8 +40,15 @@ function wordmarkHexDisplay(color: string) {
 }
 
 export function IdentityPicker() {
-  const [preferences, update] = usePreferences();
-  const value = parseIdentitySettings(preferences.identity);
+  const { identity, themeMode, themePalette } = usePreferencesSelector(
+    ({ identity, themeMode, themePalette }) => ({
+      identity,
+      themeMode,
+      themePalette,
+    }),
+    equalPreferenceValues,
+  );
+  const value = parseIdentitySettings(identity);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
@@ -51,10 +62,9 @@ export function IdentityPicker() {
     return () => media.removeEventListener('change', onChange);
   }, []);
   const resolvedDark =
-    preferences.themeMode === 'dark' ||
-    (preferences.themeMode === 'system' && systemDark);
+    themeMode === 'dark' || (themeMode === 'system' && systemDark);
   const wordmarkPresets = wordmarkColorPresets(
-    preferences.themePalette ?? 'default',
+    themePalette ?? 'default',
     resolvedDark,
   );
   const [error, setError] = useState('');

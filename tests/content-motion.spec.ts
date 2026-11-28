@@ -455,3 +455,78 @@ for (const viewport of [
     });
   });
 }
+
+test('idle settings bodies are isolated and retain a scrolled birthday draft through a handoff', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await (await primaryTrigger(page, '欢迎语')).click();
+  await settle(page, 'greeting');
+  const greeting = page.locator('[data-settings-page=greeting]');
+  const scroll = greeting.getByRole('region', { name: '欢迎语设置内容' });
+  const month = greeting.getByRole('combobox', { name: '生日月份' });
+  await month.click();
+  await page.getByRole('option', { name: '2 月', exact: true }).click();
+  await expect(month).toHaveText('2 月');
+  const top = await scroll.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+    return node.scrollTop;
+  });
+  expect(top).toBeGreaterThan(0);
+  const divider = page.locator('.settings-header-divider');
+  const dividerY = (await divider.boundingBox())!.y;
+  const inactive = pageRoot(page).locator(
+    ':scope > .settings-page[data-active=false] > .settings-page-body',
+  );
+  expect(await inactive.count()).toBeGreaterThan(0);
+  expect(
+    await inactive.evaluateAll((nodes) =>
+      nodes.every(
+        (node) => getComputedStyle(node).contentVisibility === 'hidden',
+      ),
+    ),
+  ).toBe(true);
+
+  const isolation = await pageRoot(page).evaluateHandle((root) => {
+    const phases: Record<string, boolean> = {};
+    const observer = new MutationObserver(() => {
+      const phase = root.getAttribute('data-content-phase')!;
+      if (phase === 'idle') return;
+      phases[phase] = [
+        ...root.querySelectorAll(
+          ':scope > .settings-page > .settings-page-body',
+        ),
+      ].every((node) => getComputedStyle(node).contentVisibility === 'visible');
+    });
+    observer.observe(root, { attributeFilter: ['data-content-phase'] });
+    return {
+      collect: () => {
+        observer.disconnect();
+        return phases;
+      },
+    };
+  });
+  await (await primaryTrigger(page, '网站与分类')).click();
+  await settle(page, 'sites');
+  expect(await isolation.evaluate((value) => value.collect())).toEqual({
+    exiting: true,
+    entering: true,
+  });
+  expect((await divider.boundingBox())!.y).toBe(dividerY);
+  const add = page.getByRole('button', { name: '新增分类', exact: true });
+  await add.click();
+  await expect(page.getByRole('dialog', { name: '新增分类' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(add).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await (await primaryTrigger(page, '欢迎语')).click();
+  await settle(page, 'greeting');
+  await expect(page.locator('#settings-title-greeting')).toBeFocused();
+  expect(await scroll.evaluate((node) => node.scrollTop)).toBe(top);
+  await expect(month).toHaveText('2 月');
+  await expect(greeting.getByRole('combobox', { name: '生日日期' })).toHaveText(
+    '日期',
+  );
+  expect((await divider.boundingBox())!.y).toBe(dividerY);
+});

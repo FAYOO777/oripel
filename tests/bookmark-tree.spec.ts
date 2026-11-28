@@ -426,3 +426,36 @@ test('nested bookmarks use existing search matching and stable link identities',
   });
   expect(getSearchSuggestions('前端资料', data)).toEqual([]);
 });
+
+test('bookmark disclosure persists immediately and refreshes the retained preview on return', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ schemaVersion: 2, navigation: { openFolderIds: [] } }),
+    );
+  }, PREFERENCES_KEY);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const preview = page.getByTestId('home-preview');
+  const previewFolder = preview.locator('[data-bookmark-content=workspace]');
+  await expect(previewFolder).toHaveAttribute('data-open', 'false');
+  const retained = await preview.elementHandle();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  const liveFolder = region(page).locator('[data-folder=workspace] > button');
+  const savedIds = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).navigation.openFolderIds,
+      PREFERENCES_KEY,
+    );
+  await liveFolder.click();
+  expect(await savedIds()).toContain('workspace');
+  await expect(previewFolder).toHaveAttribute('data-open', 'false');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(previewFolder).toHaveAttribute('data-open', 'true');
+  expect(
+    await preview.evaluate((node, original) => node === original, retained),
+  ).toBe(true);
+});

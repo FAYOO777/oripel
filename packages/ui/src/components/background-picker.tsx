@@ -17,7 +17,10 @@ import {
   type BackgroundUpdate,
 } from '@oripel/core/background';
 import { THEME_ENVIRONMENT, themeCanvasColor } from '@oripel/core/theme';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  usePreferencesSelector,
+  equalPreferenceValues,
+} from '../lib/use-preferences';
 import { db, liveQuery, type Wallpaper } from '@oripel/core/storage';
 import {
   deleteWallpaper,
@@ -106,7 +109,10 @@ export function BackgroundPicker({
       unsubscribe();
     };
   }, [active, retry]);
-  const [preferences] = usePreferences();
+  const { themePalette, themeMode } = usePreferencesSelector(
+    ({ themePalette, themeMode }) => ({ themePalette, themeMode }),
+    equalPreferenceValues,
+  );
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia(THEME_ENVIRONMENT.systemQuery).matches
@@ -119,13 +125,9 @@ export function BackgroundPicker({
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   }, []);
-  const palette = preferences.themePalette ?? 'default';
+  const palette = themePalette ?? 'default';
   const resolvedTheme: 'light' | 'dark' =
-    preferences.themeMode === 'system'
-      ? systemDark
-        ? 'dark'
-        : 'light'
-      : preferences.themeMode;
+    themeMode === 'system' ? (systemDark ? 'dark' : 'light') : themeMode;
   const followColor = themeCanvasColor(palette, resolvedTheme);
   const effectiveColor = resolvedSolidColor(background, palette, resolvedTheme);
   const patternLabelId = useId();

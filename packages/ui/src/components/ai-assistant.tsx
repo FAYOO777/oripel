@@ -60,6 +60,7 @@ import {
 import { loadBrandIndex } from '../lib/website-logos';
 import { motionTiming } from '../lib/motion';
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -102,7 +103,9 @@ import {
   executeAiPlan,
   executeAiMulti,
   usePreferencePersistence,
-  usePreferences,
+  equalPreferenceValues,
+  readPreferences,
+  usePreferencesSelector,
 } from '../lib/use-preferences';
 import { Button } from './button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
@@ -410,7 +413,7 @@ function formatCardTitle(item: Turn): string {
   return cleaned;
 }
 
-export function AiAssistant({
+function AiAssistantView({
   service,
   history: h,
   active,
@@ -643,13 +646,50 @@ export function AiAssistant({
   const handledPlans = useRef(new WeakSet<AiPlan>());
   const handledSettingsPlans = useRef(new WeakSet<AiSettingsPlan>());
   const shownCatalogTruncation = useRef('');
-  const [preferences] = usePreferences();
+  const aiShareCatalog = usePreferencesSelector(
+    (prefs) => prefs.aiShareCatalog,
+  );
+  // Only live cards need to reflect plan staleness in the rendered UI.
+  // Requests read current preferences, and the writers revalidate under lock.
+  const hasPendingNavigation =
+    active &&
+    turns.some(
+      (item) =>
+        item.state === 'pending' &&
+        ((item.draftVersion && item.result?.kind === 'multi') ||
+          (item.result?.plan && !item.result.plan.bookmark)),
+    );
+  const navigation = usePreferencesSelector(
+    (prefs) => (hasPendingNavigation ? prefs.navigation : undefined),
+    (previous, next) =>
+      next === undefined || equalPreferenceValues(previous, next),
+  );
+  const hasPendingSettings =
+    active &&
+    turns.some((item) => item.state === 'pending' && item.result?.settingsPlan);
+  const settingsVersion = usePreferencesSelector(
+    (prefs) => (hasPendingSettings ? aiSettingsVersion(prefs) : undefined),
+    (previous, next) => next === undefined || previous === next,
+  );
+  const hasSitePreview =
+    active && turns.some((item) => item.result?.sitePreview);
+  const siteCategories = usePreferencesSelector(
+    (prefs) =>
+      hasSitePreview
+        ? orderedCategories(
+            prefs.navigation.categoryOrder,
+            favoriteCatalog(prefs.navigation).categories,
+          )
+        : undefined,
+    (previous, next) =>
+      next === undefined || equalPreferenceValues(previous, next),
+  );
   const [saveStatus] = usePreferencePersistence();
   const bookmarks = useBookmarks();
-  const current = useRef({ preferences, bookmarks });
+  const currentBookmarks = useRef(bookmarks);
   useLayoutEffect(() => {
-    current.current = { preferences, bookmarks };
-  }, [preferences, bookmarks]);
+    currentBookmarks.current = bookmarks;
+  }, [bookmarks]);
   // Keep event guards synchronous: two events can precede React's next render.
   const updateTurns = useCallback((update: (value: Turn[]) => Turn[]) => {
     turnsRef.current = update(turnsRef.current);
@@ -688,12 +728,13 @@ export function AiAssistant({
     return job.current === value;
   }
   function contextData(): AiContextData {
-    const latest = current.current;
+    const preferences = readPreferences();
+    const latest = currentBookmarks.current;
     return {
-      navigation: latest.preferences.navigation,
-      bookmarks: latest.bookmarks.nodes,
-      ready: latest.bookmarks.status === 'ready',
-      preferences: latest.preferences,
+      navigation: preferences.navigation,
+      bookmarks: latest.nodes,
+      ready: latest.status === 'ready',
+      preferences,
     };
   }
   function currentDraft(item: Turn) {
@@ -710,7 +751,7 @@ export function AiAssistant({
       const result = compileDraft(draft, contextData(), planning.current.urls, {
         brandIndex: brandIndexRef.current,
       });
-      if (result.plan?.bookmark && !current.current.bookmarks.canWrite)
+      if (result.plan?.bookmark && !currentBookmarks.current.canWrite)
         throw Error('请先在书签页面授权原生书签，再继续生成最终计划。');
       result.title = `最终计划 v${version} · ${result.title}`;
       return {
@@ -863,7 +904,7 @@ export function AiAssistant({
       );
       return;
     }
-    const sp = previewAiSettingsPlan(nextPatch, current.current.preferences);
+    const sp = previewAiSettingsPlan(nextPatch, readPreferences());
     updateTurns((items) =>
       items.map((entry) =>
         entry.id === turnId && entry.result
@@ -983,16 +1024,17 @@ export function AiAssistant({
       if (!brandIndexRef.current.length)
         brandIndexRef.current = await loadBrandIndex().catch(() => []);
       if (!isJob(running)) return;
-      const shareCatalog = Boolean(current.current.preferences.aiShareCatalog);
+      const preferences = readPreferences();
+      const shareCatalog = Boolean(preferences.aiShareCatalog);
       const catalogContext = shareCatalog
-        ? buildCatalogContext(contextData().navigation)
+        ? buildCatalogContext(preferences.navigation)
         : null;
       const response = await service.discuss(
         instruction,
         running.controller.signal,
         planning.current.context(),
         catalogContext?.json,
-        buildSettingsContext(current.current.preferences),
+        buildSettingsContext(preferences),
       );
       if (!isJob(running)) return;
       setAuthenticationError('');
@@ -1098,21 +1140,23 @@ export function AiAssistant({
       if (job.current === running) changeJob(null);
     }
   }
-  function staleSettings(plan: AiSettingsPlan, latest = { preferences }) {
-    return plan.baseSettings !== aiSettingsVersion(latest.preferences);
+  function staleSettings(plan: AiSettingsPlan) {
+    return (
+      settingsVersion !== undefined && plan.baseSettings !== settingsVersion
+    );
   }
-  function stale(plan: AiPlan, latest = { preferences, bookmarks }) {
+  function stale(plan: AiPlan, latestBookmarks = bookmarks) {
     if (!plan.bookmark)
       return (
-        plan.baseNavigation !==
-        aiNavigationVersion(latest.preferences.navigation)
+        navigation !== undefined &&
+        plan.baseNavigation !== aiNavigationVersion(navigation)
       );
-    if (latest.bookmarks.status !== 'ready' || !latest.bookmarks.canWrite)
+    if (latestBookmarks.status !== 'ready' || !latestBookmarks.canWrite)
       return true;
     try {
       return (
         plan.bookmark.baseline !==
-        bookmarkPlanVersion(latest.bookmarks.nodes, plan.bookmark.command)
+        bookmarkPlanVersion(latestBookmarks.nodes, plan.bookmark.command)
       );
     } catch {
       return true;
@@ -1159,10 +1203,10 @@ export function AiAssistant({
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.result?.plan;
     const settingsPlan = item?.result?.settingsPlan;
-    const prevThemeMode = current.current.preferences.themeMode;
+    const preferences = readPreferences();
+    const prevThemeMode = preferences.themeMode;
     const nextThemeMode = settingsPlan?.patch.themeMode;
-    const prevThemePalette =
-      current.current.preferences.themePalette ?? 'default';
+    const prevThemePalette = preferences.themePalette ?? 'default';
     const nextThemePalette = settingsPlan?.patch.themePalette;
     const shouldRevealTheme = Boolean(
       revealTheme &&
@@ -1179,8 +1223,8 @@ export function AiAssistant({
       (settingsPlan && handledSettingsPlans.current.has(settingsPlan)) ||
       !configured ||
       !active ||
-      (plan && stale(plan, current.current)) ||
-      (settingsPlan && staleSettings(settingsPlan, current.current)) ||
+      (plan && stale(plan, currentBookmarks.current)) ||
+      (settingsPlan && staleSettings(settingsPlan)) ||
       historyRef.current.isRemoving() ||
       (historyRef.current.enabled &&
         (historyRef.current.readonly ||
@@ -1323,10 +1367,10 @@ export function AiAssistant({
     const item = turnsRef.current.find((entry) => entry.id === id);
     const plan = item?.multiPlan;
     const settingsPlan = item?.result?.settingsPlan;
-    const prevThemeMode = current.current.preferences.themeMode;
+    const preferences = readPreferences();
+    const prevThemeMode = preferences.themeMode;
     const nextThemeMode = settingsPlan?.patch.themeMode;
-    const prevThemePalette =
-      current.current.preferences.themePalette ?? 'default';
+    const prevThemePalette = preferences.themePalette ?? 'default';
     const nextThemePalette = settingsPlan?.patch.themePalette;
     const shouldRevealTheme = Boolean(
       revealTheme &&
@@ -1340,7 +1384,7 @@ export function AiAssistant({
       (Boolean(item.draftVersion) && !currentDraft(item)) ||
       (settingsPlan &&
         (handledSettingsPlans.current.has(settingsPlan) ||
-          staleSettings(settingsPlan, current.current))) ||
+          staleSettings(settingsPlan))) ||
       job.current ||
       !active ||
       !configured ||
@@ -1725,8 +1769,8 @@ export function AiAssistant({
       item.draftVersion &&
       item.state === 'pending' &&
       ((item.multiPlan &&
-        item.multiPlan.baseline !==
-          multiNavigationVersion(preferences.navigation)) ||
+        navigation &&
+        item.multiPlan.baseline !== multiNavigationVersion(navigation)) ||
         (item.result?.plan && stale(item.result.plan)))
     )
       return '数据已变化，当前计划已过期；请继续对话生成更新后的最终计划。';
@@ -2281,7 +2325,7 @@ export function AiAssistant({
                   className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center"
                 >
                   <h2 className="type-display">想整理什么？</h2>
-                  {configured && !preferences.aiShareCatalog && (
+                  {configured && !aiShareCatalog && (
                     <p className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 type-meta text-muted-foreground">
                       <span>开启目录共享后可自动归类与查重</span>
                       <Button
@@ -2521,8 +2565,9 @@ export function AiAssistant({
                       item.result?.kind === 'multi' &&
                       item.state === 'pending' &&
                       ((Boolean(item.draftVersion) &&
+                        navigation &&
                         item.multiPlan?.baseline !==
-                          multiNavigationVersion(preferences.navigation)) ||
+                          multiNavigationVersion(navigation)) ||
                         (Boolean(item.result.settingsPlan) &&
                           staleSettings(item.result.settingsPlan!)));
                     const isStaleSingle =
@@ -2874,11 +2919,7 @@ export function AiAssistant({
                                   categoryName={
                                     item.result.plan.intent.category
                                   }
-                                  categories={orderedCategories(
-                                    preferences.navigation.categoryOrder,
-                                    favoriteCatalog(preferences.navigation)
-                                      .categories,
-                                  )}
+                                  categories={siteCategories ?? []}
                                   canEditCategory={canConfirmSingle && !isStale}
                                   hideSuggestedBadge={item.state === 'saved'}
                                   onChangeCategory={(categoryName) =>
@@ -3012,23 +3053,22 @@ export function AiAssistant({
                               <PreferenceSaveNotice />
                             </div>
                           )}
-                        {item.suggestCatalogShare &&
-                          !preferences.aiShareCatalog && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
-                              <span>
-                                未向模型共享本地目录，Pel
-                                无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
-                              </span>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={onRequestSettings}
-                              >
-                                前往 Pel 设置
-                              </Button>
-                            </div>
-                          )}
+                        {item.suggestCatalogShare && !aiShareCatalog && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
+                            <span>
+                              未向模型共享本地目录，Pel
+                              无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={onRequestSettings}
+                            >
+                              前往 Pel 设置
+                            </Button>
+                          </div>
+                        )}
                         {item.state === 'unsaved' && <PreferenceSaveNotice />}
                         {item.result && item.result.total > 100 && (
                           <p className="type-meta text-muted-foreground">
@@ -3535,3 +3575,5 @@ export function AiAssistant({
     </section>
   );
 }
+
+export const AiAssistant = memo(AiAssistantView);

@@ -32,7 +32,10 @@ import {
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
-import { usePreferences } from '../lib/use-preferences';
+import {
+  useBookmarkFolderIds,
+  updatePreferences as update,
+} from '../lib/use-preferences';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkDragTree } from './bookmark-drag-tree';
 import { SidebarMenu } from './sidebar';
@@ -70,15 +73,18 @@ type Editor = {
 
 export function BookmarkManagement({
   active,
+  displayed,
   location,
   onLocation: setLocation,
 }: {
   active: boolean;
+  displayed: boolean;
   location: string;
   onLocation: (id: string) => void;
 }) {
+  const openFolders = useBookmarkFolderIds(displayed);
   const bookmarks = useBookmarks();
-  const [preferences, update] = usePreferences();
+
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -316,9 +322,7 @@ export function BookmarkManagement({
                       <BookmarkTreeItems
                         nodes={roots}
                         scope={bookmarks.scope}
-                        openFolders={
-                          new Set(preferences.navigation.openFolderIds)
-                        }
+                        openFolders={new Set(openFolders)}
                         onToggle={(key, next) => {
                           if (!dragging) toggle(key, next);
                         }}

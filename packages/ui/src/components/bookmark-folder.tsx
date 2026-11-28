@@ -5,7 +5,8 @@ import {
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
 import { ChevronRight, Folder } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { useBookmarkFolderIds } from '../lib/use-preferences';
 import {
   Collapsible,
   CollapsibleContent,
@@ -29,6 +30,16 @@ interface BookmarkTreeProps {
   renderActions?: (node: BookmarkNode) => ReactNode;
   renderRow?: (node: BookmarkNode, row: ReactNode) => ReactNode;
   depth?: number;
+}
+
+export function PreferenceBookmarkTreeItems({
+  visible,
+  ...props
+}: Omit<ComponentProps<typeof BookmarkTreeItems>, 'openFolders'> & {
+  visible: boolean;
+}) {
+  const ids = useBookmarkFolderIds(visible);
+  return <BookmarkTreeItems {...props} openFolders={new Set(ids)} />;
 }
 
 export function BookmarkTreeItems({

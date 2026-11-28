@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -322,7 +323,7 @@ function useManagementPreviewMotion(
   );
 }
 
-export function SettingsContent({
+function SettingsContentView({
   page,
   aiService,
   aiHistory,
@@ -346,7 +347,17 @@ export function SettingsContent({
   aiConfiguration: AiConfiguration;
   active: boolean;
   visible: boolean;
-  preferences: Preferences;
+  preferences: Pick<
+    Preferences,
+    | 'layout'
+    | 'greetingSettings'
+    | 'background'
+    | 'backgroundSettings'
+    | 'themePalette'
+    | 'themeMode'
+    | 'identity'
+    | 'engine'
+  >;
   mirrored: boolean;
   onBackgroundChange: (background: BackgroundUpdate) => void;
   wallpaperUrl: string;
@@ -392,13 +403,12 @@ export function SettingsContent({
       playHorizontalFlip(snapshots, 'content', false);
     }
   }, [mirrored, navigationSide, content.displayed, visible, reduce]);
-  const [generalVisited, setGeneralVisited] = useState(false);
-  if (page === 'general' && !generalVisited) setGeneralVisited(true);
-  const [sitesVisited, setSitesVisited] = useState(false);
-  const [bookmarksVisited, setBookmarksVisited] = useState(false);
+  // Shells and headers always participate in the shared grid. Mount a form
+  // on its first request and retain it from then on, including during handoffs.
+  const [visitedPages, setVisitedPages] = useState(() => new Set([page]));
+  if (!visitedPages.has(page))
+    setVisitedPages(new Set([...visitedPages, page]));
   const [previewVisited, setPreviewVisited] = useState(false);
-  if (page === 'sites' && !sitesVisited) setSitesVisited(true);
-  if (page === 'bookmarks' && !bookmarksVisited) setBookmarksVisited(true);
   const personalPage =
     page === 'appearance' || page === 'identity' || page === 'greeting';
   const personalDisplayed = previewGroup(content.displayed) === 'personal';
@@ -502,7 +512,7 @@ export function SettingsContent({
                     : 'settings-page-body'
               }
             >
-              {item.id === 'appearance' ? (
+              {!visitedPages.has(item.id) ? null : item.id === 'appearance' ? (
                 <SettingsTabs
                   label="主题与布局设置分类"
                   value={appearanceTab}
@@ -595,49 +605,46 @@ export function SettingsContent({
                   </div>
                 </ScrollArea>
               ) : item.id === 'sites' ? (
-                sitesVisited && (
-                  <Suspense
-                    fallback={
-                      <div className="settings-page-scroll text-sm text-muted-foreground">
-                        正在打开管理页面…
-                      </div>
+                <Suspense
+                  fallback={
+                    <div className="settings-page-scroll text-sm text-muted-foreground">
+                      正在打开管理页面…
+                    </div>
+                  }
+                >
+                  <WebsiteManagement
+                    viewing={managementCategory}
+                    onViewing={setManagementCategory}
+                    tab={managementTab}
+                    onTabChange={setManagementTab}
+                    active={
+                      active &&
+                      page === 'sites' &&
+                      content.displayed === 'sites' &&
+                      content.phase === 'idle'
                     }
-                  >
-                    <WebsiteManagement
-                      viewing={managementCategory}
-                      onViewing={setManagementCategory}
-                      tab={managementTab}
-                      onTabChange={setManagementTab}
-                      active={
-                        active &&
-                        page === 'sites' &&
-                        content.displayed === 'sites' &&
-                        content.phase === 'idle'
-                      }
-                    />
-                  </Suspense>
-                )
+                  />
+                </Suspense>
               ) : item.id === 'bookmarks' ? (
-                bookmarksVisited && (
-                  <Suspense
-                    fallback={
-                      <p className="p-8 text-sm text-muted-foreground">
-                        正在加载书签管理…
-                      </p>
+                <Suspense
+                  fallback={
+                    <p className="p-8 text-sm text-muted-foreground">
+                      正在加载书签管理…
+                    </p>
+                  }
+                >
+                  <BookmarkManagement
+                    displayed={visible && content.displayed === 'bookmarks'}
+                    location={bookmarkLocation}
+                    onLocation={setBookmarkLocation}
+                    active={
+                      active &&
+                      page === 'bookmarks' &&
+                      content.displayed === 'bookmarks' &&
+                      content.phase === 'idle'
                     }
-                  >
-                    <BookmarkManagement
-                      location={bookmarkLocation}
-                      onLocation={setBookmarkLocation}
-                      active={
-                        active &&
-                        page === 'bookmarks' &&
-                        content.displayed === 'bookmarks' &&
-                        content.phase === 'idle'
-                      }
-                    />
-                  </Suspense>
-                )
+                  />
+                </Suspense>
               ) : item.id === 'search' || item.id === 'ai' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
@@ -665,17 +672,15 @@ export function SettingsContent({
                   </div>
                 </ScrollArea>
               ) : (
-                generalVisited && (
-                  <Suspense
-                    fallback={
-                      <p className="p-8 text-sm text-muted-foreground">
-                        正在打开数据管理…
-                      </p>
-                    }
-                  >
-                    <DataManagement />
-                  </Suspense>
-                )
+                <Suspense
+                  fallback={
+                    <p className="p-8 text-sm text-muted-foreground">
+                      正在打开数据管理…
+                    </p>
+                  }
+                >
+                  <DataManagement />
+                </Suspense>
               )}
             </div>
           </section>
@@ -692,6 +697,7 @@ export function SettingsContent({
         {previewVisited ? (
           <HomePreview
             preferences={preferences}
+            visible={visible && personalDisplayed}
             wallpaperUrl={wallpaperUrl}
             previewMode={activePreviewMode}
             {...(backgroundScene ? { backgroundScene } : {})}
@@ -712,6 +718,7 @@ export function SettingsContent({
         {managementVisited && (
           <NavigationIslandPreview
             category={managementCategory}
+            visible={visible && managementDisplayed}
             mirrored={mirrored}
             onCategory={(id) => {
               setManagementCategory(id);
@@ -729,3 +736,5 @@ export function SettingsContent({
     </div>
   );
 }
+
+export const SettingsContent = memo(SettingsContentView);

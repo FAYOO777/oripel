@@ -1667,6 +1667,13 @@
   opacity: 1;
   visibility: visible;
 }
+/* Keep every header in the shared intrinsic row so the divider does not jump
+   when switching pages. Skip only the inactive bodies while idle. */
+.settings-content[data-content-phase='idle']
+  > .settings-page[data-active='false']
+  > .settings-page-body {
+  content-visibility: hidden;
+}
 /* The boundary belongs to the shared intrinsic header track, outside fading pages. */
 .settings-header-divider {
   grid-area: 1 / 1;

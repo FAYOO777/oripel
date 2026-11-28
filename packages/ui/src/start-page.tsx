@@ -19,7 +19,11 @@ import {
   type ThemeMode,
   type ThemePalette,
 } from '@oripel/core/theme';
-import { parseLayoutPreferences } from '@oripel/core/preferences';
+import type { GreetingSettings } from '@oripel/core/greeting';
+import {
+  parseLayoutPreferences,
+  type LayoutPreferences,
+} from '@oripel/core/preferences';
 import { Button } from './components/button';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
@@ -32,12 +36,17 @@ import { PreferenceSaveNotice } from './components/preference-save-notice';
 import { ResourceLayout } from './components/resource-sidebar';
 import { SidebarTrigger } from './components/sidebar';
 import { NavigationModeSwitch } from './components/navigation-mode-switch';
-import { usePreferences } from './lib/use-preferences';
+import {
+  equalPreferenceValues,
+  updatePreferences,
+  usePreferencesSelector,
+} from './lib/use-preferences';
 import { cn } from './lib/utils';
 import {
   backgroundSettings,
   legacyBackground,
   resolvedSolidColor,
+  type BackgroundUpdate,
 } from '@oripel/core/background';
 import { useWallpaper } from './hooks/use-wallpaper';
 import { useBackgroundTransition } from './hooks/use-background-transition';
@@ -62,6 +71,7 @@ const NAVIGATION_BOXES =
 
 export function StartPage({
   bookmarkSource,
+  aiHistory,
   ...props
 }: {
   bookmarkSource?: BookmarkSource;
@@ -71,9 +81,10 @@ export function StartPage({
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
 }) {
+  const history = useAiHistory(aiHistory);
   return (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
-      <StartPageContent {...props} />
+      <StartPageContent {...props} history={history} />
     </BookmarkProvider>
   );
 }
@@ -83,16 +94,40 @@ function StartPageContent({
   suggestionTransport = 'direct',
   openSearchTab,
   aiService,
-  aiHistory,
+  history,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
   aiService?: AiService;
-  aiHistory?: AiHistoryService;
+  history: ReturnType<typeof useAiHistory>;
 }) {
-  const [preferences, updatePreferences] = usePreferences();
-  const history = useAiHistory(aiHistory);
+  const preferences = usePreferencesSelector(
+    ({
+      identity,
+      layout,
+      themePalette,
+      themeMode,
+      background,
+      backgroundSettings,
+      greetingSettings,
+      engine,
+      onlineSuggestions,
+      enabledEngineIds,
+    }) => ({
+      ...(identity === undefined ? {} : { identity }),
+      ...(layout === undefined ? {} : { layout }),
+      ...(themePalette === undefined ? {} : { themePalette }),
+      themeMode,
+      background,
+      ...(backgroundSettings === undefined ? {} : { backgroundSettings }),
+      ...(greetingSettings === undefined ? {} : { greetingSettings }),
+      engine,
+      onlineSuggestions,
+      enabledEngineIds,
+    }),
+    equalPreferenceValues,
+  );
   useTabIdentity(preferences.identity);
   const {
     navigationWidth,
@@ -320,7 +355,7 @@ function StartPageContent({
         skipAnimation,
       });
     },
-    [preferences.themeMode, revealTheme, updatePreferences],
+    [preferences.themeMode, revealTheme],
   );
   const changePalette = useCallback(
     (themePalette: ThemePalette) => {
@@ -333,7 +368,7 @@ function StartPageContent({
         skipAnimation,
       });
     },
-    [preferences.themePalette, revealTheme, updatePreferences],
+    [preferences.themePalette, revealTheme],
   );
   useEffect(() => {
     const missingId = wallpaper.missingId;
@@ -346,7 +381,7 @@ function StartPageContent({
       const next = { ...previous, mode: 'solid' as const, wallpaperId: null };
       return { background: legacyBackground(next), backgroundSettings: next };
     });
-  }, [wallpaper.missingId, updatePreferences]);
+  }, [wallpaper.missingId]);
   const [mode, setMode] = useState<IslandMode>('home');
   const modeRef = useRef<IslandMode>('home');
   const ai = useRef<AiAssistantHandle>(null);
@@ -627,34 +662,11 @@ function StartPageContent({
                     mirrored={mirrored}
                     wallpaperUrl={wallpaper.url}
                     backgroundScene={backgroundScene}
-                    onBackgroundChange={(patch) =>
-                      updatePreferences((current) => {
-                        const previous = backgroundSettings(current);
-                        const next = {
-                          ...previous,
-                          ...(typeof patch === 'function'
-                            ? patch(previous)
-                            : patch),
-                        };
-                        return {
-                          background: legacyBackground(next),
-                          backgroundSettings: next,
-                        };
-                      })
-                    }
+                    onBackgroundChange={updateBackground}
                     onThemeChange={changeTheme}
                     onThemePaletteChange={changePalette}
-                    onLayoutChange={(patch) =>
-                      updatePreferences((current) => ({
-                        layout: {
-                          ...parseLayoutPreferences(current.layout),
-                          ...patch,
-                        },
-                      }))
-                    }
-                    onGreetingChange={(greetingSettings) =>
-                      updatePreferences({ greetingSettings })
-                    }
+                    onLayoutChange={updateLayout}
+                    onGreetingChange={updateGreeting}
                     onReturn={toggleSettings}
                   />
                   {settings && <PreferenceSaveNotice />}
@@ -666,4 +678,25 @@ function StartPageContent({
       </ResourceLayout>
     </HomeCanvas>
   );
+}
+
+function updateBackground(patch: BackgroundUpdate) {
+  updatePreferences((current) => {
+    const previous = backgroundSettings(current);
+    const next = {
+      ...previous,
+      ...(typeof patch === 'function' ? patch(previous) : patch),
+    };
+    return { background: legacyBackground(next), backgroundSettings: next };
+  });
+}
+
+function updateLayout(patch: Partial<LayoutPreferences>) {
+  updatePreferences((current) => ({
+    layout: { ...parseLayoutPreferences(current.layout), ...patch },
+  }));
+}
+
+function updateGreeting(greetingSettings: GreetingSettings) {
+  updatePreferences({ greetingSettings });
 }

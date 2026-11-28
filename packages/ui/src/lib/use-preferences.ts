@@ -8,7 +8,7 @@ import {
   beginDataWrite,
   registerBackupGuard,
 } from '@oripel/core/data-activity';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { runAiMulti, type MultiExecutionIo } from './execute-ai-multi';
 import {
   multiNavigationVersion,
@@ -47,7 +47,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-function updatePreferences(
+export function updatePreferences(
   patch:
     Partial<Preferences> | ((current: Preferences) => Partial<Preferences>),
 ) {
@@ -68,6 +68,74 @@ export function usePreferences() {
     () => DEFAULT_PREFERENCES,
   );
   return [preferences, updatePreferences] as const;
+}
+
+export const readPreferences = store.getSnapshot;
+
+// Other tabs reparse the record, including unchanged arrays and objects.
+// Local writes usually preserve those references and take the identity path.
+export function equalPreferenceValues(
+  first: unknown,
+  second: unknown,
+): boolean {
+  if (Object.is(first, second)) return true;
+  if (
+    !first ||
+    !second ||
+    typeof first !== 'object' ||
+    typeof second !== 'object' ||
+    Array.isArray(first) !== Array.isArray(second)
+  )
+    return false;
+  const keys = Object.keys(first);
+  return (
+    keys.length === Object.keys(second).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(second, key) &&
+        equalPreferenceValues(
+          Reflect.get(first, key),
+          Reflect.get(second, key),
+        ),
+    )
+  );
+}
+
+export function usePreferencesSelector<T>(
+  selector: (preferences: Preferences) => T,
+  isEqual: (previous: T, next: T) => boolean = Object.is,
+): T {
+  const committed = useRef<{ value: T } | null>(null);
+  const [getSnapshot, getServerSnapshot] = useMemo(() => {
+    let cached: { snapshot: Preferences; value: T } | undefined;
+    const select = (snapshot: Preferences) => {
+      if (cached?.snapshot === snapshot) return cached.value;
+      const next = selector(snapshot);
+      const previous = cached ?? committed.current;
+      const value =
+        previous && isEqual(previous.value, next) ? previous.value : next;
+      cached = { snapshot, value };
+      return value;
+    };
+    return [
+      () => select(store.getSnapshot()),
+      () => select(DEFAULT_PREFERENCES),
+    ];
+  }, [selector, isEqual]);
+  const value = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  useEffect(() => {
+    committed.current = { value };
+  }, [value]);
+  return value;
+}
+
+// Retained hidden trees keep their last pose and catch up when shown.
+export function useBookmarkFolderIds(visible = true) {
+  return usePreferencesSelector(
+    ({ navigation }) => (visible ? navigation.openFolderIds : undefined),
+    (previous, next) =>
+      next === undefined || equalPreferenceValues(previous, next),
+  );
 }
 
 function retryPreferences() {
