@@ -2,6 +2,14 @@
 
 本文件记录 Oripel 每个里程碑版本的用户可见变化。版本号遵循纯数字语义化版本（`X.Y.Z`），以适配 Chrome 与 Firefox 扩展商店要求。
 
+## [0.5.1] - 2026-11-28
+
+### 性能与渲染优化
+
+- **导航半屏展开／收起样式重算降维**：将 `--navigation-width` 从 `:root` 继承过渡降维为导航实体与占位节点的局部非继承 `width` 过渡（`--navigation-width` 保留为普通静态目标变量），消除 600ms 过渡期间整页 2000+ DOM 节点的每帧样式失效；生产预览实测展开＋收起样式重算耗时下降约 80%，展开态直接切换 Pel 的并发帧间隔回归满帧节奏。
+- **隐藏主岛与非激活设置页渲染隔离**：首页落定态对不可见的 `.primary-settings` / `.primary-ai` 启用 `content-visibility: hidden`；设置页静止态隔离非激活页面正文并保持 `subgrid` 公共表头、225ms 切页时序及滚动位置与草稿。
+- **偏好切片订阅与分类视图解耦**：新增 `usePreferencesSelector` 切片订阅，隔离书签文件夹开合（`openFolderIds`）等局部写入引发的全树与隐藏预览重渲染（书签文件夹开合脚本耗时下降约 85%，消除长任务）；解耦 `ResourceLayout` 的 `viewing` render prop 避免切分类重建主内容树，并收敛 `useSlidingIndicator` 观察器与依赖生命周期。
+
 ## [0.5.0] - 2026-11-28
 
 ### 新增
