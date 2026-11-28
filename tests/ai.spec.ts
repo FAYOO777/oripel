@@ -1350,6 +1350,51 @@ test('chat cancellation keeps the next draft, ignores late results and hides rej
   await expect(page.getByLabel('管理请求')).toHaveValue('');
 });
 
+test('opening short history details keeps the latest button hidden without overflow', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1150 });
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion(
+        discuss(
+          intent({
+            action: 'edit_site',
+            target: 'GitHub',
+            name: '工作台',
+          }),
+        ),
+      ),
+    }),
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await showHistory(page);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  await ask(page, '改名 GitHub');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await returnToSearch(page);
+  await open(page);
+  const history = page.getByRole('region', { name: '聊天历史' });
+  const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
+  const details = history.getByRole('button', { name: '详情', exact: true });
+  await expect(details).toBeVisible();
+  expect(
+    await area.evaluate((node) => node.scrollHeight - node.clientHeight),
+  ).toBe(0);
+  await details.click();
+  await expect(
+    history.getByRole('button', { name: '收起', exact: true }),
+  ).toBeVisible();
+  expect(
+    await area.evaluate((node) => node.scrollHeight - node.clientHeight),
+  ).toBe(0);
+  await expect(page.getByRole('button', { name: '查看最新' })).toHaveCount(0);
+});
+
 test('chat follows the bottom, preserves manual reading and only scrolls its own viewport', async ({
   page,
 }) => {
@@ -1379,15 +1424,31 @@ test('chat follows the bottom, preserves manual reading and only scrolls its own
   await area.evaluate((n) => {
     n.scrollTop = 0;
   });
-  await expect(page.getByRole('button', { name: '查看最新' })).toBeVisible();
+  const latest = page.getByRole('button', { name: '查看最新' });
+  await expect(latest).toBeVisible();
+  await expect(latest.locator('svg.lucide-arrow-down')).toHaveCount(1);
+  const button = (await latest.boundingBox())!;
+  const composer = (await page.locator('.ai-composer-surface').boundingBox())!;
+  expect(button.width).toBe(32);
+  expect(button.height).toBe(32);
+  expect(
+    Math.abs(button.x + button.width / 2 - composer.x - composer.width / 2),
+  ).toBeLessThan(0.5);
+  expect(button.y + button.height).toBeLessThan(composer.y);
+  expect(
+    await latest.evaluate((node) =>
+      parseFloat(getComputedStyle(node).borderTopLeftRadius),
+    ),
+  ).toBeGreaterThanOrEqual(16);
   await ask(page, '阅读上方时的新请求');
   await expect(page.getByLabel('Pel 结果').last()).toHaveAttribute(
     'data-ai-state',
     'ready',
   );
   expect(await area.evaluate((n) => n.scrollTop)).toBe(0);
-  await page.getByRole('button', { name: '查看最新' }).click();
+  await latest.click();
   await expect.poll(distance).toBeLessThanOrEqual(2);
+  await expect(latest).toHaveCount(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
 });
 

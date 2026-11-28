@@ -71,6 +71,7 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowUp,
   ArrowUpRight,
   CheckCircle2,
@@ -104,6 +105,7 @@ import {
   usePreferences,
 } from '../lib/use-preferences';
 import { Button } from './button';
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Label } from './label';
 import {
   InputGroup,
@@ -1652,7 +1654,7 @@ export function AiAssistant({
         field.style.height = `${field.scrollHeight}px`;
       }
     });
-    if (content.current) resize.observe(content.current);
+    if (messageFlowRef.current) resize.observe(messageFlowRef.current);
     if (root.current) resize.observe(root.current);
     return () => resize.disconnect();
   }, [active, pastEntries.length]);
@@ -1875,6 +1877,14 @@ export function AiAssistant({
         trigger.focus({ preventScroll: true });
       else focusInitial();
     });
+  }
+  function exploreDetails() {
+    // Keep the disclosure in place while it opens. The message-flow observer
+    // measures the new scroll range, including disclosures in chat history.
+    if (viewport.current) {
+      following.current = false;
+      scrollPosition.current = viewport.current.scrollTop;
+    }
   }
   function showLatest() {
     following.current = true;
@@ -2379,12 +2389,7 @@ export function AiAssistant({
                           >
                             {isSettledHistory ? (
                               <AiSettledDisclosure
-                                onExplore={() => {
-                                  following.current = false;
-                                  scrollPosition.current =
-                                    viewport.current?.scrollTop ?? 0;
-                                  setAway(true);
-                                }}
+                                onExplore={exploreDetails}
                                 summary={
                                   entry.state === 'saved' ? (
                                     <div className="flex items-center gap-2 type-body text-foreground">
@@ -3067,12 +3072,7 @@ export function AiAssistant({
                           <span className="sr-only">Pel：</span>
                           {isSettledCompact ? (
                             <AiSettledDisclosure
-                              onExplore={() => {
-                                following.current = false;
-                                scrollPosition.current =
-                                  viewport.current?.scrollTop ?? 0;
-                                setAway(true);
-                              }}
+                              onExplore={exploreDetails}
                               summary={
                                 item.state === 'saved' ? (
                                   <div
@@ -3109,12 +3109,7 @@ export function AiAssistant({
                             </AiSettledDisclosure>
                           ) : (
                             <AiPlanDisclosure
-                              onExplore={() => {
-                                following.current = false;
-                                scrollPosition.current =
-                                  viewport.current?.scrollTop ?? 0;
-                                setAway(true);
-                              }}
+                              onExplore={exploreDetails}
                               collapsed={isSupersededDraft}
                               summary={
                                 isSupersededDraft ? (
@@ -3144,15 +3139,21 @@ export function AiAssistant({
               </div>
             </ScrollArea>
             {away && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="ai-latest absolute right-6 bottom-3"
-                onClick={showLatest}
-              >
-                查看最新
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="outline"
+                    className="ai-latest absolute bottom-3 left-1/2 size-8 -translate-x-1/2 rounded-full shadow-sm"
+                    aria-label="查看最新"
+                    onClick={showLatest}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>查看最新</TooltipContent>
+              </Tooltip>
             )}
           </div>
           <form

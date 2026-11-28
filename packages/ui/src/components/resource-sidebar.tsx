@@ -258,7 +258,7 @@ function CategoryBoard({
   return (
     <div
       ref={scroll}
-      className="nav-scroll relative flex h-full gap-1.5 overflow-x-auto overflow-y-hidden px-3 py-2"
+      className="nav-scroll relative flex h-full gap-1.5 overflow-x-auto overflow-y-hidden px-2 py-2"
       data-axis="x"
       data-board-scroll=""
       role="region"
@@ -301,7 +301,7 @@ function BoardColumn({
       data-selected={selected ? 'true' : undefined}
     >
       <h2
-        className="type-label flex h-8 shrink-0 items-center px-2 text-muted-foreground"
+        className="type-label flex h-8 shrink-0 items-center px-3.5 text-muted-foreground"
         title={name}
       >
         <span className="inline-block max-w-full truncate" data-nav-title={id}>
@@ -406,6 +406,7 @@ function ResourceNavigation({
     favorites,
     captureExpandMotion,
     isBoard,
+    selected === categories[0]?.id,
     side,
   );
   const expandLabel = expanded ? '收起导航' : '展开导航';
@@ -605,7 +606,7 @@ function ResourceNavigation({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="hidden text-muted-foreground/60 hover:text-foreground md:inline-flex"
+                className="-mr-2 hidden text-muted-foreground/60 hover:text-foreground md:inline-flex"
                 aria-label={expandLabel}
                 aria-expanded={expanded}
                 disabled={busy}

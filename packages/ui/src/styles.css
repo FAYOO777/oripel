@@ -1194,12 +1194,6 @@
   inset: 0;
   pointer-events: none;
 }
-.navigation-flying-title {
-  position: absolute;
-}
-[data-nav-flight-hidden] {
-  visibility: hidden;
-}
 
 /* Lock destination geometry while the outer sidebar animates its width. */
 .navigation-favorites-layer {
@@ -1218,7 +1212,8 @@
   .navigation-home[data-half-width='true'] {
     --navigation-inner: var(--navigation-wide-inner);
   }
-  .navigation-home[data-navigation-side] [data-narrow-layer] {
+  .navigation-home[data-navigation-side]
+    :is([data-narrow-layer], [data-narrow-exit]) {
     width: var(--navigation-narrow-inner);
   }
   .navigation-home[data-navigation-side]
@@ -1228,6 +1223,11 @@
   .navigation-home[data-navigation-side='right'] .navigation-favorites-layer {
     left: auto;
     right: 0;
+  }
+  .navigation-home[data-navigation-side='right']
+    [data-board-exit][data-follow-sidebar] {
+    left: 0;
+    right: auto;
   }
   .navigation-bookmark-grid {
     display: grid;

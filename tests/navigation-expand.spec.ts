@@ -354,15 +354,15 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
         return [left, top] as const;
       };
       const read = () => {
-        const label =
-          home.querySelector<HTMLElement>('[data-nav-flying-title="work"]') ??
-          home.querySelector<HTMLElement>('[data-nav-title="work"]')!;
+        const label = home.querySelector<HTMLElement>(
+          '[data-narrow-layer] [data-nav-title="work"], [data-board-layer] [data-nav-title="work"]',
+        )!;
         const book = home.querySelectorAll<HTMLElement>(
           '.navigation-bookmark-grid > li',
         )[1]!;
         const sites = home.querySelector<HTMLElement>(
           home.dataset.halfWidth === 'true'
-            ? '[data-board-selected="true"] > div'
+            ? '[data-board-layer] [data-board-selected="true"] > div'
             : '[data-narrow-layer] [data-state="active"] > div',
         )!;
         return {
@@ -490,7 +490,7 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
   );
 });
 
-for (const rate of [1, 0.25]) {
+for (const rate of [1, 0.25, 0.1]) {
   test(`native navigation motion stays on the width clock at ${rate}×`, async ({
     page,
   }) => {
@@ -558,7 +558,7 @@ for (const rate of [1, 0.25]) {
         await toggle();
         const opening = widthTransition();
         const title = animationFor(
-          get('[data-board-layer] [data-nav-title="work"]'),
+          get('[data-board-layer] [data-board-scroll]'),
           'transform',
         );
         const book = animationFor(
@@ -569,7 +569,16 @@ for (const rate of [1, 0.25]) {
           get('[data-board-selected="false"]'),
           'opacity',
         );
-        await setRate([opening, title, book, other]);
+        const heading = animationFor(
+          get(
+            '[data-board-layer] [data-board-selected="false"]',
+          ).parentElement!.querySelector('h2')!,
+          'opacity',
+        );
+        const outgoingPill = get('[data-category-indicator-exit]');
+        const pillExit = animationFor(outgoingPill, 'opacity');
+        const pillExitTiming = summary(pillExit, opening);
+        await setRate([opening, title, book, other, heading]);
         const beginning = time(opening);
         const timelineStart = Number(document.timeline.currentTime);
         await reach(opening, beginning + 50);
@@ -577,7 +586,7 @@ for (const rate of [1, 0.25]) {
           (time(opening) - beginning) /
           (Number(document.timeline.currentTime) - timelineStart);
         await reach(opening, 280);
-        const openingSamples = [title, book, other].map((motion) =>
+        const openingSamples = [title, book, other, heading].map((motion) =>
           summary(motion, opening),
         );
         const widthDuration = opening.effect!.getTiming().duration;
@@ -603,8 +612,8 @@ for (const rate of [1, 0.25]) {
           'transform',
         );
         const closingTitle = animationFor(
-          get('[data-nav-flying-title]'),
-          'transform',
+          get('[data-narrow-layer] [data-nav-title="design"]'),
+          'opacity',
         );
         // Seek the closing timeline so the early exit is sampled even if
         // the next browser paint takes longer than the full 200ms exit.
@@ -636,7 +645,7 @@ for (const rate of [1, 0.25]) {
             Math.min(exitRect.right, navRect.right) -
             Math.max(exitRect.left, navRect.left),
         };
-        fade.currentTime = 340;
+        fade.currentTime = 450;
         const middlePill = Number(getComputedStyle(pill).opacity);
         fade.currentTime = 50;
         for (const animation of closingAnimations) animation.play();
@@ -646,6 +655,7 @@ for (const rate of [1, 0.25]) {
         await fade.finished;
         return {
           openingSamples,
+          pillExitTiming,
           widthDuration,
           elapsedRatio,
           bookKeyframe,
@@ -665,19 +675,25 @@ for (const rate of [1, 0.25]) {
 
     const native = { native: true, documentTimeline: true };
     expect(result.widthDuration).toBe(600);
+    expect(result.pillExitTiming).toMatchObject({
+      ...native,
+      duration: 180,
+      delay: 0,
+    });
     expect(result.elapsedRatio).toBeCloseTo(rate, 1);
     expect(result.openingMiddleWidth).toBeGreaterThan(420);
     expect(result.openingMiddleWidth).toBeLessThan(600);
     expect(result.openingSamples).toMatchObject([
       { ...native, duration: 600, delay: 0 },
       { ...native, duration: 600, delay: 0 },
-      { ...native, duration: 225, delay: 170 },
+      { ...native, duration: 225, delay: 180 },
+      { ...native, duration: 225, delay: 180 },
     ]);
     expect(result.closingSamples).toMatchObject([
-      { ...native, rate, duration: 200, delay: 0 },
-      { ...native, rate, duration: 200, delay: 240 },
+      { ...native, rate, duration: 180, delay: 0 },
+      { ...native, rate, duration: 180, delay: 360 },
       { ...native, rate, duration: 600, delay: 0 },
-      { ...native, rate, duration: 600, delay: 0 },
+      { ...native, rate, duration: 220, delay: 320 },
     ]);
     for (const sample of [...result.openingSamples, ...result.closingSamples])
       expect(sample.drift).toBeLessThan(2);
@@ -987,3 +1003,269 @@ for (const side of ['left', 'right'] as const) {
     await expect(separator).toBeVisible();
   });
 }
+
+for (const side of ['left', 'right'] as const) {
+  test(`first column title and site icon match on both axes and the outgoing pill holds its position (${side})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await useNavigationFixture(page, overflowNavigation);
+    await mockSuggestions(page);
+    await page.addInitScript(
+      ({ key, side }) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            layout: { navigationSide: side },
+          }),
+        );
+      },
+      { key: PREFERENCES_KEY, side },
+    );
+    await page.goto('/');
+    const nav = sidebar(page);
+    const toggle = nav.getByRole('button', { name: toggleName });
+    const results = await toggle.evaluate(async (button: HTMLButtonElement) => {
+      const root = button.closest('[data-slot="sidebar-container"]')!;
+      const bounds = (selector: string) =>
+        root.querySelector(selector)!.getBoundingClientRect().toJSON();
+      const positions = (expanded: boolean) => {
+        const scope = expanded
+          ? '[data-board-layer] section:first-child'
+          : '[data-narrow-layer]';
+        const localPosition = (selector: string) => {
+          const { left, top } = bounds(scope + selector);
+          return {
+            left: left - bounds('[data-slot="sidebar-inner"]').left,
+            top,
+          };
+        };
+        return {
+          title: localPosition(' [data-nav-title="work"]'),
+          icon: localPosition(' [data-sidebar="menu-button"] > :first-child'),
+        };
+      };
+      function switchMode() {
+        return new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(button, { attributeFilter: ['aria-expanded'] });
+          button.click();
+        });
+      }
+      const before = positions(false);
+      const pillBefore = bounds('[data-category-indicator]');
+      const gap =
+        bounds('[data-slot="sidebar-inner"]').right -
+        button.getBoundingClientRect().right;
+      await switchMode();
+      const animations = document.getAnimations();
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      const pill = root.querySelector<HTMLElement>(
+        '[data-category-indicator-exit]',
+      )!;
+      const pillStart = pill.getBoundingClientRect().toJSON();
+      const pillOpacity = () => Number(getComputedStyle(pill).opacity);
+      const startOpacity = pillOpacity();
+      const start = positions(true);
+      for (const animation of animations) animation.currentTime = 90;
+      const middleOpacity = pillOpacity();
+      const pillMid = pill.getBoundingClientRect().toJSON();
+      const middle = positions(true);
+      for (const animation of animations) animation.finish();
+      await Promise.resolve();
+      const expanded = positions(true);
+      await switchMode();
+      const closing = document.getAnimations();
+      for (const animation of closing) {
+        animation.pause();
+        animation.currentTime = 90;
+      }
+      const closingMiddle = positions(false);
+      for (const animation of closing) animation.finish();
+      return {
+        before,
+        start,
+        middle,
+        expanded,
+        closingMiddle,
+        after: positions(false),
+        gap,
+        pillBefore,
+        pillStart,
+        pillMid,
+        startOpacity,
+        middleOpacity,
+      };
+    });
+    expect(Math.abs(results.gap - 13)).toBeLessThan(1.5);
+    for (const frame of [
+      results.start,
+      results.middle,
+      results.expanded,
+      results.closingMiddle,
+      results.after,
+    ])
+      for (const element of ['title', 'icon'] as const)
+        for (const axis of ['left', 'top'] as const)
+          expect(
+            Math.abs(frame[element][axis] - results.before[element][axis]),
+          ).toBeLessThan(0.5);
+    for (const frame of [results.pillStart, results.pillMid])
+      for (const axis of ['left', 'top'] as const)
+        expect(Math.abs(frame[axis] - results.pillBefore[axis])).toBeLessThan(
+          0.5,
+        );
+    expect(results.startOpacity).toBe(1);
+    expect(results.middleOpacity).toBeGreaterThan(0);
+    expect(results.middleOpacity).toBeLessThan(1);
+    await expect(nav.locator('[data-category-indicator-exit]')).toHaveCount(0);
+  });
+}
+
+test('third group swaps in place and the collapsed pill lights only its selected tab', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await useNavigationFixture(page, {
+    ...overflowNavigation,
+    categories: overflowNavigation.categories.map((category) =>
+      category.id === 'daily' ? { ...category, name: '开发' } : category,
+    ),
+  });
+  await mockSuggestions(page);
+  await page.goto('/');
+  const nav = sidebar(page);
+  await nav.getByRole('tab', { name: '开发', exact: true }).click();
+  await expect(nav.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'idle',
+  );
+  const frames = await nav
+    .getByRole('button', { name: toggleName })
+    .evaluate(async (button: HTMLButtonElement) => {
+      const root = button.closest('[data-slot="sidebar-container"]')!;
+      const get = (selector: string) =>
+        root.querySelector<HTMLElement>(selector)!;
+      const opacity = (el: HTMLElement) => Number(getComputedStyle(el).opacity);
+      const read = (el: HTMLElement) => ({
+        x: el.getBoundingClientRect().left,
+        opacity: opacity(el),
+      });
+      const columns = (layer: string) =>
+        [...root.querySelectorAll(`${layer} [data-navigation-column]`)].map(
+          (column) => {
+            const title = column.querySelector<HTMLElement>(
+              'h2 [data-nav-title]',
+            )!;
+            const sites =
+              column.querySelector<HTMLElement>('[data-board-sites]')!;
+            return {
+              title: title.getBoundingClientRect().left,
+              sites: read(sites),
+              heading: opacity(title.parentElement!),
+            };
+          },
+        );
+      async function switchMode() {
+        const updated = new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(button, { attributeFilter: ['aria-expanded'] });
+        });
+        button.click();
+        await updated;
+        const motions = document.getAnimations();
+        for (const motion of motions) motion.pause();
+        return {
+          seek(time: number) {
+            for (const motion of motions) motion.currentTime = time;
+          },
+          finish() {
+            for (const motion of motions) motion.finish();
+          },
+        };
+      }
+      const narrow = '[data-narrow-layer] [data-state="active"].nav-scroll';
+      const oldX = get(narrow).getBoundingClientRect().left;
+      const opening = await switchMode();
+      opening.seek(0);
+      const start = columns('[data-board-layer]');
+      opening.seek(90);
+      const outgoingTab = read(
+        get('[data-narrow-exit] [role="tab"][aria-selected="true"]'),
+      );
+      const outgoing = read(
+        get('[data-narrow-exit] [data-state="active"].nav-scroll'),
+      );
+      opening.seek(300);
+      const middle = columns('[data-board-layer]');
+      opening.finish();
+      await Promise.resolve();
+
+      const closing = await switchMode();
+      closing.seek(80);
+      const exit = columns('[data-board-exit]');
+      const stillHidden = opacity(get(narrow));
+      const pill = get('[data-category-indicator]');
+      closing.seek(359);
+      const earlyPill = opacity(pill);
+      const returningSites = opacity(get(narrow));
+      closing.seek(450);
+      const pillRect = pill.getBoundingClientRect();
+      const activeRect = get(
+        '[role="tab"][aria-selected="true"]',
+      ).getBoundingClientRect();
+      const centeredPill = opacity(pill);
+      closing.finish();
+      return {
+        oldX,
+        outgoing,
+        outgoingTab,
+        start,
+        middle,
+        exit,
+        stillHidden,
+        earlyPill,
+        returningSites,
+        pillDelta: pillRect.left - activeRect.left,
+        centeredPill,
+      };
+    });
+
+  expect(Math.abs(frames.oldX - frames.outgoing.x)).toBeLessThan(0.5);
+  expect(frames.outgoing.opacity).toBeGreaterThan(0);
+  expect(frames.outgoing.opacity).toBeLessThan(1);
+  expect(frames.outgoingTab.opacity).toBeCloseTo(frames.outgoing.opacity, 5);
+  expect(frames.middle[2]!.sites.opacity).toBeGreaterThan(0);
+  expect(frames.exit[2]!.sites.opacity).toBeGreaterThan(0);
+  expect(frames.exit[2]!.sites.opacity).toBeLessThan(1);
+  for (const [index, initial] of frames.start.entries()) {
+    expect(initial.sites.opacity).toBe(0);
+    for (const column of [frames.middle[index]!, frames.exit[index]!]) {
+      expect(Math.abs(column.sites.x - initial.sites.x)).toBeLessThan(0.5);
+      expect(Math.abs(column.title - initial.title)).toBeLessThan(0.5);
+      expect(column.heading).toBeCloseTo(column.sites.opacity, 5);
+    }
+  }
+  expect(frames.stillHidden).toBe(0);
+  expect(frames.earlyPill).toBe(0);
+  expect(frames.returningSites).toBeGreaterThan(0);
+  expect(Math.abs(frames.pillDelta)).toBeLessThan(0.5);
+  expect(frames.centeredPill).toBeGreaterThan(0);
+  await expect(
+    nav.locator('[data-board-exit], [data-narrow-exit]'),
+  ).toHaveCount(0);
+  await expect(nav.locator('[data-category-indicator]')).toHaveCSS(
+    'opacity',
+    '1',
+  );
+});
