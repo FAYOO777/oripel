@@ -1299,3 +1299,278 @@ test('third group swaps in place and the collapsed pill lights only its selected
     '1',
   );
 });
+
+test('selected category title color transitions in sync with capsule fade across expand, collapse, reversal, and reduced motion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await useNavigationFixture(page, overflowNavigation);
+  await mockSuggestions(page);
+  await page.goto('/');
+
+  const nav = sidebar(page);
+  const button = nav.getByRole('button', { name: toggleName });
+
+  // 1. Default first tab ("work"): keepFirst path (no flying copy)
+  const firstResult = await button.evaluate(
+    async (trigger: HTMLButtonElement) => {
+      const home = document.querySelector<HTMLElement>(
+        '.resource-layout .navigation-home',
+      )!;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      const rgb = (css: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return `${d[0]},${d[1]},${d[2]},${d[3]}`;
+      };
+      const findColorAnim = (el: Element | null) =>
+        el
+          ?.getAnimations()
+          .find((a) =>
+            (a.effect as KeyframeEffect)
+              .getKeyframes()
+              .some((frame) => 'color' in frame),
+          );
+      const toggle = () =>
+        new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['data-navigation-expanded'],
+          });
+          trigger.click();
+        });
+
+      const activeTabTitle = home.querySelector<HTMLElement>(
+        '[data-narrow-layer] [data-nav-title="work"]',
+      )!;
+      const activeColor = getComputedStyle(activeTabTitle).color;
+
+      await toggle();
+      const boardTitle = home.querySelector<HTMLElement>(
+        '[data-board-layer] [data-nav-title="work"]',
+      )!;
+      const pillExit = home.querySelector<HTMLElement>(
+        '[data-category-indicator-exit]',
+      )!;
+      const expandColorAnim = findColorAnim(boardTitle)!;
+      const expandPillAnim = pillExit.getAnimations()[0]!;
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = 90;
+      }
+      const midExpandColor = getComputedStyle(boardTitle).color;
+      const midExpandPillOpacity = Number(getComputedStyle(pillExit).opacity);
+      const expandTiming = {
+        duration: expandColorAnim.effect!.getTiming().duration,
+        delay: expandColorAnim.effect!.getTiming().delay,
+        pillDuration: expandPillAnim.effect!.getTiming().duration,
+        pillDelay: expandPillAnim.effect!.getTiming().delay,
+      };
+      for (const a of document.getAnimations()) a.finish();
+      await Promise.all(document.getAnimations().map((a) => a.finished));
+      await new Promise(requestAnimationFrame);
+      const mutedColor = getComputedStyle(boardTitle).color;
+      const inlineAfterExpand = boardTitle.style.color;
+
+      // Collapse: 0 -> 360ms stays muted, 360 -> 560ms lights up in sync with pill
+      await toggle();
+      const collapsedTitle = home.querySelector<HTMLElement>(
+        '[data-narrow-layer] [data-nav-title="work"]',
+      )!;
+      const pillEnter = home.querySelector<HTMLElement>(
+        '[data-category-indicator]',
+      )!;
+      const collapseColorAnim = findColorAnim(collapsedTitle)!;
+      const collapsePillAnim = pillEnter.getAnimations()[0]!;
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = 200;
+      }
+      const earlyCollapseColor = getComputedStyle(collapsedTitle).color;
+      const earlyCollapsePillOpacity = Number(
+        getComputedStyle(pillEnter).opacity,
+      );
+      for (const a of document.getAnimations()) a.currentTime = 460;
+      const midCollapseColor = getComputedStyle(collapsedTitle).color;
+      const midCollapsePillOpacity = Number(
+        getComputedStyle(pillEnter).opacity,
+      );
+      const collapseTiming = {
+        duration: collapseColorAnim.effect!.getTiming().duration,
+        delay: collapseColorAnim.effect!.getTiming().delay,
+        pillDuration: collapsePillAnim.effect!.getTiming().duration,
+        pillDelay: collapsePillAnim.effect!.getTiming().delay,
+      };
+      for (const a of document.getAnimations()) a.finish();
+      await Promise.all(document.getAnimations().map((a) => a.finished));
+      await new Promise(requestAnimationFrame);
+      const settledColor = getComputedStyle(collapsedTitle).color;
+      const inlineAfterCollapse = collapsedTitle.style.color;
+
+      return {
+        activeColor: rgb(activeColor),
+        mutedColor: rgb(mutedColor),
+        settledColor: rgb(settledColor),
+        midExpandColor: rgb(midExpandColor),
+        midExpandPillOpacity,
+        expandTiming,
+        inlineAfterExpand,
+        earlyCollapseColor: rgb(earlyCollapseColor),
+        earlyCollapsePillOpacity,
+        midCollapseColor: rgb(midCollapseColor),
+        midCollapsePillOpacity,
+        collapseTiming,
+        inlineAfterCollapse,
+      };
+    },
+  );
+
+  expect(firstResult.activeColor).not.toBe(firstResult.mutedColor);
+  expect(firstResult.expandTiming).toEqual({
+    duration: 180,
+    delay: 0,
+    pillDuration: 180,
+    pillDelay: 0,
+  });
+  expect(firstResult.midExpandColor).not.toBe(firstResult.activeColor);
+  expect(firstResult.midExpandColor).not.toBe(firstResult.mutedColor);
+  expect(firstResult.midExpandPillOpacity).toBeGreaterThan(0);
+  expect(firstResult.midExpandPillOpacity).toBeLessThan(1);
+  expect(firstResult.inlineAfterExpand).toBe('');
+
+  expect(firstResult.collapseTiming).toEqual({
+    duration: 200,
+    delay: 360,
+    pillDuration: 200,
+    pillDelay: 360,
+  });
+  expect(firstResult.earlyCollapseColor).toBe(firstResult.mutedColor);
+  expect(firstResult.earlyCollapsePillOpacity).toBe(0);
+  expect(firstResult.midCollapseColor).not.toBe(firstResult.mutedColor);
+  expect(firstResult.midCollapseColor).not.toBe(firstResult.activeColor);
+  expect(firstResult.midCollapsePillOpacity).toBeGreaterThan(0);
+  expect(firstResult.midCollapsePillOpacity).toBeLessThan(1);
+  expect(firstResult.settledColor).toBe(firstResult.activeColor);
+  expect(firstResult.inlineAfterCollapse).toBe('');
+
+  // 2. Second tab ("design"): flying copy path + mid-flight reversal
+  await nav.getByRole('tab', { name: '设计', exact: true }).click();
+  await expect(nav.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'idle',
+  );
+  const flyingResult = await button.evaluate(
+    async (trigger: HTMLButtonElement) => {
+      const home = document.querySelector<HTMLElement>(
+        '.resource-layout .navigation-home',
+      )!;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      const rgb = (css: string) => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return `${d[0]},${d[1]},${d[2]},${d[3]}`;
+      };
+      const findColorAnim = (el: Element | null) =>
+        el
+          ?.getAnimations()
+          .find((a) =>
+            (a.effect as KeyframeEffect)
+              .getKeyframes()
+              .some((frame) => 'color' in frame),
+          );
+      const toggle = () =>
+        new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['data-navigation-expanded'],
+          });
+          trigger.click();
+        });
+
+      await toggle();
+      const flyingExpand = home.querySelector<HTMLElement>(
+        '[data-flying-title="design"]',
+      )!;
+      const expandAnim = findColorAnim(flyingExpand)!;
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = 90;
+      }
+      const midColor = getComputedStyle(flyingExpand).color;
+      // Rapidly reverse mid-flight from current interpolated color
+      for (const a of document.getAnimations()) a.play();
+      await toggle();
+      const flyingCollapse = home.querySelector<HTMLElement>(
+        '[data-flying-title="design"]',
+      )!;
+      const reverseAnim = findColorAnim(flyingCollapse)!;
+      const reverseKeyframes = (
+        reverseAnim.effect as KeyframeEffect
+      ).getKeyframes();
+      for (const a of document.getAnimations()) a.finish();
+      await Promise.all(document.getAnimations().map((a) => a.finished));
+      await new Promise(requestAnimationFrame);
+      const finalTab = home.querySelector<HTMLElement>(
+        '[data-narrow-layer] [data-nav-title="design"]',
+      )!;
+      return {
+        hasExpandAnim: Boolean(expandAnim),
+        midColor: rgb(midColor),
+        reverseFromColor: rgb(String(reverseKeyframes[0]!.color)),
+        reverseDelay: reverseAnim.effect!.getTiming().delay,
+        finalInlineColor: finalTab.style.color,
+        finalColorAnimCount: finalTab
+          .getAnimations()
+          .filter((a) =>
+            (a.effect as KeyframeEffect)
+              .getKeyframes()
+              .some((frame) => 'color' in frame),
+          ).length,
+      };
+    },
+  );
+  expect(flyingResult.hasExpandAnim).toBe(true);
+  expect(flyingResult.reverseFromColor).toBe(flyingResult.midColor);
+  expect(flyingResult.reverseDelay).toBe(360);
+  expect(flyingResult.finalInlineColor).toBe('');
+  expect(flyingResult.finalColorAnimCount).toBe(0);
+
+  // 3. Reduced motion: instant color switch with zero color animations
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const reducedExpand = await nav.evaluate((root) => {
+    const label = root.querySelector<HTMLElement>('[data-nav-title="design"]')!;
+    return {
+      animations: label.getAnimations().length,
+      inlineColor: label.style.color,
+    };
+  });
+  expect(reducedExpand).toEqual({ animations: 0, inlineColor: '' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  const reducedCollapse = await nav.evaluate((root) => {
+    const label = root.querySelector<HTMLElement>('[data-nav-title="design"]')!;
+    return {
+      animations: label.getAnimations().length,
+      inlineColor: label.style.color,
+    };
+  });
+  expect(reducedCollapse).toEqual({ animations: 0, inlineColor: '' });
+});

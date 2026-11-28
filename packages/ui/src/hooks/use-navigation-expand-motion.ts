@@ -35,7 +35,16 @@ function readPill(home: HTMLElement) {
   if (rect.width && rect.height) return { rect, opacity: pose(node).opacity };
 }
 
-function capture(home: HTMLElement, expanded: boolean) {
+function readSelectedColor(home: HTMLElement, selected: string) {
+  if (!selected) return;
+  const node =
+    home.querySelector<HTMLElement>(`[data-flying-title="${selected}"]`) ??
+    home.querySelector<HTMLElement>(`[data-nav-title="${selected}"]`);
+  if (!node) return;
+  return getComputedStyle(node).color;
+}
+
+function capture(home: HTMLElement, expanded: boolean, selected: string) {
   const board = home.querySelector<HTMLElement>(boardScroll);
   const narrow = home.querySelector<HTMLElement>(
     `${narrowLayer}, [data-narrow-exit]`,
@@ -74,6 +83,7 @@ function capture(home: HTMLElement, expanded: boolean) {
       ? board?.querySelector('[data-board-selected="true"]')?.scrollTop
       : active?.scrollTop,
     pill: readPill(home),
+    selectedColor: readSelectedColor(home, selected),
     board: board && {
       scrollLeft: board.scrollLeft,
       lists: new Map(
@@ -103,6 +113,7 @@ export function useNavigationExpandMotion(
   overlayRef: RefObject<HTMLDivElement | null>,
   captureRef: RefObject<(() => void) | null> | undefined,
   expanded: boolean,
+  selected: string,
   selectedFirst: boolean,
   side: NavigationSide,
 ) {
@@ -117,12 +128,12 @@ export function useNavigationExpandMotion(
       if (!home || reduce || !matchMedia('(min-width: 768px)').matches) return;
       if (!expanded)
         stripOffset.current = home.querySelector(strip)?.scrollLeft ?? 0;
-      snapshot.current = capture(home, expanded);
+      snapshot.current = capture(home, expanded, selected);
     };
     return () => {
       captureRef.current = null;
     };
-  }, [captureRef, expanded, homeRef, reduce]);
+  }, [captureRef, expanded, homeRef, reduce, selected]);
 
   useLayoutEffect(() => {
     const home = homeRef.current;
@@ -208,9 +219,12 @@ export function useNavigationExpandMotion(
         { signal: listeners.signal },
       );
       const labels = destination.querySelectorAll<HTMLElement>(titleSelector);
+      let selectedLabel: HTMLElement | undefined;
+      let selectedCopy: HTMLElement | undefined;
       for (const [index, label] of labels.entries()) {
-        if (index === 0 && keepFirst) continue;
         const id = label.dataset.navTitle!;
+        if (id === selected) selectedLabel = label;
+        if (index === 0 && keepFirst) continue;
         const from = before.titles.get(id);
         if (!from) {
           play(label, [{ opacity: 0 }, { opacity: 1 }], {
@@ -225,6 +239,7 @@ export function useNavigationExpandMotion(
         const copy = document.createElement('span');
         copy.textContent = label.textContent;
         copy.dataset.flyingTitle = id;
+        if (id === selected) selectedCopy = copy;
         const style = getComputedStyle(label);
         Object.assign(copy.style, {
           position: 'absolute',
@@ -251,6 +266,32 @@ export function useNavigationExpandMotion(
         const hidden = play(label, [{ opacity: 0 }, { opacity: 0 }], structure);
         flights.push(flight, hidden);
         removeAfter(copy, [flight, hidden]);
+      }
+
+      if (selectedLabel && before.selectedColor) {
+        const toColor = getComputedStyle(selectedLabel).color;
+        if (before.selectedColor !== toColor) {
+          const colorTiming: KeyframeAnimationOptions = expanded
+            ? { ...content, duration: 180, delay: 0, fill: 'backwards' }
+            : { ...content, delay: 360, duration: 200, fill: 'backwards' };
+          for (const target of [selectedLabel, selectedCopy]) {
+            if (!target) continue;
+            const colorAnim = play(
+              target,
+              [{ color: before.selectedColor }, { color: toColor }],
+              colorTiming,
+            );
+            void colorAnim.finished
+              .then(() => {
+                if (!animations.has(colorAnim)) return;
+                colorAnim.cancel();
+                animations.delete(colorAnim);
+              })
+              .catch(() => {
+                // Cancelled by reversal or resize.
+              });
+          }
+        }
       }
     }
 
@@ -435,5 +476,5 @@ export function useNavigationExpandMotion(
       window.removeEventListener('resize', clear);
       clear();
     };
-  }, [expanded, homeRef, overlayRef, reduce, selectedFirst, side]);
+  }, [expanded, homeRef, overlayRef, reduce, selected, selectedFirst, side]);
 }

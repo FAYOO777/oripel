@@ -406,6 +406,7 @@ function ResourceNavigation({
     favorites,
     captureExpandMotion,
     isBoard,
+    selected,
     selected === categories[0]?.id,
     side,
   );
