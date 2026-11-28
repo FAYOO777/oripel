@@ -51,6 +51,8 @@ import { useBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import type { NavigationSide } from '@oripel/core/preferences';
 import { usePreferences } from '../lib/use-preferences';
+import { NavigationViewingProvider } from '../lib/navigation-viewing';
+import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
@@ -757,7 +759,7 @@ export function ResourceLayout({
   expanded: boolean;
   onToggleExpanded: () => void;
   captureExpandMotion: RefObject<(() => void) | null>;
-  children: (viewing: string) => ReactNode;
+  children: ReactNode;
   footer: ReactNode;
   settings: boolean;
   aiActive?: boolean;
@@ -768,55 +770,74 @@ export function ResourceLayout({
 }) {
   // Survive the mobile Sheet portal closing while switching page modes.
   const [preferences] = usePreferences();
-  const [viewing, setViewing] = useState(() => {
-    const catalog = favoriteCatalog(preferences.navigation);
-    return (
-      visibleCategories(
-        preferences.navigation.categoryOrder,
-        catalog.categories,
-        catalog.sites,
-      )[0]?.id ?? ''
-    );
-  });
+  const catalog = favoriteCatalog(preferences.navigation);
+  const initialViewing =
+    visibleCategories(
+      preferences.navigation.categoryOrder,
+      catalog.categories,
+      catalog.sites,
+    )[0]?.id ?? '';
   return (
-    <SidebarProvider
-      open
-      className="resource-layout"
-      style={{ '--sidebar-width': 'var(--navigation-width)' } as CSSProperties}
-    >
-      <Button
-        asChild
-        className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+    <NavigationViewingProvider initial={initialViewing}>
+      <SidebarProvider
+        open
+        className="resource-layout"
+        style={
+          { '--sidebar-width': 'var(--navigation-width)' } as CSSProperties
+        }
       >
-        <a href="#search-canvas">
-          {settings ? '跳到设置内容' : aiActive ? '跳到 Pel 对话' : '跳到搜索'}
-        </a>
-      </Button>
-      <Sidebar
-        side={side}
-        variant="floating"
-        role="complementary"
-        aria-label="资源侧边栏"
-        mobileLabel="Oripel"
-      >
-        <ResourceNavigation
-          navigationRef={navigationRef}
-          footer={footer}
-          settings={settings}
-          aiActive={aiActive}
+        <Button
+          asChild
+          className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+        >
+          <a href="#search-canvas">
+            {settings
+              ? '跳到设置内容'
+              : aiActive
+                ? '跳到 Pel 对话'
+                : '跳到搜索'}
+          </a>
+        </Button>
+        <Sidebar
           side={side}
-          expanded={expanded}
-          onToggleExpanded={onToggleExpanded}
-          captureExpandMotion={captureExpandMotion}
-          busy={busy}
-          settingsPage={settingsPage}
-          onSettingsPage={onSettingsPage}
-          viewing={viewing}
-          onViewing={setViewing}
-          onManageSites={onManageSites}
-        />
-      </Sidebar>
-      {children(viewing)}
-    </SidebarProvider>
+          variant="floating"
+          role="complementary"
+          aria-label="资源侧边栏"
+          mobileLabel="Oripel"
+        >
+          <ContextualResourceNavigation
+            navigationRef={navigationRef}
+            footer={footer}
+            settings={settings}
+            aiActive={aiActive}
+            side={side}
+            expanded={expanded}
+            onToggleExpanded={onToggleExpanded}
+            captureExpandMotion={captureExpandMotion}
+            busy={busy}
+            settingsPage={settingsPage}
+            onSettingsPage={onSettingsPage}
+            onManageSites={onManageSites}
+          />
+        </Sidebar>
+        {children}
+      </SidebarProvider>
+    </NavigationViewingProvider>
+  );
+}
+
+type ResourceNavigationProps = Parameters<typeof ResourceNavigation>[0];
+
+function ContextualResourceNavigation({
+  ...props
+}: Omit<ResourceNavigationProps, 'viewing' | 'onViewing'>) {
+  const viewing = useNavigationViewing();
+  if (!viewing) return null;
+  return (
+    <ResourceNavigation
+      {...props}
+      viewing={viewing.viewing}
+      onViewing={viewing.setViewing}
+    />
   );
 }

@@ -3226,6 +3226,13 @@ html[data-theme-reveal]::view-transition-new(root) {
     opacity var(--motion-island-half) var(--motion-ease),
     visibility 0s linear var(--motion-island-half);
 }
+/* Only skip fully hidden destination content once the home shell is settled.
+   Entering and leaving transitions keep data-morphing=true until both geometry
+   and content handoffs finish, so measurement, fade-out and focus stay intact. */
+.primary-island[data-expanded='false'][data-morphing='false']
+  > :is(.primary-settings, .primary-ai) {
+  content-visibility: hidden;
+}
 .search-stage[data-island-view='ai'] .primary-ai {
   opacity: 1;
   visibility: visible;

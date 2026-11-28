@@ -23,6 +23,7 @@ export function SettingsTabs({
     value,
     '[role=tab]',
     '[role=tab][data-state=active]',
+    { itemsKey: tabs.map((tab) => tab.id).join('\0') },
   );
   useLayoutEffect(() => {
     const node = list.current;

@@ -509,148 +509,145 @@ function StartPageContent({
           />
         }
       >
-        {(viewing) => (
-          <main
-            id="search-canvas"
-            data-type-to-search={mode !== 'home' || busy ? undefined : ''}
-            className="relative min-h-svh min-w-0 flex-1"
-            tabIndex={-1}
+        <main
+          id="search-canvas"
+          data-type-to-search={mode !== 'home' || busy ? undefined : ''}
+          className="relative min-h-svh min-w-0 flex-1"
+          tabIndex={-1}
+        >
+          {!settings && <PreferenceSaveNotice className="home-save-notice" />}
+          <div
+            aria-hidden={mode !== 'home' || undefined}
+            inert={mode !== 'home'}
+            className={cn(
+              'absolute top-[max(1rem,env(safe-area-inset-top))] md:hidden',
+              navigationSide === 'right' ? 'right-4' : 'left-4',
+              mode !== 'home' && 'invisible',
+            )}
           >
-            {!settings && <PreferenceSaveNotice className="home-save-notice" />}
-            <div
-              aria-hidden={mode !== 'home' || undefined}
-              inert={mode !== 'home'}
-              className={cn(
-                'absolute top-[max(1rem,env(safe-area-inset-top))] md:hidden',
-                navigationSide === 'right' ? 'right-4' : 'left-4',
-                mode !== 'home' && 'invisible',
-              )}
-            >
-              <SidebarTrigger
-                aria-label="打开资源导航"
-                className="size-9 border bg-sidebar shadow-sm"
-              />
-            </div>
-            <div
-              ref={stage}
-              data-search-background
-              className="search-stage space-y-6"
-              onCompositionStartCapture={() => {
-                composing.current = true;
-              }}
-              onCompositionEndCapture={() => {
-                composing.current = false;
-                const next = pendingMode.current;
-                if (next !== null)
-                  queueMicrotask(() => {
-                    if (pendingMode.current === next)
-                      requestMode(next.mode, next.page);
-                  });
-              }}
-            >
-              {/* The greeting line is always present: closing the greeting
+            <SidebarTrigger
+              aria-label="打开资源导航"
+              className="size-9 border bg-sidebar shadow-sm"
+            />
+          </div>
+          <div
+            ref={stage}
+            data-search-background
+            className="search-stage space-y-6"
+            onCompositionStartCapture={() => {
+              composing.current = true;
+            }}
+            onCompositionEndCapture={() => {
+              composing.current = false;
+              const next = pendingMode.current;
+              if (next !== null)
+                queueMicrotask(() => {
+                  if (pendingMode.current === next)
+                    requestMode(next.mode, next.page);
+                });
+            }}
+          >
+            {/* The greeting line is always present: closing the greeting
                   keeps the search island at its current layout baseline. A
                   zero-width space keeps the one-line box without any glyph. */}
-              <HomeGreeting
-                scene={backgroundScene}
-                data-search-background
-                data-hidden={hasQuery}
-                data-greeting-off={greeting.enabled ? undefined : ''}
-                aria-hidden={hasQuery || mode !== 'home' || !greeting.enabled}
-              >
-                {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
-              </HomeGreeting>
-              <PrimaryIsland
-                mode={mode}
-                navigationSide={navigationSide}
-                busy={busy}
-                onSettled={settled}
-                onPlay={play}
-                ai={
-                  <AiAssistant
-                    ref={ai}
-                    service={aiService}
-                    history={history}
-                    active={mode === 'ai' && !busy}
-                    onRequestClose={closeAi}
-                    configuration={aiConfiguration}
-                    onRequestSettings={openAiSettings}
-                    revealTheme={revealTheme}
+            <HomeGreeting
+              scene={backgroundScene}
+              data-search-background
+              data-hidden={hasQuery}
+              data-greeting-off={greeting.enabled ? undefined : ''}
+              aria-hidden={hasQuery || mode !== 'home' || !greeting.enabled}
+            >
+              {greeting.enabled ? greeting.text : ZERO_WIDTH_SPACE}
+            </HomeGreeting>
+            <PrimaryIsland
+              mode={mode}
+              navigationSide={navigationSide}
+              busy={busy}
+              onSettled={settled}
+              onPlay={play}
+              ai={
+                <AiAssistant
+                  ref={ai}
+                  service={aiService}
+                  history={history}
+                  active={mode === 'ai' && !busy}
+                  onRequestClose={closeAi}
+                  configuration={aiConfiguration}
+                  onRequestSettings={openAiSettings}
+                  revealTheme={revealTheme}
+                />
+              }
+              home={
+                <div>
+                  <SearchBox
+                    active={mode === 'home' && !busy}
+                    {...(openSearchTab ? { openSearchTab } : {})}
+                    engineId={preferences.engine}
+                    onlineSuggestions={preferences.onlineSuggestions}
+                    suggestionTransport={suggestionTransport}
+                    enabledEngineIds={preferences.enabledEngineIds}
+                    onQueryChange={(query) =>
+                      setHasQuery(Boolean(query.trim()))
+                    }
+                    onEngineChange={(engine) =>
+                      updatePreferences((current) =>
+                        current.enabledEngineIds.includes(engine)
+                          ? { engine }
+                          : {},
+                      )
+                    }
                   />
-                }
-                home={
-                  <div>
-                    <SearchBox
-                      active={mode === 'home' && !busy}
-                      {...(openSearchTab ? { openSearchTab } : {})}
-                      engineId={preferences.engine}
-                      onlineSuggestions={preferences.onlineSuggestions}
-                      suggestionTransport={suggestionTransport}
-                      enabledEngineIds={preferences.enabledEngineIds}
-                      onQueryChange={(query) =>
-                        setHasQuery(Boolean(query.trim()))
-                      }
-                      onEngineChange={(engine) =>
-                        updatePreferences((current) =>
-                          current.enabledEngineIds.includes(engine)
-                            ? { engine }
-                            : {},
-                        )
-                      }
-                    />
-                  </div>
-                }
-                settings={
-                  <div className="settings-with-notice">
-                    <SettingsContent
-                      page={page}
-                      aiService={aiService}
-                      aiHistory={history}
-                      aiConfiguration={aiConfiguration}
-                      active={settings && !busy}
-                      visible={settings}
-                      preferences={preferences}
-                      mirrored={mirrored}
-                      previewCategory={viewing}
-                      wallpaperUrl={wallpaper.url}
-                      backgroundScene={backgroundScene}
-                      onBackgroundChange={(patch) =>
-                        updatePreferences((current) => {
-                          const previous = backgroundSettings(current);
-                          const next = {
-                            ...previous,
-                            ...(typeof patch === 'function'
-                              ? patch(previous)
-                              : patch),
-                          };
-                          return {
-                            background: legacyBackground(next),
-                            backgroundSettings: next,
-                          };
-                        })
-                      }
-                      onThemeChange={changeTheme}
-                      onThemePaletteChange={changePalette}
-                      onLayoutChange={(patch) =>
-                        updatePreferences((current) => ({
-                          layout: {
-                            ...parseLayoutPreferences(current.layout),
-                            ...patch,
-                          },
-                        }))
-                      }
-                      onGreetingChange={(greetingSettings) =>
-                        updatePreferences({ greetingSettings })
-                      }
-                      onReturn={toggleSettings}
-                    />
-                    {settings && <PreferenceSaveNotice />}
-                  </div>
-                }
-              />
-            </div>
-          </main>
-        )}
+                </div>
+              }
+              settings={
+                <div className="settings-with-notice">
+                  <SettingsContent
+                    page={page}
+                    aiService={aiService}
+                    aiHistory={history}
+                    aiConfiguration={aiConfiguration}
+                    active={settings && !busy}
+                    visible={settings}
+                    preferences={preferences}
+                    mirrored={mirrored}
+                    wallpaperUrl={wallpaper.url}
+                    backgroundScene={backgroundScene}
+                    onBackgroundChange={(patch) =>
+                      updatePreferences((current) => {
+                        const previous = backgroundSettings(current);
+                        const next = {
+                          ...previous,
+                          ...(typeof patch === 'function'
+                            ? patch(previous)
+                            : patch),
+                        };
+                        return {
+                          background: legacyBackground(next),
+                          backgroundSettings: next,
+                        };
+                      })
+                    }
+                    onThemeChange={changeTheme}
+                    onThemePaletteChange={changePalette}
+                    onLayoutChange={(patch) =>
+                      updatePreferences((current) => ({
+                        layout: {
+                          ...parseLayoutPreferences(current.layout),
+                          ...patch,
+                        },
+                      }))
+                    }
+                    onGreetingChange={(greetingSettings) =>
+                      updatePreferences({ greetingSettings })
+                    }
+                    onReturn={toggleSettings}
+                  />
+                  {settings && <PreferenceSaveNotice />}
+                </div>
+              }
+            />
+          </div>
+        </main>
       </ResourceLayout>
     </HomeCanvas>
   );

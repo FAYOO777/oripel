@@ -12,6 +12,7 @@ export function useSlidingIndicator(
     drag?: RefObject<{ started: boolean } | null>;
     forceMove?: RefObject<boolean>;
     skipObserver?: RefObject<boolean>;
+    itemsKey?: string;
   } = {},
 ) {
   const pill = useRef<HTMLSpanElement>(null);
@@ -20,6 +21,7 @@ export function useSlidingIndicator(
   const previous = useRef(value);
   const reduce = useReducedMotion();
   const { scaled, drag, forceMove, skipObserver } = options;
+  const itemKey = options.itemsKey ?? items;
   const align = useCallback(
     (move = false) => {
       const node = container.current;
@@ -79,20 +81,35 @@ export function useSlidingIndicator(
     [active, container, reduce, scaled],
   );
 
+  const alignRef = useRef(align);
   useLayoutEffect(() => {
-    const move = previous.current !== value || Boolean(forceMove?.current);
+    alignRef.current = align;
+  }, [align]);
+
+  useLayoutEffect(() => {
+    const move = previous.current !== value;
     if (move || reduce || !skipObserver?.current)
       align(move && !drag?.current?.started);
     previous.current = value;
+  }, [align, value, reduce, drag, skipObserver, itemKey]);
+
+  // A parent may request a forced alignment by mutating a ref without changing
+  // the value. Keep this cheap effect separate so ordinary renders do not read
+  // geometry or rebuild the observer below.
+  useLayoutEffect(() => {
+    if (forceMove?.current) align(true);
+  });
+
+  useLayoutEffect(() => {
     const node = container.current;
     if (!node) return;
     const observer = new ResizeObserver(() => {
-      if (!skipObserver?.current) align();
+      if (!skipObserver?.current) alignRef.current();
     });
     observer.observe(node);
     for (const item of node.querySelectorAll(items)) observer.observe(item);
     return () => observer.disconnect();
-  });
+  }, [container, items, itemKey, skipObserver]);
   useLayoutEffect(() => () => animation.current?.cancel(), []);
   return { pill, align };
 }

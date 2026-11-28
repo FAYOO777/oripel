@@ -331,7 +331,6 @@ export function SettingsContent({
   visible,
   preferences,
   mirrored,
-  previewCategory,
   onBackgroundChange,
   wallpaperUrl,
   backgroundScene,
@@ -349,7 +348,6 @@ export function SettingsContent({
   visible: boolean;
   preferences: Preferences;
   mirrored: boolean;
-  previewCategory: string;
   onBackgroundChange: (background: BackgroundUpdate) => void;
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
@@ -694,7 +692,6 @@ export function SettingsContent({
         {previewVisited ? (
           <HomePreview
             preferences={preferences}
-            category={previewCategory}
             wallpaperUrl={wallpaperUrl}
             previewMode={activePreviewMode}
             {...(backgroundScene ? { backgroundScene } : {})}

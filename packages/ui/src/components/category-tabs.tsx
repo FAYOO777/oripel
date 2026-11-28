@@ -56,7 +56,7 @@ export function CategoryTabs({
     value,
     '[data-category]',
     '[data-state="active"][data-category]',
-    { drag },
+    { drag, itemsKey: key },
   );
 
   // Animate displaced tabs only; the dragged tab follows the pointer directly.

@@ -63,6 +63,7 @@ import {
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { useDailyGreeting } from '../lib/use-daily-greeting';
+import { useNavigationViewing } from '../lib/navigation-viewing-context';
 
 // A desktop presentation viewport, scaled as one surface. Never mount StartPage,
 // SearchBox, SidebarProvider, drag controls or another preference store here.
@@ -76,17 +77,19 @@ const ZERO_WIDTH_SPACE = '​';
 
 export function HomePreview({
   preferences,
-  category,
+  category: categoryProp,
   wallpaperUrl,
   backgroundScene,
   previewMode = 'home',
 }: {
   preferences: Preferences;
-  category: string;
+  category?: string;
   wallpaperUrl: string;
   backgroundScene?: BackgroundTransition;
   previewMode?: 'home' | 'ai';
 }) {
+  const navigationViewing = useNavigationViewing();
+  const category = categoryProp ?? navigationViewing?.viewing ?? '';
   const layout = parseLayoutPreferences(preferences.layout);
   const aiSize: AiIslandSize = layout.aiSize;
   const targetSearchWidth =
