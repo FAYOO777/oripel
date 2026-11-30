@@ -1,9 +1,13 @@
 import {
+  memo,
+  useCallback,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -20,7 +24,11 @@ import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
 import { useGroupRef } from 'react-resizable-panels';
-import { BrandWordmark, WebsiteMenu } from './navigation-presentation';
+import {
+  BrandWordmark,
+  WebsiteMenu,
+  type WebsiteMenuWindow,
+} from './navigation-presentation';
 import { Button } from './button';
 import { NavigationModeSwitch } from './navigation-mode-switch';
 import {
@@ -60,7 +68,10 @@ import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
-import { useNavigationExpandMotion } from '../hooks/use-navigation-expand-motion';
+import {
+  boardWindowSync,
+  useNavigationExpandMotion,
+} from '../hooks/use-navigation-expand-motion';
 
 function FavoritePanel({
   category,
@@ -232,13 +243,65 @@ function FavoritePanels({
   );
 }
 
-function CategoryBoard({
+// A range's end is exclusive. Keep one column or three rows on either side.
+function visibleRange(
+  count: number,
+  offset: number,
+  viewport: number,
+  step: number,
+  itemSize: number,
+  overscan: number,
+) {
+  const first = Math.floor((offset - itemSize) / step) + 1;
+  const last = Math.ceil((offset + viewport) / step);
+  return {
+    start: Math.max(0, first - overscan),
+    end: Math.min(count, last + overscan),
+  };
+}
+
+function observeBoardWindow(
+  node: HTMLElement,
+  content: Element,
+  measure: () => void,
+  update: () => void,
+) {
+  let frame = 0;
+  const sync = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    update();
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(sync);
+  };
+  const resize = new ResizeObserver(measure);
+  resize.observe(node);
+  resize.observe(content);
+  node.addEventListener('scroll', schedule, { passive: true });
+  node.addEventListener('focusin', schedule);
+  node.addEventListener('focusout', schedule);
+  node.addEventListener(boardWindowSync, sync);
+  measure();
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    node.removeEventListener('scroll', schedule);
+    node.removeEventListener('focusin', schedule);
+    node.removeEventListener('focusout', schedule);
+    node.removeEventListener(boardWindowSync, sync);
+  };
+}
+
+const CategoryBoard = memo(function CategoryBoard({
+  active,
   selected,
   categories,
   sites,
   orders,
   onNavigate,
 }: {
+  active: boolean;
   selected: string;
   categories: FavoriteCategory[];
   sites: FavoriteWebsite[];
@@ -246,20 +309,83 @@ function CategoryBoard({
   onNavigate: () => void;
 }) {
   const scroll = useScrollEdges<HTMLDivElement>('x', true);
+  const lastRevealed = useRef<string | null>(null);
+  const [range, setRange] = useState({
+    start: 0,
+    end: 0,
+    pinned: null as string | null,
+  });
+  const lastRange = useRef(range);
   useLayoutEffect(() => {
     const board = scroll.current;
-    if (!board) return;
-    const active = board.querySelector<HTMLElement>(
-      '[data-navigation-column][data-selected="true"]',
-    );
-    if (!active) return;
-    const x = active.offsetLeft - board.clientLeft;
-    if (
-      x < board.scrollLeft ||
-      x + active.offsetWidth > board.scrollLeft + board.clientWidth
-    )
-      board.scrollTo({ left: Math.max(0, x - 12), behavior: 'auto' });
-  }, [scroll]);
+    const first = board?.firstElementChild;
+    if (!active || !board || !first) return;
+    if (lastRevealed.current !== selected) {
+      const column = board.querySelector<HTMLElement>(
+        '[data-navigation-column][data-selected="true"]',
+      );
+      if (column) {
+        const x = column.offsetLeft - board.clientLeft;
+        if (
+          x < board.scrollLeft ||
+          x + column.offsetWidth > board.scrollLeft + board.clientWidth
+        )
+          board.scrollTo({ left: Math.max(0, x - 12), behavior: 'instant' });
+        lastRevealed.current = selected;
+      }
+    }
+    let columnWidth = 0;
+    let step = 0;
+    let inset = 0;
+    const update = () => {
+      if (!step || !board.clientWidth) return;
+      const window = visibleRange(
+        categories.length,
+        board.scrollLeft - inset,
+        board.clientWidth,
+        step,
+        columnWidth,
+        1,
+      );
+      const focused = document.activeElement?.closest<HTMLElement>(
+        '[data-navigation-column]',
+      );
+      const focusedColumn =
+        focused?.parentElement === board
+          ? categories.findIndex(
+              ({ id }) => id === focused.dataset.navigationColumn,
+            )
+          : -1;
+      const pinned =
+        focusedColumn >= 0 &&
+        (focusedColumn < window.start || focusedColumn >= window.end)
+          ? (focused?.dataset.navigationColumn ?? null)
+          : null;
+      const previous = lastRange.current;
+      if (
+        previous.start === window.start &&
+        previous.end === window.end &&
+        previous.pinned === pinned
+      )
+        return;
+      lastRange.current = { ...window, pinned };
+      setRange(lastRange.current);
+    };
+    const measure = () => {
+      const rect = first.getBoundingClientRect();
+      columnWidth = rect.width;
+      step = first.nextElementSibling
+        ? first.nextElementSibling.getBoundingClientRect().left - rect.left
+        : columnWidth;
+      inset =
+        rect.left -
+        board.getBoundingClientRect().left -
+        board.clientLeft +
+        board.scrollLeft;
+      update();
+    };
+    return observeBoardWindow(board, first, measure, update);
+  }, [active, categories, scroll, selected]);
 
   return (
     <div
@@ -271,39 +397,52 @@ function CategoryBoard({
       aria-label="常用网站看板"
       tabIndex={0}
     >
-      {categories.map((category) => (
+      {categories.map((category, index) => (
         <BoardColumn
           key={category.id}
           id={category.id}
           name={category.name}
+          active={active}
+          mounted={
+            (index >= range.start && index < range.end) ||
+            category.id === selected ||
+            category.id === range.pinned
+          }
           selected={category.id === selected}
-          sites={categorySites(category.id, orders[category.id] ?? [], sites)}
+          order={orders[category.id]}
+          sites={sites}
           onNavigate={onNavigate}
         />
       ))}
     </div>
   );
-}
+});
 
-function BoardColumn({
+const BoardColumn = memo(function BoardColumn({
+  active,
   id,
+  mounted,
   selected,
   name,
   sites,
+  order,
   onNavigate,
 }: {
+  active: boolean;
   id: string;
+  mounted: boolean;
   selected: boolean;
   name: string;
   sites: FavoriteWebsite[];
+  order: string[] | undefined;
   onNavigate: () => void;
 }) {
-  const scroll = useScrollEdges<HTMLDivElement>('y');
+  const savedScroll = useRef(0);
   return (
     <section
       className="flex w-40 shrink-0 flex-col"
       aria-label={name}
-      data-navigation-column=""
+      data-navigation-column={id}
       data-selected={selected ? 'true' : undefined}
     >
       <h2
@@ -314,18 +453,172 @@ function BoardColumn({
           {name}
         </span>
       </h2>
-      <div
-        ref={scroll}
-        className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-        data-axis="y"
-        data-board-sites={id}
-        data-board-selected={selected}
-      >
-        <div data-navigation-site-content="">
-          <WebsiteMenu sites={sites} onNavigate={onNavigate} />
-        </div>
-      </div>
+      {mounted && (
+        <BoardSites
+          active={active}
+          id={id}
+          selected={selected}
+          sites={sites}
+          order={order}
+          onNavigate={onNavigate}
+          savedScroll={savedScroll}
+        />
+      )}
     </section>
+  );
+});
+
+function BoardSites({
+  active,
+  id,
+  selected,
+  sites,
+  order,
+  onNavigate,
+  savedScroll,
+}: {
+  active: boolean;
+  id: string;
+  selected: boolean;
+  sites: FavoriteWebsite[];
+  order: string[] | undefined;
+  onNavigate: () => void;
+  savedScroll: RefObject<number>;
+}) {
+  const items = useMemo(
+    () => categorySites(id, order ?? [], sites),
+    [id, order, sites],
+  );
+  const windowed = items.length > 16;
+  const scroll = useScrollEdges<HTMLDivElement>('y');
+  const restored = useRef(false);
+  const pendingFocus = useRef<number | null>(null);
+  const [window, setWindow] = useState<WebsiteMenuWindow>({
+    start: 0,
+    end: 1,
+    step: 0,
+    pinned: null,
+  });
+  const lastWindow = useRef(window);
+  const count = items.length;
+  // Clamp a previous range when editing the catalog reduces the number of rows.
+  const end = Math.min(count, window.end);
+  const start = Math.min(window.start, Math.max(0, end - 1));
+  const pinned =
+    window.pinned !== null && window.pinned < count ? window.pinned : null;
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    if (active && node && !restored.current) {
+      node.scrollTo({ top: savedScroll.current, behavior: 'instant' });
+      restored.current = true;
+    }
+  }, [active, savedScroll, scroll]);
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    return () => {
+      if (node && restored.current) savedScroll.current = node.scrollTop;
+    };
+  }, [savedScroll, scroll]);
+  useLayoutEffect(() => {
+    if (!active || !windowed) return;
+    const node = scroll.current!;
+    const list = node.querySelector('ul')!;
+    let height = 0;
+    let step = 0;
+    const update = () => {
+      if (!step || !node.clientHeight) return;
+      const range = visibleRange(
+        count,
+        node.scrollTop,
+        node.clientHeight,
+        step,
+        height,
+        3,
+      );
+      const focused = document.activeElement?.closest('[aria-posinset]');
+      const index =
+        focused && list.contains(focused)
+          ? Number(focused.getAttribute('aria-posinset')) - 1
+          : -1;
+      const pinned =
+        index >= 0 && (index < range.start || index >= range.end)
+          ? index
+          : null;
+      const previous = lastWindow.current;
+      if (
+        previous.start === range.start &&
+        previous.end === range.end &&
+        previous.step === step &&
+        previous.pinned === pinned
+      )
+        return;
+      lastWindow.current = { ...range, step, pinned };
+      setWindow(lastWindow.current);
+    };
+    const measure = () => {
+      height = list.firstElementChild?.getBoundingClientRect().height ?? 0;
+      step = height
+        ? height + (parseFloat(getComputedStyle(list).rowGap) || 0)
+        : 0;
+      update();
+    };
+    return observeBoardWindow(node, list, measure, update);
+  }, [active, count, scroll, windowed]);
+  useLayoutEffect(() => {
+    if (pendingFocus.current === null) return;
+    const link = scroll.current?.querySelector<HTMLAnchorElement>(
+      `[aria-posinset="${pendingFocus.current}"] > a`,
+    );
+    if (link) {
+      pendingFocus.current = null;
+      link.focus({ preventScroll: true });
+    }
+  }, [scroll, window]);
+
+  function focusNextRow(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key !== 'Tab' ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !window.step
+    )
+      return;
+    const item = (event.target as HTMLElement).closest('[aria-posinset]');
+    if (!item) return;
+    const next =
+      Number(item.getAttribute('aria-posinset')) + (event.shiftKey ? -1 : 1);
+    const node = event.currentTarget;
+    if (
+      next < 1 ||
+      next > count ||
+      node.querySelector(`[aria-posinset="${next}"]`)
+    )
+      return;
+    event.preventDefault();
+    pendingFocus.current = next;
+    node.scrollTop = (next - 1) * window.step;
+    node.dispatchEvent(new Event(boardWindowSync));
+  }
+
+  return (
+    <div
+      ref={scroll}
+      className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+      style={windowed ? { overflowAnchor: 'none' } : undefined}
+      data-axis="y"
+      data-board-sites={id}
+      data-board-selected={selected}
+      onKeyDown={windowed ? focusNextRow : undefined}
+    >
+      <div data-navigation-site-content="">
+        <WebsiteMenu
+          sites={items}
+          onNavigate={onNavigate}
+          window={windowed ? { ...window, start, end, pinned } : undefined}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -384,17 +677,21 @@ function ResourceNavigation({
       equalPreferenceValues,
     );
   // Management shows empty categories too; the real home keeps its existing filter.
-  const categories = previewMode
-    ? orderedCategories(categoryOrder, catalog.categories)
-    : visibleCategories(categoryOrder, catalog.categories, catalog.sites);
+  const categories = useMemo(
+    () =>
+      previewMode
+        ? orderedCategories(categoryOrder, catalog.categories)
+        : visibleCategories(categoryOrder, catalog.categories, catalog.sites),
+    [previewMode, categoryOrder, catalog],
+  );
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
   const bookmarks = useBookmarks();
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
-  const onNavigate = () => {
+  const onNavigate = useCallback(() => {
     if (!previewMode) setOpenMobile(false);
-  };
+  }, [previewMode, setOpenMobile]);
   const instanceId = useId();
   const favoritesId = previewMode ? `${instanceId}-favorites` : 'favorites';
   const bookmarksId = previewMode ? `${instanceId}-bookmarks` : 'bookmarks';
@@ -464,25 +761,16 @@ function ResourceNavigation({
           }
         >
           {categories.length ? (
-            isBoard ? (
-              <div
-                className="navigation-favorites-layer"
-                data-board-layer=""
-                data-active="true"
-              >
-                <CategoryBoard
-                  selected={selected}
-                  categories={categories}
-                  sites={catalog.sites}
-                  orders={siteOrder}
-                  onNavigate={onNavigate}
-                />
-              </div>
-            ) : (
+            <>
+              {/* Both layers stay mounted after the first render. The inactive
+                  layer is skipped for layout/paint and removed from the a11y tree;
+                  this keeps expand/collapse from rebuilding hundreds of rows. */}
               <div
                 className="navigation-favorites-layer flex flex-col pt-2"
                 data-narrow-layer=""
-                data-active="true"
+                data-active={!isBoard}
+                aria-hidden={isBoard || undefined}
+                inert={isBoard}
               >
                 <CategoryTabs
                   categories={categories}
@@ -513,7 +801,25 @@ function ResourceNavigation({
                   readOnly={previewMode}
                 />
               </div>
-            )
+              {!previewMode && (
+                <div
+                  className="navigation-favorites-layer"
+                  data-board-layer=""
+                  data-active={isBoard}
+                  aria-hidden={!isBoard || undefined}
+                  inert={!isBoard}
+                >
+                  <CategoryBoard
+                    active={isBoard}
+                    selected={selected}
+                    categories={categories}
+                    sites={catalog.sites}
+                    orders={siteOrder}
+                    onNavigate={onNavigate}
+                  />
+                </div>
+              )}
+            </>
           ) : (
             <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
               <p>暂无常用网站</p>

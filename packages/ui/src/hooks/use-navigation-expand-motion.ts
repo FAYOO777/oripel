@@ -11,23 +11,37 @@ const columnSelector = '[data-navigation-column]';
 const listSelector = '[data-board-sites]';
 const narrowList = '[data-state="active"].nav-scroll';
 const strip = '.category-tabs';
-const blur = 'blur(2px)';
-const focused = { opacity: 1, filter: 'blur(0px)' };
+const focused = { opacity: 1 };
+export const boardWindowSync = 'oripel-board-window-sync';
 
 type Point = Pick<DOMRect, 'left' | 'top'>;
 
 function pose(node: HTMLElement) {
-  const { opacity, filter, transform } = getComputedStyle(node);
+  const { opacity, transform } = getComputedStyle(node);
   return {
     opacity: Number(opacity),
-    filter,
     y: transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42,
     scrollTop: node.scrollTop,
   };
 }
 
-function readPill(home: HTMLElement) {
-  const node = home.querySelector<HTMLElement>(
+function activeBoard(home: HTMLElement) {
+  return (
+    home.querySelector<HTMLElement>('[data-board-layer][data-active="true"]') ??
+    undefined
+  );
+}
+
+function activeNarrow(home: HTMLElement) {
+  return (
+    home.querySelector<HTMLElement>(`${narrowLayer}[data-active="true"]`) ??
+    undefined
+  );
+}
+
+function readPill(home: HTMLElement, expanded: boolean) {
+  const layer = expanded ? activeBoard(home) : activeNarrow(home);
+  const node = layer?.querySelector<HTMLElement>(
     `${pillSelector}, [data-category-indicator-exit]`,
   );
   if (!node) return;
@@ -35,11 +49,16 @@ function readPill(home: HTMLElement) {
   if (rect.width && rect.height) return { rect, opacity: pose(node).opacity };
 }
 
-function readSelectedColor(home: HTMLElement, selected: string) {
+function readSelectedColor(
+  home: HTMLElement,
+  selected: string,
+  expanded: boolean,
+) {
   if (!selected) return;
+  const layer = expanded ? activeBoard(home) : activeNarrow(home);
   const node =
     home.querySelector<HTMLElement>(`[data-flying-title="${selected}"]`) ??
-    home.querySelector<HTMLElement>(`[data-nav-title="${selected}"]`);
+    layer?.querySelector<HTMLElement>(`[data-nav-title="${selected}"]`);
   if (!node) return;
   return getComputedStyle(node).color;
 }
@@ -85,10 +104,9 @@ function captureBookmarks(home: HTMLElement) {
 }
 
 function capture(home: HTMLElement, expanded: boolean, selected: string) {
-  const board = home.querySelector<HTMLElement>(boardScroll);
-  const narrow = home.querySelector<HTMLElement>(
-    `${narrowLayer}, [data-narrow-exit]`,
-  );
+  const boardLayer = expanded ? activeBoard(home) : undefined;
+  const narrow = expanded ? undefined : activeNarrow(home);
+  const board = boardLayer?.querySelector<HTMLElement>(boardScroll);
   const active = narrow?.querySelector<HTMLElement>(narrowList);
   const firstTitle = (expanded ? board : narrow)?.querySelector(titleSelector);
   const source = expanded ? board : narrow?.querySelector(strip);
@@ -116,8 +134,8 @@ function capture(home: HTMLElement, expanded: boolean, selected: string) {
     activeScrollTop: expanded
       ? board?.querySelector('[data-board-selected="true"]')?.scrollTop
       : active?.scrollTop,
-    pill: readPill(home),
-    selectedColor: readSelectedColor(home, selected),
+    pill: readPill(home, expanded),
+    selectedColor: readSelectedColor(home, selected, expanded),
     board: board && {
       scrollLeft: board.scrollLeft,
       lists: new Map(
@@ -127,7 +145,7 @@ function capture(home: HTMLElement, expanded: boolean, selected: string) {
         ),
       ),
     },
-    outgoing: (expanded ? board?.parentElement : narrow)?.cloneNode(true) as
+    outgoing: (expanded ? boardLayer : narrow)?.cloneNode(true) as
       HTMLElement | undefined,
   };
 }
@@ -161,7 +179,8 @@ export function useNavigationExpandMotion(
       const home = homeRef.current;
       if (!home || reduce || !matchMedia('(min-width: 768px)').matches) return;
       if (!expanded)
-        stripOffset.current = home.querySelector(strip)?.scrollLeft ?? 0;
+        stripOffset.current =
+          activeNarrow(home)?.querySelector(strip)?.scrollLeft ?? 0;
       snapshot.current = capture(home, expanded, selected);
     };
     return () => {
@@ -196,19 +215,22 @@ export function useNavigationExpandMotion(
       });
     };
 
-    const board = home.querySelector<HTMLElement>(boardScroll);
-    const narrow = home.querySelector<HTMLElement>(narrowLayer);
+    const boardLayer = activeBoard(home);
+    const board = boardLayer?.querySelector<HTMLElement>(boardScroll);
+    const narrow = activeNarrow(home);
     if (board && before.board) board.scrollLeft = before.board.scrollLeft;
     narrow
       ?.querySelector(strip)
       ?.scrollTo({ left: stripOffset.current, behavior: 'instant' });
-    const active = home.querySelector<HTMLElement>(
-      expanded
-        ? '[data-board-selected="true"]'
-        : `${narrowLayer} ${narrowList}`,
-    );
+    const active = expanded
+      ? board?.querySelector<HTMLElement>('[data-board-selected="true"]')
+      : narrow?.querySelector<HTMLElement>(narrowList);
     if (active && before.activeScrollTop !== undefined)
       active.scrollTop = before.activeScrollTop;
+    if (board) {
+      board.dispatchEvent(new Event(boardWindowSync));
+      active?.dispatchEvent(new Event(boardWindowSync));
+    }
 
     const keepFirst =
       selectedFirst && !stripOffset.current && !before.board?.scrollLeft;
@@ -366,21 +388,18 @@ export function useNavigationExpandMotion(
         grid.append(copy);
         bookSnapshots.push(copy);
         removeAfter(copy, [
-          play(
-            copy,
-            [
-              { opacity: visual.opacity, filter: visual.filter },
-              { opacity: 0, filter: blur },
-            ],
-            { ...content, duration: exitDuration, fill: 'both' },
-          ),
+          play(copy, [{ opacity: visual.opacity }, { opacity: 0 }], {
+            ...content,
+            duration: exitDuration,
+            fill: 'both',
+          }),
         ]);
       }
       for (const item of remaining)
         play(
           item,
           [
-            { opacity: 0, transform: 'translateY(6px)', filter: blur },
+            { opacity: 0, transform: 'translateY(6px)' },
             { ...focused, transform: 'none' },
           ],
           { ...content, duration: 200, delay: entranceDelay },
@@ -401,10 +420,7 @@ export function useNavigationExpandMotion(
         if (tabs) tabs.scrollLeft = stripOffset.current;
         const list = exit.querySelector<HTMLElement>(narrowList)!;
         list.scrollTop = before.narrow.scrollTop;
-        const frames = [
-          { opacity: before.narrow.opacity, filter: before.narrow.filter },
-          { opacity: 0, filter: blur },
-        ];
+        const frames = [{ opacity: before.narrow.opacity }, { opacity: 0 }];
         const exitTiming: KeyframeAnimationOptions = {
           ...content,
           duration: 160,
@@ -412,29 +428,6 @@ export function useNavigationExpandMotion(
         };
         removeAfter(exit, [play(list, frames, exitTiming)]);
       }
-
-      const columns = Array.from(board?.querySelectorAll(columnSelector) ?? []);
-      columns.slice(keepFirst ? 1 : 0).forEach((column, index) => {
-        const list = column.querySelector<HTMLElement>(listSelector)!;
-        const prior = before.board?.lists.get(list.dataset.boardSites!);
-        if (prior) list.scrollTop = prior.scrollTop;
-        const start = {
-          opacity: prior?.opacity ?? 0,
-          filter: prior?.filter ?? blur,
-        };
-        const timing = {
-          ...content,
-          delay: prior?.opacity ? 0 : Math.min(375, 260 + index * 28),
-        };
-        play(
-          list,
-          [
-            { ...start, transform: `translateY(${prior?.y ?? 6}px)` },
-            { ...focused, transform: 'none' },
-          ],
-          timing,
-        );
-      });
 
       if (before.pill?.opacity) {
         const { rect, opacity } = before.pill;
@@ -472,13 +465,14 @@ export function useNavigationExpandMotion(
           columns[0]?.replaceChildren();
         }
         const effects = columns.slice(keepFirst ? 1 : 0).flatMap((column) => {
-          const list = column.querySelector<HTMLElement>(listSelector)!;
+          const list = column.querySelector<HTMLElement>(listSelector);
+          if (!list) return [];
           const prior = before.board?.lists.get(list.dataset.boardSites!);
           if (!prior) return [];
           list.scrollTop = prior.scrollTop;
           column.querySelector('h2')!.style.visibility = 'hidden';
-          const start = { opacity: prior.opacity, filter: prior.filter };
-          const end = { opacity: 0, filter: blur };
+          const start = { opacity: prior.opacity };
+          const end = { opacity: 0 };
           const timing: KeyframeAnimationOptions = {
             ...content,
             duration: 160,
@@ -502,13 +496,7 @@ export function useNavigationExpandMotion(
       if (active && !keepFirst)
         play(
           active,
-          [
-            {
-              opacity: before.narrow?.opacity ?? 0,
-              filter: before.narrow?.filter ?? blur,
-            },
-            focused,
-          ],
+          [{ opacity: before.narrow?.opacity ?? 0 }, focused],
           before.narrow?.opacity ? { ...enterNarrow, delay: 0 } : enterNarrow,
         );
       const pill = narrow?.querySelector(pillSelector);
@@ -524,6 +512,33 @@ export function useNavigationExpandMotion(
     let disposed = false;
     queueMicrotask(() => {
       if (disposed) return;
+      if (expanded && board) {
+        // Layout effects commit the first visible column and row windows before paint.
+        const columns = Array.from(board.querySelectorAll(columnSelector));
+        columns.slice(keepFirst ? 1 : 0).forEach((column, index) => {
+          const list = column.querySelector<HTMLElement>(listSelector);
+          if (!list) return;
+          const prior = before.board?.lists.get(list.dataset.boardSites!);
+          if (prior) {
+            list.scrollTop = prior.scrollTop;
+            list.dispatchEvent(new Event(boardWindowSync));
+          }
+          play(
+            list,
+            [
+              {
+                opacity: prior?.opacity ?? 0,
+                transform: `translateY(${prior?.y ?? 6}px)`,
+              },
+              { ...focused, transform: 'none' },
+            ],
+            {
+              ...content,
+              delay: prior?.opacity ? 0 : Math.min(375, 260 + index * 28),
+            },
+          );
+        });
+      }
       const width = navigationWidthTransition(
         home.closest('[data-slot="sidebar-container"]'),
       );

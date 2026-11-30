@@ -402,7 +402,9 @@ test('title, active list and top-level bookmarks keep smooth layout trajectories
       };
       const read = () => {
         const label = home.querySelector<HTMLElement>(
-          '[data-narrow-layer] [data-nav-title="work"], [data-board-layer] [data-nav-title="work"]',
+          home.dataset.halfWidth === 'true'
+            ? '[data-board-layer][data-active="true"] [data-nav-title="work"]'
+            : '[data-narrow-layer][data-active="true"] [data-nav-title="work"]',
         )!;
         const sites = home.querySelector<HTMLElement>(
           home.dataset.halfWidth === 'true'
@@ -957,15 +959,16 @@ for (const side of ['left', 'right'] as const) {
     // 1. Horizontal scroll keeps each column's h2 locked with its own website list.
     const board = nav.getByRole('region', { name: '常用网站看板' });
     const headerSiteOffsetBefore = await board.evaluate((el) =>
-      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].map(
+      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].flatMap(
         (col) => {
           const title = col
             .querySelector('h2 [data-nav-title]')!
             .getBoundingClientRect();
           const site = col
-            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')!
-            .getBoundingClientRect();
-          return title.left - site.left;
+            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')
+            ?.getBoundingClientRect();
+          if (!site) return [];
+          return [title.left - site.left];
         },
       ),
     );
@@ -976,25 +979,25 @@ for (const side of ['left', 'right'] as const) {
     await expect
       .poll(() => board.evaluate((el) => el.scrollLeft))
       .toBeGreaterThan(150);
+    await expect(board.locator('[data-board-sites="extra-3"]')).toHaveCount(1);
 
     const headerSiteOffsetAfter = await board.evaluate((el) =>
-      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].map(
+      [...el.querySelectorAll<HTMLElement>('[data-navigation-column]')].flatMap(
         (col) => {
           const title = col
             .querySelector('h2 [data-nav-title]')!
             .getBoundingClientRect();
           const site = col
-            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')!
-            .getBoundingClientRect();
-          return { delta: title.left - site.left, titleLeft: title.left };
+            .querySelector('[data-board-sites] [data-sidebar="menu-item"]')
+            ?.getBoundingClientRect();
+          return site ? [title.left - site.left] : [];
         },
       ),
     );
-    for (let i = 0; i < headerSiteOffsetBefore.length; i++) {
-      expect(
-        Math.abs(headerSiteOffsetAfter[i]!.delta - headerSiteOffsetBefore[i]!),
-      ).toBeLessThan(0.5);
-    }
+    expect(headerSiteOffsetBefore.length).toBeGreaterThan(3);
+    expect(headerSiteOffsetAfter.length).toBeGreaterThan(3);
+    for (const delta of [...headerSiteOffsetBefore, ...headerSiteOffsetAfter])
+      expect(Math.abs(delta - headerSiteOffsetBefore[0]!)).toBeLessThan(0.5);
 
     // 3. Collapsing restores visible, aligned category indicator capsule and single-column zero-jump layout.
     await button.click();
@@ -1209,17 +1212,21 @@ test('third group swaps in place and the collapsed pill lights only its selected
         opacity: opacity(el),
       });
       const columns = (layer: string) =>
-        [...root.querySelectorAll(`${layer} [data-navigation-column]`)].map(
+        [...root.querySelectorAll(`${layer} [data-navigation-column]`)].flatMap(
           (column) => {
             const title = column.querySelector<HTMLElement>(
               'h2 [data-nav-title]',
             )!;
             const sites =
-              column.querySelector<HTMLElement>('[data-board-sites]')!;
-            return {
-              title: title.getBoundingClientRect().left,
-              sites: read(sites),
-            };
+              column.querySelector<HTMLElement>('[data-board-sites]');
+            return sites
+              ? [
+                  {
+                    title: title.getBoundingClientRect().left,
+                    sites: read(sites),
+                  },
+                ]
+              : [];
           },
         );
       async function switchMode() {
@@ -1313,6 +1320,9 @@ test('third group swaps in place and the collapsed pill lights only its selected
   expect(frames.middle[2]!.sites.opacity).toBeGreaterThan(0);
   expect(frames.exit[2]!.sites.opacity).toBeGreaterThan(0);
   expect(frames.exit[2]!.sites.opacity).toBeLessThan(1);
+  expect(frames.start.length).toBeGreaterThan(3);
+  expect(frames.middle).toHaveLength(frames.start.length);
+  expect(frames.exit).toHaveLength(frames.start.length);
   for (const [index, initial] of frames.start.entries()) {
     expect(initial.sites.opacity).toBe(0);
     for (const column of [frames.middle[index]!, frames.exit[index]!]) {
@@ -1725,3 +1735,246 @@ for (const side of ['left', 'right'] as const) {
     expect(second.top).toBe(first.top);
   });
 }
+
+test('board and narrow layers stay mounted and preserve scroll across expand/collapse', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const home = page.locator('.navigation-home');
+  const board = home.locator('[data-board-layer]');
+  const narrow = home.locator('[data-narrow-layer]');
+  await expect(board).toHaveCount(1);
+  await expect(narrow).toHaveCount(1);
+  await expect(board).toHaveAttribute('data-active', 'false');
+  await expect(narrow).toHaveAttribute('data-active', 'true');
+  await expect(board).toHaveCSS('content-visibility', 'hidden');
+  await expect(board).toHaveAttribute('aria-hidden', 'true');
+  await expect(board).toHaveJSProperty('inert', true);
+  await expect(narrow).not.toHaveJSProperty('inert', true);
+
+  const button = sidebar(page).getByRole('button', { name: toggleName });
+  await button.click();
+  await expect(board).toHaveAttribute('data-active', 'true');
+  await expect(narrow).toHaveAttribute('data-active', 'false');
+  await expect(narrow).toHaveCSS('content-visibility', 'hidden');
+  await expect(narrow).toHaveAttribute('aria-hidden', 'true');
+  await expect(narrow).toHaveJSProperty('inert', true);
+  await expect(board).not.toHaveJSProperty('inert', true);
+
+  const boardScroll = board.locator('[data-board-scroll]');
+  await boardScroll.evaluate((node) => {
+    node.scrollLeft = 220;
+  });
+  const before = await boardScroll.evaluate((node) => node.scrollLeft);
+  expect(before).toBeGreaterThan(100);
+
+  await button.click();
+  await expect(board).toHaveAttribute('data-active', 'false');
+  await expect(board).toHaveCSS('content-visibility', 'hidden');
+  await button.click();
+  await expect(board).toHaveAttribute('data-active', 'true');
+  await expect
+    .poll(() => boardScroll.evaluate((node) => node.scrollLeft))
+    .toBe(before);
+});
+
+const denseBoardCategories = Array.from({ length: 10 }, (_, order) => ({
+  id: `dense-${order}`,
+  name: `密集分类 ${order + 1}`,
+  order,
+}));
+
+async function startDenseBoard(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await useNavigationFixture(page, {
+    categories: denseBoardCategories,
+    sites: denseBoardCategories.flatMap(({ id, order: column }) =>
+      Array.from({ length: 25 }, (_, order) => ({
+        id: `${id}-${order}`,
+        name: `站点 ${column + 1}-${order + 1}`,
+        url: `https://example.com/${column + 1}/${order + 1}`,
+        category: id,
+        order,
+        mark: 'W',
+        tone: 'neutral' as const,
+      })),
+    ),
+  });
+  await mockSuggestions(page);
+  await page.goto('/');
+}
+
+test('board reveals the selected column and restores its virtual rows before the first expanded frame', async ({
+  page,
+}) => {
+  await startDenseBoard(page);
+  await page.addStyleTag({ content: 'html { font-size: 18px }' });
+  const nav = sidebar(page);
+  await nav.getByRole('tab', { name: '密集分类 8', exact: true }).click();
+  await expect(nav.locator('[data-category-viewport]')).toHaveAttribute(
+    'data-phase',
+    'idle',
+  );
+  const narrow = nav.locator('[data-narrow-layer] .nav-scroll[data-axis="y"]');
+  const before = await narrow.evaluate((node) => {
+    node.scrollTop = 448;
+    return { offset: node.scrollTop, height: node.scrollHeight };
+  });
+  expect(before.offset).toBeGreaterThan(300);
+  const frame = await nav
+    .getByRole('button', { name: toggleName })
+    .evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      const board = button
+        .closest('[data-slot="sidebar-container"]')!
+        .querySelector<HTMLElement>('[data-board-scroll]')!;
+      const selected = board.querySelector<HTMLElement>(
+        '[data-board-selected="true"]',
+      )!;
+      const col = selected.parentElement!;
+      const boardRect = board.getBoundingClientRect();
+      const rect = col.getBoundingClientRect();
+      const offset = selected.scrollTop;
+      const rows = [
+        ...selected.querySelectorAll<HTMLElement>('[aria-posinset]'),
+      ];
+      const rowStep = rows[1]!.offsetTop - rows[0]!.offsetTop;
+      const firstVisible = Math.floor(offset / rowStep) + 1;
+      return {
+        offset,
+        height: selected.scrollHeight,
+        leftGap: rect.left - boardRect.left,
+        rightGap: boardRect.right - rect.right,
+        colWidth: rect.width,
+        firstVisibleRendered: rows.some(
+          (node) => Number(node.getAttribute('aria-posinset')) === firstVisible,
+        ),
+        firstRow: Number(rows[0]!.getAttribute('aria-posinset')),
+        visibleLists: [...board.children]
+          .filter((column) => {
+            const r = column.getBoundingClientRect();
+            return r.right > boardRect.left && r.left < boardRect.right;
+          })
+          .every((column) => column.querySelector('[data-board-sites] a')),
+      };
+    });
+  expect(frame.colWidth).toBe(180);
+  expect(frame.leftGap).toBeGreaterThanOrEqual(-1);
+  expect(frame.rightGap).toBeGreaterThanOrEqual(-1);
+  expect(frame.height).toBeCloseTo(before.height - 9, 0); // Narrow list includes 0.5rem bottom padding.
+  expect(frame.offset).toBeCloseTo(before.offset, 0);
+  expect(frame.firstVisibleRendered).toBe(true);
+  expect(frame.firstRow).toBeGreaterThan(1);
+  expect(frame.visibleLists).toBe(true);
+});
+
+test('board windows both axes, preserves keyboard focus and clones only mounted rows', async ({
+  page,
+}) => {
+  await startDenseBoard(page);
+  const nav = sidebar(page);
+  const button = nav.getByRole('button', { name: toggleName });
+  await button.click();
+  await expect(nav).toHaveCSS('width', '720px');
+  const board = nav.getByRole('region', { name: '常用网站看板' });
+  await expect(board.getByRole('heading')).toHaveCount(10);
+  const selected = board.getByRole('region', {
+    name: '密集分类 1',
+    exact: true,
+  });
+  const scroll = selected.locator('[data-board-sites]');
+  const first = selected.getByRole('link', { name: '站点 1-1', exact: true });
+  await expect(first).toHaveAttribute('href', 'https://example.com/1/1');
+  await expect(first.locator('..')).toHaveAttribute('aria-setsize', '25');
+  await expect(board.locator('[data-board-sites="dense-9"]')).toHaveCount(0);
+  const initial = await board.evaluate((node) => ({
+    width: node.scrollWidth,
+    height: node.querySelector<HTMLElement>('[data-board-selected="true"]')!
+      .scrollHeight,
+  }));
+  const last = selected.getByRole('link', { name: '站点 1-25', exact: true });
+  await expect(last).toHaveCount(0);
+  await first.focus();
+  await scroll.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  await expect(last).toHaveCount(1);
+  await expect(first).toBeFocused();
+  expect(await scroll.evaluate((node) => node.scrollHeight)).toBe(
+    initial.height,
+  );
+  await page.keyboard.press('Tab');
+  await expect(
+    selected.getByRole('link', { name: '站点 1-2', exact: true }),
+  ).toBeFocused();
+  await expect(last).toHaveCount(0);
+
+  const second = board.getByRole('link', { name: '站点 2-1', exact: true });
+  await second.focus();
+  const far = board.getByRole('region', { name: '密集分类 10', exact: true });
+  await board.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+  });
+  await expect(
+    far.getByRole('link', { name: '站点 10-1', exact: true }),
+  ).toBeVisible();
+  await expect(second).toBeFocused();
+  await board.focus();
+  await expect(selected.locator('[data-board-sites]')).toHaveCount(1);
+  await expect(board.locator('[data-board-sites="dense-1"]')).toHaveCount(0);
+  expect(await board.evaluate((node) => node.scrollWidth)).toBe(initial.width);
+
+  const farScroll = far.locator('[data-board-sites]');
+  const farOffset = await farScroll.evaluate((node) => {
+    node.scrollTop = 333;
+    return node.scrollTop;
+  });
+  await board.evaluate((node) => {
+    node.scrollLeft = 0;
+  });
+  await expect(farScroll).toHaveCount(0);
+  await board.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+  });
+  await expect(farScroll).toHaveJSProperty('scrollTop', farOffset);
+
+  const collapse = await button.evaluate(async (element: HTMLButtonElement) => {
+    const nav = element.closest('[data-slot="sidebar-container"]')!;
+    const live = nav.querySelector('[data-board-layer]')!;
+    const count = (node: Element) =>
+      node.querySelectorAll('[data-sidebar="menu-item"]').length;
+    const rows = count(live);
+    const nodes = live.querySelectorAll('*').length;
+    const row = live.querySelector('[data-sidebar="menu-item"]')!;
+    const fullBoardNodeEstimate =
+      nodes + (250 - rows) * (1 + row.querySelectorAll('*').length);
+    const exit = new Promise<{ rows: number; nodes: number; inert: boolean }>(
+      (resolve) => {
+        const observer = new MutationObserver(() => {
+          const clone = nav.querySelector('[data-board-exit]');
+          if (!clone) return;
+          observer.disconnect();
+          resolve({
+            rows: count(clone),
+            nodes: clone.querySelectorAll('*').length,
+            inert: Boolean(clone.closest('[inert][aria-hidden="true"]')),
+          });
+        });
+        observer.observe(nav, { childList: true, subtree: true });
+      },
+    );
+    element.click();
+    return { rows, nodes, fullBoardNodeEstimate, exit: await exit };
+  });
+  expect(collapse.rows).toBeLessThan(120);
+  expect(collapse.exit.rows).toBe(collapse.rows);
+  expect(collapse.exit.nodes).toBe(collapse.nodes);
+  expect(collapse.exit.nodes).toBeLessThan(collapse.fullBoardNodeEstimate / 2);
+  expect(collapse.exit.inert).toBe(true);
+  await expect(nav.locator('[data-board-exit]')).toHaveCount(0);
+  await expect(board).toHaveCount(0);
+});

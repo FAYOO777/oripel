@@ -1213,6 +1213,10 @@
   position: absolute;
   inset: 0;
 }
+.navigation-favorites-layer[data-active='false'] {
+  content-visibility: hidden;
+  pointer-events: none;
+}
 @media (min-width: 768px) {
   .navigation-home[data-navigation-side] {
     /* Floating Sidebar uses two 0.5rem gutters and two 1px borders. */
@@ -1408,12 +1412,9 @@
   inset: 0;
   opacity: 0;
   visibility: hidden;
-  filter: blur(var(--motion-blur));
-  will-change: transform, opacity, filter;
   transition:
     opacity var(--motion-island-half) var(--motion-ease),
     transform var(--motion-island-half) var(--motion-ease),
-    filter var(--motion-island-half) var(--motion-ease),
     visibility 0s linear var(--motion-island-half);
 }
 .navigation-home {
@@ -1427,14 +1428,12 @@
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
-  filter: blur(0px);
   transition-delay: var(--motion-island-half);
 }
 /* Keep the same rasterization conditions after a list's WAAPI effect is released. */
 [data-category-pane] {
   transform: translateX(0px);
   filter: blur(0px);
-  will-change: transform, opacity, filter;
 }
 .primary-island-slot {
   position: relative;

@@ -36,18 +36,49 @@ export function BrandWordmark({
   );
 }
 
+export type WebsiteMenuWindow = {
+  start: number;
+  end: number;
+  step: number;
+  pinned: number | null;
+};
+
 export function WebsiteMenu({
   sites,
   onNavigate,
   readOnly = false,
+  window,
 }: {
   sites: FavoriteWebsite[];
   onNavigate?: () => void;
   readOnly?: boolean;
+  window?: WebsiteMenuWindow | undefined;
 }) {
+  const distance = (rows: number) =>
+    window?.step ? rows * window.step : `calc(var(--spacing) * ${rows * 9})`;
+  const start = window?.start ?? 0;
+  const end = window?.end ?? sites.length;
+  const indexes = window
+    ? Array.from({ length: end - start }, (_, i) => start + i)
+    : undefined;
+  const pinned = window?.pinned;
+  if (pinned != null && pinned < start) indexes?.unshift(pinned);
+  if (pinned != null && pinned >= end) indexes?.push(pinned);
+  const visibleSites = indexes ? indexes.map((index) => sites[index]!) : sites;
   return (
-    <SidebarMenu>
-      {sites.map((site) => {
+    <SidebarMenu
+      style={
+        window
+          ? {
+              position: 'relative',
+              paddingTop: distance(start),
+              paddingBottom: distance(sites.length - end),
+            }
+          : undefined
+      }
+    >
+      {visibleSites.map((site, row) => {
+        const index = indexes?.[row] ?? row;
         const content = (
           <>
             <WebsiteIcon site={site} />
@@ -55,7 +86,16 @@ export function WebsiteMenu({
           </>
         );
         return (
-          <SidebarMenuItem key={site.id}>
+          <SidebarMenuItem
+            key={site.id}
+            aria-posinset={window ? index + 1 : undefined}
+            aria-setsize={window ? sites.length : undefined}
+            style={
+              index === pinned
+                ? { position: 'absolute', top: distance(index), insetInline: 0 }
+                : undefined
+            }
+          >
             <SidebarMenuButton asChild>
               {readOnly ? (
                 <span>{content}</span>
