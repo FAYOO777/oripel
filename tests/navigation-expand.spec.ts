@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { visibleCategories } from '../packages/core/src/navigation';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { overflowNavigation, useNavigationFixture } from './navigation-fixture';

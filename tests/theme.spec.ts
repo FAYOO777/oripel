@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test as base } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import {
   parsePreferences,
   PREFERENCES_KEY,
@@ -216,11 +217,15 @@ test('default dark retains the existing palette and ignores the OS light default
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await expectTheme(page, 'dark', 'dark');
+  const search = page.locator('input[name=q]');
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Tab');
+  await search.focus();
   await expect(page.locator('.search-island')).toHaveCSS(
     'border-color',
     'oklch(0.556 0 0)',
   );
-  await page.locator('input[name=q]').blur();
+  await search.blur();
   const palette = await page.evaluate(() => {
     const style = (selector: string) =>
       getComputedStyle(document.querySelector(selector)!);
@@ -285,6 +290,21 @@ test('reload, new tabs and cross-tab updates retain the mode without resetting h
   page,
   context,
 }) => {
+  const greetingSettings = {
+    ...DEFAULT_GREETING_SETTINGS,
+    mode: 'custom',
+    customText: '保留这句问候',
+  };
+  await page.addInitScript(
+    ({ key, greetingSettings }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({ schemaVersion: 2, greetingSettings }),
+        );
+    },
+    { key: PREFERENCES_KEY, greetingSettings },
+  );
   await page.goto('/');
   await page.getByRole('tab', { name: '设计', exact: true }).click();
   await page.locator('[data-category-viewport][data-phase=idle]').waitFor();
@@ -294,6 +314,7 @@ test('reload, new tabs and cross-tab updates retain the mode without resetting h
     (key) => JSON.parse(localStorage.getItem(key)!),
     PREFERENCES_KEY,
   );
+  expect(before.greetingSettings).toEqual(greetingSettings);
   await page.getByRole('radio', { name: '浅色', exact: true }).click();
   const after = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!),
@@ -302,9 +323,6 @@ test('reload, new tabs and cross-tab updates retain the mode without resetting h
   expect(parsePreferences(JSON.stringify(after))).toEqual({
     ...parsePreferences(JSON.stringify(before)),
     themeMode: 'light',
-    greetingSettings: before.greetingSettings ?? {
-      ...DEFAULT_GREETING_SETTINGS,
-    },
   });
   await returnHome(page);
   await expect(page.locator('input[name=q]')).toHaveValue('kept query');
@@ -465,9 +483,7 @@ for (const scenario of [
     blocked: true,
   },
 ] as const) {
-  test(`blocking bootstrap applies ${scenario.name} before React can run and does not write storage`, async ({
-    page,
-  }) => {
+  base(`read-only bootstrap for ${scenario.name}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scenario.system });
     const blocked = 'blocked' in scenario && scenario.blocked;
     if (blocked)

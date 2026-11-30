@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 import { enterSettings } from './settings-helpers';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 

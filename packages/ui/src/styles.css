@@ -3291,3 +3291,36 @@ html[data-theme-reveal]::view-transition-new(root) {
     transition: none;
   }
 }
+
+/* Onboarding reuses the modal focus and backdrop layer. The spotlight hole
+   tracks its real anchor without interpolating across unrelated controls. */
+[data-slot='dialog-content'].onboarding-welcome,
+[data-slot='dialog-content'].onboarding-spotlight {
+  max-width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+[data-slot='dialog-content'].onboarding-spotlight {
+  max-width: min(24rem, calc(100% - 2rem));
+  animation: none;
+}
+[data-slot='dialog-overlay'].onboarding-mask {
+  background: rgb(0 0 0 / 55%);
+  animation: none;
+}
+[data-slot='dialog-overlay'].onboarding-mask:has(svg) {
+  background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-onboarding-copy] {
+    animation: onboarding-step-in var(--motion-theme) var(--motion-ease) both;
+  }
+}
+@keyframes onboarding-step-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

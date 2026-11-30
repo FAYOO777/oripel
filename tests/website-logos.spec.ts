@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from './app-test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   DEFAULT_PREFERENCES,

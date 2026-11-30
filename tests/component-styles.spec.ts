@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 
 const evidence = process.env.LAB_EVIDENCE ?? '.output/oripel-style-20261111';
 const ids = ['current', 'facet', 'soft'] as const;

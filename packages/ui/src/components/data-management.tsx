@@ -23,7 +23,11 @@ function capacity(bytes: number) {
   const amount = bytes / (unit === 'KiB' ? 1024 : 1024 * 1024);
   return `${amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${unit}`;
 }
-export function DataManagement() {
+export function DataManagement({
+  onReplayOnboarding,
+}: {
+  onReplayOnboarding: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
   const download = useRef<{
@@ -163,6 +167,24 @@ export function DataManagement() {
         <p className="type-meta text-muted-foreground">
           浏览器原生书签不包含在备份中。
         </p>
+        <div className="settings-group">
+          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="type-label">使用引导</p>
+              <p className="type-meta text-muted-foreground">
+                回到起始页，重看搜索、导航、设置与 Pel 的简短导览。
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy}
+              onClick={onReplayOnboarding}
+            >
+              重新查看引导
+            </Button>
+          </div>
+        </div>
         <p
           role="status"
           aria-live="polite"

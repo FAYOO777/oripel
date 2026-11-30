@@ -1,5 +1,5 @@
 import { returnToSearch } from './ai-ui-actions';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { writeFile } from 'node:fs/promises';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 

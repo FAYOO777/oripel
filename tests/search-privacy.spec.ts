@@ -1,4 +1,4 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Route } from './app-test';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { enterSettings, returnHome } from './settings-helpers';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';

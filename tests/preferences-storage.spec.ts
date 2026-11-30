@@ -100,6 +100,7 @@ test('v1 migration copies all custom collections and preferences without rewriti
   const snapshot = store.getSnapshot();
   expect(snapshot).toEqual({
     ...legacy,
+    onboardingCompleted: true,
     themeMode: 'dark',
     themePalette: 'default',
     aiShareCatalog: false,
@@ -207,7 +208,14 @@ test('fresh installations initialize v2 once without creating a legacy record', 
   const storage = memoryStorage();
   const first = storage.store().getSnapshot();
   expect(first.navigation.catalog).toBeUndefined();
-  expect(storage.store().getSnapshot().navigation.catalog).toBeUndefined();
+  expect(first.onboardingCompleted).toBe(false);
+  const reopened = storage.store().getSnapshot();
+  expect(reopened.navigation.catalog).toBeUndefined();
+  expect(reopened.onboardingCompleted).toBe(false);
+  expect(JSON.parse(storage.data.get(PREFERENCES_KEY)!)).toEqual({
+    schemaVersion: 2,
+    onboardingCompleted: false,
+  });
   expect(storage.data.has(LEGACY_PREFERENCES_KEY)).toBe(false);
   expect(storage.writes.map(({ key }) => key)).toEqual([PREFERENCES_KEY]);
 });

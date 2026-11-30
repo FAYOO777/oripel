@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 
 test.beforeEach(async ({ page }) => {

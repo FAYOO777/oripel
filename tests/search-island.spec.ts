@@ -1,6 +1,6 @@
 import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
 import { mockSuggestions } from './suggestion-fixture';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { getSearchSuggestions } from '../packages/core/src/search';
 
 test.beforeEach(async ({ page }) => mockSuggestions(page));

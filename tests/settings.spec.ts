@@ -2,7 +2,7 @@ import {
   selectBackgroundMode,
   selectBackgroundPreset,
 } from './settings-helpers';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './app-test';
 import { mockSuggestions } from './suggestion-fixture';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import {

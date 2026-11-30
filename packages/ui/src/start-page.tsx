@@ -25,6 +25,7 @@ import {
   type LayoutPreferences,
 } from '@oripel/core/preferences';
 import { Button } from './components/button';
+import { Onboarding } from './components/onboarding';
 import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
   SettingsContent,
@@ -335,7 +336,7 @@ function StartPageContent({
   );
   const revealTheme = useThemeReveal();
   const changeTheme = useCallback(
-    (themeMode: ThemeMode) => {
+    (themeMode: ThemeMode, source?: HTMLElement) => {
       const nextResolved =
         themeMode === 'system'
           ? matchMedia(THEME_ENVIRONMENT.systemQuery).matches
@@ -348,9 +349,11 @@ function StartPageContent({
       const skipAnimation =
         themeMode === preferences.themeMode ||
         nextResolved === document.documentElement.dataset.theme;
-      const origin = document.querySelector<HTMLElement>(
-        `[data-theme-option="${themeMode}"]`,
-      );
+      const origin =
+        source ??
+        document.querySelector<HTMLElement>(
+          `[data-theme-option="${themeMode}"]`,
+        );
       revealTheme(origin, () => updatePreferences({ themeMode }), {
         skipAnimation,
       });
@@ -358,12 +361,14 @@ function StartPageContent({
     [preferences.themeMode, revealTheme],
   );
   const changePalette = useCallback(
-    (themePalette: ThemePalette) => {
+    (themePalette: ThemePalette, source?: HTMLElement) => {
       const skipAnimation =
         themePalette === (preferences.themePalette ?? 'default');
-      const origin = document.querySelector<HTMLElement>(
-        `[data-theme-palette-option="${themePalette}"]`,
-      );
+      const origin =
+        source ??
+        document.querySelector<HTMLElement>(
+          `[data-theme-palette-option="${themePalette}"]`,
+        );
       revealTheme(origin, () => updatePreferences({ themePalette }), {
         skipAnimation,
       });
@@ -402,6 +407,12 @@ function StartPageContent({
   const [hasQuery, setHasQuery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<SettingsPage>('appearance');
+  const firstRun = usePreferencesSelector(
+    ({ onboardingCompleted }) => onboardingCompleted === false,
+  );
+  const [replayOnboarding, setReplayOnboarding] = useState(false);
+  const onboardingOpen =
+    mode === 'home' && !busy && (firstRun || replayOnboarding);
   // Once-per-day accent quota may only be claimed by a real home page that
   // actually shows the greeting: home view, idle search, no typed query and
   // after the transition settles. Every claim entry re-checks the gate.
@@ -473,6 +484,14 @@ function StartPageContent({
         : 'settings',
     );
   }, [requestMode]);
+  const openOnboarding = useCallback(() => {
+    setReplayOnboarding(true);
+    requestMode('home');
+  }, [requestMode]);
+  const finishOnboarding = useCallback(() => {
+    setReplayOnboarding(false);
+    if (firstRun) updatePreferences({ onboardingCompleted: true });
+  }, [firstRun]);
   const closeAi = useCallback(() => requestMode('home'), [requestMode]);
   const openAiSettings = useCallback(
     () => requestMode('settings', 'ai'),
@@ -503,14 +522,14 @@ function StartPageContent({
       const saved = searchSelection.current;
       searchSelection.current = null;
       const input = document.querySelector<HTMLInputElement>('input[name=q]');
-      input?.focus({ preventScroll: true });
+      if (!onboardingOpen) input?.focus({ preventScroll: true });
       input?.setSelectionRange(
         saved.start,
         saved.end,
         saved.direction ?? undefined,
       );
     }
-  }, [mode, busy]);
+  }, [mode, busy, onboardingOpen]);
   return (
     <HomeCanvas
       background={preferences.background}
@@ -561,7 +580,9 @@ function StartPageContent({
       >
         <main
           id="search-canvas"
-          data-type-to-search={mode !== 'home' || busy ? undefined : ''}
+          data-type-to-search={
+            mode !== 'home' || busy || onboardingOpen ? undefined : ''
+          }
           className="relative min-h-svh min-w-0 flex-1"
           tabIndex={-1}
         >
@@ -630,7 +651,7 @@ function StartPageContent({
               home={
                 <div>
                   <SearchBox
-                    active={mode === 'home' && !busy}
+                    active={mode === 'home' && !busy && !onboardingOpen}
                     {...(openSearchTab ? { openSearchTab } : {})}
                     engineId={preferences.engine}
                     onlineSuggestions={preferences.onlineSuggestions}
@@ -667,6 +688,7 @@ function StartPageContent({
                     onThemePaletteChange={changePalette}
                     onLayoutChange={updateLayout}
                     onGreetingChange={updateGreeting}
+                    onReplayOnboarding={openOnboarding}
                     onReturn={toggleSettings}
                   />
                   {settings && <PreferenceSaveNotice />}
@@ -675,6 +697,17 @@ function StartPageContent({
             />
           </div>
         </main>
+        {onboardingOpen && (
+          <Onboarding
+            mode={preferences.themeMode}
+            resolvedTheme={resolvedTheme}
+            palette={themePalette}
+            radius={cardRadius}
+            onThemeChange={changeTheme}
+            onPaletteChange={changePalette}
+            onFinish={finishOnboarding}
+          />
+        )}
       </ResourceLayout>
     </HomeCanvas>
   );

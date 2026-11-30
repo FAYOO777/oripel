@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import {
   PREFERENCES_KEY,
   DEFAULT_PREFERENCES,
@@ -10,7 +10,7 @@ const pages = [
   ['identity', '名称与图标'],
   ['greeting', '欢迎语'],
   ['search', '搜索设置'],
-  ['ai', 'AI'],
+  ['ai', 'Pel'],
   ['sites', '网站与分类'],
   ['bookmarks', '书签'],
   ['general', '数据与备份'],
@@ -88,7 +88,7 @@ for (const width of [1440, 390]) {
         '名称与图标',
         '欢迎语',
         '搜索',
-        'AI',
+        'Pel',
         '网站与分类',
         '书签',
         '数据与备份',

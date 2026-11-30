@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from './app-test';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome, primaryIsland } from './settings-helpers';

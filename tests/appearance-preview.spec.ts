@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { selectBackgroundPreset } from './settings-helpers';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,

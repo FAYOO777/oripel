@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { enterSettings } from './settings-helpers';
 import { mockSuggestions } from './suggestion-fixture';

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './app-test';
 import { mkdir } from 'node:fs/promises';
 import { chooseGreetingColor } from '../packages/ui/src/lib/wallpaper-sampling';
 import { compactNavigation } from './navigation-fixture';

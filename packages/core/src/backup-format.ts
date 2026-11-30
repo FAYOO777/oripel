@@ -150,6 +150,11 @@ export function validatePreferences(
 ) {
   const p = record(value);
   requireValue(p.schemaVersion === 2, '偏好 schemaVersion 不兼容。');
+  if (Object.hasOwn(p, 'onboardingCompleted'))
+    requireValue(
+      typeof p.onboardingCompleted === 'boolean',
+      '使用引导状态无效。',
+    );
   member(p.themeMode, ['dark', 'light', 'system']);
   if (p.themePalette !== undefined) member(p.themePalette, THEME_PALETTES);
   member(p.sidebarMode, ['pinned', 'hover', 'collapsed']);

@@ -260,6 +260,7 @@ export function createPreferencesStore(accessStorage: StorageAccess) {
         if (target.getItem(PREFERENCES_KEY) !== null) return getSnapshot();
         const migrated = JSON.stringify({
           ...record,
+          ...(raw === null ? { onboardingCompleted: false } : {}),
           schemaVersion: PREFERENCES_SCHEMA_VERSION,
         });
         try {

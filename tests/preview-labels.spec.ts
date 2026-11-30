@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './app-test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { mockBookmarkSource } from './navigation-fixture';
 import {

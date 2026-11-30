@@ -339,6 +339,7 @@ function SettingsContentView({
   onThemePaletteChange,
   onLayoutChange,
   onGreetingChange,
+  onReplayOnboarding,
   onReturn,
 }: {
   page: SettingsPage;
@@ -366,6 +367,7 @@ function SettingsContentView({
   onThemePaletteChange: (palette: ThemePalette) => void;
   onLayoutChange: (patch: Partial<LayoutPreferences>) => void;
   onGreetingChange: (settings: GreetingSettings) => void;
+  onReplayOnboarding: () => void;
   onReturn: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -679,7 +681,7 @@ function SettingsContentView({
                     </p>
                   }
                 >
-                  <DataManagement />
+                  <DataManagement onReplayOnboarding={onReplayOnboarding} />
                 </Suspense>
               )}
             </div>

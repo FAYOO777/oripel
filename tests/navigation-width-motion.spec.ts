@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { enterSettings, returnHome } from './settings-helpers';

@@ -1,5 +1,5 @@
 import { selectBackgroundPreset } from './settings-helpers';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { enterSettings } from './settings-helpers';
 import {
   expectContentHandoff,

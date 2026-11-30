@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from './app-test';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome } from './settings-helpers';
 

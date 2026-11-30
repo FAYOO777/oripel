@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from './app-test';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { getSearchSuggestions } from '../packages/core/src/search';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';

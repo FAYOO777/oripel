@@ -5,7 +5,7 @@ import {
   openAiSettings,
   openAiFromSettings,
 } from './ai-ui-actions';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './app-test';
 import {
   AiAuthenticationError,
   applyAiPlan,

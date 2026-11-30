@@ -1,6 +1,6 @@
 import { useBookmarkFixture } from './navigation-fixture';
 import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Route } from './app-test';
 import {
   canRequestSuggestions,
   getSuggestionEndpoint,

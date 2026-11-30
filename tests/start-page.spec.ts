@@ -5,7 +5,7 @@ import {
   returnHome,
   selectBackgroundMode,
 } from './settings-helpers';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 
 import { resolveDestination } from '../packages/core/src/search';
 import { setFixedGreeting } from './greeting-helpers';

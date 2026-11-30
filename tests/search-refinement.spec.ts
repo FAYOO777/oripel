@@ -1,5 +1,5 @@
 import { mockSuggestions } from './suggestion-fixture';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './app-test';
 
 test.beforeEach(async ({ page }) => mockSuggestions(page));
 import { parsePreferences } from '../packages/core/src/preferences';

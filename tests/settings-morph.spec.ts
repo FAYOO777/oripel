@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './app-test';
 import { compactNavigation, useNavigationFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import {

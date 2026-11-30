@@ -51,6 +51,7 @@ async function fixture(page: Page) {
     const p = {
       ...DEFAULT_PREFERENCES,
       schemaVersion: 2,
+      onboardingCompleted: true,
       onlineSuggestions: false,
       engine: 'bing',
       enabledEngineIds: ['bing', 'google'],
@@ -292,6 +293,7 @@ test('complete export, deduplication, SHA-256, unknown fields and zero storage w
   ]);
   expect(verification.entries).toHaveLength(4);
   expect(verification.p).toMatchObject({
+    onboardingCompleted: true,
     engine: 'bing',
     enabledEngineIds: ['bing', 'google'],
     searchOpenMode: 'new-tab',
@@ -875,6 +877,34 @@ test('backup validation accepts valid or omitted layout.aiSize and rejects inval
       new Set(),
     ),
   ).toThrow();
+});
+
+test('backup validation accepts explicit onboarding choices and older backups without the field', () => {
+  const navigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete navigation.openFolderIds;
+  const previousBackup = {
+    ...DEFAULT_PREFERENCES,
+    schemaVersion: 2,
+    navigation,
+  };
+  for (const record of [
+    previousBackup,
+    { ...previousBackup, onboardingCompleted: false },
+    { ...previousBackup, onboardingCompleted: true },
+  ])
+    expect(() =>
+      validatePreferences(record, new Set(), new Set()),
+    ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      { ...previousBackup, onboardingCompleted: 'false' },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow('使用引导状态无效。');
 });
 
 test('backup validation accepts boolean or omitted backgroundSettings.followTheme and rejects non-boolean values', () => {

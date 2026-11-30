@@ -63,6 +63,7 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
 export type AiSessionMode = 'plan' | 'single';
 
 export interface Preferences {
+  onboardingCompleted?: boolean;
   aiDefaultMode?: AiSessionMode;
   aiShareCatalog?: boolean;
   identity?: IdentitySettings;
@@ -155,8 +156,10 @@ export const PREFERENCES_KEY = 'oripel:preferences:v2';
 export const PREFERENCES_SCHEMA_VERSION = 2;
 
 export function parsePreferences(raw: string | null): Preferences {
+  if (raw === null)
+    return { ...DEFAULT_PREFERENCES, onboardingCompleted: false };
   try {
-    const value: unknown = JSON.parse(raw ?? 'null');
+    const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return { ...DEFAULT_PREFERENCES };
     const record = value as Record<string, unknown>;
@@ -172,6 +175,8 @@ export function parsePreferences(raw: string | null): Preferences {
     const engineOrder = parseEngineOrder(record.engineOrder, enabledEngineIds);
     return {
       ...record,
+      // A stored record predating the tour belongs to a returning user.
+      onboardingCompleted: record.onboardingCompleted !== false,
       identity: parseIdentitySettings(record.identity),
       layout: parseLayoutPreferences(record.layout),
       ...(Object.hasOwn(record, 'backgroundSettings')
