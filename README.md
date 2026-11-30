@@ -55,3 +55,7 @@ docs/            开发路线与工作流说明
 - **功能**：[搜索](packages/ui/SEARCH.md) · [导航与书签](packages/ui/NAVIGATION.md) · [网站与分类](packages/ui/CONTENT-MANAGEMENT.md) · [名称与图标](packages/ui/IDENTITY.md) · [Pel](packages/ui/AI.md) · [数据备份](packages/ui/BACKUPS.md)
 - **界面**：[组件与布局](packages/ui/COMPONENTS.md) · [主题](packages/ui/THEMING.md) · [排版](packages/ui/TYPOGRAPHY.md) · [动效](packages/ui/MOTION.md)
 - **开发**：[开发路线](docs/ROADMAP.md) · [开发规范](AGENTS.md) · [扩展 E2E](docs/EXTENSION_E2E.md) · [组件拆解台](docs/COMPONENT_LAB.md) · [AI 评估](docs/AI_EVALUATION.md)
+
+## 商店审核构建 / Store review build
+
+双商店填表、固定工具链与从源码 ZIP 复现 Firefox 构建的命令见 [商店填表与审核说明](docs/STORE_LISTING.md)。See the same section for English reviewer instructions and reproducible build commands. Privacy terms are in [PRIVACY.md](PRIVACY.md).

@@ -68,6 +68,7 @@ export function NavigationModeSwitch({
     },
   );
   useLayoutEffect(() => {
+    const mirroredChanged = previous.current.mirrored !== mirrored;
     forceMove.current = false;
     previous.current = { mirrored, navigationSide };
     if (pendingFlip.current.length > 0) {
@@ -81,8 +82,9 @@ export function NavigationModeSwitch({
         // A resize during playback may have moved the final button target.
         align();
       });
-    } else if (reduce) {
-      flipping.current = false;
+    } else {
+      if (reduce) flipping.current = false;
+      if (mirroredChanged) align();
     }
   }, [mirrored, navigationSide, reduce, align]);
   useLayoutEffect(() => {

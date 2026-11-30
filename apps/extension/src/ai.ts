@@ -9,7 +9,14 @@ export const aiService = createAiService({
     // WXT's common Permissions type omits Firefox's documented consent field.
     const consent: Parameters<typeof browser.permissions.request>[0] & {
       data_collection: string[];
-    } = { data_collection: ['authenticationInfo'] };
+    } = {
+      data_collection: [
+        'authenticationInfo',
+        'personalCommunications',
+        'bookmarksInfo',
+        'browsingActivity',
+      ],
+    };
     return browser.permissions.request(consent);
   },
   async read() {

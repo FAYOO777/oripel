@@ -20,12 +20,12 @@ export async function returnHome(page: Page) {
   await expect(
     page.getByRole('dialog', { name: 'Oripel', exact: true }),
   ).toBeHidden();
-  const search = page.getByRole('button', { name: '搜索', exact: true });
-  if (!(await search.isVisible()))
-    await page
-      .getByRole('button', { name: '打开设置导航', exact: true })
-      .click();
-  await search.click();
+  const navToggle = page.getByRole('button', {
+    name: '打开设置导航',
+    exact: true,
+  });
+  if (await navToggle.isVisible()) await navToggle.click();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
   await waitForSettings(page, false);
   await expect(
     page.getByRole('combobox', { name: '搜索或输入网址' }),

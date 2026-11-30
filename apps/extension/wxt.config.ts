@@ -25,11 +25,16 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   imports: false,
   manifestVersion: 3,
+  // The AMO source bundle must include the workspace, not only this app.
+  zip: { zipSources: false },
   manifest: ({ browser }) => {
-    const shortSha = browser === 'chrome' ? readShortCommit() : null;
+    const release = process.env.ORIPEL_RELEASE === '1';
+    const shortSha =
+      browser === 'chrome' && !release ? readShortCommit() : null;
     return {
       name: 'Oripel',
       version: pkg.version,
+      ...(browser === 'firefox' ? { incognito: 'not_allowed' as const } : {}),
       ...(browser === 'chrome' && shortSha
         ? { version_name: `${pkg.version} (${shortSha})` }
         : {}),
@@ -47,13 +52,20 @@ export default defineConfig({
         'https://duckduckgo.com/*',
         'https://api.deepseek.com/*',
       ],
-      description: '轻量的个人浏览器起始页',
+      description:
+        '本地优先的新标签页，集中管理搜索、常用网站、浏览器书签与外观。',
       browser_specific_settings: {
         gecko: {
-          id: 'oripel@local.invalid',
+          id: 'oripel@fayoo777.github.io',
+          strict_min_version: '140.0',
           data_collection_permissions: {
             required: ['searchTerms'],
-            optional: ['authenticationInfo'],
+            optional: [
+              'authenticationInfo',
+              'personalCommunications',
+              'bookmarksInfo',
+              'browsingActivity',
+            ],
           },
         },
       },

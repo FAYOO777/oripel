@@ -526,7 +526,7 @@ for (const browser of ['chromium', 'firefox']) {
       );
       remote = await module.connectWithMaxRetries({ port, maxRetries: 10 });
       await remote.installTemporaryAddon(extension, false);
-      const addon = await remote.getInstalledAddon('oripel@local.invalid');
+      const addon = await remote.getInstalledAddon('oripel@fayoo777.github.io');
       const url = new URL('newtab.html', addon.manifestURL).href;
       const request = async (message) => {
         let timer;
@@ -575,7 +575,7 @@ for (const browser of ['chromium', 'firefox']) {
           to: frame.webExtensionInspectedWindowActor,
           type: 'eval',
           webExtensionCallerInfo: {
-            addonId: 'oripel@local.invalid',
+            addonId: 'oripel@fayoo777.github.io',
             url: addon.manifestURL,
           },
           expression,

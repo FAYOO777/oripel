@@ -331,7 +331,12 @@ test('appearance sections, primary settings pages and round trips retain one pre
   await enterSettings(page);
   const original = await preview(page).elementHandle();
   const bounds = await preview(page).boundingBox();
-  for (const name of ['布局', '画布背景', '界面主题']) {
+  for (const [tab, name] of [
+    ['布局', '布局'],
+    ['主题', '画布背景'],
+    ['主题', '界面主题'],
+  ] as const) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
     const section = page.getByRole('region', { name, exact: true });
     await section.scrollIntoViewIfNeeded();
     await expect(section).toBeVisible();
@@ -454,13 +459,13 @@ for (const viewport of [
     ).toBe(viewport.height);
     const before = await preview(page).boundingBox();
     await page
-      .locator('[data-settings-page=appearance] .settings-appearance-controls')
+      .getByRole('region', { name: '主题设置内容', exact: true })
       .evaluate((n) => {
         n.scrollTop = n.scrollHeight;
       });
     expect(await preview(page).boundingBox()).toEqual(before);
     const controls = (await page
-      .locator('[data-settings-page=appearance] .settings-appearance-controls')
+      .getByRole('region', { name: '主题设置内容', exact: true })
       .boundingBox())!;
     if (viewport.width <= 1279)
       expect(controls.y).toBeGreaterThanOrEqual(before!.y + before!.height);
@@ -480,7 +485,7 @@ for (const viewport of [
     await enterSettings(page);
     const section = page.locator('#settings-page-appearance');
     const columns = section.locator('.settings-appearance');
-    const left = columns.locator('.settings-controls-scroll');
+    const left = columns.locator('.settings-subpanels');
     const right = page.getByRole('complementary', {
       name: '首页预览',
       exact: true,
@@ -491,12 +496,14 @@ for (const viewport of [
       .boundingBox())!;
     expect(island.x - (navigationIsland.x + navigationIsland.width)).toBe(8);
     const header = await section.locator('.settings-page-header').boundingBox();
-    // Appearance now exposes all three sections in one retained ScrollArea.
-    await expect(section.locator('.settings-subnav')).toHaveCount(0);
-    for (const name of ['界面主题', '布局', '画布背景'])
-      await expect(
-        section.getByRole('region', { name, exact: true }),
-      ).toHaveCount(1);
+    const tabs = section.getByRole('tablist', { name: '主题与布局设置分类' });
+    await expect(tabs.getByRole('tab')).toHaveText(['主题', '布局']);
+    await expect(
+      section.getByRole('region', { name: '界面主题', exact: true }),
+    ).toBeVisible();
+    await expect(
+      section.getByRole('region', { name: '画布背景', exact: true }),
+    ).toBeVisible();
     const available = (await columns.boundingBox())!;
     const leftBounds = (await left.boundingBox())!;
     const rightBounds = (await right.boundingBox())!;
@@ -509,13 +516,14 @@ for (const viewport of [
     expect(leftBounds.y).toBe(rightBounds.y);
     await expect(right).toHaveCSS('border-left-width', '0px');
     await expect(right).toHaveCSS('border-bottom-width', '0px');
-    const leftTitle = (await section
-      .locator('.settings-appearance-controls h2')
-      .first()
-      .boundingBox())!;
-    const previewTitle = (await preview(page).locator('h2').boundingBox())!;
-    expect(Math.abs(leftTitle.y - previewTitle.y)).toBeLessThan(1);
-    const controls = section.locator('.settings-appearance-controls');
+    const controls = section.getByRole('region', {
+      name: '主题设置内容',
+      exact: true,
+    });
+    const subnav = (await left.locator('.settings-subnav').boundingBox())!;
+    const tabBar = (await tabs.boundingBox())!;
+    expect(subnav.y).toBe(leftBounds.y);
+    expect(tabBar.y).toBe(leftBounds.y + 24);
     const before = await preview(page).boundingBox();
     await controls.evaluate((node) => {
       const content = document.createElement('div');
@@ -533,7 +541,10 @@ for (const viewport of [
     expect(
       await section.locator('.settings-page-header').boundingBox(),
     ).toEqual(header);
-    await expect(section.locator('.settings-subnav')).toHaveCount(0);
+    await expect(tabs.getByRole('tab', { name: '主题' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     const frame = (await preview(page)
       .locator('.home-preview-frame')
       .boundingBox())!;
@@ -642,8 +653,9 @@ for (const viewport of [
       await expect(page.locator(`#settings-title-${id}`)).toBeFocused();
     };
     const homeInstance = await preview(page).elementHandle();
+    await page.getByRole('tab', { name: '布局', exact: true }).click();
     const controls = page.getByRole('region', {
-      name: '主题与布局设置内容',
+      name: '布局设置内容',
       exact: true,
     });
     let origin = await controls.evaluate((node) => {

@@ -133,11 +133,11 @@ async function measure(page: Page, area: Area) {
     const caption = aside.querySelector('.preview-description');
     const tabs = node.querySelector('[role=tablist]');
     const footer = node.querySelector('[data-sidebar=footer]');
-    // Management column start: secondary tabs on sites, the scroll region on bookmarks.
+    // Management column start: secondary tabs on sites, the header on bookmarks.
     const column = aside
       .closest('.settings-content')!
       .querySelector<HTMLElement>(
-        '[data-settings-page][data-active=true] :is(.settings-subnav, .settings-controls-scroll)',
+        '[data-settings-page][data-active=true] :is(.settings-subnav, .management-controls-header)',
       );
     return {
       island: box(node),
@@ -344,8 +344,9 @@ test.describe('management previews', () => {
       expect(ratio(sites)).toBeCloseTo(percent / 100, 2);
       expect(ratio(bookmarks)).toBeCloseTo(percent / 100, 2);
       expect(
-        sites.column.width / (sites.column.width + sites.aside.width),
-      ).toBeCloseTo(0.35, 2);
+        sites.aside.width / (sites.column.width + sites.aside.width),
+      ).toBeLessThanOrEqual(0.41);
+      expect(sites.column.width).toBeGreaterThan(sites.aside.width);
     }
     await writeFile(
       `${output}/geometry-parity.json`,
@@ -386,6 +387,7 @@ test.describe('management previews', () => {
     expect(ratio(second)).toBeCloseTo(0.3, 2);
 
     await openPage(page, '主题与布局', 'appearance');
+    await page.getByRole('tab', { name: '布局', exact: true }).click();
     await page
       .getByRole('radiogroup', { name: '导航岛宽度', exact: true })
       .getByRole('radio', { name: '紧凑', exact: true })

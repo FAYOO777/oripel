@@ -1122,12 +1122,14 @@ test('legacy showDate remains compatible without date UI, spacing or query fade 
     };
   });
   expect(previewSlot).toEqual(homeSlot);
+  await page.getByRole('radio', { name: '每日文案', exact: true }).click();
   await page.getByLabel('昵称（可选）', { exact: true }).fill('小鱼');
   expect(await savedGreeting(page)).toMatchObject({
     showDate: true,
     future: { keep: true },
     nickname: '小鱼',
   });
+  await page.getByRole('radio', { name: '固定自定义', exact: true }).click();
   await returnHome(page);
   await page.reload();
   await expect(heading(page)).toHaveText('旧偏好欢迎语。');

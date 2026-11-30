@@ -236,10 +236,9 @@ test('management keeps the same island, category, folders and scroll without inv
   ]);
   expect(scroll.every((n) => n > 0)).toBe(true);
   await page.getByRole('tab', { name: '分类管理', exact: true }).click();
-  await expect(page.locator('.settings-panels-body')).toHaveAttribute(
-    'data-content-phase',
-    'idle',
-  );
+  await expect(
+    page.locator('.website-management .settings-panels-body'),
+  ).toHaveAttribute('data-content-phase', 'idle');
   await nav(page, 'bookmarks').click();
   await settle(page, 'bookmarks');
   expect(await island.evaluate((n, old) => n === old, original)).toBe(true);

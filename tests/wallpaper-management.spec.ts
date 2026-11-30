@@ -172,7 +172,7 @@ test('solid presets, native color and HEX remember their value independently of 
   await hex.fill('#zzzzzz');
   await hex.press('Enter');
   await expect(
-    page.getByText('请输入 #RGB 或 #RRGGBB 格式的颜色。'),
+    page.getByText('请输入有效的颜色代码，如 #18181b。'),
   ).toBeVisible();
   expect((await saved(page)).backgroundSettings.color).toBe('#aabbcc');
   await hex.fill('#aabbcc');
@@ -319,7 +319,7 @@ test('invalid, damaged and oversized uploads do not add records or change the cu
     ],
   ] as const) {
     await fileInput(page).setInputFiles({ name, mimeType: type, buffer });
-    await expect(page.getByText(text, { exact: true })).toBeVisible();
+    await expect(page.getByText(text)).toBeVisible();
     expect(await databaseCounts(page)).toEqual([0, 0]);
     await expect(home(page)).toHaveCSS('background-color', 'rgb(21, 24, 25)');
   }

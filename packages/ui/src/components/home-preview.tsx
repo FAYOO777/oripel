@@ -302,43 +302,45 @@ function HomePreviewView({
                     />
                   </SidebarHeader>
                   <Tabs value={selected} className="min-h-0 flex-1 gap-1">
-                    {categories.length > 0 && (
-                      <TabsList
-                        ref={categoriesRef}
-                        aria-label="预览分类"
-                        className="nav-scroll relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0"
-                        data-axis="x"
-                      >
-                        {categories.map((category) => (
-                          <CategoryTab
-                            key={category.id}
-                            value={category.id}
-                            asChild
-                          >
-                            <span tabIndex={-1}>{category.name}</span>
-                          </CategoryTab>
-                        ))}
-                      </TabsList>
-                    )}
                     <div
                       className="home-preview-sections"
                       style={{
                         gridTemplateRows: `minmax(120px, ${percent}fr) 1px minmax(140px, ${100 - percent}fr)`,
                       }}
                     >
-                      <div
-                        ref={sitesRef}
-                        className="nav-scroll min-h-0 overflow-x-hidden overflow-y-auto px-2 py-2"
-                        data-axis="y"
-                        data-preview-sites=""
-                      >
-                        {categories.length ? (
-                          <WebsiteMenu sites={sites} readOnly />
-                        ) : (
-                          <p className="px-3 py-1 text-sm text-muted-foreground">
-                            暂无常用网站
-                          </p>
+                      <div className="flex min-h-0 min-w-0 flex-col gap-1 pt-2">
+                        {categories.length > 0 && (
+                          <TabsList
+                            ref={categoriesRef}
+                            aria-label="预览分类"
+                            className="nav-scroll relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0"
+                            data-axis="x"
+                          >
+                            {categories.map((category) => (
+                              <CategoryTab
+                                key={category.id}
+                                value={category.id}
+                                asChild
+                              >
+                                <span tabIndex={-1}>{category.name}</span>
+                              </CategoryTab>
+                            ))}
+                          </TabsList>
                         )}
+                        <div
+                          ref={sitesRef}
+                          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2"
+                          data-axis="y"
+                          data-preview-sites=""
+                        >
+                          {categories.length ? (
+                            <WebsiteMenu sites={sites} readOnly />
+                          ) : (
+                            <p className="px-3 py-1 text-sm text-muted-foreground">
+                              暂无常用网站
+                            </p>
+                          )}
+                        </div>
                       </div>
                       <div className="mx-3 bg-border" />
                       <section

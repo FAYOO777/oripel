@@ -321,7 +321,7 @@ export async function launchDriver(name, runtime, output, phase) {
         remote.installTemporaryAddon(runtime.extension, false),
         'temporary addon install',
       );
-      const addon = await remote.getInstalledAddon('oripel@local.invalid');
+      const addon = await remote.getInstalledAddon('oripel@fayoo777.github.io');
       const chrome = await chromeInspector(remote, request, {
         bounded,
         delay,

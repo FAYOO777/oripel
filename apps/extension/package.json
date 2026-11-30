@@ -8,7 +8,10 @@
     "build:firefox": "wxt prepare && tsc --noEmit && wxt build -b firefox",
     "typecheck": "wxt prepare && tsc --noEmit",
     "postinstall": "wxt prepare",
-    "build:chromium": "wxt prepare && tsc --noEmit && wxt build -b chrome"
+    "build:chromium": "wxt prepare && tsc --noEmit && wxt build -b chrome",
+    "zip:chromium": "wxt zip -b chrome",
+    "zip:firefox": "wxt zip -b firefox",
+    "zip:sources": "node ../../tooling/archive-store-sources.mjs"
   },
   "dependencies": {
     "@oripel/core": "workspace:*",

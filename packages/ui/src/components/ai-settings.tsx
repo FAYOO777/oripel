@@ -582,6 +582,10 @@ export function AiSettings({
           <h2 id="ai-privacy-title" className="type-section-title">
             数据与隐私
           </h2>
+          <p className="type-body text-muted-foreground">
+            Pel 完全可选。发送请求时会直连 DeepSeek，提交你的 API
+            Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。
+          </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row flex items-start justify-between gap-4">
@@ -592,7 +596,7 @@ export function AiSettings({
                 className="type-meta text-muted-foreground"
               >
                 开启后，Pel 可参考你的分类和常用网站（最多 200
-                个）来自动归类与查重；不会发送书签、图片与密钥。
+                个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。
               </p>
             </div>
             <Switch
