@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import { mockBookmarkSource } from '../tests/navigation-fixture';
@@ -84,6 +85,7 @@ test.use({
   reducedMotion: 'reduce',
 });
 test('capture store screenshots and the small promotional tile', async ({
+  browser,
   page,
   baseURL,
 }, info) => {
@@ -283,29 +285,68 @@ test('capture store screenshots and the small promotional tile', async ({
   const logo = (
     await readFile(resolve('apps/extension/public/favicon.svg'))
   ).toString('base64');
-  const preview = (
-    await readFile(resolve(directory, '01-home-light.png'))
-  ).toString('base64');
-  await page.goto('about:blank');
-  await page.setViewportSize({ width: 440, height: 280 });
-  await page.setContent(`
+  const shot = async (name: string) =>
+    (await readFile(resolve(directory, name))).toString('base64');
+  const light = await shot('01-home-light.png');
+  const dark = await shot('02-home-dark-pattern.png');
+  // Same hero-patterns topography the product canvas uses.
+  const uiRequire = createRequire(resolve('packages/ui/package.json'));
+  const { topography } = uiRequire('hero-patterns') as {
+    topography: (color: string, opacity: number) => string;
+  };
+  const contour = topography('#1d2433', 1);
+  const dots = ['#af3029', '#5e81ac', '#66800b', '#907aa9']
+    .map((color) => `<i style="background:${color}"></i>`)
+    .join('');
+  // Render the tile at 2x DPR, then downsample to the exact store size.
+  const hd = await browser.newContext({
+    viewport: { width: 440, height: 280 },
+    deviceScaleFactor: 2,
+  });
+  const tile = await hd.newPage();
+  await tile.setContent(`
     <style>
       @font-face {font-family:Geist; font-weight:100 900; src:url(data:font/woff2;base64,${geist}); font-display:block;}
       * {box-sizing:border-box;}
-      body {margin:0; font-family:Geist,sans-serif; color:#1d1d1d;}
-      main {position:relative; overflow:hidden; width:440px; height:280px; background:#f6f4ef; display:flex; align-items:center; padding-left:34px;}
-      .brand {width:150px; z-index:1;}
-      .brand img {width:44px; height:44px; display:block; border-radius:12px; box-shadow:0 1px 2px #0002;}
-      h1 {margin:16px 0 0; font-size:34px; line-height:1; font-weight:600; letter-spacing:-0.03em;}
-      p {margin:9px 0 0; font-size:12.5px; color:#6b665e; letter-spacing:0.01em;}
-      .card {position:absolute; left:190px; top:68px; width:232px; height:145px; border-radius:10px; overflow:hidden; background:#fff; border:1px solid #d9d4c8; box-shadow:0 12px 28px #1d1d1d1a, 0 1px 3px #1d1d1d14, inset 0 0 0 1px #ffffffaa;}
-      .card img {display:block; width:100%; height:100%;}
+      body {margin:0; font-family:Geist,sans-serif; color:#1b1d21;}
+      main {position:relative; overflow:hidden; width:440px; height:280px; background:linear-gradient(135deg,#f8f7f4 0%,#f4f4f3 45%,#eef1f6 100%);}
+      main::before {content:''; position:absolute; inset:0; background-image:${contour}; background-size:420px 420px; opacity:0.06;}
+      .brand {position:absolute; left:32px; top:50%; transform:translateY(-50%); z-index:2;}
+      .brand img {width:40px; height:40px; display:block; border-radius:11px; box-shadow:0 1px 2px #0000001f, 0 4px 10px #0000000f;}
+      h1 {margin:15px 0 0; font-size:33px; line-height:1; font-weight:650; letter-spacing:-0.035em; color:#17191d;}
+      p {margin:8px 0 0; font-size:12px; font-weight:450; color:#686c74; letter-spacing:0.005em;}
+      .dots {display:flex; gap:7px; margin-top:20px;}
+      .dots i {width:7px; height:7px; border-radius:50%; box-shadow:inset 0 0 0 0.5px #0000001a;}
+      .card {position:absolute; width:300px; height:240px; border-radius:12px; overflow:hidden;}
+      .card img {display:block; width:448px; height:280px;}
+      .back {left:180px; top:58px; box-shadow:0 0 0 1px #ffffff1f, 0 6px 18px #10141a29;}
+      .front {left:196px; top:74px; background:#fff; box-shadow:0 0 0 1px #10141a14, 0 1px 2px #10141a14, 0 8px 18px #10141a14, 0 24px 48px #10141a1f;}
+      .front::after {content:''; position:absolute; inset:0; border-radius:12px; box-shadow:inset 0 0 0 1px #ffffffb3; pointer-events:none;}
     </style>
     <main>
-      <div class="brand"><img src="data:image/svg+xml;base64,${logo}" alt=""><h1>Oripel</h1><p>Local-first new tab</p></div>
-      <div class="card"><img src="data:image/png;base64,${preview}" alt=""></div>
+      <div class="brand"><img src="data:image/svg+xml;base64,${logo}" alt=""><h1>Oripel</h1><p>Local-first new tab</p><div class="dots">${dots}</div></div>
+      <div class="card back"><img src="data:image/png;base64,${dark}" alt=""></div>
+      <div class="card front"><img src="data:image/png;base64,${light}" alt=""></div>
     </main>
   `);
+  await tile.evaluate(() => document.fonts.ready.then(() => undefined));
+  const hires = (await tile.screenshot({ animations: 'disabled' })).toString(
+    'base64',
+  );
+  await hd.close();
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 440, height: 280 });
+  await page.setContent(
+    `<style>body{margin:0}canvas{display:block}</style><canvas width="440" height="280"></canvas>`,
+  );
+  await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.querySelector('canvas')!.getContext('2d')!;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, 440, 280);
+  }, hires);
   await capture(page, 'promo-small-440x280.png', 440, 280);
   await info.attach('asset directory', {
     body: directory,
