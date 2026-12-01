@@ -283,6 +283,9 @@ test('capture store screenshots and the small promotional tile', async ({
   const logo = (
     await readFile(resolve('apps/extension/public/favicon.svg'))
   ).toString('base64');
+  const preview = (
+    await readFile(resolve(directory, '01-home-light.png'))
+  ).toString('base64');
   await page.goto('about:blank');
   await page.setViewportSize({ width: 440, height: 280 });
   await page.setContent(`
@@ -291,23 +294,16 @@ test('capture store screenshots and the small promotional tile', async ({
       * {box-sizing:border-box;}
       body {margin:0; font-family:Geist,sans-serif; color:#1d1d1d;}
       main {position:relative; overflow:hidden; width:440px; height:280px; background:#f6f4ef; display:flex; align-items:center; padding-left:34px;}
-      .brand {width:176px; z-index:1;}
+      .brand {width:150px; z-index:1;}
       .brand img {width:44px; height:44px; display:block; border-radius:12px; box-shadow:0 1px 2px #0002;}
-      h1 {margin:18px 0 0; font-size:37px; line-height:1; font-weight:600; letter-spacing:-0.03em;}
-      p {margin:10px 0 0; font-size:13.5px; color:#6b665e; letter-spacing:0.01em;}
-      .card {position:absolute; left:226px; top:62px; width:236px; height:156px; border-radius:14px 0 0 14px; background:#fff; border:1px solid #dcd8cf; border-right:0; box-shadow:0 10px 30px #1d1d1d14, 0 1px 2px #1d1d1d10;}
-      .rail {position:absolute; left:10px; top:14px; bottom:14px; width:30px; border-radius:10px; background:#f1eee8; border:1px solid #e3dfd6; display:grid; align-content:center; justify-items:center; gap:9px;}
-      .rail i {display:block; width:12px; height:12px; border-radius:4px; background:#c9c4b8;}
-      .rail i:first-child {background:#1d1d1d;}
-      .search {position:absolute; left:58px; right:0; top:52px; height:30px; border-radius:15px 0 0 15px; background:#fff; border:1px solid #d6d1c6; border-right:0; box-shadow:0 2px 6px #1d1d1d0d; display:flex; align-items:center; padding-left:12px; gap:7px;}
-      .search b {width:9px; height:9px; border:1.5px solid #8a857b; border-radius:50%;}
-      .search span {height:4px; width:62px; border-radius:2px; background:#d8d4ca;}
-      .row {position:absolute; left:58px; top:100px; display:flex; gap:9px;}
-      .row u {display:block; width:30px; height:30px; border-radius:9px; background:#f1eee8; border:1px solid #e3dfd6;}
+      h1 {margin:16px 0 0; font-size:34px; line-height:1; font-weight:600; letter-spacing:-0.03em;}
+      p {margin:9px 0 0; font-size:12.5px; color:#6b665e; letter-spacing:0.01em;}
+      .card {position:absolute; left:190px; top:68px; width:232px; height:145px; border-radius:10px; overflow:hidden; background:#fff; border:1px solid #d9d4c8; box-shadow:0 12px 28px #1d1d1d1a, 0 1px 3px #1d1d1d14, inset 0 0 0 1px #ffffffaa;}
+      .card img {display:block; width:100%; height:100%;}
     </style>
     <main>
       <div class="brand"><img src="data:image/svg+xml;base64,${logo}" alt=""><h1>Oripel</h1><p>Local-first new tab</p></div>
-      <div class="card"><div class="rail"><i></i><i></i><i></i></div><div class="search"><b></b><span></span></div><div class="row"><u></u><u></u><u></u><u></u></div></div>
+      <div class="card"><img src="data:image/png;base64,${preview}" alt=""></div>
     </main>
   `);
   await capture(page, 'promo-small-440x280.png', 440, 280);
