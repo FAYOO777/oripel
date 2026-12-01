@@ -5,7 +5,9 @@ import {
   parseGreetingState,
   resolveGreeting,
 } from '@oripel/core/greeting';
+import type { AppLanguage } from '@oripel/core/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from './use-i18n';
 
 const DAILY_KEY = 'oripel:greeting:daily';
 const SESSION_KEY = 'oripel:greeting:page';
@@ -138,8 +140,12 @@ function clearSession(date: string) {
  * tab) edits mode, custom text, nickname or accent toggles, the page
  * recomputes from the current settings instead of replaying stale text.
  */
-function displayFingerprint(settings: GreetingSettings): string {
+function displayFingerprint(
+  settings: GreetingSettings,
+  language: AppLanguage,
+): string {
   return JSON.stringify([
+    language,
     settings.enabled,
     settings.mode,
     settings.customText,
@@ -168,6 +174,7 @@ function warnRuntimeWriteFailure() {
 export function useDailyGreeting(
   options: UseDailyGreetingOptions,
 ): DailyGreetingResult {
+  const { language } = useI18n();
   const { consumeAccent } = options;
   const optionsNow = options.now;
   const settings = useMemo<GreetingSettings>(
@@ -183,6 +190,10 @@ export function useDailyGreeting(
         newYearEnabled: false,
       },
     [options.settings],
+  );
+  const fingerprint = useMemo(
+    () => displayFingerprint(settings, language),
+    [settings, language],
   );
   // One local date per page instance: cross-day text switches only happen on
   // a new page or a refresh, never by timer inside a long-lived page.
@@ -205,7 +216,7 @@ export function useDailyGreeting(
     const today = isoDateString(now);
     if (consumeAccent) {
       const session = readSession(today);
-      if (session && session.key === displayFingerprint(settings)) {
+      if (session && session.key === fingerprint) {
         return {
           text: session.text,
           enabled: settings.enabled,
@@ -214,6 +225,7 @@ export function useDailyGreeting(
     }
     const { greeting, state } = resolveGreeting(settings, now, {
       existingState: readState(),
+      language,
     });
     pageStateRef.current = state;
     return {
@@ -253,13 +265,14 @@ export function useDailyGreeting(
           consumeAccent: consume,
           existingState:
             stored && stored.date <= today ? stored : pageStateRef.current,
+          language,
         },
       );
       pageStateRef.current = state;
       showText(greeting.text);
       return { greeting, state, consumedAccent };
     },
-    [settings, now, showText],
+    [settings, now, showText, language],
   );
 
   /** Settings/date/cross-tab entry: no quota consumption happens here. */
@@ -267,7 +280,7 @@ export function useDailyGreeting(
     const today = isoDateString(now);
     if (consumeAccent) {
       const session = readSession(today);
-      if (session && session.key === displayFingerprint(settings)) {
+      if (session && session.key === fingerprint) {
         // Same settings: this page keeps the text it is currently showing.
         showText(session.text);
         return;
@@ -275,12 +288,14 @@ export function useDailyGreeting(
       if (session) clearSession(today);
     }
     renderResolved(false);
-  }, [consumeAccent, now, settings, showText, renderResolved]);
+  }, [consumeAccent, now, settings, fingerprint, showText, renderResolved]);
 
   // A granted lock callback must observe the newest settings and claim gate,
   // never the values captured while the request was still queued.
   const liveRef = useRef({
     settings,
+    language,
+    fingerprint,
     claimAllowed: options.claimAllowed,
     renderResolved,
     showText,
@@ -288,6 +303,8 @@ export function useDailyGreeting(
   useEffect(() => {
     liveRef.current = {
       settings,
+      language,
+      fingerprint,
       claimAllowed: options.claimAllowed,
       renderResolved,
       showText,
@@ -331,7 +348,7 @@ export function useDailyGreeting(
           return;
         }
         const session = readSession(today);
-        if (session && session.key === displayFingerprint(live.settings)) {
+        if (session && session.key === live.fingerprint) {
           claimedRef.current = true;
           live.showText(session.text);
           return;
@@ -339,7 +356,11 @@ export function useDailyGreeting(
         const { greeting, state, consumedAccent } = resolveGreeting(
           live.settings,
           now,
-          { consumeAccent: true, existingState: stored },
+          {
+            consumeAccent: true,
+            existingState: stored,
+            language: live.language,
+          },
         );
         if (!consumedAccent) {
           // Nothing eligible right now: the quota must stay claimable for
@@ -364,7 +385,7 @@ export function useDailyGreeting(
         pageStateRef.current = state;
         writeSession({
           date: today,
-          key: displayFingerprint(live.settings),
+          key: live.fingerprint,
           text: greeting.text,
         });
         live.showText(greeting.text);

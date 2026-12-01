@@ -13,6 +13,7 @@ export default defineConfig({
   outputDir: `${evidence}/test-results`,
   reporter: [['list'], ['json', { outputFile: `${evidence}/results.json` }]],
   use: {
+    locale: 'zh-CN',
     baseURL: process.env.LAB_URL ?? 'http://127.0.0.1:5187',
     actionTimeout: 10_000,
     viewport: { width: 1440, height: 1000 },

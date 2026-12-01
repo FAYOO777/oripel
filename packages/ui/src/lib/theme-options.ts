@@ -1,4 +1,26 @@
-import type { ThemePalette } from '@oripel/core/theme';
+import type { MessageKey } from '@oripel/core/i18n';
+import type { ThemeMode, ThemePalette } from '@oripel/core/theme';
+
+export const THEME_MODE_LABEL_KEYS = {
+  dark: 'theme.mode.dark',
+  light: 'theme.mode.light',
+  system: 'theme.mode.system',
+} as const satisfies Record<ThemeMode, MessageKey>;
+
+export const THEME_PALETTE_LABEL_KEYS = {
+  default: 'theme.palette.default',
+  flexoki: 'theme.palette.flexoki',
+  'rose-pine': 'theme.palette.rose-pine',
+  everforest: 'theme.palette.everforest',
+  nord: 'theme.palette.nord',
+  catppuccin: 'theme.palette.catppuccin',
+  kanagawa: 'theme.palette.kanagawa',
+  'tokyo-night': 'theme.palette.tokyo-night',
+  gruvbox: 'theme.palette.gruvbox',
+  solarized: 'theme.palette.solarized',
+  ayu: 'theme.palette.ayu',
+  one: 'theme.palette.one',
+} as const satisfies Record<ThemePalette, MessageKey>;
 
 export const THEME_MODES = [
   { id: 'dark', label: '深色' },

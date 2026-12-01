@@ -9,6 +9,7 @@
     "./wallpapers": "./src/wallpapers.ts",
     "./website-icons": "./src/website-icons.ts",
     "./defaults": "./src/defaults.ts",
+    "./i18n": "./src/i18n.ts",
     "./navigation": "./src/navigation.ts",
     "./favorite-catalog": "./src/favorite-catalog.ts",
     "./preferences": "./src/preferences.ts",

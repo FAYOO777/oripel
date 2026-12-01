@@ -5,6 +5,7 @@ import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
+import { useI18n } from '../lib/use-i18n';
 
 interface Drag {
   id: string;
@@ -42,6 +43,7 @@ export function CategoryTabs({
   onSelect: (id: string) => void;
   onReorder?: ((ids: string[]) => void) | undefined;
 }) {
+  const { t } = useI18n();
   const ref = useScrollEdges<HTMLDivElement>('x');
   const drag = useRef<Drag | null>(null);
   const frame = useRef(0);
@@ -248,7 +250,7 @@ export function CategoryTabs({
       className="nav-scroll category-tabs relative mx-3 h-8 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0 group-data-[orientation=horizontal]/tabs:h-8"
       data-axis="x"
       tabIndex={-1}
-      aria-label="常用网站分类"
+      aria-label={t('nav.categoriesAria')}
       onFocus={(event) => {
         // During a drag, keep focus on the strip instead of scrolling to the active tab.
         if (drag.current?.started && event.target === event.currentTarget)

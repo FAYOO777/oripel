@@ -101,6 +101,7 @@ test('v1 migration copies all custom collections and preferences without rewriti
   expect(snapshot).toEqual({
     ...legacy,
     onboardingCompleted: true,
+    language: 'system',
     themeMode: 'dark',
     themePalette: 'default',
     aiShareCatalog: false,

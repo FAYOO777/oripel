@@ -12,6 +12,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/management-local-motion-20261109/results',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5190',
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',

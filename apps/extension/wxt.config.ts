@@ -33,6 +33,7 @@ export default defineConfig({
       browser === 'chrome' && !release ? readShortCommit() : null;
     return {
       name: 'Oripel',
+      default_locale: 'zh_CN',
       version: pkg.version,
       ...(browser === 'firefox' ? { incognito: 'not_allowed' as const } : {}),
       ...(browser === 'chrome' && shortSha
@@ -52,8 +53,7 @@ export default defineConfig({
         'https://duckduckgo.com/*',
         'https://api.deepseek.com/*',
       ],
-      description:
-        '本地优先的新标签页，集中管理搜索、常用网站、浏览器书签与外观。',
+      description: '__MSG_extDescription__',
       browser_specific_settings: {
         gecko: {
           id: 'oripel@fayoo777.github.io',

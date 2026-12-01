@@ -8,6 +8,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/bookmark-labels/test-results',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5187',
     browserName:
       process.env.BOOKMARK_BROWSER === 'firefox' ? 'firefox' : 'chromium',

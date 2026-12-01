@@ -1,4 +1,5 @@
 import { DEFAULT_GREETING } from './defaults';
+import { translate, type AppLanguage, type MessageKey } from './i18n';
 
 export type GreetingMode = 'daily' | 'custom';
 
@@ -31,12 +32,31 @@ export const DAILY_GREETINGS = [
   '新的一页。',
 ] as const;
 
+const DAILY_GREETING_KEYS = [
+  'greeting.daily.0',
+  'greeting.daily.1',
+  'greeting.daily.2',
+] as const satisfies readonly MessageKey[];
+
+const DAILY_NICKNAME_KEYS = [
+  'greeting.daily.0.nickname',
+  'greeting.daily.1.nickname',
+  'greeting.daily.2.nickname',
+] as const satisfies readonly MessageKey[];
+
 export const TIME_OF_DAY_GREETINGS = [
   { start: 0, text: '夜深了' },
   { start: 5, text: '早上好' },
   { start: 12, text: '下午好' },
   { start: 18, text: '晚上好' },
 ] as const;
+
+const TIME_OF_DAY_GREETING_KEYS = [
+  { start: 0, key: 'greeting.time.night' },
+  { start: 5, key: 'greeting.time.morning' },
+  { start: 12, key: 'greeting.time.afternoon' },
+  { start: 18, key: 'greeting.time.evening' },
+] as const satisfies readonly { start: number; key: MessageKey }[];
 
 export const MAX_NICKNAME_LENGTH = 30;
 export const MAX_CUSTOM_LENGTH = 100;
@@ -181,6 +201,16 @@ export function isoDateString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Date wording follows the resolved interface language, never a fixed locale. */
+export function formatGreetingDate(date: Date, language: AppLanguage): string {
+  return new Intl.DateTimeFormat(language, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).format(date);
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseStoredState(value: unknown): GreetingState | null {
@@ -239,13 +269,16 @@ export function pickDailyIndex(
   return (base + 1) % DAILY_GREETINGS.length;
 }
 
-export function timeOfDayText(date: Date): string {
+export function timeOfDayText(
+  date: Date,
+  language: AppLanguage = 'zh-CN',
+): string {
   const hour = date.getHours();
-  for (let i = TIME_OF_DAY_GREETINGS.length - 1; i >= 0; i--) {
-    const item = TIME_OF_DAY_GREETINGS[i]!;
-    if (hour >= item.start) return item.text;
+  for (let i = TIME_OF_DAY_GREETING_KEYS.length - 1; i >= 0; i--) {
+    const item = TIME_OF_DAY_GREETING_KEYS[i]!;
+    if (hour >= item.start) return translate(language, item.key);
   }
-  return TIME_OF_DAY_GREETINGS[0]!.text;
+  return translate(language, TIME_OF_DAY_GREETING_KEYS[0]!.key);
 }
 
 function isLeapYear(year: number): boolean {
@@ -302,23 +335,33 @@ function chineseLunarMonthDay(
   }
 }
 
-export function holidayGreetingText(date: Date): string | null {
+export function holidayGreetingText(
+  date: Date,
+  language: AppLanguage = 'zh-CN',
+): string | null {
   const solarMonth = date.getMonth() + 1;
   const solarDay = date.getDate();
-  if (solarMonth === 1 && solarDay === 1) return '新年好';
+  if (solarMonth === 1 && solarDay === 1)
+    return translate(language, 'greeting.accent.newYear');
 
   const lunar = chineseLunarMonthDay(date);
   if (solarMonth === 10 && solarDay === 1) {
-    if (lunar?.month === 8 && lunar.day === 15) return '双节快乐';
-    return '国庆节快乐';
+    if (lunar?.month === 8 && lunar.day === 15)
+      return translate(language, 'greeting.accent.doubleFestival');
+    return translate(language, 'greeting.accent.nationalDay');
   }
-  if (solarMonth === 5 && solarDay === 1) return '劳动节快乐';
+  if (solarMonth === 5 && solarDay === 1)
+    return translate(language, 'greeting.accent.laborDay');
 
   if (lunar) {
-    if (lunar.month === 1 && lunar.day === 1) return '新春快乐';
-    if (lunar.month === 1 && lunar.day === 15) return '元宵快乐';
-    if (lunar.month === 5 && lunar.day === 5) return '端午安康';
-    if (lunar.month === 8 && lunar.day === 15) return '中秋快乐';
+    if (lunar.month === 1 && lunar.day === 1)
+      return translate(language, 'greeting.accent.springFestival');
+    if (lunar.month === 1 && lunar.day === 15)
+      return translate(language, 'greeting.accent.lanternFestival');
+    if (lunar.month === 5 && lunar.day === 5)
+      return translate(language, 'greeting.accent.dragonBoat');
+    if (lunar.month === 8 && lunar.day === 15)
+      return translate(language, 'greeting.accent.midAutumn');
     const tomorrow = new Date(
       date.getFullYear(),
       date.getMonth(),
@@ -326,7 +369,8 @@ export function holidayGreetingText(date: Date): string | null {
       12,
     );
     const nextLunar = chineseLunarMonthDay(tomorrow);
-    if (nextLunar?.month === 1 && nextLunar.day === 1) return '除夕快乐';
+    if (nextLunar?.month === 1 && nextLunar.day === 1)
+      return translate(language, 'greeting.accent.newYearsEve');
   }
 
   return null;
@@ -342,16 +386,20 @@ export interface AccentCandidate {
 export function findAccentCandidate(
   settings: GreetingSettings,
   date: Date,
+  language: AppLanguage = 'zh-CN',
 ): AccentCandidate | null {
   if (!settings.enabled || settings.mode !== 'daily') return null;
   if (isBirthdayToday(settings.birthday, date))
-    return { type: 'birthday', text: '生日快乐' };
+    return {
+      type: 'birthday',
+      text: translate(language, 'greeting.accent.birthday'),
+    };
   if (settings.newYearEnabled) {
-    const holiday = holidayGreetingText(date);
+    const holiday = holidayGreetingText(date, language);
     if (holiday) return { type: 'newYear', text: holiday };
   }
   if (settings.timeOfDayEnabled)
-    return { type: 'timeOfDay', text: timeOfDayText(date) };
+    return { type: 'timeOfDay', text: timeOfDayText(date, language) };
   return null;
 }
 
@@ -362,20 +410,37 @@ export interface ResolvedGreeting {
 
 /**
  * Composes the final text. Bare accents take punctuation after the nickname
- * is inserted ("早上好" + 小鱼 → "早上好，小鱼。"), plain sentences keep their
- * existing shape ("新的一页。" stays verbatim, "欢迎回来。" gains a name).
+ * is inserted ("早上好" + 小鱼 → "早上好，小鱼。"), while plain sentences use
+ * their localized nickname template ("欢迎回来。" → "欢迎回来，小鱼。").
  */
-function composeText(base: string, nickname: string, bareAccent: boolean) {
-  if (bareAccent) return nickname ? `${base}，${nickname}。` : `${base}。`;
-  if (!nickname) return base;
-  if (base === '欢迎回来。') return `欢迎回来，${nickname}。`;
-  if (base === '今天想做点什么？') return `${nickname}，今天想做点什么？`;
-  return base;
+function composeAccentText(
+  base: string,
+  nickname: string,
+  language: AppLanguage,
+) {
+  return translate(
+    language,
+    nickname ? 'greeting.accent.nickname' : 'greeting.accent.plain',
+    { greeting: base, name: nickname },
+  );
+}
+
+function dailyGreetingText(
+  index: number,
+  nickname: string,
+  language: AppLanguage,
+) {
+  if (nickname)
+    return translate(language, DAILY_NICKNAME_KEYS[index]!, {
+      name: nickname,
+    });
+  return translate(language, DAILY_GREETING_KEYS[index]!);
 }
 
 export interface ResolveOptions {
   consumeAccent?: boolean;
   existingState?: GreetingState | null;
+  language?: AppLanguage;
 }
 
 export function resolveGreeting(
@@ -387,6 +452,7 @@ export function resolveGreeting(
   state: GreetingState;
   consumedAccent: boolean;
 } {
+  const language = options.language ?? 'zh-CN';
   const today = isoDateString(date);
   const previous =
     options.existingState && parseGreetingState(options.existingState);
@@ -430,11 +496,11 @@ export function resolveGreeting(
     };
   }
 
-  const accent = findAccentCandidate(settings, date);
+  const accent = findAccentCandidate(settings, date, language);
   const quotaUsed = previous?.date === today ? previous.accentShown : false;
 
   if (accent && !quotaUsed && options.consumeAccent) {
-    const text = composeText(accent.text, settings.nickname, true);
+    const text = composeAccentText(accent.text, settings.nickname, language);
     return {
       greeting: { text, enabled: true },
       state: {
@@ -447,10 +513,9 @@ export function resolveGreeting(
     };
   }
 
-  const base = DAILY_GREETINGS[dailyIndex]!;
   return {
     greeting: {
-      text: composeText(base, settings.nickname, false),
+      text: dailyGreetingText(dailyIndex, settings.nickname, language),
       enabled: true,
     },
     state: carryState(quotaUsed),

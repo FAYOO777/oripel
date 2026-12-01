@@ -9,6 +9,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://10.200.10.41:5173',
     viewport: { width: 1440, height: 960 },
+    locale: 'zh-CN',
     browserName: 'chromium',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

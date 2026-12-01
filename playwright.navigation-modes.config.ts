@@ -16,6 +16,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/navigation-modes-20261114/results',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5196',
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',

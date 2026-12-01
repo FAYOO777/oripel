@@ -907,6 +907,33 @@ test('backup validation accepts explicit onboarding choices and older backups wi
   ).toThrow('使用引导状态无效。');
 });
 
+test('backup validation accepts supported or omitted language values and rejects unknown values', () => {
+  const navigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete navigation.openFolderIds;
+  const base = {
+    ...DEFAULT_PREFERENCES,
+    schemaVersion: 2,
+    navigation,
+  };
+  const withoutLanguage: Record<string, unknown> = { ...base };
+  delete withoutLanguage.language;
+  for (const record of [
+    withoutLanguage,
+    { ...base, language: 'system' },
+    { ...base, language: 'zh-CN' },
+    { ...base, language: 'en' },
+  ])
+    expect(() =>
+      validatePreferences(record, new Set(), new Set()),
+    ).not.toThrow();
+  expect(() =>
+    validatePreferences({ ...base, language: 'zh-TW' }, new Set(), new Set()),
+  ).toThrow('备份包含不支持的设置值。');
+});
+
 test('backup validation accepts boolean or omitted backgroundSettings.followTheme and rejects non-boolean values', () => {
   const portableNavigation: Record<string, unknown> = {
     ...DEFAULT_PREFERENCES.navigation,

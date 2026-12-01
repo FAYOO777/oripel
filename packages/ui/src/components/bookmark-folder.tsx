@@ -7,6 +7,7 @@ import {
 import { ChevronRight, Folder } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useBookmarkFolderIds } from '../lib/use-preferences';
+import { useI18n } from '../lib/use-i18n';
 import {
   Collapsible,
   CollapsibleContent,
@@ -50,6 +51,7 @@ export function BookmarkTreeItems({
   nodes: readonly BookmarkNode[];
   nested?: boolean;
 }) {
+  const { t } = useI18n();
   return nodes.map((node) => {
     if (node.kind === 'folder')
       return <BookmarkFolderItem key={node.id} folder={node} {...props} />;
@@ -86,7 +88,7 @@ export function BookmarkTreeItems({
           <span
             aria-disabled={disabled || undefined}
             title={
-              disabled ? `${node.url}（请通过浏览器书签菜单使用）` : node.url
+              disabled ? t('nav.bookmarkMenuOnly', { url: node.url }) : node.url
             }
           >
             {props.renderActions ? (

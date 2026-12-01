@@ -5,7 +5,14 @@ import type {
   ThemeMode,
   ThemePalette,
 } from '@oripel/core/theme';
-import { PRIMARY_PALETTES, THEME_MODES } from '../lib/theme-options';
+import type { MessageKey } from '@oripel/core/i18n';
+import {
+  PRIMARY_PALETTES,
+  THEME_MODE_LABEL_KEYS,
+  THEME_MODES,
+  THEME_PALETTE_LABEL_KEYS,
+} from '../lib/theme-options';
+import { useI18n } from '../lib/use-i18n';
 import { Button } from './button';
 import { useSidebar } from './sidebar';
 import {
@@ -21,32 +28,34 @@ const sidebar = ".resource-layout [data-slot='sidebar-container']";
 const steps = [
   {
     anchor: '#search-canvas .search-island',
-    title: '搜索岛',
-    description: '切换搜索引擎后输入关键词，或直接输入网址跳转。',
+    titleKey: 'onboarding.step1.title',
+    descriptionKey: 'onboarding.step1.description',
     preferSide: false,
   },
   {
     anchor: `${sidebar} [data-slot='sidebar-inner']`,
-    title: '导航岛与展开看板',
-    description:
-      '在这里收纳常用网站分类和浏览器原生书签。点击导航岛顶部的展开按钮，即可打开半屏全分类看板。',
+    titleKey: 'onboarding.step2.title',
+    descriptionKey: 'onboarding.step2.description',
     preferSide: true,
   },
   {
     anchor: `${sidebar} [data-navigation-mode='settings'] button`,
-    title: '外观与设置',
-    description:
-      '选择 12 套主题、底纹、壁纸和字标字体，调整导航岛左右布局。也可以导出本地备份和检查备份文件。',
+    titleKey: 'onboarding.step3.title',
+    descriptionKey: 'onboarding.step3.description',
     preferSide: true,
   },
   {
     anchor: `${sidebar} [data-navigation-mode='ai'] button`,
-    title: 'Pel 助手',
-    description:
-      'Pel 可帮你查找和整理本机网站与书签。它完全可选，填入自己的 DeepSeek API Key 即可启用，未配置时起始页照常使用。',
+    titleKey: 'onboarding.step4.title',
+    descriptionKey: 'onboarding.step4.description',
     preferSide: true,
   },
-] as const;
+] as const satisfies readonly {
+  anchor: string;
+  titleKey: MessageKey;
+  descriptionKey: MessageKey;
+  preferSide: boolean;
+}[];
 
 const margin = 16;
 const padding = 6;
@@ -143,12 +152,15 @@ export function Onboarding({
   onPaletteChange: (palette: ThemePalette, origin: HTMLElement) => void;
   onFinish: () => void;
 }) {
+  const { language, t, setLanguage } = useI18n();
   const [step, setStep] = useState(0);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const { isMobile } = useSidebar();
   const card = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const current = steps[step - 1];
+  const currentTitle = current ? t(current.titleKey) : '';
+  const currentDescription = current ? t(current.descriptionKey) : '';
 
   useLayoutEffect(() => {
     const element = card.current;
@@ -178,7 +190,7 @@ export function Onboarding({
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [current, isMobile, radius]);
+  }, [current, isMobile, radius, language]);
 
   useLayoutEffect(() => {
     if (step > 0) title.current?.focus({ preventScroll: true });
@@ -260,18 +272,21 @@ export function Onboarding({
             >
               <p
                 className="type-meta tabular-nums text-muted-foreground"
-                aria-label={`第 ${step} 步，共 ${steps.length} 步`}
+                aria-label={t('onboarding.stepAria', {
+                  step,
+                  total: steps.length,
+                })}
               >
                 {step} / {steps.length}
               </p>
               <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-                {current.title}
+                {currentTitle}
               </DialogTitle>
-              <DialogDescription>{current.description}</DialogDescription>
+              <DialogDescription>{currentDescription}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button variant="ghost" size="sm" onClick={onFinish}>
-                跳过
+                {t('onboarding.skip')}
               </Button>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -280,7 +295,7 @@ export function Onboarding({
                   disabled={step === 1}
                   onClick={() => setStep(step - 1)}
                 >
-                  上一步
+                  {t('onboarding.previous')}
                 </Button>
                 <Button
                   size="sm"
@@ -288,7 +303,9 @@ export function Onboarding({
                     step === steps.length ? onFinish : () => setStep(step + 1)
                   }
                 >
-                  {step === steps.length ? '开始使用' : '下一步'}
+                  {step === steps.length
+                    ? t('onboarding.finish')
+                    : t('onboarding.next')}
                 </Button>
               </div>
             </div>
@@ -297,20 +314,49 @@ export function Onboarding({
           <>
             <DialogHeader className="text-left">
               <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-                <span className="sr-only">欢迎使用 </span>
+                <span className="sr-only">{t('onboarding.welcomeTitle')} </span>
                 <span className="brand-wordmark">Oripel</span>
               </DialogTitle>
               <DialogDescription>
-                本地优先、安静克制的浏览器起始页。
+                {t('onboarding.welcomeDescription')}
               </DialogDescription>
+              <div
+                role="group"
+                aria-label={t('language.quickAria')}
+                data-language-quick=""
+                className="mt-0.5 flex items-center gap-1"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={language === 'zh-CN' ? 'secondary' : 'ghost'}
+                  className="h-7 px-2 text-xs"
+                  aria-label={t('language.zh')}
+                  aria-pressed={language === 'zh-CN'}
+                  onClick={() => setLanguage('zh-CN')}
+                >
+                  中
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={language === 'en' ? 'secondary' : 'ghost'}
+                  className="h-7 px-2 text-xs"
+                  aria-label={t('language.en')}
+                  aria-pressed={language === 'en'}
+                  onClick={() => setLanguage('en')}
+                >
+                  EN
+                </Button>
+              </div>
             </DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-y border-border py-3">
               <div
                 role="group"
-                aria-label="外观模式"
+                aria-label={t('onboarding.themeGroup')}
                 className="flex flex-wrap gap-1"
               >
-                {THEME_MODES.map(({ id, label }) => (
+                {THEME_MODES.map(({ id }) => (
                   <Button
                     key={id}
                     size="sm"
@@ -318,21 +364,21 @@ export function Onboarding({
                     aria-pressed={id === mode}
                     onClick={(event) => onThemeChange(id, event.currentTarget)}
                   >
-                    {label}
+                    {t(THEME_MODE_LABEL_KEYS[id])}
                   </Button>
                 ))}
               </div>
               <div
                 role="group"
-                aria-label="精选配色"
+                aria-label={t('onboarding.paletteGroup')}
                 className="flex flex-wrap items-center gap-1"
               >
-                {PRIMARY_PALETTES.slice(0, 4).map(({ id, label, swatches }) => (
+                {PRIMARY_PALETTES.slice(0, 4).map(({ id, swatches }) => (
                   <Button
                     key={id}
                     size="icon-sm"
                     variant={id === palette ? 'secondary' : 'ghost'}
-                    aria-label={label}
+                    aria-label={t(THEME_PALETTE_LABEL_KEYS[id])}
                     aria-pressed={id === palette}
                     onClick={(event) =>
                       onPaletteChange(id, event.currentTarget)
@@ -349,10 +395,10 @@ export function Onboarding({
             </div>
             <DialogFooter>
               <Button variant="ghost" onClick={onFinish}>
-                直接开始
+                {t('onboarding.directStart')}
               </Button>
               <Button onClick={() => setStep(1)}>
-                开始 30 秒导览 <ArrowRight />
+                {t('onboarding.startTour')} <ArrowRight />
               </Button>
             </DialogFooter>
           </>

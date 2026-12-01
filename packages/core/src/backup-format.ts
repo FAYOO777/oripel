@@ -155,6 +155,7 @@ export function validatePreferences(
       typeof p.onboardingCompleted === 'boolean',
       '使用引导状态无效。',
     );
+  if (p.language !== undefined) member(p.language, ['system', 'zh-CN', 'en']);
   member(p.themeMode, ['dark', 'light', 'system']);
   if (p.themePalette !== undefined) member(p.themePalette, THEME_PALETTES);
   member(p.sidebarMode, ['pinned', 'hover', 'collapsed']);

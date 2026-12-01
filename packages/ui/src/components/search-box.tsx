@@ -34,6 +34,7 @@ import {
   equalPreferenceValues,
 } from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
+import { useI18n } from '../lib/use-i18n';
 import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
@@ -73,6 +74,7 @@ export function SearchBox({
   active?: boolean;
   openSearchTab?: (url: string) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const bookmarks = useBookmarks();
   const { sites, searchOpenMode } = usePreferencesSelector(
     ({ navigation, searchOpenMode }) => ({
@@ -82,7 +84,7 @@ export function SearchBox({
     equalPreferenceValues,
   );
   const [query, setQuery] = useState('');
-  const [openError, setOpenError] = useState('');
+  const [openError, setOpenError] = useState(false);
   // Retain the last result set while closing, so clearing does not remove it mid-transition.
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const [composing, setComposing] = useState(false);
@@ -113,7 +115,7 @@ export function SearchBox({
     return [
       {
         id: 'online',
-        label: '在线搜索建议',
+        label: t('search.group.online'),
         items: online.map((value) => ({
           id: `online-${engineId}-${value}`,
           label: value,
@@ -124,8 +126,21 @@ export function SearchBox({
       },
       ...local,
     ];
-  }, [suggestionQuery, online, engineId, sites, bookmarks.nodes]);
-  const open = wantsOpen && (panel === 'engines' || groups.length > 0);
+  }, [suggestionQuery, online, engineId, sites, bookmarks.nodes, t]);
+  const showEmpty =
+    wantsOpen &&
+    panel === 'suggestions' &&
+    Boolean(query.trim()) &&
+    groups.length === 0 &&
+    !composing;
+  const open =
+    wantsOpen && (panel === 'engines' || groups.length > 0 || showEmpty);
+  const groupLabel = (id: SearchSuggestionGroup['id']) =>
+    id === 'online'
+      ? t('search.group.online')
+      : id === 'favorites'
+        ? t('search.group.favorites')
+        : t('search.group.bookmarks');
   const enabledEngines = enabledEngineIds.flatMap((id) =>
     SEARCH_ENGINES.filter((engine) => engine.id === id),
   );
@@ -152,7 +167,7 @@ export function SearchBox({
   const changeQuery = useCallback(
     (value: string) => {
       setQuery(value);
-      setOpenError('');
+      setOpenError(false);
       onQueryChange(value);
       setPanel('suggestions');
       if (value.trim()) {
@@ -291,7 +306,7 @@ export function SearchBox({
   }
 
   function navigate(url: string, modifiers?: SearchModifiers) {
-    setOpenError('');
+    setOpenError(false);
     if (modifiers && hasSearchModifier(modifiers)) {
       openModifiedSearch(url, modifiers);
       return;
@@ -300,7 +315,7 @@ export function SearchBox({
       url,
       searchOpenMode ?? 'current',
       openSearchTab,
-    ).catch(() => setOpenError('无法打开搜索结果，请重试或使用链接菜单打开。'));
+    ).catch(() => setOpenError(true));
   }
 
   function activate(item: SearchSuggestion, modifiers?: SearchModifiers) {
@@ -435,7 +450,7 @@ export function SearchBox({
       }}
     >
       <Command
-        label="搜索建议"
+        label={t('search.suggestions')}
         shouldFilter={false}
         loop
         vimBindings={false}
@@ -469,8 +484,8 @@ export function SearchBox({
               className="h-full pr-2 pl-2"
               type="text"
               name="q"
-              aria-label="搜索或输入网址"
-              placeholder="搜索，或输入网址"
+              aria-label={t('search.aria')}
+              placeholder={t('search.placeholder')}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
@@ -498,7 +513,9 @@ export function SearchBox({
                 <TooltipTrigger asChild>
                   <SearchEngineButton
                     engineId={engineId}
-                    aria-label={`切换搜索引擎，当前 ${engine.name}`}
+                    aria-label={t('search.switchEngineAria', {
+                      name: engine.name,
+                    })}
                     aria-haspopup="listbox"
                     aria-expanded={open && panel === 'engines'}
                     aria-controls={listId}
@@ -515,7 +532,7 @@ export function SearchBox({
                   />
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={8}>
-                  切换搜索引擎 · {engine.name}
+                  {t('search.switchEngineTooltip', { name: engine.name })}
                 </TooltipContent>
               </Tooltip>
             </InputGroupAddon>
@@ -524,7 +541,7 @@ export function SearchBox({
                 variant="ghost"
                 size="icon-sm"
                 className={`text-muted-foreground ${query ? '' : 'invisible pointer-events-none'}`}
-                aria-label="清空搜索内容"
+                aria-label={t('search.clear')}
                 aria-hidden={!query}
                 disabled={!query}
                 tabIndex={query ? 0 : -1}
@@ -544,7 +561,7 @@ export function SearchBox({
                     });
                   }
                 }}
-                aria-label="开始搜索或前往网址"
+                aria-label={t('search.submit')}
                 disabled={!query.trim()}
               />
             </InputGroupAddon>
@@ -553,7 +570,9 @@ export function SearchBox({
             ref={listRef}
             asChild
             className="search-suggestions"
-            label={panel === 'engines' ? '搜索引擎' : '搜索结果'}
+            label={
+              panel === 'engines' ? t('search.engines') : t('search.results')
+            }
           >
             <SearchResultsSurface
               id={listId}
@@ -564,13 +583,13 @@ export function SearchBox({
                 open && selectedId ? optionId(selectedId) : undefined
               }
             >
-              {(panel === 'engines' || groups.length > 0) && (
+              {(panel === 'engines' || groups.length > 0 || showEmpty) && (
                 <div className="border-t border-border" />
               )}
               {panel === 'engines' ? (
                 <CommandGroup
                   forceMount
-                  heading="搜索引擎"
+                  heading={t('search.engines')}
                   className="p-2 [&_[cmdk-group-heading]]:px-1"
                 >
                   {enabledEngines.map((option) => (
@@ -585,7 +604,9 @@ export function SearchBox({
                         id={optionId(`engine-${option.id}`)}
                         aria-label={option.name}
                         aria-description={
-                          option.id === engineId ? '当前引擎' : undefined
+                          option.id === engineId
+                            ? t('search.currentEngine')
+                            : undefined
                         }
                       >
                         <SearchEngineIcon
@@ -604,68 +625,85 @@ export function SearchBox({
                   ))}
                 </CommandGroup>
               ) : (
-                groups.map((group) => (
-                  // Filtering belongs to core; forceMount also avoids cmdk's implicit first selection.
-                  <CommandGroup
-                    key={group.id}
-                    value={group.id}
-                    forceMount
-                    heading={group.label}
-                    className="p-2 [&_[cmdk-group-heading]]:px-1"
-                  >
-                    {group.items.map((item) => {
-                      const Icon =
-                        item.kind === 'search'
-                          ? Search
-                          : item.kind === 'favorite'
-                            ? Globe
-                            : Bookmark;
-                      return (
-                        <CommandItem
-                          key={item.id}
-                          value={item.id}
-                          asChild
-                          className="gap-3 rounded-md px-3 py-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                        >
-                          <a
-                            id={optionId(item.id)}
-                            data-search-result-id={item.id}
-                            href={resultHref(item)}
-                            rel="noopener noreferrer"
-                            onClick={(event) => {
-                              if (
-                                event.button !== 0 ||
-                                hasSearchModifier(event) ||
-                                searchOpenMode !== 'new-tab'
-                              )
-                                return;
-                              event.preventDefault();
-                              activate(item);
-                            }}
-                            onKeyDown={handleResultKeyDown}
+                <>
+                  {groups.map((group) => (
+                    // Filtering belongs to core; forceMount also avoids cmdk's implicit first selection.
+                    <CommandGroup
+                      key={group.id}
+                      value={group.id}
+                      forceMount
+                      heading={groupLabel(group.id)}
+                      className="p-2 [&_[cmdk-group-heading]]:px-1"
+                    >
+                      {group.items.map((item) => {
+                        const Icon =
+                          item.kind === 'search'
+                            ? Search
+                            : item.kind === 'favorite'
+                              ? Globe
+                              : Bookmark;
+                        return (
+                          <CommandItem
+                            key={item.id}
+                            value={item.id}
+                            asChild
+                            className="gap-3 rounded-md px-3 py-2 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                           >
-                            <Icon />
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate">
-                                {item.label}
+                            <a
+                              id={optionId(item.id)}
+                              data-search-result-id={item.id}
+                              href={resultHref(item)}
+                              rel="noopener noreferrer"
+                              onClick={(event) => {
+                                if (
+                                  event.button !== 0 ||
+                                  hasSearchModifier(event) ||
+                                  searchOpenMode !== 'new-tab'
+                                )
+                                  return;
+                                event.preventDefault();
+                                activate(item);
+                              }}
+                              onKeyDown={handleResultKeyDown}
+                            >
+                              <Icon />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate">
+                                  {item.label}
+                                </span>
+                                {item.detail && (
+                                  <span className="block truncate type-meta text-muted-foreground">
+                                    {item.detail}
+                                  </span>
+                                )}
                               </span>
-                              {item.detail && (
-                                <span className="block truncate type-meta text-muted-foreground">
-                                  {item.detail}
+                              {item.kind === 'search' && (
+                                <span className="type-meta text-muted-foreground">
+                                  {engine.name}
                                 </span>
                               )}
-                            </span>
-                            {item.kind === 'search' && (
-                              <span className="type-meta text-muted-foreground">
-                                {engine.name}
-                              </span>
-                            )}
-                          </a>
-                        </CommandItem>
-                      );
-                    })}
-                  </CommandGroup>
-                ))
+                            </a>
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  ))}
+                  {showEmpty && (
+                    <div
+                      role="presentation"
+                      data-search-empty=""
+                      className="space-y-1 px-4 py-5 text-center"
+                    >
+                      <p className="type-label">{t('search.emptyTitle')}</p>
+                      <p className="type-meta text-muted-foreground">
+                        {t('search.emptyHint', {
+                          engine: engine.name,
+                          query: query.trim(),
+                        })}
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </SearchResultsSurface>
           </CommandList>
@@ -673,7 +711,7 @@ export function SearchBox({
       </Command>
       {openError && (
         <p role="alert" className="mt-2 type-body text-destructive">
-          {openError}
+          {t('search.openError')}
         </p>
       )}
     </form>

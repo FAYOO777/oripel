@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/settings-preview-20261108/test-results',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5189',
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',

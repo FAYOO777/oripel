@@ -33,6 +33,7 @@ import { HomePreview } from './home-preview';
 import { NavigationIslandPreview } from './resource-sidebar';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
+import { LanguagePicker } from './language-picker';
 import { LayoutPicker } from './layout-picker';
 import { GreetingPicker } from './greeting-picker';
 import { SettingsTabs } from './settings-tabs';
@@ -538,6 +539,7 @@ function SettingsContentView({
                           }}
                         >
                           <div className="space-y-6">
+                            <LanguagePicker />
                             <ThemePicker
                               mode={preferences.themeMode}
                               palette={preferences.themePalette ?? 'default'}

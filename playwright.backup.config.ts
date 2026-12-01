@@ -8,6 +8,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/backup/test-results',
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5186',
     browserName:
       process.env.BACKUP_BROWSER === 'firefox' ? 'firefox' : 'chromium',

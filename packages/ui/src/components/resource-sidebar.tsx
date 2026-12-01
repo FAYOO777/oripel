@@ -66,6 +66,7 @@ import {
 import { NavigationViewingProvider } from '../lib/navigation-viewing';
 import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import { motionBlur, motionTiming } from '../lib/motion';
+import { useI18n } from '../lib/use-i18n';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
 import {
@@ -88,6 +89,7 @@ function FavoritePanel({
   sites: FavoriteWebsite[];
   readOnly?: boolean;
 }) {
+  const { t } = useI18n();
   const ref = useScrollEdges<HTMLDivElement>('y');
   const items = categorySites(category, order, sites);
   useLayoutEffect(() => {
@@ -98,7 +100,7 @@ function FavoritePanel({
       <WebsiteMenu sites={items} onNavigate={onNavigate} readOnly={readOnly} />
       {readOnly && !items.length && (
         <p className="px-2 py-3 text-sm text-muted-foreground">
-          该分类还没有网站。
+          {t('nav.emptyCategory')}
         </p>
       )}
     </>
@@ -308,6 +310,7 @@ const CategoryBoard = memo(function CategoryBoard({
   orders: Record<string, string[]>;
   onNavigate: () => void;
 }) {
+  const { t } = useI18n();
   const scroll = useScrollEdges<HTMLDivElement>('x', true);
   const lastRevealed = useRef<string | null>(null);
   const [range, setRange] = useState({
@@ -394,7 +397,7 @@ const CategoryBoard = memo(function CategoryBoard({
       data-axis="x"
       data-board-scroll=""
       role="region"
-      aria-label="常用网站看板"
+      aria-label={t('nav.boardAria')}
       tabIndex={0}
     >
       {categories.map((category, index) => (
@@ -664,6 +667,7 @@ function ResourceNavigation({
   previewArea?: ManagementArea;
   onBookmarkFolder?: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const { setOpenMobile } = useSidebar();
   const { catalog, categoryOrder, siteOrder, favoritesPercent, identity } =
     usePreferencesSelector(
@@ -718,7 +722,7 @@ function ResourceNavigation({
     selected === categories[0]?.id,
     side,
   );
-  const expandLabel = expanded ? '收起导航' : '展开导航';
+  const expandLabel = expanded ? t('nav.collapse') : t('nav.expand');
   const ExpandIcon =
     (side === 'left') !== expanded ? ChevronRight : ChevronLeft;
 
@@ -822,7 +826,7 @@ function ResourceNavigation({
             </>
           ) : (
             <div className="space-y-2 px-5 py-3 text-sm text-muted-foreground">
-              <p>暂无常用网站</p>
+              <p>{t('nav.emptyFavorites')}</p>
               {!previewMode && (
                 <Button
                   variant="ghost"
@@ -833,7 +837,7 @@ function ResourceNavigation({
                     setOpenMobile(false);
                   }}
                 >
-                  前往设置
+                  {t('nav.settings')}
                 </Button>
               )}
             </div>
@@ -848,7 +852,7 @@ function ResourceNavigation({
           )}
         </ResizablePanel>
         <ResizableHandle
-          aria-label="调整网站与书签区域高度"
+          aria-label={t('nav.resize')}
           className="mx-3 aria-[orientation=horizontal]:w-auto"
         />
         <ResizablePanel
@@ -864,11 +868,11 @@ function ResourceNavigation({
             ref={bookmarksRef}
             className="nav-scroll h-full overflow-x-hidden overflow-y-auto"
             data-axis="y"
-            aria-label="书签文件夹"
+            aria-label={t('nav.bookmarksAria')}
           >
             <SidebarGroup>
               <SidebarGroupLabel className="type-label text-muted-foreground">
-                书签
+                {t('nav.bookmarks')}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <BookmarkStatus readOnly={previewMode} />
@@ -942,7 +946,7 @@ function ResourceNavigation({
           </Tooltip>
         )}
         {!previewMode && (
-          <SidebarTrigger className="md:hidden" aria-label="关闭资源导航" />
+          <SidebarTrigger className="md:hidden" aria-label={t('nav.close')} />
         )}
       </SidebarHeader>
       <SidebarContent
@@ -1086,6 +1090,7 @@ export function ResourceLayout({
   onSettingsPage: (page: SettingsPage) => void;
   onManageSites: () => void;
 }) {
+  const { t } = useI18n();
   // Survive the mobile Sheet portal closing while switching page modes.
   const initialViewing = usePreferencesSelector(({ navigation }) => {
     const catalog = favoriteCatalog(navigation);
@@ -1112,17 +1117,17 @@ export function ResourceLayout({
         >
           <a href="#search-canvas">
             {settings
-              ? '跳到设置内容'
+              ? t('nav.skipSettings')
               : aiActive
-                ? '跳到 Pel 对话'
-                : '跳到搜索'}
+                ? t('nav.skipAi')
+                : t('nav.skipSearch')}
           </a>
         </Button>
         <Sidebar
           side={side}
           variant="floating"
           role="complementary"
-          aria-label="资源侧边栏"
+          aria-label={t('nav.sidebarAria')}
           mobileLabel="Oripel"
         >
           <ContextualResourceNavigation

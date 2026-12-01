@@ -1,5 +1,10 @@
 import { parseIdentitySettings, type IdentitySettings } from './identity';
 import { parseBackgroundSettings, type BackgroundSettings } from './background';
+import {
+  DEFAULT_LANGUAGE_PREFERENCE,
+  parseLanguagePreference,
+  type LanguagePreference,
+} from './i18n';
 import { SEARCH_ENGINES, type SearchEngineId } from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
@@ -14,6 +19,9 @@ import {
   parseGreetingSettings,
   type GreetingSettings,
 } from './greeting';
+
+export type { AppLanguage, LanguagePreference } from './i18n';
+export { parseLanguagePreference, resolveLanguage } from './i18n';
 
 export type SidebarMode = 'pinned' | 'hover' | 'collapsed';
 export type BackgroundId = 'lake' | 'ink' | 'slate' | 'pine';
@@ -64,6 +72,7 @@ export type AiSessionMode = 'plan' | 'single';
 
 export interface Preferences {
   onboardingCompleted?: boolean;
+  language: LanguagePreference;
   aiDefaultMode?: AiSessionMode;
   aiShareCatalog?: boolean;
   identity?: IdentitySettings;
@@ -136,6 +145,7 @@ export function parseNavigationPreferences(
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
+  language: DEFAULT_LANGUAGE_PREFERENCE,
   layout: parseLayoutPreferences(null),
   themeMode: 'dark',
   themePalette: 'default',
@@ -177,6 +187,7 @@ export function parsePreferences(raw: string | null): Preferences {
       ...record,
       // A stored record predating the tour belongs to a returning user.
       onboardingCompleted: record.onboardingCompleted !== false,
+      language: parseLanguagePreference(record.language),
       identity: parseIdentitySettings(record.identity),
       layout: parseLayoutPreferences(record.layout),
       ...(Object.hasOwn(record, 'backgroundSettings')

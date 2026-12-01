@@ -3,6 +3,8 @@ import type { NavigationSide } from '@oripel/core/preferences';
 import { BotMessageSquare, Search, Settings2 } from 'lucide-react';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { useReducedMotion } from '../lib/category-motion';
+import { useI18n } from '../lib/use-i18n';
+import type { MessageKey } from '@oripel/core/i18n';
 import {
   cancelFlip,
   playHorizontalFlip,
@@ -13,10 +15,14 @@ import type { IslandMode } from './primary-island';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './sidebar';
 
 const modes = [
-  { mode: 'settings', name: '设置', Icon: Settings2 },
-  { mode: 'ai', name: 'Pel', Icon: BotMessageSquare },
-  { mode: 'home', name: '搜索', Icon: Search },
-] as const;
+  { mode: 'settings', name: 'mode.settings', Icon: Settings2 },
+  { mode: 'ai', name: 'mode.ai', Icon: BotMessageSquare },
+  { mode: 'home', name: 'mode.search', Icon: Search },
+] as const satisfies readonly {
+  mode: IslandMode;
+  name: MessageKey;
+  Icon: typeof Settings2;
+}[];
 const mirroredModes = [...modes].reverse();
 
 // Without a callback this is presentation only, including in interactive previews.
@@ -31,6 +37,7 @@ export function NavigationModeSwitch({
   navigationSide?: NavigationSide;
   onModeChange?: (mode: IslandMode) => void;
 }) {
+  const { t } = useI18n();
   const list = useRef<HTMLUListElement>(null);
   const reduce = useReducedMotion();
   const previous = useRef({ mirrored, navigationSide });
@@ -115,41 +122,47 @@ export function NavigationModeSwitch({
         />
       </li>
       {(mirrored ? mirroredModes : modes).map(
-        ({ mode: target, name, Icon }) => (
-          <SidebarMenuItem
-            key={target}
-            className="z-10 min-w-0"
-            data-navigation-mode={target}
-          >
-            <SidebarMenuButton
-              asChild={!onModeChange}
-              className="justify-center px-1 hover:bg-sidebar-accent/50 data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
-              isActive={mode === target}
-              {...(onModeChange
-                ? {
-                    tooltip: {
-                      children: name,
-                      hidden: false,
-                      side: 'top' as const,
-                    },
-                    type: 'button' as const,
-                    'aria-label': name,
-                    'aria-pressed': mode === target,
-                    'data-ai-trigger': target === 'ai' ? '' : undefined,
-                    onClick: () => onModeChange(target),
-                  }
-                : {})}
+        ({ mode: target, name, Icon }) => {
+          const label = t(name);
+          return (
+            <SidebarMenuItem
+              key={target}
+              className="z-10 min-w-0"
+              data-navigation-mode={target}
             >
-              {onModeChange ? (
-                <Icon className="text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <span>
+              <SidebarMenuButton
+                asChild={!onModeChange}
+                className="justify-center px-1 hover:bg-sidebar-accent/50 data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
+                isActive={mode === target}
+                {...(onModeChange
+                  ? {
+                      tooltip: {
+                        children: label,
+                        hidden: false,
+                        side: 'top' as const,
+                      },
+                      type: 'button' as const,
+                      'aria-label': label,
+                      'aria-pressed': mode === target,
+                      'data-ai-trigger': target === 'ai' ? '' : undefined,
+                      onClick: () => onModeChange(target),
+                    }
+                  : {})}
+              >
+                {onModeChange ? (
                   <Icon className="text-muted-foreground" aria-hidden="true" />
-                </span>
-              )}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        ),
+                ) : (
+                  <span>
+                    <Icon
+                      className="text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </span>
+                )}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        },
       )}
     </SidebarMenu>
   );

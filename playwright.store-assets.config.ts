@@ -10,6 +10,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: '.output/store-prep/assets-results',
   use: {
+    locale: 'zh-CN',
     baseURL: url,
     browserName: 'chromium',
     screenshot: 'only-on-failure',

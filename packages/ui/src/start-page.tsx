@@ -55,6 +55,7 @@ import { useTheme } from './hooks/use-theme';
 import { useThemeReveal } from './hooks/use-theme-reveal';
 import { navigationWidthTransition } from './hooks/use-navigation-expand-motion';
 import { useDailyGreeting } from './lib/use-daily-greeting';
+import { useI18n } from './lib/use-i18n';
 import { useReducedMotion } from './lib/category-motion';
 import {
   cancelFlip,
@@ -103,6 +104,7 @@ function StartPageContent({
   aiService?: AiService;
   history: ReturnType<typeof useAiHistory>;
 }) {
+  const { t } = useI18n();
   const preferences = usePreferencesSelector(
     ({
       identity,
@@ -550,7 +552,7 @@ function StartPageContent({
         <div className="background-load-notice" role="status">
           <span>{wallpaper.error}</span>
           <Button variant="ghost" size="sm" onClick={wallpaper.retry}>
-            重试读取壁纸
+            {t('wallpaper.retry')}
           </Button>
         </div>
       )}
@@ -597,7 +599,7 @@ function StartPageContent({
             )}
           >
             <SidebarTrigger
-              aria-label="打开资源导航"
+              aria-label={t('nav.open')}
               className="size-9 border bg-sidebar shadow-sm"
             />
           </div>

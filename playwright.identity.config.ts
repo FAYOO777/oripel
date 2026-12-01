@@ -10,6 +10,7 @@ export default defineConfig({
   ],
   outputDir: `${output}/browser-artifacts`,
   use: {
+    locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5188',
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',
