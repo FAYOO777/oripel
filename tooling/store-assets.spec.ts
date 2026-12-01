@@ -141,6 +141,31 @@ test('capture store screenshots and the small promotional tile', async ({
       ),
     });
   });
+  // Hide the dev-only mock hint without touching product source.
+  await page.addInitScript(() => {
+    const hint = 'Mock 测试书签';
+    const scrub = () => {
+      const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+      const nodes: Text[] = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        if (node.data.includes(hint)) nodes.push(node);
+      }
+      for (const node of nodes) {
+        const el = node.parentElement;
+        if (el && el.textContent!.trim().startsWith(hint))
+          el.style.display = 'none';
+        else
+          node.data = node.data.replace(/Mock 测试书签 · (非浏览器数据)?/u, '');
+      }
+    };
+    new MutationObserver(scrub).observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    document.addEventListener('DOMContentLoaded', scrub);
+  });
   await page.addInitScript(
     ({ key, catalog }) => {
       if (!localStorage.getItem(key))
@@ -151,6 +176,13 @@ test('capture store screenshots and the small promotional tile', async ({
             onboardingCompleted: true,
             themeMode: 'light',
             themePalette: 'nord',
+            identity: {
+              wordmark: 'Oripel',
+              wordmarkColor: 'foreground',
+              wordmarkFont: 'bruno-ace',
+              tabTitle: '',
+              favicon: null,
+            },
             onlineSuggestions: false,
             backgroundSettings: { mode: 'solid', followTheme: true },
             greetingSettings: { mode: 'custom', customText: '从这里开始。' },
@@ -186,7 +218,15 @@ test('capture store screenshots and the small promotional tile', async ({
     page.getByRole('link', { name: 'GitHub', exact: true }),
   ).toBeVisible();
   await capture(page, '01-home-light.png');
+  const identity = (wordmarkFont: string) => ({
+    wordmark: 'Oripel',
+    wordmarkColor: 'foreground',
+    wordmarkFont,
+    tabTitle: '',
+    favicon: null,
+  });
   await update({
+    identity: identity('syncopate'),
     themeMode: 'dark',
     themePalette: 'everforest',
     backgroundSettings: {
@@ -200,6 +240,12 @@ test('capture store screenshots and the small promotional tile', async ({
     page.locator('.start-page > [data-canvas-pattern="topography"]'),
   ).toBeVisible();
   await capture(page, '02-home-dark-pattern.png');
+  await update({
+    identity: identity('orbitron'),
+    themeMode: 'light',
+    themePalette: 'catppuccin',
+    backgroundSettings: { mode: 'solid', followTheme: true },
+  });
   await page.getByRole('button', { name: '展开导航', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '收起导航', exact: true }),
@@ -208,6 +254,11 @@ test('capture store screenshots and the small promotional tile', async ({
     page.getByRole('link', { name: 'Figma', exact: true }),
   ).toBeVisible();
   await capture(page, '03-expanded-board.png');
+  await update({
+    identity: identity('audiowide'),
+    themeMode: 'light',
+    themePalette: 'rose-pine',
+  });
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: /更多配色/ }).click();
   await expect(
@@ -216,6 +267,7 @@ test('capture store screenshots and the small promotional tile', async ({
   await capture(page, '04-settings-themes.png');
   await update({
     onboardingCompleted: false,
+    identity: identity('bruno-ace'),
     themeMode: 'light',
     themePalette: 'flexoki',
     backgroundSettings: { mode: 'solid', followTheme: true },
@@ -225,25 +277,38 @@ test('capture store screenshots and the small promotional tile', async ({
   ).toBeVisible();
   await capture(page, '05-onboarding-or-pel.png');
 
-  const font = (
-    await readFile(
-      resolve('packages/ui/src/assets/fonts/VampiroOne-Regular.ttf'),
-    )
+  const geist = (
+    await readFile(resolve('packages/ui/src/assets/fonts/Geist-Variable.woff2'))
+  ).toString('base64');
+  const logo = (
+    await readFile(resolve('apps/extension/public/favicon.svg'))
   ).toString('base64');
   await page.goto('about:blank');
   await page.setViewportSize({ width: 440, height: 280 });
   await page.setContent(`
     <style>
-      @font-face {font-family:Oripel; src:url(data:font/ttf;base64,${font}); font-display:block;}
+      @font-face {font-family:Geist; font-weight:100 900; src:url(data:font/woff2;base64,${geist}); font-display:block;}
       * {box-sizing:border-box;}
-      body {margin:0; font-family:system-ui,sans-serif; color:#f7eee3; background:#232a2e;}
-      main {position:relative; overflow:hidden; width:440px; height:280px; display:grid; align-content:center; padding:0 54px; background:radial-gradient(ellipse at 95% 5%, #4c6560, transparent 69%),#232a2e;}
-      main::after {content:''; position:absolute; width:400px; height:230px; top:110px; left:244px; border-radius:36px; transform:rotate(-27deg); border:1px solid #84958a; box-shadow:0 0 0 17px #ffffff0a,0 0 0 34px #ffffff08,0 0 0 51px #ffffff06;}
-      h1,p {position:relative; z-index:1; margin:0;}
-      h1 {font:72px/1.05 Oripel,cursive; color:#f4c2a8;}
-      p {font-size:16px; color:#f7eee3; margin-top:12px;}
+      body {margin:0; font-family:Geist,sans-serif; color:#1d1d1d;}
+      main {position:relative; overflow:hidden; width:440px; height:280px; background:#f6f4ef; display:flex; align-items:center; padding-left:34px;}
+      .brand {width:176px; z-index:1;}
+      .brand img {width:44px; height:44px; display:block; border-radius:12px; box-shadow:0 1px 2px #0002;}
+      h1 {margin:18px 0 0; font-size:37px; line-height:1; font-weight:600; letter-spacing:-0.03em;}
+      p {margin:10px 0 0; font-size:13.5px; color:#6b665e; letter-spacing:0.01em;}
+      .card {position:absolute; left:226px; top:62px; width:236px; height:156px; border-radius:14px 0 0 14px; background:#fff; border:1px solid #dcd8cf; border-right:0; box-shadow:0 10px 30px #1d1d1d14, 0 1px 2px #1d1d1d10;}
+      .rail {position:absolute; left:10px; top:14px; bottom:14px; width:30px; border-radius:10px; background:#f1eee8; border:1px solid #e3dfd6; display:grid; align-content:center; justify-items:center; gap:9px;}
+      .rail i {display:block; width:12px; height:12px; border-radius:4px; background:#c9c4b8;}
+      .rail i:first-child {background:#1d1d1d;}
+      .search {position:absolute; left:58px; right:0; top:52px; height:30px; border-radius:15px 0 0 15px; background:#fff; border:1px solid #d6d1c6; border-right:0; box-shadow:0 2px 6px #1d1d1d0d; display:flex; align-items:center; padding-left:12px; gap:7px;}
+      .search b {width:9px; height:9px; border:1.5px solid #8a857b; border-radius:50%;}
+      .search span {height:4px; width:62px; border-radius:2px; background:#d8d4ca;}
+      .row {position:absolute; left:58px; top:100px; display:flex; gap:9px;}
+      .row u {display:block; width:30px; height:30px; border-radius:9px; background:#f1eee8; border:1px solid #e3dfd6;}
     </style>
-    <main><h1>Oripel</h1><p>A local-first new tab</p></main>
+    <main>
+      <div class="brand"><img src="data:image/svg+xml;base64,${logo}" alt=""><h1>Oripel</h1><p>Local-first new tab</p></div>
+      <div class="card"><div class="rail"><i></i><i></i><i></i></div><div class="search"><b></b><span></span></div><div class="row"><u></u><u></u><u></u><u></u></div></div>
+    </main>
   `);
   await capture(page, 'promo-small-440x280.png', 440, 280);
   await info.attach('asset directory', {
