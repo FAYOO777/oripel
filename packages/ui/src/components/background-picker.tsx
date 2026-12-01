@@ -32,6 +32,7 @@ import { Button } from './button';
 import { Input } from './input';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { SelectionCheck } from './selection-check';
+import { useI18n } from '../lib/use-i18n';
 import { Label } from './label';
 import { Slider } from './slider';
 import {
@@ -62,6 +63,7 @@ export function BackgroundPicker({
   onChange: (update: BackgroundUpdate) => void;
   active: boolean;
 }) {
+  const { t, language } = useI18n();
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
   const [loaded, setLoaded] = useState(false);
   // Browsing the upload panel is not an applied wallpaper preference.
@@ -88,7 +90,12 @@ export function BackgroundPicker({
     // liveQuery suppresses DatabaseClosedError, including wrapped auto-open
     // failures. Observe open() directly instead of showing an empty library.
     const fail = (error: unknown) => {
-      if (!disposed) setReadError(`无法读取壁纸库：${wallpaperError(error)}`);
+      if (!disposed)
+        setReadError(
+          t('background.readError', {
+            error: wallpaperError(error, language),
+          }),
+        );
     };
     void db.open().then(() => {
       if (disposed) return;
@@ -108,7 +115,7 @@ export function BackgroundPicker({
       disposed = true;
       unsubscribe();
     };
-  }, [active, retry]);
+  }, [active, retry, language, t]);
   const { themePalette, themeMode } = usePreferencesSelector(
     ({ themePalette, themeMode }) => ({ themePalette, themeMode }),
     equalPreferenceValues,
@@ -144,7 +151,7 @@ export function BackgroundPicker({
   function commitColor() {
     const color = normalizeHex(draft);
     if (!color) {
-      setColorError('请输入有效的颜色代码，如 #18181b。');
+      setColorError(t('background.colorError'));
       return;
     }
     setColorError('');
@@ -161,11 +168,15 @@ export function BackgroundPicker({
       if (mounted.current) {
         setView(null);
         onChange({ mode: 'wallpaper', wallpaperId: saved.id });
-        setMessage('壁纸文件已处理并在本页应用。');
+        setMessage(t('background.uploadApplied'));
       }
     } catch (error) {
       if (mounted.current)
-        setError(`${wallpaperError(error)} 未更换壁纸，原背景仍在使用。`);
+        setError(
+          t('background.uploadFailed', {
+            error: wallpaperError(error, language),
+          }),
+        );
     } finally {
       finishWrite();
       if (mounted.current) setBusy(false);
@@ -189,16 +200,16 @@ export function BackgroundPicker({
         setDeleting(null);
       }
     } catch (error) {
-      if (mounted.current) setError(wallpaperError(error));
+      if (mounted.current) setError(wallpaperError(error, language));
     } finally {
       finishWrite();
       if (mounted.current) setBusy(false);
     }
   }
   return (
-    <section aria-label="画布背景">
+    <section aria-label={t('background.section.aria')}>
       <div className="settings-section-head">
-        <h2 className="type-section-title">背景</h2>
+        <h2 className="type-section-title">{t('background.section.title')}</h2>
       </div>
       <div className="settings-group">
         <div className="settings-group-row space-y-4">
@@ -215,21 +226,21 @@ export function BackgroundPicker({
                 onChange({ mode });
               }
             }}
-            aria-label="背景模式"
+            aria-label={t('background.modeAria')}
             className="appearance-segments"
           >
             <ToggleGroupItem value="wallpaper">
-              <span>壁纸</span>
+              <span>{t('background.mode.wallpaper')}</span>
             </ToggleGroupItem>
             <ToggleGroupItem value="solid">
-              <span>纯色</span>
+              <span>{t('background.mode.solid')}</span>
             </ToggleGroupItem>
           </ToggleGroup>
           {panel === 'wallpaper' ? (
             <div className="space-y-4">
               {background.mode !== 'wallpaper' && (
                 <p className="type-meta text-muted-foreground">
-                  当前使用纯色背景，上传或选择壁纸后应用。
+                  {t('background.solidActive')}
                 </p>
               )}
               {wallpapers.length ? (
@@ -247,7 +258,7 @@ export function BackgroundPicker({
                       onChange({ mode: 'wallpaper', wallpaperId: id });
                     }
                   }}
-                  aria-label="壁纸选项"
+                  aria-label={t('background.wallpaperOptions')}
                   className="grid w-full grid-cols-2 items-start gap-3"
                 >
                   {wallpapers.map((item) => (
@@ -258,7 +269,9 @@ export function BackgroundPicker({
                     >
                       <ToggleGroupItem
                         value={item.id}
-                        aria-label={`使用壁纸 ${item.name}`}
+                        aria-label={t('background.useWallpaper', {
+                          name: item.name,
+                        })}
                         className="relative block h-auto w-full overflow-hidden rounded-lg border border-input p-0 data-[state=on]:ring-2 data-[state=on]:ring-ring"
                       >
                         <AspectRatio ratio={16 / 9}>
@@ -279,7 +292,9 @@ export function BackgroundPicker({
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`删除壁纸 ${item.name}`}
+                          aria-label={t('background.deleteWallpaper', {
+                            name: item.name,
+                          })}
                           disabled={busy}
                           onClick={() => {
                             setError('');
@@ -296,9 +311,9 @@ export function BackgroundPicker({
                 loaded &&
                 !readError && (
                   <div className="space-y-1 rounded-lg border border-dashed border-border/80 px-4 py-4">
-                    <h3 className="type-label">还没有添加壁纸</h3>
+                    <h3 className="type-label">{t('background.emptyTitle')}</h3>
                     <p className="type-meta text-muted-foreground">
-                      上传一张喜欢的图片，打造自己的起始页。
+                      {t('background.emptyDescription')}
                     </p>
                   </div>
                 )
@@ -308,7 +323,7 @@ export function BackgroundPicker({
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                aria-label="上传壁纸文件"
+                aria-label={t('background.uploadFile')}
                 disabled={busy}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -325,13 +340,13 @@ export function BackgroundPicker({
                 >
                   <Upload />
                   {busy
-                    ? '正在处理…'
+                    ? t('background.processing')
                     : wallpapers.length
-                      ? '上传并保存壁纸'
-                      : '上传壁纸'}
+                      ? t('background.uploadAndSave')
+                      : t('background.upload')}
                 </Button>
                 <p className="type-meta text-muted-foreground">
-                  支持 JPG、PNG、WebP，单张不超过 10MB，仅保存在本机。
+                  {t('background.formats')}
                 </p>
               </div>
               {readError && (
@@ -345,7 +360,7 @@ export function BackgroundPicker({
                     size="sm"
                     onClick={() => setRetry((value) => value + 1)}
                   >
-                    重新读取
+                    {t('background.reload')}
                   </Button>
                 </div>
               )}
@@ -370,24 +385,24 @@ export function BackgroundPicker({
                   }
                 }}
                 className="flex-wrap justify-start"
-                aria-label="纯色预设"
+                aria-label={t('background.presets')}
               >
                 {[
                   {
                     id: 'follow',
-                    name: '跟随主题',
+                    name: t('background.preset.follow'),
                     value: 'follow',
                     color: followColor,
                   },
                   {
                     id: 'ink',
-                    name: '墨黑',
+                    name: t('background.preset.ink'),
                     value: '#151819',
                     color: '#151819',
                   },
                   {
                     id: 'cloud',
-                    name: '云白',
+                    name: t('background.preset.cloud'),
                     value: '#eef0f2',
                     color: '#eef0f2',
                   },
@@ -395,7 +410,9 @@ export function BackgroundPicker({
                   <ToggleGroupItem
                     key={option.id}
                     value={option.value}
-                    aria-label={`使用${option.name}背景`}
+                    aria-label={t('background.usePreset', {
+                      name: option.name,
+                    })}
                     className="h-8 px-2.5"
                   >
                     <span
@@ -409,10 +426,10 @@ export function BackgroundPicker({
               </ToggleGroup>
               <div className="flex items-end gap-3 border-t border-border/70 pt-4">
                 <label className="space-y-1.5 type-label">
-                  <span className="block">选择颜色</span>
+                  <span className="block">{t('background.chooseColor')}</span>
                   <Input
                     type="color"
-                    aria-label="选择背景颜色"
+                    aria-label={t('background.colorInput')}
                     value={effectiveColor}
                     onChange={(event) =>
                       onChange({
@@ -454,7 +471,7 @@ export function BackgroundPicker({
                 id="background-hex-help"
                 className="type-meta text-muted-foreground"
               >
-                输入色值后按回车生效。
+                {t('background.hexHint')}
               </p>
               {colorError && (
                 <p role="status" className="type-body text-destructive">
@@ -463,7 +480,7 @@ export function BackgroundPicker({
               )}
               <div className="space-y-3 border-t border-border/70 pt-3">
                 <p id={patternLabelId} className="type-label">
-                  画布底纹
+                  {t('background.pattern')}
                 </p>
                 <ToggleGroup
                   type="single"
@@ -482,21 +499,26 @@ export function BackgroundPicker({
                 >
                   {(
                     [
-                      { id: 'none', name: '无' },
-                      { id: 'dots', name: '点阵' },
-                      { id: 'grid', name: '网格' },
-                      { id: 'diagonal', name: '斜纹' },
-                      { id: 'topography', name: '等高线' },
-                      { id: 'circles', name: '叠圆' },
-                      { id: 'circuit', name: '电路' },
-                      { id: 'wiggle', name: '波浪' },
-                      { id: 'clouds', name: '云纹' },
+                      { id: 'none', name: t('background.patternNone') },
+                      { id: 'dots', name: t('background.patternDots') },
+                      { id: 'grid', name: t('background.patternGrid') },
+                      { id: 'diagonal', name: t('background.patternDiagonal') },
+                      {
+                        id: 'topography',
+                        name: t('background.patternTopography'),
+                      },
+                      { id: 'circles', name: t('background.patternCircles') },
+                      { id: 'circuit', name: t('background.patternCircuit') },
+                      { id: 'wiggle', name: t('background.patternWiggle') },
+                      { id: 'clouds', name: t('background.patternClouds') },
                     ] as const
                   ).map((option) => (
                     <ToggleGroupItem
                       key={option.id}
                       value={option.id}
-                      aria-label={`使用${option.name}底纹`}
+                      aria-label={t('background.usePattern', {
+                        name: option.name,
+                      })}
                       className="h-8 px-2.5"
                     >
                       {option.name}
@@ -506,7 +528,7 @@ export function BackgroundPicker({
                 {pattern !== 'none' && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-4">
-                      <Label>底纹强度</Label>
+                      <Label>{t('background.patternStrength')}</Label>
                       <span className="type-meta tabular-nums text-muted-foreground">
                         {patternOpacity}%
                       </span>
@@ -516,15 +538,15 @@ export function BackgroundPicker({
                       min={PATTERN_OPACITY_MIN}
                       max={PATTERN_OPACITY_MAX}
                       step={1}
-                      thumbLabel="底纹强度"
+                      thumbLabel={t('background.patternStrength')}
                       onValueChange={([value]) => {
                         if (value !== undefined)
                           onChange({ mode: 'solid', patternOpacity: value });
                       }}
                     />
                     <div className="flex justify-between type-meta text-muted-foreground">
-                      <span>柔和</span>
-                      <span>明显</span>
+                      <span>{t('background.soft')}</span>
+                      <span>{t('background.strong')}</span>
                     </div>
                   </div>
                 )}
@@ -548,7 +570,9 @@ export function BackgroundPicker({
           wallpapers.some(({ id }) => id === background.wallpaperId) && (
             <div className="settings-group-row space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="type-label">壁纸效果</h2>
+                <h2 className="type-label">
+                  {t('background.wallpaperEffects')}
+                </h2>
                 <div className="flex flex-wrap gap-1">
                   <Button
                     type="button"
@@ -566,7 +590,7 @@ export function BackgroundPicker({
                       })
                     }
                   >
-                    恢复壁纸效果
+                    {t('background.restoreEffects')}
                   </Button>
                   <Button
                     type="button"
@@ -579,13 +603,13 @@ export function BackgroundPicker({
                       })
                     }
                   >
-                    恢复原图
+                    {t('background.restoreOriginal')}
                   </Button>
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-4">
-                  <Label>遮罩强度</Label>
+                  <Label>{t('background.overlay')}</Label>
                   <span className="type-meta tabular-nums text-muted-foreground">
                     {background.wallpaperOverlay}%
                   </span>
@@ -595,21 +619,25 @@ export function BackgroundPicker({
                   min={0}
                   max={WALLPAPER_OVERLAY_MAX}
                   step={1}
-                  thumbLabel="遮罩强度"
+                  thumbLabel={t('background.overlay')}
                   onValueChange={([value]) => {
                     if (value === undefined) return;
                     onChange({ wallpaperOverlay: value });
                   }}
                 />
                 <div className="flex items-center justify-between type-meta text-muted-foreground">
-                  <span>原图</span>
-                  <span className="dark:hidden">较亮</span>
-                  <span className="hidden dark:inline">较暗</span>
+                  <span>{t('background.overlayOriginal')}</span>
+                  <span className="dark:hidden">
+                    {t('background.overlayLighter')}
+                  </span>
+                  <span className="hidden dark:inline">
+                    {t('background.overlayDarker')}
+                  </span>
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-4">
-                  <Label>模糊程度</Label>
+                  <Label>{t('background.blur')}</Label>
                   <span className="type-meta tabular-nums text-muted-foreground">
                     {background.wallpaperBlur}px
                   </span>
@@ -619,15 +647,15 @@ export function BackgroundPicker({
                   min={0}
                   max={WALLPAPER_BLUR_MAX}
                   step={1}
-                  thumbLabel="模糊程度"
+                  thumbLabel={t('background.blur')}
                   onValueChange={([value]) => {
                     if (value === undefined) return;
                     onChange({ wallpaperBlur: value });
                   }}
                 />
                 <div className="flex items-center justify-between type-meta text-muted-foreground">
-                  <span>清晰</span>
-                  <span>模糊</span>
+                  <span>{t('background.blurSharp')}</span>
+                  <span>{t('background.blurSoft')}</span>
                 </div>
               </div>
             </div>
@@ -641,10 +669,11 @@ export function BackgroundPicker({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>删除壁纸？</DialogTitle>
+            <DialogTitle>{t('background.deleteTitle')}</DialogTitle>
             <DialogDescription>
-              删除「{deleting?.name}
-              」后无法恢复。如果正在使用，将恢复上次选择的纯色。
+              {t('background.deleteDescription', {
+                name: deleting?.name ?? '',
+              })}
             </DialogDescription>
           </DialogHeader>
           {error && (
@@ -658,14 +687,14 @@ export function BackgroundPicker({
               disabled={busy}
               onClick={() => setDeleting(null)}
             >
-              取消
+              {t('background.cancel')}
             </Button>
             <Button
               variant="destructive"
               disabled={busy}
               onClick={() => void remove()}
             >
-              确认删除
+              {t('background.confirmDelete')}
             </Button>
           </DialogFooter>
         </DialogContent>

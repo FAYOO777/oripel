@@ -13,6 +13,9 @@ import {
   type AiService,
 } from '@oripel/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
+import type { MessageKey } from '@oripel/core/i18n';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
 import {
   AI_HISTORY_EXECUTION_LOCK,
   type useAiHistory,
@@ -57,12 +60,12 @@ type FocusRequest = {
   to: 'input' | 'replace' | 'more' | 'test';
 };
 
-const keyStatus: Record<AiConfiguration['status'], string> = {
-  loading: '正在读取本地 API Key…',
-  configured: 'DeepSeek · 已保存 Key',
-  unconfigured: '尚未保存 Key。',
-  error: '无法读取本地 API Key，请重新打开新标签页重试。',
-  unavailable: 'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。',
+const keyStatusKeys: Record<AiConfiguration['status'], MessageKey> = {
+  loading: 'ai.settings.key.loading',
+  configured: 'ai.settings.key.configured',
+  unconfigured: 'ai.settings.key.unconfigured',
+  error: 'ai.settings.key.error',
+  unavailable: 'ai.settings.key.unavailable',
 };
 
 export function AiSettings({
@@ -76,6 +79,7 @@ export function AiSettings({
   configuration: AiConfiguration;
   visible: boolean;
 }) {
+  const { t, language } = useI18n();
   const aiShareCatalog = usePreferencesSelector(
     (prefs) => prefs.aiShareCatalog,
   );
@@ -189,9 +193,7 @@ export function AiSettings({
       setTestResult(null);
     } catch (cause) {
       focus.to = action === 'save' ? 'input' : 'more';
-      setKeyError(
-        cause instanceof Error ? cause.message : '操作失败，请重试。',
-      );
+      setKeyError(localizedError(cause, language, t('ai.settings.failed')));
     } finally {
       changingKey.current = false;
       setMutation(null);
@@ -213,17 +215,16 @@ export function AiSettings({
     setTesting(true);
     setTestResult(null);
     try {
-      const details = await service.test(controller.signal);
+      const details = await service.test(controller.signal, language);
       if (activeTest.current === controller)
         setTestResult({
-          message: '连接成功，结构化响应可用。',
+          message: t('ai.settings.testSuccess'),
           details,
         });
     } catch (cause) {
       if (activeTest.current === controller)
         setTestResult({
-          message:
-            cause instanceof Error ? cause.message : '连接测试失败，请重试。',
+          message: localizedError(cause, language, t('ai.settings.testFailed')),
           failed: true,
         });
     } finally {
@@ -239,7 +240,7 @@ export function AiSettings({
     activeTest.current = null;
     restoreFocus.current = { from, to: 'test' };
     setTesting(false);
-    setTestResult({ message: '连接测试已取消。' });
+    setTestResult({ message: t('ai.settings.testCancelled') });
   }
 
   async function clearSessions() {
@@ -247,26 +248,24 @@ export function AiSettings({
     setClearing(true);
     setClearFeedback(null);
     try {
-      if (!navigator.locks) throw new Error('当前环境不支持安全清空。');
+      if (!navigator.locks) throw new Error(t('ai.settings.noLocks'));
       const removed = await navigator.locks.request(
         AI_HISTORY_EXECUTION_LOCK,
         { ifAvailable: true },
         (lock) => {
-          if (!lock)
-            throw new Error('有 Pel 操作正在执行或等待核验，请完成后再清空。');
+          if (!lock) throw new Error(t('ai.settings.lockBusy'));
           return history.remove(null);
         },
       );
       setClearFeedback(
         removed
-          ? { message: '已清空本地会话。' }
-          : { message: '未能清空本地会话，请重试。', failed: true },
+          ? { message: t('ai.settings.cleared') }
+          : { message: t('ai.settings.clearFailed'), failed: true },
       );
     } catch (cause) {
       setClearFeedback({
         failed: true,
-        message:
-          cause instanceof Error ? cause.message : '未能清空本地会话，请重试。',
+        message: localizedError(cause, language, t('ai.settings.clearFailed')),
       });
     } finally {
       setClearOpen(false);
@@ -282,18 +281,18 @@ export function AiSettings({
         ? 'bg-destructive'
         : 'bg-muted-foreground/45';
   const statusBadgeText: Record<AiConfiguration['status'], string> = {
-    loading: '读取中',
-    configured: '已就绪',
-    unconfigured: '未配置',
-    error: '读取异常',
-    unavailable: '仅扩展可用',
+    loading: t('ai.settings.status.loading'),
+    configured: t('ai.settings.status.configured'),
+    unconfigured: t('ai.settings.status.unconfigured'),
+    error: t('ai.settings.status.error'),
+    unavailable: t('ai.settings.status.unavailable'),
   };
   return (
     <div className="space-y-7">
       <section aria-labelledby="ai-service-title">
         <div className="settings-section-head">
           <h2 id="ai-service-title" className="type-section-title">
-            服务连接
+            {t('ai.settings.service')}
           </h2>
         </div>
         <div className="settings-group" data-ai-service-card="">
@@ -306,7 +305,7 @@ export function AiSettings({
                     className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
                   />
                   <p id="ai-key-status" role="status" className="type-label">
-                    {keyStatus[configuration.status]}
+                    {t(keyStatusKeys[configuration.status])}
                   </p>
                   <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
                     {statusBadgeText[configuration.status]}
@@ -317,7 +316,7 @@ export function AiSettings({
                     id="ai-test-usage"
                     className="type-meta text-muted-foreground"
                   >
-                    测试连接可验证当前 Key 是否可用（会消耗极少量额度）。
+                    {t('ai.settings.testUsage')}
                   </p>
                 )}
               </div>
@@ -328,7 +327,7 @@ export function AiSettings({
                     variant="outline"
                     disabled={busy}
                     ref={testButton}
-                    aria-label="测试连接"
+                    aria-label={t('ai.settings.test')}
                     aria-describedby="ai-test-usage"
                     onClick={(event) =>
                       void testConnection(event.currentTarget)
@@ -340,7 +339,7 @@ export function AiSettings({
                         className="animate-spin motion-reduce:animate-none"
                       />
                     )}
-                    {testing ? '测试中…' : '测试连接'}
+                    {testing ? t('ai.settings.testing') : t('ai.settings.test')}
                   </Button>
                   {testing && (
                     <Button
@@ -348,7 +347,7 @@ export function AiSettings({
                       variant="outline"
                       onClick={(event) => cancelTest(event.currentTarget)}
                     >
-                      取消请求
+                      {t('ai.settings.cancelRequest')}
                     </Button>
                   )}
                   <Button
@@ -361,7 +360,7 @@ export function AiSettings({
                       changeReplacement(true, event.currentTarget)
                     }
                   >
-                    更换 Key
+                    {t('ai.settings.changeKey')}
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -369,7 +368,7 @@ export function AiSettings({
                         ref={moreButton}
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="更多连接选项"
+                        aria-label={t('ai.settings.more')}
                         disabled={busy}
                       >
                         <MoreHorizontal />
@@ -382,7 +381,7 @@ export function AiSettings({
                           void updateKey('delete', moreButton.current)
                         }
                       >
-                        删除 Key
+                        {t('ai.settings.deleteKey')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -421,27 +420,39 @@ export function AiSettings({
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p>{testing ? '正在测试连接…' : testResult?.message}</p>
+                  <p>
+                    {testing
+                      ? t('ai.settings.testingMessage')
+                      : testResult?.message}
+                  </p>
                   {details && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-muted-foreground">
                       {details.responseModel && (
                         <span className="[overflow-wrap:anywhere]">
-                          本次响应模型：{details.responseModel}
+                          {t('ai.settings.responseModel', {
+                            model: details.responseModel,
+                          })}
                         </span>
                       )}
                       {details.durationMs !== undefined && (
                         <span className="tabular-nums">
-                          测试耗时：{details.durationMs} ms
+                          {t('ai.settings.duration', {
+                            duration: details.durationMs,
+                          })}
                         </span>
                       )}
                       {details.inputTokens !== undefined && (
                         <span className="tabular-nums">
-                          输入 token：{details.inputTokens}
+                          {t('ai.settings.inputTokens', {
+                            count: details.inputTokens,
+                          })}
                         </span>
                       )}
                       {details.outputTokens !== undefined && (
                         <span className="tabular-nums">
-                          输出 token：{details.outputTokens}
+                          {t('ai.settings.outputTokens', {
+                            count: details.outputTokens,
+                          })}
                         </span>
                       )}
                     </div>
@@ -468,7 +479,9 @@ export function AiSettings({
                   maxLength={256}
                   disabled={Boolean(mutation)}
                   placeholder={
-                    replacing ? '输入新 Key 以替换' : '输入你的 API Key'
+                    replacing
+                      ? t('ai.settings.replaceKeyPlaceholder')
+                      : t('ai.settings.keyPlaceholder')
                   }
                   onChange={(event) => setKey(event.target.value)}
                 />
@@ -491,8 +504,8 @@ export function AiSettings({
                     <span>
                       {mutation
                         ? mutation === 'save'
-                          ? '正在保存 Key…'
-                          : '正在删除 Key…'
+                          ? t('ai.settings.savingKey')
+                          : t('ai.settings.deletingKey')
                         : keyError}
                     </span>
                   </p>
@@ -506,7 +519,9 @@ export function AiSettings({
                     void updateKey('save', event.currentTarget)
                   }
                 >
-                  {mutation === 'save' ? '保存中…' : '保存 Key'}
+                  {mutation === 'save'
+                    ? t('ai.settings.saving')
+                    : t('ai.settings.saveKey')}
                 </Button>
                 {replacing && (
                   <Button
@@ -517,7 +532,7 @@ export function AiSettings({
                       changeReplacement(false, event.currentTarget)
                     }
                   >
-                    取消更换
+                    {t('ai.settings.cancelReplace')}
                   </Button>
                 )}
               </div>
@@ -543,8 +558,8 @@ export function AiSettings({
                 <span>
                   {mutation
                     ? mutation === 'save'
-                      ? '正在保存 Key…'
-                      : '正在删除 Key…'
+                      ? t('ai.settings.savingKey')
+                      : t('ai.settings.deletingKey')
                     : keyError}
                 </span>
               </p>
@@ -555,23 +570,27 @@ export function AiSettings({
       <section aria-labelledby="ai-model-title">
         <div className="settings-section-head">
           <h2 id="ai-model-title" className="type-section-title">
-            模型与行为
+            {t('ai.settings.modelTitle')}
           </h2>
         </div>
         <div className="settings-group">
           <dl className="type-body">
             <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
-              <dt className="type-label text-muted-foreground">使用模型</dt>
+              <dt className="type-label text-muted-foreground">
+                {t('ai.settings.model')}
+              </dt>
               <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
                 {AI_REQUEST_OPTIONS.model}
               </dd>
             </div>
             <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
-              <dt className="type-label text-muted-foreground">深度思考</dt>
+              <dt className="type-label text-muted-foreground">
+                {t('ai.settings.thinking')}
+              </dt>
               <dd className="type-label">
                 {AI_REQUEST_OPTIONS.thinking.type === 'disabled'
-                  ? '关闭'
-                  : '开启'}
+                  ? t('ai.settings.off')
+                  : t('ai.settings.on')}
               </dd>
             </div>
           </dl>
@@ -580,23 +599,23 @@ export function AiSettings({
       <section aria-labelledby="ai-privacy-title">
         <div className="settings-section-head">
           <h2 id="ai-privacy-title" className="type-section-title">
-            数据与隐私
+            {t('ai.settings.privacyTitle')}
           </h2>
           <p className="type-body text-muted-foreground">
-            Pel 完全可选。发送请求时会直连 DeepSeek，提交你的 API
-            Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。
+            {t('ai.settings.privacyDescription')}
           </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="ai-share-catalog">允许 Pel 读取分类与网站</Label>
+              <Label htmlFor="ai-share-catalog">
+                {t('ai.settings.shareCatalog')}
+              </Label>
               <p
                 id="ai-share-catalog-description"
                 className="type-meta text-muted-foreground"
               >
-                开启后，Pel 可参考你的分类和常用网站（最多 200
-                个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。
+                {t('ai.settings.shareCatalogDescription')}
               </p>
             </div>
             <Switch
@@ -613,8 +632,10 @@ export function AiSettings({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p role="status" className="type-body text-muted-foreground">
                   {sessionCount === undefined
-                    ? history.error || '正在读取历史会话…'
-                    : `历史会话：${sessionCount} 条`}
+                    ? language === 'en'
+                      ? t('ai.settings.historyUnavailable')
+                      : history.error || t('ai.settings.historyLoading')
+                    : t('ai.settings.historyCount', { count: sessionCount })}
                 </p>
                 <Dialog
                   open={visible && clearOpen}
@@ -632,18 +653,18 @@ export function AiSettings({
                         (!sessionCount && !history.error)
                       }
                     >
-                      清空全部会话
+                      {t('ai.settings.clearAll')}
                     </Button>
                   </DialogTrigger>
                   <DialogContent showCloseButton={false}>
-                    <DialogTitle>清空全部会话</DialogTitle>
+                    <DialogTitle>{t('ai.settings.clearTitle')}</DialogTitle>
                     <DialogDescription>
-                      此操作将删除本机的全部 Pel 会话记录，无法撤销。
+                      {t('ai.settings.clearDescription')}
                     </DialogDescription>
                     <DialogFooter>
                       <DialogClose asChild>
                         <Button variant="outline" disabled={clearing}>
-                          取消
+                          {t('common.cancel')}
                         </Button>
                       </DialogClose>
                       <Button
@@ -651,7 +672,9 @@ export function AiSettings({
                         disabled={clearing}
                         onClick={() => void clearSessions()}
                       >
-                        {clearing ? '正在清空…' : '确认清空'}
+                        {clearing
+                          ? t('ai.settings.clearing')
+                          : t('ai.settings.confirmClear')}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -675,12 +698,11 @@ export function AiSettings({
             <Collapsible>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="type-body text-muted-foreground">
-                  Key 和会话记录保存在本机。请求会发送给
-                  DeepSeek，修改需要你确认。
+                  {t('ai.settings.detailsSummary')}
                 </p>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm" className="group/details">
-                    <span>查看详情</span>
+                    <span>{t('ai.settings.viewDetails')}</span>
                     <ChevronDown
                       aria-hidden="true"
                       className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-[state=open]/details:rotate-180 motion-reduce:transition-none"
@@ -689,11 +711,9 @@ export function AiSettings({
                 </CollapsibleTrigger>
               </div>
               <CollapsibleContent className="mt-3 space-y-2 border-t border-border/70 pt-3 type-meta text-muted-foreground">
-                <p>API Key 和历史会话只保存在本机，不会进入备份或同步。</p>
-                <p>
-                  对话时仅发送当前问题和必要上下文，不会上传全部书签或完整记录。
-                </p>
-                <p>所有修改都必须由你点击确认后才会生效。</p>
+                <p>{t('ai.settings.detailsKey')}</p>
+                <p>{t('ai.settings.detailsSend')}</p>
+                <p>{t('ai.settings.detailsConfirm')}</p>
               </CollapsibleContent>
             </Collapsible>
           </div>

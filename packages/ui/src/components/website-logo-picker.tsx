@@ -5,6 +5,8 @@ import { prepareWebsiteIcon } from '@oripel/core/website-icons';
 import { genericLogos } from '../lib/website-logos';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { WebsiteIcon } from './website-icon';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
 import { Button } from './button';
 import { Input } from './input';
 import { ScrollArea } from './scroll-area';
@@ -26,6 +28,7 @@ export function WebsiteLogoPicker({
   onChange: (value: LogoDraft) => void;
   disabled: boolean;
 }) {
+  const { t, language } = useI18n();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('library');
   const [query, setQuery] = useState(site.name);
@@ -64,13 +67,13 @@ export function WebsiteLogoPicker({
         ]);
       },
       () => {
-        if (active) setLibraryError('本地图标库加载失败，请重试。');
+        if (active) setLibraryError(t('logo.libraryLoadFailed'));
       },
     );
     return () => {
       active = false;
     };
-  }, [open, index, attempt]);
+  }, [open, index, attempt, t]);
   const term = query.trim().toLowerCase();
   const matches =
     index?.filter((item) =>
@@ -87,11 +90,11 @@ export function WebsiteLogoPicker({
   }
   return (
     <div className="space-y-2">
-      <p className="type-label">图标</p>
+      <p className="type-label">{t('logo.label')}</p>
       <div className="flex items-center gap-3">
         <div
           className="grid size-10 shrink-0 place-items-center"
-          aria-label="当前图标预览"
+          aria-label={t('logo.currentPreview')}
         >
           {blob ? (
             <DraftImage blob={blob} />
@@ -119,14 +122,14 @@ export function WebsiteLogoPicker({
               size="sm"
               disabled={disabled}
             >
-              更换图标
+              {t('logo.change')}
             </Button>
           </PopoverTrigger>
           <PopoverContent
             className="website-logo-popover w-[min(26rem,calc(100vw-2rem))] p-3"
             align="start"
             collisionPadding={16}
-            aria-label="选择网站图标"
+            aria-label={t('logo.choose')}
             role="dialog"
             onOpenAutoFocus={(event) => {
               event.preventDefault();
@@ -138,17 +141,19 @@ export function WebsiteLogoPicker({
           >
             <Tabs value={tab} onValueChange={setTab} className="gap-3">
               <TabsList className="w-full">
-                <TabsTrigger value="library">图标库</TabsTrigger>
-                <TabsTrigger value="upload">上传图片</TabsTrigger>
+                <TabsTrigger value="library">
+                  {t('logo.tabLibrary')}
+                </TabsTrigger>
+                <TabsTrigger value="upload">{t('logo.tabUpload')}</TabsTrigger>
               </TabsList>
               <TabsContent value="library" className="space-y-3">
                 <label className="sr-only" htmlFor="website-logo-search">
-                  搜索图标
+                  {t('logo.search')}
                 </label>
                 <Input
                   ref={search}
                   id="website-logo-search"
-                  placeholder="搜索品牌名称或图标标识"
+                  placeholder={t('logo.searchPlaceholder')}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
@@ -160,13 +165,13 @@ export function WebsiteLogoPicker({
                   viewportProps={{
                     className: 'pr-5',
                     role: 'region',
-                    'aria-label': '图标候选',
+                    'aria-label': t('logo.candidates'),
                   }}
                 >
                   <div
                     className="grid grid-cols-6 gap-1"
                     role="group"
-                    aria-label="本地图标库"
+                    aria-label={t('logo.localLibrary')}
                   >
                     {matches.slice(0, limit).map((item) => {
                       const selected =
@@ -180,7 +185,9 @@ export function WebsiteLogoPicker({
                           variant="ghost"
                           className="website-logo-option relative h-11 min-w-0 border border-transparent p-2"
                           title={item.title}
-                          aria-label={`选择 ${item.title} 图标`}
+                          aria-label={t('logo.chooseItem', {
+                            name: item.title,
+                          })}
                           aria-pressed={selected}
                           onClick={() => {
                             select({ type: item.type, id: item.id });
@@ -206,12 +213,12 @@ export function WebsiteLogoPicker({
                   </div>
                   {!index && !libraryError && (
                     <p className="py-6 text-sm text-muted-foreground">
-                      正在加载本地图标库…
+                      {t('logo.loading')}
                     </p>
                   )}
                   {index && !matches.length && (
                     <p className="py-6 text-sm text-muted-foreground">
-                      未找到图标，可尝试英文品牌名或上传图片。
+                      {t('logo.noMatch')}
                     </p>
                   )}
                   {matches.length > limit && (
@@ -222,7 +229,10 @@ export function WebsiteLogoPicker({
                       className="mt-2 w-full"
                       onClick={() => setLimit((current) => current + 60)}
                     >
-                      显示更多（{limit}/{matches.length}）
+                      {t('logo.showMore', {
+                        shown: limit,
+                        total: matches.length,
+                      })}
                     </Button>
                   )}
                 </ScrollArea>
@@ -240,20 +250,19 @@ export function WebsiteLogoPicker({
                         setAttempt((current) => current + 1);
                       }}
                     >
-                      重试加载
+                      {t('logo.retry')}
                     </Button>
                   </>
                 )}
               </TabsContent>
               <TabsContent value="upload" className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                  PNG、WebP、JPG；不超过 2MB、400
-                  万像素。推荐透明背景图片，保留原色。
+                  {t('logo.uploadHint')}
                 </p>
                 <Input
                   ref={input}
                   type="file"
-                  aria-label="上传网站图标"
+                  aria-label={t('logo.upload')}
                   accept="image/png,image/webp,image/jpeg"
                   disabled={reading || disabled}
                   onChange={async (event) => {
@@ -271,8 +280,12 @@ export function WebsiteLogoPicker({
                       if (current === generation.current)
                         setUploadError(
                           error instanceof Error
-                            ? error.message
-                            : '图片处理失败。',
+                            ? localizedError(
+                                error,
+                                language,
+                                t('logo.processFailed'),
+                              )
+                            : t('logo.processFailed'),
                         );
                     } finally {
                       if (current === generation.current) setReading(false);
@@ -281,7 +294,7 @@ export function WebsiteLogoPicker({
                 />
                 {reading && (
                   <p role="status" className="text-sm text-muted-foreground">
-                    正在处理图片…
+                    {t('logo.processing')}
                   </p>
                 )}
                 {uploadError && (
@@ -300,7 +313,7 @@ export function WebsiteLogoPicker({
           disabled={disabled || !value}
           onClick={() => select(null)}
         >
-          恢复默认
+          {t('logo.restoreDefault')}
         </Button>
       </div>
       {value?.type === 'upload' && <StoredIconNotice id={value.id} />}

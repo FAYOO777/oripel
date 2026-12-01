@@ -35,6 +35,7 @@ import {
 } from '../lib/use-preferences';
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { useI18n } from '../lib/use-i18n';
+import { engineDisplayName } from '../lib/engine-display';
 import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
@@ -74,7 +75,7 @@ export function SearchBox({
   active?: boolean;
   openSearchTab?: (url: string) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const bookmarks = useBookmarks();
   const { sites, searchOpenMode } = usePreferencesSelector(
     ({ navigation, searchOpenMode }) => ({
@@ -146,6 +147,7 @@ export function SearchBox({
   );
   const engine =
     SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
+  const engineName = engineDisplayName(engine, language);
 
   useEffect(() => {
     if (!active) return;
@@ -532,7 +534,7 @@ export function SearchBox({
                   />
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={8}>
-                  {t('search.switchEngineTooltip', { name: engine.name })}
+                  {t('search.switchEngineTooltip', { name: engineName })}
                 </TooltipContent>
               </Tooltip>
             </InputGroupAddon>
@@ -602,7 +604,7 @@ export function SearchBox({
                     >
                       <div
                         id={optionId(`engine-${option.id}`)}
-                        aria-label={option.name}
+                        aria-label={engineDisplayName(option, language)}
                         aria-description={
                           option.id === engineId
                             ? t('search.currentEngine')
@@ -613,7 +615,9 @@ export function SearchBox({
                           engineId={option.id}
                           className="size-5 shrink-0 text-muted-foreground"
                         />
-                        <span className="flex-1">{option.name}</span>
+                        <span className="flex-1">
+                          {engineDisplayName(option, language)}
+                        </span>
                         {option.id === engineId && (
                           <Check
                             className="text-muted-foreground"
@@ -679,7 +683,7 @@ export function SearchBox({
                               </span>
                               {item.kind === 'search' && (
                                 <span className="type-meta text-muted-foreground">
-                                  {engine.name}
+                                  {engineName}
                                 </span>
                               )}
                             </a>

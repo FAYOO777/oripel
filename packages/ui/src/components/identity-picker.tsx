@@ -34,12 +34,14 @@ import { DraftField } from './draft-field';
 import { Button } from './button';
 import { Input } from './input';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
+import { useI18n } from '../lib/use-i18n';
 
 function wordmarkHexDisplay(color: string) {
   return color === WORDMARK_COLOR_AUTO ? '' : color || DEFAULT_WORDMARK_COLOR;
 }
 
 export function IdentityPicker() {
+  const { t, language } = useI18n();
   const { identity, themeMode, themePalette } = usePreferencesSelector(
     ({ identity, themeMode, themePalette }) => ({
       identity,
@@ -106,7 +108,7 @@ export function IdentityPicker() {
     }
     const hex = normalizeHex(colorDraft);
     if (!hex) {
-      setColorError('请输入有效的颜色代码，如 #18181b。');
+      setColorError(t('identity.colorError'));
       return;
     }
     const stored = hex === DEFAULT_WORDMARK_COLOR ? '' : hex;
@@ -145,13 +147,18 @@ export function IdentityPicker() {
       if (applied) staged = undefined; // Includes pending memory edits on save failure.
     } catch (error) {
       if (!controller.signal.aborted)
-        setError(`${wallpaperError(error)} 未更换图标，原图标仍在使用。`);
+        setError(
+          t('identity.iconUploadFailed', {
+            error: wallpaperError(error, language),
+          }),
+        );
     } finally {
       if (staged) {
         try {
           await discardFavicon(staged);
         } catch (error) {
-          if (task.current === controller) setError(wallpaperError(error));
+          if (task.current === controller)
+            setError(wallpaperError(error, language));
         }
       }
       finish();
@@ -163,21 +170,34 @@ export function IdentityPicker() {
   }
   return (
     <div className="space-y-6">
-      <section aria-label="标签页名称">
+      <section aria-label={t('identity.tabSectionAria')}>
         <div className="settings-section-head">
-          <h2 className="type-section-title">浏览器标签页</h2>
+          <h2 className="type-section-title">
+            {t('identity.tabSectionTitle')}
+          </h2>
         </div>
         <div className="settings-group">
           <div className="settings-group-row space-y-2.5">
             <DraftField
               id="identity-tab-title"
-              label="标签页名称"
+              label={t('identity.tabNameLabel')}
               placeholder={DEFAULT_TAB_TITLE}
               value={value.tabTitle}
               resetVersion={resets.tabTitle}
-              validate={(text) =>
-                validateIdentityText(text, IDENTITY_TEXT_LIMITS.tabTitle)
-              }
+              validate={(text) => {
+                const result = validateIdentityText(
+                  text,
+                  IDENTITY_TEXT_LIMITS.tabTitle,
+                );
+                return result.valid
+                  ? result
+                  : {
+                      valid: false,
+                      error: t('identity.validation.max', {
+                        count: IDENTITY_TEXT_LIMITS.tabTitle,
+                      }),
+                    };
+              }}
               onCommit={(tabTitle) => updateIdentity({ tabTitle })}
               rightElement={
                 <Button
@@ -188,22 +208,24 @@ export function IdentityPicker() {
                     updateIdentity({ tabTitle: '' });
                   }}
                 >
-                  恢复名称
+                  {t('identity.restoreName')}
                 </Button>
               }
             />
             <p className="type-meta text-muted-foreground">
-              留空使用默认名称，最多 {IDENTITY_TEXT_LIMITS.tabTitle} 个字符。
+              {t('identity.tabNameHint', {
+                count: IDENTITY_TEXT_LIMITS.tabTitle,
+              })}
             </p>
           </div>
           <section
             className="settings-group-row space-y-3"
-            aria-label="标签页图标"
+            aria-label={t('identity.tabIconAria')}
           >
-            <h3 className="type-label">标签页图标</h3>
+            <h3 className="type-label">{t('identity.tabIconTitle')}</h3>
             <div className="space-y-1">
               <p id="favicon-help" className="type-meta text-muted-foreground">
-                支持正方形 SVG、PNG 或 ICO（1 MB 以内）。
+                {t('identity.tabIconHint')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -212,7 +234,9 @@ export function IdentityPicker() {
                 size="sm"
                 onClick={() => input.current?.click()}
               >
-                {value.favicon ? '更换图标' : '上传图标'}
+                {value.favicon
+                  ? t('identity.changeIcon')
+                  : t('identity.uploadIcon')}
               </Button>
               <Button
                 variant="ghost"
@@ -225,7 +249,7 @@ export function IdentityPicker() {
                   updateIdentity({ favicon: null });
                 }}
               >
-                恢复图标
+                {t('identity.restoreIcon')}
               </Button>
               <input
                 ref={input}
@@ -233,7 +257,7 @@ export function IdentityPicker() {
                 className="sr-only"
                 type="file"
                 accept=".svg,.ico,.png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/png"
-                aria-label="上传标签页图标"
+                aria-label={t('identity.uploadTabIcon')}
                 aria-describedby="favicon-help"
                 tabIndex={-1}
                 onChange={(event) => {
@@ -249,7 +273,7 @@ export function IdentityPicker() {
                 reading ? 'type-body text-muted-foreground' : 'sr-only'
               }
             >
-              {reading ? '正在本地校验并处理图标…' : ''}
+              {reading ? t('identity.readingIcon') : ''}
             </p>
             {(error || small.error || medium.error) && (
               <p role="alert" className="type-body text-destructive">
@@ -258,18 +282,16 @@ export function IdentityPicker() {
             )}
             <details className="type-meta text-muted-foreground">
               <summary className="cursor-pointer select-none">
-                图标样式建议
+                {t('identity.iconTips')}
               </summary>
-              <p className="pt-2 leading-5">
-                推荐轮廓简洁、主体突出、四周留有少量空白的图标。避免整段文字、细线和复杂照片，并确保在浅色、深色背景上都能辨认。
-              </p>
+              <p className="pt-2 leading-5">{t('identity.iconTipsText')}</p>
             </details>
           </section>
           <section
             className="settings-group-row space-y-3"
-            aria-label="浏览器标签页示意"
+            aria-label={t('identity.previewAria')}
           >
-            <h3 className="type-label">标签页示意</h3>
+            <h3 className="type-label">{t('identity.previewTitle')}</h3>
             <div
               className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/70 px-3 py-2"
               title={value.tabTitle.trim() || DEFAULT_TAB_TITLE}
@@ -290,10 +312,12 @@ export function IdentityPicker() {
                 <div
                   key={String(dark)}
                   className={`rounded-lg border p-3 ${dark ? 'bg-zinc-900 text-zinc-50' : 'bg-white text-zinc-900'}`}
-                  aria-label={`${dark ? '深' : '浅'}色底图标预览`}
+                  aria-label={t('identity.iconPreviewAria', {
+                    shade: t(dark ? 'identity.dark' : 'identity.light'),
+                  })}
                 >
                   <p className="mb-3 type-meta opacity-75">
-                    {dark ? '深色' : '浅色'}
+                    {t(dark ? 'identity.dark' : 'identity.light')}
                   </p>
                   <div className="flex items-end gap-4">
                     {[16, 32].map((size) => (
@@ -308,7 +332,7 @@ export function IdentityPicker() {
                           }
                           width={size}
                           height={size}
-                          alt={`${size}px 图标`}
+                          alt={t('identity.iconAlt', { size })}
                         />
                         <p>{size}px</p>
                       </div>
@@ -320,19 +344,31 @@ export function IdentityPicker() {
           </section>
         </div>
       </section>
-      <section aria-label="导航岛顶部文字">
+      <section aria-label={t('identity.wordmarkSectionAria')}>
         <div className="settings-section-head">
-          <h2 className="type-section-title">导航岛字标</h2>
+          <h2 className="type-section-title">
+            {t('identity.wordmarkSectionTitle')}
+          </h2>
         </div>
         <div className="settings-group">
           <div className="settings-group-row space-y-2.5">
             <DraftField
               id="identity-wordmark"
-              label="导航岛顶部文字"
+              label={t('identity.wordmarkLabel')}
               placeholder={DEFAULT_WORDMARK}
               value={value.wordmark}
               resetVersion={resets.wordmark}
-              validate={validateWordmark}
+              validate={(text) => {
+                const result = validateWordmark(text);
+                return result.valid
+                  ? result
+                  : {
+                      valid: false,
+                      error: t('identity.validation.wordmark', {
+                        count: IDENTITY_TEXT_LIMITS.wordmark,
+                      }),
+                    };
+              }}
               onCommit={(wordmark) => updateIdentity({ wordmark })}
               rightElement={
                 <Button
@@ -343,29 +379,30 @@ export function IdentityPicker() {
                     updateIdentity({ wordmark: '' });
                   }}
                 >
-                  恢复顶部文字
+                  {t('identity.restoreWordmark')}
                 </Button>
               }
             />
             <p className="type-meta text-muted-foreground">
-              仅支持英文字母和空格，留空显示默认 {DEFAULT_WORDMARK}。
+              {t('identity.wordmarkHint', { default: DEFAULT_WORDMARK })}
             </p>
             {!validateWordmark(value.wordmark).valid && (
               <p className="type-body text-muted-foreground">
-                已保留此前保存的文字。请按新规则修改：仅支持英文字母和空格，最多{' '}
-                {IDENTITY_TEXT_LIMITS.wordmark} 个字符。
+                {t('identity.wordmarkInvalid', {
+                  count: IDENTITY_TEXT_LIMITS.wordmark,
+                })}
               </p>
             )}
           </div>
           <div className="settings-group-row space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="type-label">字标字体</h3>
+              <h3 className="type-label">{t('identity.fontTitle')}</h3>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => updateIdentity({ wordmarkFont: '' })}
               >
-                恢复默认字体
+                {t('identity.restoreFont')}
               </Button>
             </div>
             <ToggleGroup
@@ -380,13 +417,13 @@ export function IdentityPicker() {
                 });
               }}
               className="flex-wrap justify-start"
-              aria-label="字标字体"
+              aria-label={t('identity.fontAria')}
             >
               {WORDMARK_FONT_PRESETS.map((option) => (
                 <ToggleGroupItem
                   key={option.id}
                   value={option.id}
-                  aria-label={`使用${option.name}字标字体`}
+                  aria-label={t('identity.useFont', { name: option.name })}
                   className="h-8 px-2.5 leading-none"
                   style={{
                     fontFamily: option.family,
@@ -394,14 +431,14 @@ export function IdentityPicker() {
                     fontSize: `${option.previewSize}px`,
                   }}
                 >
-                  {option.name}
+                  {language === 'en' ? '' : option.name}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           </div>
           <div className="settings-group-row space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="type-label">字标颜色</h3>
+              <h3 className="type-label">{t('identity.colorTitle')}</h3>
               <Button
                 variant="ghost"
                 size="sm"
@@ -411,7 +448,7 @@ export function IdentityPicker() {
                   updateIdentity({ wordmarkColor: '' });
                 }}
               >
-                恢复默认颜色
+                {t('identity.restoreColor')}
               </Button>
             </div>
             <ToggleGroup
@@ -427,13 +464,19 @@ export function IdentityPicker() {
                 updateIdentity({ wordmarkColor: stored });
               }}
               className="flex-wrap justify-start"
-              aria-label="字标颜色预设"
+              aria-label={t('identity.colorPresetAria')}
             >
               {wordmarkPresets.map((option) => (
                 <ToggleGroupItem
                   key={option.id}
                   value={option.value || 'default'}
-                  aria-label={`使用${option.name}字标颜色`}
+                  aria-label={
+                    language === 'en'
+                      ? t('identity.useColorHex', {
+                          color: option.value || DEFAULT_WORDMARK_COLOR,
+                        })
+                      : t('identity.useColor', { name: option.name })
+                  }
                   className="h-8 px-2.5"
                 >
                   {option.swatch ? (
@@ -469,16 +512,16 @@ export function IdentityPicker() {
                       </svg>
                     </span>
                   )}
-                  {option.name}
+                  {language === 'en' ? '' : option.name}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
             <div className="flex items-end gap-3 border-t border-border/70 pt-3">
               <label className="space-y-1.5 type-label">
-                <span className="block">选择颜色</span>
+                <span className="block">{t('identity.chooseColor')}</span>
                 <Input
                   type="color"
-                  aria-label="选择字标颜色"
+                  aria-label={t('identity.colorInput')}
                   value={pickerColor}
                   onChange={(event) => {
                     const hex =
@@ -510,7 +553,7 @@ export function IdentityPicker() {
                   value={colorDraft}
                   placeholder={
                     value.wordmarkColor === WORDMARK_COLOR_AUTO
-                      ? '跟随文字色'
+                      ? t('identity.followTextColor')
                       : DEFAULT_WORDMARK_COLOR
                   }
                   maxLength={7}
@@ -530,7 +573,7 @@ export function IdentityPicker() {
               id="identity-wordmark-color-help"
               className="type-meta text-muted-foreground"
             >
-              输入色值后按回车生效。
+              {t('identity.hexHint')}
             </p>
             {colorError && (
               <p role="alert" className="type-body text-destructive">

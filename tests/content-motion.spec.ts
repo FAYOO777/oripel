@@ -22,14 +22,14 @@ const transitionPages = {
   appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
-  general: '数据与备份',
+  data: '数据与备份',
 };
 const settingsPages = {
   appearance: '主题与布局',
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
-  general: '数据与备份',
+  data: '数据与备份',
 };
 async function primaryTrigger(page: Page, label: string) {
   const navigation = page.getByRole('navigation', {
@@ -48,7 +48,7 @@ for (const [from, to] of [
   ['appearance', 'sites'],
   ['sites', 'greeting'],
   ['greeting', 'bookmarks'],
-  ['general', 'appearance'],
+  ['data', 'appearance'],
   ['appearance', 'greeting'],
 ] as const) {
   test(`shared preview opacity follows ${from} → ${to} without remounting`, async ({
@@ -117,7 +117,7 @@ test('shared preview follows a rapid reversal and reduced motion without a secon
   await expect(preview).toHaveCSS('opacity', '1');
   await (await primaryTrigger(page, '数据与备份')).click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await settle(page, 'general');
+  await settle(page, 'data');
   await expect(preview).toBeHidden();
   await (await primaryTrigger(page, '主题与布局')).click();
   await settle(page, 'appearance');
@@ -243,7 +243,7 @@ for (const phase of ['exiting', 'entering'] as const) {
           await probe.finish(index++);
           await probe.sample(index, 0.5);
         }
-        const to = reverse ? 'appearance' : 'general';
+        const to = reverse ? 'appearance' : 'data';
         await (await primaryTrigger(page, transitionPages[to])).click();
         const start = await probe.sample(++index, 0);
         const active = start.panels.find((panel) => panel.active)!;
@@ -362,8 +362,8 @@ for (const phase of ['exiting', 'entering'] as const) {
         await probe.sample(1, 0.5);
       }
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await settle(page, 'general');
-      await expect(root.locator('[data-content-id=general]')).toHaveCSS(
+      await settle(page, 'data');
+      await expect(root.locator('[data-content-id=data]')).toHaveCSS(
         'opacity',
         '1',
       );
@@ -413,9 +413,9 @@ for (const viewport of [
     // Every directed pair, including both directions involving the last tab.
     for (const to of [
       'sites',
-      'general',
+      'data',
       'appearance',
-      'general',
+      'data',
       'sites',
       'appearance',
     ]) {

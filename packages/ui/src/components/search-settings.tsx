@@ -16,6 +16,8 @@ import {
   updatePreferences as update,
 } from '../lib/use-preferences';
 import { cn } from '../lib/utils';
+import { useI18n } from '../lib/use-i18n';
+import { engineDisplayName } from '../lib/engine-display';
 import { Button } from './button';
 import { Label } from './label';
 import { Switch } from './switch';
@@ -31,6 +33,7 @@ import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
 export function SearchSettings() {
+  const { t, language } = useI18n();
   const preferences = usePreferencesSelector(
     ({
       engine,
@@ -105,14 +108,18 @@ export function SearchSettings() {
 
   return (
     <div className="space-y-7" data-search-settings-content="">
-      <section aria-label="搜索引擎">
+      <section aria-label={t('search.settings.engineSection')}>
         <div className="settings-section-head">
-          <h2 className="type-section-title">搜索引擎</h2>
+          <h2 className="type-section-title">
+            {t('search.settings.engineTitle')}
+          </h2>
         </div>
         <div className="space-y-3">
           <div className="settings-group">
             <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
-              <Label htmlFor="default-search-engine">默认搜索引擎</Label>
+              <Label htmlFor="default-search-engine">
+                {t('search.settings.defaultEngine')}
+              </Label>
               <Select
                 value={preferences.engine}
                 onValueChange={(id) =>
@@ -143,9 +150,11 @@ export function SearchSettings() {
             </div>
             <div className="border-t border-border">
               <div className="flex items-center justify-between px-4 pt-3 pb-1">
-                <p className="type-meta text-muted-foreground">已启用</p>
+                <p className="type-meta text-muted-foreground">
+                  {t('search.settings.enabled')}
+                </p>
                 <p id="engine-help" className="type-meta text-muted-foreground">
-                  拖动左侧手柄可调整顺序
+                  {t('search.settings.reorderHint')}
                 </p>
               </div>
               <EnabledEngineOrder
@@ -167,7 +176,9 @@ export function SearchSettings() {
                 onClick={() => setMoreOpen((open) => !open)}
               >
                 <span className="type-label text-foreground">
-                  更多搜索引擎（{disabledOrder.length}）
+                  {t('search.settings.more', {
+                    count: disabledOrder.length,
+                  })}
                 </span>
                 <ChevronDown
                   aria-hidden="true"
@@ -192,6 +203,7 @@ export function SearchSettings() {
                       const engine = SEARCH_ENGINES.find(
                         (item) => item.id === id,
                       )!;
+                      const name = engineDisplayName(engine, language);
                       return (
                         <li
                           key={id}
@@ -203,15 +215,14 @@ export function SearchSettings() {
                               engineId={id}
                               className="size-4 shrink-0 text-muted-foreground"
                             />
-                            <span
-                              className="truncate type-label"
-                              title={engine.name}
-                            >
-                              {engine.name}
+                            <span className="truncate type-label" title={name}>
+                              {name}
                             </span>
                           </div>
                           <Switch
-                            aria-label={`启用 ${engine.name}`}
+                            aria-label={t('search.settings.enable', {
+                              name: name,
+                            })}
                             checked={false}
                             onCheckedChange={(checked) =>
                               toggleEngine(id, checked)
@@ -229,53 +240,63 @@ export function SearchSettings() {
       </section>
       <div>
         <div className="settings-section-head">
-          <h2 className="type-section-title">搜索行为</h2>
+          <h2 className="type-section-title">
+            {t('search.settings.behaviorTitle')}
+          </h2>
         </div>
         <div className="settings-group">
           <section
-            aria-label="搜索打开方式"
+            aria-label={t('search.settings.openModeAria')}
             className="settings-group-row space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0 space-y-0.5">
-                <h3 className="type-label">搜索结果打开方式</h3>
+                <h3 className="type-label">
+                  {t('search.settings.openModeTitle')}
+                </h3>
                 <p className="type-meta text-muted-foreground">
-                  仅对搜索框生效。
+                  {t('search.settings.openModeDescription')}
                 </p>
               </div>
               <div className="w-full max-w-[14rem] shrink-0">
                 <ToggleGroup
                   type="single"
                   value={preferences.searchOpenMode ?? 'current'}
-                  aria-label="搜索打开方式"
+                  aria-label={t('search.settings.openModeAria')}
                   className="appearance-segments"
                   onValueChange={(value) => {
                     if (value === 'current' || value === 'new-tab')
                       update({ searchOpenMode: value });
                   }}
                 >
-                  <ToggleGroupItem value="current">当前标签页</ToggleGroupItem>
-                  <ToggleGroupItem value="new-tab">新标签页</ToggleGroupItem>
+                  <ToggleGroupItem value="current">
+                    {t('search.settings.currentTab')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="new-tab">
+                    {t('search.settings.newTab')}
+                  </ToggleGroupItem>
                 </ToggleGroup>
               </div>
             </div>
             {preferences.searchOpenMode === 'new-tab' && (
               <p className="type-meta text-muted-foreground">
-                在新标签页打开，保留当前起始页。
+                {t('search.settings.newTabHint')}
               </p>
             )}
           </section>
           <section
             className="settings-group-row flex items-center justify-between gap-6"
-            aria-label="在线搜索建议设置"
+            aria-label={t('search.settings.onlineAria')}
           >
             <div className="space-y-0.5">
-              <Label htmlFor="online-suggestions">在线搜索建议</Label>
+              <Label htmlFor="online-suggestions">
+                {t('search.settings.online')}
+              </Label>
               <p
                 id="online-suggestions-description"
                 className="type-meta text-muted-foreground"
               >
-                开启后输入时会向搜索引擎请求联想词，关闭后仅匹配本地网站与书签。
+                {t('search.settings.onlineDescription')}
               </p>
             </div>
             <Switch
@@ -304,6 +325,7 @@ function EnabledEngineOrder({
   onOrder: (ids: SearchEngineId[]) => void;
   onToggle: (id: SearchEngineId, checked: boolean) => void;
 }) {
+  const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<SearchEngineId[] | null>(null);
   const pending = useRef<SearchEngineId[] | null>(null);
@@ -328,7 +350,7 @@ function EnabledEngineOrder({
         as="ol"
         axis="y"
         values={ids}
-        aria-label="已启用搜索引擎"
+        aria-label={t('search.settings.enabledAria')}
         onReorder={(next) => {
           pending.current = next;
           setDraft(next);
@@ -378,7 +400,9 @@ function EnabledEngineRow({
   onMove: (direction: number) => void;
   onToggle: (id: SearchEngineId, checked: boolean) => void;
 }) {
+  const { t, language } = useI18n();
   const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
+  const name = engineDisplayName(engine, language);
   const drag = useDragControls();
   const reduce = useReducedMotion();
   const dragging = useRef(false);
@@ -434,7 +458,7 @@ function EnabledEngineRow({
         variant="ghost"
         size="icon-sm"
         className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-        aria-label={`调整 ${engine.name} 顺序`}
+        aria-label={t('search.settings.reorder', { name: name })}
         aria-describedby="engine-help"
         onPointerDown={(event) => {
           if (
@@ -466,8 +490,8 @@ function EnabledEngineRow({
           engineId={id}
           className="size-4 shrink-0 text-muted-foreground"
         />
-        <span className="truncate type-label" title={engine.name}>
-          {engine.name}
+        <span className="truncate type-label" title={name}>
+          {name}
         </span>
       </div>
       <div className="pr-1">
@@ -477,12 +501,16 @@ function EnabledEngineRow({
               tabIndex={selected ? 0 : undefined}
               role={selected ? 'group' : undefined}
               aria-label={
-                selected ? `${engine.name} 默认引擎保持启用` : undefined
+                selected
+                  ? t('search.settings.defaultKeepsEnabled', {
+                      name: name,
+                    })
+                  : undefined
               }
               className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <Switch
-                aria-label={`启用 ${engine.name}`}
+                aria-label={t('search.settings.enable', { name: name })}
                 className={selected ? 'disabled:opacity-100' : undefined}
                 checked
                 disabled={selected}
@@ -492,7 +520,7 @@ function EnabledEngineRow({
           </TooltipTrigger>
           {selected && (
             <TooltipContent side="top" sideOffset={8}>
-              请先选择其他默认引擎，再关闭此项。
+              {t('search.settings.switchDefaultFirst')}
             </TooltipContent>
           )}
         </Tooltip>

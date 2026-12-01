@@ -807,7 +807,7 @@ for (const viewport of [
     // Single-column tasks retain the same title/body origin and no live preview.
     for (const [id, name] of [
       ['search', '搜索设置'],
-      ['general', '数据与备份'],
+      ['data', '数据与备份'],
     ] as const) {
       await choose(id, name);
       const body = page

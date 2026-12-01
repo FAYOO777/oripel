@@ -799,7 +799,10 @@ test.describe('keyboard focus contract', () => {
     });
     await expect(inputOf(page)).toBeFocused();
     await expect(inputOf(page)).toHaveValue('focus-only');
-    await expect(inputOf(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(inputOf(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[data-search-empty]')).toContainText(
+      '没有匹配的本地结果',
+    );
     await expect(inputOf(page)).not.toHaveAttribute('aria-activedescendant');
     await inputOf(page).press('End');
     await page.keyboard.type(' next');

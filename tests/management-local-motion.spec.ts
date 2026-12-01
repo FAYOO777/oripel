@@ -559,13 +559,13 @@ test('leaving management during exit or entry never brightens the old caption or
       from: 'bookmarks',
       to: 'sites',
       phase: 'exiting',
-      destination: 'general',
+      destination: 'data',
     },
     {
       from: 'sites',
       to: 'bookmarks',
       phase: 'entering',
-      destination: 'general',
+      destination: 'data',
     },
     {
       from: 'bookmarks',

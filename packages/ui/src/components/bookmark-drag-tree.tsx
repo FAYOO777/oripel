@@ -28,6 +28,7 @@ import {
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
 import { Button } from './button';
+import { useI18n } from '../lib/use-i18n';
 
 type Edge = 'before' | 'inside' | 'after';
 type Session = { id: string; parentId: string; nodes: readonly BookmarkNode[] };
@@ -48,6 +49,7 @@ export function BookmarkDragTree({
     dragging: boolean;
   }) => ReactNode;
 }) {
+  const { t } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
@@ -145,14 +147,13 @@ export function BookmarkDragTree({
       }}
       accessibility={{
         screenReaderInstructions: {
-          draggable:
-            '拖动手柄调整位置。按 Esc 取消；也可使用行内上移、下移或移动到操作。',
+          draggable: t('bookmarks.manage.dragHelp'),
         },
         announcements: {
-          onDragStart: () => '开始拖动。文件夹中部表示移入，上下边缘表示插入。',
+          onDragStart: () => t('bookmarks.manage.dragStart'),
           onDragOver: () => undefined,
-          onDragEnd: () => '拖动结束。',
-          onDragCancel: () => '已取消，书签未改变。',
+          onDragEnd: () => t('bookmarks.manage.dragEnd'),
+          onDragCancel: () => t('bookmarks.manage.dragCancel'),
         },
       }}
       onDragStart={(event) => {
@@ -243,6 +244,7 @@ function BookmarkDragRow({
   hover: Edge | undefined;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const {
     setNodeRef: setDragNode,
     setActivatorNodeRef,
@@ -278,8 +280,8 @@ function BookmarkDragRow({
           disabled={!enabled || (dragging && !source)}
           {...attributes}
           {...listeners}
-          aria-label={`拖动 ${node.name}`}
-          title="拖动排序或移入文件夹；按 Esc 取消"
+          aria-label={t('bookmarks.manage.dragAria', { name: node.name })}
+          title={t('bookmarks.manage.dragTitle')}
         >
           <GripVertical className="size-3.5" />
         </Button>

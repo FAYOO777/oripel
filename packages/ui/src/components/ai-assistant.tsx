@@ -124,6 +124,8 @@ import {
 } from './ai-slash-commands';
 
 import type { AiConfiguration } from '../lib/use-ai-configuration';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
 
 export interface AiAssistantHandle {
   prepareEnter(): void;
@@ -233,17 +235,24 @@ function stepTone(state: string): BadgeTone {
   return 'muted';
 }
 
-function historyEntryBadge(state: HistoryEntry['state']): {
+function historyEntryBadge(
+  state: HistoryEntry['state'],
+  t: (key: import('@oripel/core/i18n').MessageKey) => string,
+): {
   label: string;
   tone: BadgeTone;
 } {
-  if (state === 'saved') return { label: '已核验保存', tone: 'saved' };
-  if (state === 'failed') return { label: '执行失败', tone: 'failed' };
-  if (state === 'unsaved') return { label: '待核查', tone: 'failed' };
-  if (state === 'cancelled') return { label: '已取消', tone: 'muted' };
+  if (state === 'saved')
+    return { label: t('ai.assistant.state.saved'), tone: 'saved' };
+  if (state === 'failed')
+    return { label: t('ai.assistant.state.failed'), tone: 'failed' };
+  if (state === 'unsaved')
+    return { label: t('ai.assistant.state.check'), tone: 'failed' };
+  if (state === 'cancelled')
+    return { label: t('ai.assistant.state.cancelled'), tone: 'muted' };
   if (state === 'running' || state === 'loading')
-    return { label: '未确认', tone: 'muted' };
-  return { label: '未执行', tone: 'muted' };
+    return { label: t('ai.assistant.state.unconfirmed'), tone: 'muted' };
+  return { label: t('ai.assistant.state.notRun'), tone: 'muted' };
 }
 
 function singleIntentPhrase(intent: AiPlan['intent']): string {
@@ -432,6 +441,7 @@ function AiAssistantView({
   revealTheme?: (origin: HTMLElement | null, apply: () => void) => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
+  const { t, language } = useI18n();
   const planning = useRef(new PlanningConversation());
   const brandIndexRef = useRef<readonly BrandIndexEntry[]>([]);
   const [restriction, setRestriction] = useState(false);
@@ -498,7 +508,7 @@ function AiAssistantView({
   const [slashIndex, setSlashIndex] = useState(0);
   const slashCommands =
     configured && service && !slashCommand && !slashDismissed
-      ? matchAiSlashCommands(text)
+      ? matchAiSlashCommands(text, language)
       : [];
   const slashOpen = slashCommands.length > 0;
   const safeSlashIndex = slashOpen
@@ -763,8 +773,11 @@ function AiAssistantView({
         draftBlocked: '',
       };
     } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : '请继续补充草案。';
+      const message = localizedError(
+        cause,
+        language,
+        t('ai.assistant.failedRetry'),
+      );
       return {
         result: fallback,
         state: 'ready' as const,
@@ -933,8 +946,8 @@ function AiAssistantView({
     if (!final) return;
     const summary = [
       final.state === 'saved'
-        ? '全部修改已核验保存。'
-        : '未全部核验成功，不得当作全部完成。',
+        ? t('ai.assistant.savedMessage')
+        : t('ai.assistant.failedMessage'),
       final.note,
       final.error,
       ...(final.multiOutcomes?.map(
@@ -997,13 +1010,13 @@ function AiAssistantView({
               ? {
                   ...item,
                   state: 'ready' as const,
-                  draftBlocked: '你已要求只规划，当前计划不会执行。',
+                  draftBlocked: t('ai.assistant.planOnlyBlocked'),
                 }
               : item
             : {
                 ...item,
                 state: 'cancelled' as const,
-                note: '已取消，已发送新请求。',
+                note: t('ai.assistant.cancelledNewRequest'),
               }
           : item,
       ),
@@ -1035,6 +1048,7 @@ function AiAssistantView({
         planning.current.context(),
         catalogContext?.json,
         buildSettingsContext(preferences),
+        language,
       );
       if (!isJob(running)) return;
       setAuthenticationError('');
@@ -1115,10 +1129,13 @@ function AiAssistantView({
       );
     } catch (cause) {
       if (job.current === running) {
-        const error =
-          cause instanceof Error ? cause.message : '操作失败，请重试。';
+        const error = localizedError(
+          cause,
+          language,
+          t('ai.assistant.failedRetry'),
+        );
         if (cause instanceof AiAuthenticationError)
-          setAuthenticationError(error);
+          setAuthenticationError(t('ai.error.authentication'));
         updateTurns((items) =>
           items.map((item) =>
             item.id === id
@@ -1127,7 +1144,7 @@ function AiAssistantView({
                   // The service detects saved secrets without exposing them to UI.
                   text:
                     error === '请勿在管理请求中包含 API Key。'
-                      ? '敏感请求已隐藏'
+                      ? t('ai.assistant.sensitiveHidden')
                       : item.text,
                   state: 'failed',
                   error,
@@ -1174,7 +1191,7 @@ function AiAssistantView({
     };
     try {
       if (h.enabled) {
-        if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
+        if (!navigator.locks) throw new Error(t('ai.assistant.noLocks'));
         await navigator.locks.request(
           AI_HISTORY_EXECUTION_LOCK,
           { mode: 'shared' },
@@ -1189,7 +1206,11 @@ function AiAssistantView({
               ? {
                   ...entry,
                   state: 'failed',
-                  error: cause instanceof Error ? cause.message : '操作失败。',
+                  error: localizedError(
+                    cause,
+                    language,
+                    t('ai.assistant.failedShort'),
+                  ),
                 }
               : entry,
           ),
@@ -1352,7 +1373,11 @@ function AiAssistantView({
                     state: 'failed',
                     error:
                       cause instanceof Error
-                        ? cause.message
+                        ? localizedError(
+                            cause,
+                            language,
+                            t('ai.assistant.failedRetry'),
+                          )
                         : '操作失败，请重新生成计划。',
                   }
                 : entry,
@@ -1489,7 +1514,11 @@ function AiAssistantView({
                   state: 'failed',
                   error:
                     (cause instanceof Error
-                      ? cause.message
+                      ? localizedError(
+                          cause,
+                          language,
+                          t('ai.assistant.failedRetry'),
+                        )
                       : '结果未确认，请核查实际数据。') +
                     (settingsPlan ? '（设置调整未执行）' : ''),
                   multiOutcomes: entry.multiOutcomes?.map((step) =>
@@ -1613,7 +1642,11 @@ function AiAssistantView({
         updateTurns((items) =>
           items.map((item) =>
             item.state === 'pending'
-              ? { ...item, state: 'cancelled', note: '已归档，未执行。' }
+              ? {
+                  ...item,
+                  state: 'cancelled',
+                  note: t('ai.assistant.archived'),
+                }
               : item,
           ),
         );
@@ -1638,14 +1671,14 @@ function AiAssistantView({
       setRestriction(planning.current.restricted);
       // A Key change must not interrupt verification or its final checkpoint.
       if (hasProtectedExecution(job.current, turnsRef.current)) return;
-      cancel('API Key 已变化，请重新发送请求。');
+      cancel(t('ai.assistant.keyChanged'));
       updateTurns((items) =>
         items.map((item) =>
           item.state === 'pending'
             ? {
                 ...item,
                 state: 'cancelled',
-                note: 'API Key 已变化，请重新生成计划。',
+                note: t('ai.assistant.keyChangedPlan'),
               }
             : item,
         ),
@@ -1664,7 +1697,7 @@ function AiAssistantView({
     if (latest?.state === 'pending' && !reviewed.current.has(latest.id)) {
       reviewed.current.add(latest.id);
       const card = content.current?.querySelector<HTMLElement>(
-        `[data-ai-turn="${latest.id}"] [aria-label="Pel 结果"]`,
+        `[data-ai-turn="${latest.id}"] [aria-label="${t('ai.assistant.result')}"]`,
       );
       if (following.current && card && card.offsetHeight > node.clientHeight) {
         node.scrollTop +=
@@ -1680,7 +1713,7 @@ function AiAssistantView({
       : following.current
         ? node.scrollHeight
         : scrollPosition.current;
-  }, [active, turns, pastEntries]);
+  }, [active, turns, pastEntries, t]);
   useEffect(() => {
     if (!active) return;
     const resize = new ResizeObserver(() => {
@@ -1758,12 +1791,12 @@ function AiAssistantView({
           ? {
               ...item,
               state: 'saved',
-              note: '修改已通过重试保存；此计划已处理，请勿重复执行。',
+              note: t('ai.assistant.retrySaved'),
             }
           : item,
       ),
     );
-  }, [saveStatus.state, turns, updateTurns]);
+  }, [saveStatus.state, turns, updateTurns, t]);
   function status(item: Turn) {
     if (
       item.draftVersion &&
@@ -1773,37 +1806,39 @@ function AiAssistantView({
         item.multiPlan.baseline !== multiNavigationVersion(navigation)) ||
         (item.result?.plan && stale(item.result.plan)))
     )
-      return '数据已变化，当前计划已过期；请继续对话生成更新后的最终计划。';
+      return t('ai.assistant.stalePlan');
     if (item.draftVersion && item.draftBlocked && item.state === 'ready')
       return `只读预览：${item.draftBlocked}`;
     if (item.draftVersion && item.state === 'ready')
-      return '讨论草案，尚不具备执行条件。';
-    if (item.result?.title === '管理讨论') return '讨论回复，不涉及业务修改。';
+      return t('ai.assistant.discussionDraft');
+    if (item.result?.title === '管理讨论')
+      return t('ai.assistant.discussionItem');
     if (item.result?.kind === 'multi') {
-      if (item.state === 'pending')
-        return '计划预览 · 尚未执行。请核对全部步骤，确认后按序执行。';
-      if (item.state === 'running')
-        return '正在逐项执行与核验，请勿关闭或刷新页面。';
+      if (item.state === 'pending') return t('ai.assistant.previewPending');
+      if (item.state === 'running') return t('ai.assistant.runningSteps');
       if (item.state === 'cancelled')
-        return item.note || '已取消，全部步骤未执行。';
-      return item.note || '执行已停止，请核查各步骤的实际结果。';
+        return item.note || t('ai.assistant.cancelledNoSteps');
+      return item.note || t('ai.assistant.stoppedCheck');
     }
-    if (item.state === 'loading') return '正在处理请求…';
-    if (item.state === 'saved') return item.note || '执行成功，修改已保存。';
+    if (item.state === 'loading') return t('ai.assistant.processing');
+    if (item.state === 'saved')
+      return item.note || t('ai.assistant.savedSuccess');
     if (item.state === 'unsaved')
       return saveStatus.state === 'saved'
-        ? '修改已通过重试保存；此计划已处理，请勿重复执行。'
-        : '保存失败：修改已应用到本页但尚未保存，请处理未保存提示，勿重复执行。';
+        ? t('ai.assistant.retrySaved')
+        : t('ai.assistant.unsavedWarning');
     const hasExecutablePlan = Boolean(
       item.result?.plan || item.result?.settingsPlan,
     );
     if (item.state === 'failed')
       return hasExecutablePlan
-        ? '执行失败，请检查当前数据后重新生成计划。'
-        : '请求失败。';
+        ? t('ai.assistant.failedCheck')
+        : t('ai.assistant.requestFailed');
     if (item.state === 'cancelled')
-      return hasExecutablePlan ? '已取消，未修改数据。' : '请求已取消。';
-    if (item.state === 'running') return '正在执行，请勿重复提交。';
+      return hasExecutablePlan
+        ? t('ai.assistant.cancelledUnchanged')
+        : t('ai.assistant.cancelledRequest');
+    if (item.state === 'running') return t('ai.assistant.runningNoRepeat');
     if (item.state === 'pending' && hasExecutablePlan) {
       const planStale = Boolean(
         (item.result?.plan && stale(item.result.plan)) ||
@@ -1811,10 +1846,11 @@ function AiAssistantView({
       );
       return planStale
         ? '数据已变化，计划已过期，请重新生成。'
-        : '执行状态：尚未执行 · 待确认。请核对目标和修改内容。';
+        : t('ai.assistant.pendingConfirm');
     }
-    if (item.result?.title === '需要补充信息') return '本条未执行修改。';
-    return '查询完成。';
+    if (item.result?.title === '需要补充信息')
+      return t('ai.assistant.noChanges');
+    return t('ai.assistant.queryDone');
   }
   function historyAction(
     action: 'new' | 'select' | 'delete',
@@ -1863,7 +1899,7 @@ function AiAssistantView({
       updateTurns((items) =>
         items.map((item) =>
           item.state === 'pending'
-            ? { ...item, state: 'cancelled', note: '已归档，未执行。' }
+            ? { ...item, state: 'cancelled', note: t('ai.assistant.archived') }
             : item,
         ),
       );
@@ -1954,16 +1990,18 @@ function AiAssistantView({
   useEffect(() => {
     if (confirmation && confirmation.action !== 'delete')
       root.current
-        ?.querySelector<HTMLElement>('[aria-label="确认历史操作"] button')
+        ?.querySelector<HTMLElement>(
+          `[aria-label="${t('ai.assistant.confirm')}"] button`,
+        )
         ?.focus({ preventScroll: true });
-  }, [confirmation]);
+  }, [confirmation, t]);
 
   const settingsHint =
     authenticationError ||
     (configuration.status === 'unconfigured'
-      ? '请先配置 API Key。'
+      ? t('ai.assistant.needKey')
       : configuration.status === 'error'
-        ? '无法读取本地 API Key，请重试。'
+        ? t('ai.assistant.keyReadError')
         : '');
   return (
     <section
@@ -1992,25 +2030,25 @@ function AiAssistantView({
           >
             <aside
               className="ai-session-sidebar flex min-h-0 flex-col border-r border-border/60 bg-muted/35 dark:bg-background/35"
-              aria-label="会话列表"
+              aria-label={t('ai.assistant.historyList')}
             >
               <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 px-2.5">
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label="新建会话"
+                  aria-label={t('ai.assistant.newSession')}
                   className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-sidebar-foreground"
                   disabled={busy || Boolean(h.error) || h.saving || !h.data}
                   onClick={() => historyAction('new')}
                 >
                   <Plus className="size-4 text-muted-foreground" />
-                  新建会话
+                  {t('ai.assistant.newSession')}
                 </Button>
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="关闭会话列表"
-                  title="关闭会话列表"
+                  aria-label={t('ai.assistant.closeHistory')}
+                  title={t('ai.assistant.closeHistory')}
                   className="ai-sidebar-drawer-close"
                   onClick={closeSidebar}
                 >
@@ -2025,18 +2063,23 @@ function AiAssistantView({
                 }}
               >
                 <p className="px-2 py-1.5 type-meta text-muted-foreground">
-                  历史会话
+                  {t('ai.assistant.history')}
                 </p>
                 {!h.data ? (
                   <p className="px-2 py-2 type-meta text-muted-foreground">
-                    {h.error ? '历史暂不可用' : '正在读取…'}
+                    {h.error
+                      ? t('ai.assistant.historyUnavailable')
+                      : t('ai.assistant.historyLoading')}
                   </p>
                 ) : !h.data.sessions.length ? (
                   <p className="px-2 py-2 type-meta text-muted-foreground">
-                    暂无历史会话
+                    {t('ai.assistant.historyEmpty')}
                   </p>
                 ) : null}
-                <nav aria-label="历史会话" className="space-y-0.5">
+                <nav
+                  aria-label={t('ai.assistant.history')}
+                  className="space-y-0.5"
+                >
                   {(h.data?.sessions ?? []).map((item) => (
                     <div
                       key={item.id}
@@ -2061,7 +2104,9 @@ function AiAssistantView({
                           <Button
                             size="icon-xs"
                             variant="ghost"
-                            aria-label={`会话选项：${item.title}`}
+                            aria-label={t('ai.assistant.sessionOptions', {
+                              title: item.title,
+                            })}
                             disabled={busy || h.saving}
                             className="mr-1 shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 group-data-[current=true]:opacity-100 sm:opacity-0"
                           >
@@ -2077,7 +2122,7 @@ function AiAssistantView({
                             onSelect={() => historyAction('delete', item.id)}
                           >
                             <Trash2 />
-                            删除会话
+                            {t('ai.assistant.deleteSession')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -2097,17 +2142,25 @@ function AiAssistantView({
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="ai-header flex h-12 shrink-0 items-center gap-2 px-4 sm:px-5">
           <SidebarTrigger
-            aria-label="打开资源导航"
+            aria-label={t('ai.assistant.openNav')}
             className="ai-resource-trigger md:hidden"
           />
           {h.enabled && (
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={historyView ? '收起会话列表' : '展开会话列表'}
+              aria-label={
+                historyView
+                  ? t('ai.assistant.collapseHistory')
+                  : t('ai.assistant.expandHistory')
+              }
               className="ai-session-action"
               aria-expanded={historyView}
-              title={historyView ? '收起会话列表' : '展开会话列表'}
+              title={
+                historyView
+                  ? t('ai.assistant.collapseHistory')
+                  : t('ai.assistant.expandHistory')
+              }
               disabled={busy}
               onClick={() => setSidebarOpen((v) => !v)}
             >
@@ -2128,8 +2181,8 @@ function AiAssistantView({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="更多 Pel 选项"
-                title="更多"
+                aria-label={t('ai.assistant.moreAria')}
+                title={t('ai.assistant.more')}
                 disabled={busy}
               >
                 <MoreHorizontal />
@@ -2149,17 +2202,17 @@ function AiAssistantView({
                 disabled={executionProtected}
                 onSelect={onRequestSettings}
               >
-                Pel 设置
+                {t('ai.assistant.pelSettings')}
               </DropdownMenuItem>
               <DropdownMenuItem className="md:hidden" onSelect={toggleSidebar}>
-                打开资源导航
+                {t('ai.assistant.openNav')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="md:hidden"
                 disabled={executionProtected}
                 onSelect={onRequestClose}
               >
-                返回搜索
+                {t('ai.assistant.backSearch')}
               </DropdownMenuItem>
               {away && !historyContent && (
                 <DropdownMenuItem
@@ -2167,7 +2220,7 @@ function AiAssistantView({
                     menuLatest.current = true;
                   }}
                 >
-                  查看最新
+                  {t('ai.assistant.viewLatest')}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -2183,8 +2236,8 @@ function AiAssistantView({
             ? executionStatus
             : busy
               ? task?.action === 'execute'
-                ? '正在执行…'
-                : '正在处理…'
+                ? t('ai.assistant.running')
+                : t('ai.assistant.processing')
               : turns.length
                 ? status(turns[turns.length - 1]!)
                 : ''}
@@ -2199,7 +2252,14 @@ function AiAssistantView({
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0"
               />
-              <span>历史未保存：{h.error} 实际业务结果以卡片为准。</span>
+              <span>
+                {t('ai.assistant.historyUnsaved', {
+                  error:
+                    language === 'en'
+                      ? t('ai.assistant.historyUnavailable')
+                      : h.error,
+                })}
+              </span>
             </p>
             <div className="flex shrink-0 items-center gap-1.5">
               <Button
@@ -2208,7 +2268,7 @@ function AiAssistantView({
                 disabled={busy}
                 onClick={() => void h.retry().catch(() => {})}
               >
-                重试保存历史
+                {t('ai.assistant.retryHistory')}
               </Button>
               <Button
                 size="sm"
@@ -2216,7 +2276,7 @@ function AiAssistantView({
                 disabled={busy}
                 onClick={onRequestSettings}
               >
-                清理历史
+                {t('ai.assistant.clearHistory')}
               </Button>
             </div>
           </div>
@@ -2228,12 +2288,13 @@ function AiAssistantView({
           }}
         >
           <DialogContent showCloseButton={false}>
-            <DialogTitle>删除会话</DialogTitle>
+            <DialogTitle>{t('ai.assistant.deleteTitle')}</DialogTitle>
             <DialogDescription>
-              确定删除「
-              {h.data?.sessions.find((s) => s.id === confirmation?.id)?.title ||
-                '新会话'}
-              」吗？此操作无法撤销。
+              {t('ai.assistant.deleteDescription', {
+                title:
+                  h.data?.sessions.find((s) => s.id === confirmation?.id)
+                    ?.title || t('ai.assistant.newSessionTitle'),
+              })}
             </DialogDescription>
             <DialogFooter>
               <Button
@@ -2241,7 +2302,7 @@ function AiAssistantView({
                 variant="outline"
                 onClick={returnFromConfirmation}
               >
-                取消
+                {t('common.cancel')}
               </Button>
               <Button
                 type="button"
@@ -2251,17 +2312,17 @@ function AiAssistantView({
                     historyAction('delete', confirmation.id, true);
                 }}
               >
-                确认删除
+                {t('sites.confirmDelete')}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
         {confirmation && confirmation.action !== 'delete' && (
           <section
-            aria-label="确认历史操作"
+            aria-label={t('ai.assistant.confirm')}
             className="settings-group m-4 space-y-3 p-4 type-body"
           >
-            <p>放弃待确认计划并切换会话？旧计划将不可执行。</p>
+            <p>{t('ai.assistant.discardPlan')}</p>
             <div className="flex gap-2">
               <Button
                 size="sm"
@@ -2269,14 +2330,14 @@ function AiAssistantView({
                   historyAction(confirmation.action, confirmation.id, true)
                 }
               >
-                确认
+                {t('ai.assistant.confirm')}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={returnFromConfirmation}
               >
-                返回
+                {t('ai.assistant.back')}
               </Button>
             </div>
           </section>
@@ -2300,7 +2361,7 @@ function AiAssistantView({
               viewportProps={{
                 ref: viewport,
                 role: 'region',
-                'aria-label': 'Pel 对话',
+                'aria-label': t('ai.assistant.conversation'),
                 style: { overflowAnchor: 'none' },
                 className:
                   (hasMessages
@@ -2324,10 +2385,12 @@ function AiAssistantView({
                   ref={emptyRef}
                   className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center"
                 >
-                  <h2 className="type-display">想整理什么？</h2>
+                  <h2 className="type-display">
+                    {t('ai.assistant.emptyTitle')}
+                  </h2>
                   {configured && !aiShareCatalog && (
                     <p className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 type-meta text-muted-foreground">
-                      <span>开启目录共享后可自动归类与查重</span>
+                      <span>{t('ai.assistant.shareHint')}</span>
                       <Button
                         type="button"
                         variant="link"
@@ -2335,7 +2398,7 @@ function AiAssistantView({
                         className="h-auto p-0 type-meta"
                         onClick={onRequestSettings}
                       >
-                        前往 Pel 设置
+                        {t('ai.assistant.goSettings')}
                       </Button>
                     </p>
                   )}
@@ -2345,7 +2408,7 @@ function AiAssistantView({
                 {pastEntries.length > 0 && (
                   <div
                     role="region"
-                    aria-label="聊天历史"
+                    aria-label={t('ai.assistant.chatHistory')}
                     className="mb-8 space-y-8"
                   >
                     {pastEntries.length > visibleCount && (
@@ -2361,7 +2424,7 @@ function AiAssistantView({
                           setVisibleCount((n) => n + 20);
                         }}
                       >
-                        加载更早记录
+                        {t('ai.assistant.loadEarlier')}
                       </Button>
                     )}
                     {pastEntries.slice(-visibleCount).map((entry) => {
@@ -2369,7 +2432,7 @@ function AiAssistantView({
                         !entry.operation || entry.state === 'ready';
                       const entryBadge =
                         !isPlainDiscussionHistory && entry.operation
-                          ? historyEntryBadge(entry.state)
+                          ? historyEntryBadge(entry.state, t)
                           : null;
                       const cleanedTitle = cleanHistoryTitle(entry.title);
                       const cleanedLines = isPlainDiscussionHistory
@@ -2407,7 +2470,7 @@ function AiAssistantView({
                           )}
                           {entry.executionAt && (
                             <time className="block type-meta text-muted-foreground">
-                              操作时间：
+                              {t('ai.assistant.actionTime')}
                               {new Date(entry.executionAt).toLocaleString()}
                             </time>
                           )}
@@ -2416,7 +2479,7 @@ function AiAssistantView({
                       return (
                         <section
                           key={entry.id}
-                          aria-label="历史消息"
+                          aria-label={t('ai.assistant.historyMessages')}
                           className="space-y-3 [overflow-wrap:anywhere]"
                         >
                           <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
@@ -2447,7 +2510,7 @@ function AiAssistantView({
                                     </div>
                                   ) : (
                                     <div className="type-body text-muted-foreground">
-                                      已取消 · 未修改数据
+                                      {t('ai.assistant.cancelledNoChange')}
                                     </div>
                                   )
                                 }
@@ -2468,10 +2531,10 @@ function AiAssistantView({
                                       {['running', 'loading'].includes(
                                         entry.state,
                                       )
-                                        ? '结果未确认，请核查；不会自动执行。'
+                                        ? t('ai.assistant.resultUnconfirmed')
                                         : entry.state === 'unsaved'
-                                          ? '当时已应用但未保存，请核查。'
-                                          : '执行失败'}
+                                          ? t('ai.assistant.appliedUnsaved')
+                                          : t('ai.assistant.state.failed')}
                                     </p>
                                   </div>
                                   {entryBadge && (
@@ -2502,7 +2565,7 @@ function AiAssistantView({
                                   entry.state,
                                 ) && (
                                   <p className="text-muted-foreground">
-                                    请求中断，结果未确认。
+                                    {t('ai.assistant.requestInterrupted')}
                                   </p>
                                 )}
                                 <AiMessageLines lines={cleanedLines} />
@@ -2527,7 +2590,7 @@ function AiAssistantView({
                     })}
                     <div className="flex items-center gap-3 type-meta text-muted-foreground">
                       <span className="h-px flex-1 bg-border" />
-                      <span>以上为历史记录 · 可以继续聊天，旧操作不可重放</span>
+                      <span>{t('ai.assistant.historyFooter')}</span>
                       <span className="h-px flex-1 bg-border" />
                     </div>
                   </div>
@@ -2535,10 +2598,14 @@ function AiAssistantView({
                 {restriction && (
                   <div className="mb-4 flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2 type-meta text-muted-foreground">
                     <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-                    <span>当前只规划，不会执行修改。</span>
+                    <span>{t('ai.assistant.planOnly')}</span>
                   </div>
                 )}
-                <ol ref={content} className="space-y-8" aria-label="本次会话">
+                <ol
+                  ref={content}
+                  className="space-y-8"
+                  aria-label={t('ai.assistant.currentSession')}
+                >
                   {turns.map((item) => {
                     const hasSubstantiveAction = Boolean(
                       (item.draft?.steps.length ?? 0) > 0 ||
@@ -2592,21 +2659,52 @@ function AiAssistantView({
                       isPlanCard
                         ? item.state === 'pending'
                           ? isStale
-                            ? { label: '已过期', tone: 'failed' }
-                            : { label: '待确认', tone: 'pending' }
+                            ? {
+                                label: t('ai.assistant.expired'),
+                                tone: 'failed',
+                              }
+                            : {
+                                label: t('ai.assistant.pending'),
+                                tone: 'pending',
+                              }
                           : item.state === 'running'
-                            ? { label: '执行中', tone: 'running' }
+                            ? {
+                                label: t('ai.assistant.runningStatus'),
+                                tone: 'running',
+                              }
                             : item.state === 'saved'
-                              ? { label: '已保存', tone: 'saved' }
+                              ? {
+                                  label: t('ai.assistant.savedStatus'),
+                                  tone: 'saved',
+                                }
                               : item.state === 'unsaved'
-                                ? { label: '待保存', tone: 'failed' }
+                                ? {
+                                    label: t('ai.assistant.unsavedStatus'),
+                                    tone: 'failed',
+                                  }
                                 : item.state === 'failed'
-                                  ? { label: '执行失败', tone: 'failed' }
+                                  ? {
+                                      label: t('ai.assistant.state.failed'),
+                                      tone: 'failed',
+                                    }
                                   : item.state === 'cancelled'
-                                    ? { label: '已取消', tone: 'muted' }
+                                    ? {
+                                        label: t(
+                                          'ai.assistant.state.cancelled',
+                                        ),
+                                        tone: 'muted',
+                                      }
                                     : item.draftVersion && !isDraftCurrent
-                                      ? { label: '已失效', tone: 'muted' }
-                                      : { label: '草案预览', tone: 'muted' }
+                                      ? {
+                                          label: t(
+                                            'ai.assistant.invalidStatus',
+                                          ),
+                                          tone: 'muted',
+                                        }
+                                      : {
+                                          label: t('ai.assistant.draftStatus'),
+                                          tone: 'muted',
+                                        }
                         : null;
                     const cardBorderTone = isPlanCard
                       ? item.state === 'pending' && !isStale
@@ -2660,7 +2758,8 @@ function AiAssistantView({
                         {(hasSubstantiveAction ||
                           !['ready'].includes(item.state)) &&
                           !isSettledCompact &&
-                          !(item.state === 'pending' && !isStale) && (
+                          (!(item.state === 'pending' && !isStale) ||
+                            Boolean(item.result?.plan?.bookmark)) && (
                             <p
                               className={cn(
                                 'type-body',
@@ -2712,7 +2811,7 @@ function AiAssistantView({
                                   );
                                 }}
                               >
-                                解除只规划限制（不执行）
+                                {t('ai.assistant.removePlanOnly')}
                               </Button>
                             </div>
                           )}
@@ -2759,7 +2858,7 @@ function AiAssistantView({
                               />
                             )}
                             <ol
-                              aria-label="多步骤计划"
+                              aria-label={t('ai.assistant.multiPlan')}
                               className={cn(
                                 '-mx-4 divide-y divide-border/50',
                                 !isSettledCompact &&
@@ -2779,7 +2878,7 @@ function AiAssistantView({
                                 const depBadge =
                                   step.dependsOn.length > 0 ? (
                                     <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                                      依赖：
+                                      {t('ai.assistant.dependency')}
                                       {step.dependsOn
                                         .map((key) => `步骤 ${key.slice(1)}`)
                                         .join('、')}
@@ -2998,7 +3097,7 @@ function AiAssistantView({
                           >
                             {isStale && (
                               <p className="type-meta text-destructive">
-                                数据已变化，请重新生成计划。
+                                {t('ai.assistant.dataChanged')}
                               </p>
                             )}
                             <div className="flex flex-wrap items-center gap-2">
@@ -3014,7 +3113,7 @@ function AiAssistantView({
                                   });
                                 }}
                               >
-                                取消
+                                {t('common.cancel')}
                               </Button>
                               <Button
                                 type="button"
@@ -3038,7 +3137,9 @@ function AiAssistantView({
                                   else void confirmPlan(item.id, origin);
                                 }}
                               >
-                                {item.draftVersion ? '确认并执行' : '确认执行'}
+                                {item.draftVersion
+                                  ? t('ai.assistant.confirmExecute')
+                                  : t('ai.assistant.execute')}
                               </Button>
                             </div>
                           </div>
@@ -3048,32 +3149,30 @@ function AiAssistantView({
                           saveStatus.state !== 'saved' && (
                             <div className="space-y-2 border-t border-border/75 pt-3">
                               <p className="type-body text-muted-foreground">
-                                本页可能保留失败步骤的未保存修改。下方重试只保存本页数据，不会继续此任务；记录保留当时的核验结果。
+                                {t('ai.assistant.retryNote')}
                               </p>
                               <PreferenceSaveNotice />
                             </div>
                           )}
                         {item.suggestCatalogShare && !aiShareCatalog && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
-                            <span>
-                              未向模型共享本地目录，Pel
-                              无法直接匹配已有分类或查重。可按需开启以获得自动归类体验。
-                            </span>
+                            <span>{t('ai.assistant.noCatalog')}</span>
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
                               onClick={onRequestSettings}
                             >
-                              前往 Pel 设置
+                              {t('ai.assistant.goSettings')}
                             </Button>
                           </div>
                         )}
                         {item.state === 'unsaved' && <PreferenceSaveNotice />}
                         {item.result && item.result.total > 100 && (
                           <p className="type-meta text-muted-foreground">
-                            仅展示前 100 项，共 {item.result.total}{' '}
-                            项。请缩小查询范围。
+                            {t('ai.assistant.truncated', {
+                              count: item.result.total,
+                            })}
                           </p>
                         )}
                       </>
@@ -3090,14 +3189,16 @@ function AiAssistantView({
                         )}
                       >
                         <div
-                          aria-label="用户消息"
+                          aria-label={t('ai.assistant.userMessage')}
                           className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45"
                         >
-                          <span className="sr-only">你：</span>
+                          <span className="sr-only">
+                            {t('ai.assistant.you')}
+                          </span>
                           {item.text}
                         </div>
                         <section
-                          aria-label="Pel 结果"
+                          aria-label={t('ai.assistant.result')}
                           data-ai-state={item.state}
                           className={
                             isPlanCard
@@ -3128,6 +3229,9 @@ function AiAssistantView({
                                       aria-hidden="true"
                                       className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                                     />
+                                    <span className="sr-only">
+                                      {t('ai.assistant.savedSuccess')}
+                                    </span>
                                     <span>{summarizeSavedTurn(item)}</span>
                                   </div>
                                 ) : (
@@ -3140,7 +3244,7 @@ function AiAssistantView({
                                         }
                                       : {})}
                                   >
-                                    已取消 · 未修改数据
+                                    {t('ai.assistant.cancelledNoChange')}
                                   </div>
                                 )
                               }
@@ -3157,7 +3261,9 @@ function AiAssistantView({
                                     className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
                                     data-draft-version={item.draftVersion}
                                   >
-                                    <span>历史方案 · 已更新</span>
+                                    <span>
+                                      {t('ai.assistant.historyPlanUpdated')}
+                                    </span>
                                     {cardBadge && (
                                       <StatusBadge
                                         label={cardBadge.label}
@@ -3186,13 +3292,13 @@ function AiAssistantView({
                     size="icon-sm"
                     variant="outline"
                     className="ai-latest absolute bottom-3 left-1/2 size-8 -translate-x-1/2 rounded-full shadow-sm"
-                    aria-label="查看最新"
+                    aria-label={t('ai.assistant.viewLatest')}
                     onClick={showLatest}
                   >
                     <ArrowDown aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>查看最新</TooltipContent>
+                <TooltipContent>{t('ai.assistant.viewLatest')}</TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -3208,7 +3314,7 @@ function AiAssistantView({
             }}
           >
             <Label htmlFor="ai-request" className="sr-only">
-              管理请求
+              {t('ai.assistant.manageRequest')}
             </Label>
             <div className="relative">
               {slashOpen && (
@@ -3217,6 +3323,7 @@ function AiAssistantView({
                   activeIndex={safeSlashIndex}
                   onActiveIndexChange={setSlashIndex}
                   onSelect={selectSlashCommand}
+                  label={t('ai.slash.aria')}
                 />
               )}
               <InputGroup className="ai-composer-surface overflow-hidden rounded-2xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
@@ -3230,7 +3337,9 @@ function AiAssistantView({
                       <button
                         type="button"
                         tabIndex={-1}
-                        aria-label={`移除 ${slashCommand.command} 指令`}
+                        aria-label={t('ai.assistant.removeSlash', {
+                          command: slashCommand.command,
+                        })}
                         className="inline-flex size-4 items-center justify-center rounded-sm text-primary/75 outline-none hover:bg-primary/15 hover:text-primary"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
@@ -3260,16 +3369,16 @@ function AiAssistantView({
                     placeholder={
                       slashCommand
                         ? slashCommand.requiresInput === false
-                          ? '可直接按 Enter 发送，或补充说明...'
-                          : '继续输入参数，Backspace 可移除指令...'
+                          ? t('ai.assistant.continueDetails')
+                          : t('ai.assistant.continueParams')
                         : turns.some(
                               (turn) =>
                                 Boolean(turn.draft) &&
                                 (turn.state === 'pending' ||
                                   turn.state === 'ready'),
                             )
-                          ? '继续补充细节，或键入 / 选择快捷指令...'
-                          : '输入需求，或键入 / 选择快捷指令...'
+                          ? t('ai.assistant.continueDetails')
+                          : t('ai.assistant.inputRequest')
                     }
                     onPaste={(event) => {
                       const field = event.currentTarget;
@@ -3282,9 +3391,7 @@ function AiAssistantView({
                         remaining
                       ) {
                         event.preventDefault();
-                        setInputNotice(
-                          '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
-                        );
+                        setInputNotice(t('ai.assistant.pasteTooLong'));
                       }
                     }}
                     onChange={(event) => {
@@ -3379,8 +3486,8 @@ function AiAssistantView({
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="快捷指令"
-                        title="快捷指令 (/)"
+                        aria-label={t('ai.assistant.quickCommands')}
+                        title={t('ai.assistant.quickCommands')}
                         disabled={!service || busy}
                         className="h-6 min-w-6 rounded-md border border-border/70 bg-muted/45 px-1.5 py-0.5 font-mono text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
                         onClick={() => {
@@ -3401,7 +3508,7 @@ function AiAssistantView({
                     )}
                     {restriction && (
                       <span className="rounded-full bg-muted/70 px-2 py-0.5 type-meta text-muted-foreground">
-                        只规划
+                        {t('ai.assistant.planOnlyToggle')}
                       </span>
                     )}
                   </div>
@@ -3410,10 +3517,10 @@ function AiAssistantView({
                       {executionProtected
                         ? executionStatus
                         : task?.action === 'execute'
-                          ? '正在执行…'
+                          ? t('ai.assistant.running')
                           : busy
-                            ? '正在处理…'
-                            : 'Shift+Enter 换行'}
+                            ? t('ai.assistant.processing')
+                            : t('ai.assistant.shiftEnter')}
                     </span>
                     {busy ? (
                       <InputGroupButton
@@ -3426,8 +3533,8 @@ function AiAssistantView({
                           executionProtected
                             ? executionStatus
                             : task?.action === 'execute'
-                              ? '取消执行'
-                              : '停止回复'
+                              ? t('ai.assistant.cancelExecution')
+                              : t('ai.assistant.stopReply')
                         }
                         disabled={executionProtected}
                         onClick={(event) => {
@@ -3438,8 +3545,8 @@ function AiAssistantView({
                           executionProtected
                             ? executionStatus
                             : task?.action === 'execute'
-                              ? '取消执行'
-                              : '取消请求'
+                              ? t('ai.assistant.cancelExecution')
+                              : t('ai.assistant.cancelRequest')
                         }
                       >
                         {executionProtected ? (
@@ -3453,7 +3560,11 @@ function AiAssistantView({
                             className="size-3 fill-current"
                           />
                         )}
-                        <span>{executionProtected ? '核验中' : '停止'}</span>
+                        <span>
+                          {executionProtected
+                            ? t('ai.assistant.checking')
+                            : t('ai.assistant.stop')}
+                        </span>
                       </InputGroupButton>
                     ) : (
                       (() => {
@@ -3473,13 +3584,15 @@ function AiAssistantView({
                               'size-8 rounded-full',
                               !canSend && 'text-muted-foreground',
                             )}
-                            aria-label="发送请求"
-                            title="发送（Enter）；Shift+Enter 换行"
+                            aria-label={t('ai.assistant.send')}
+                            title={t('ai.assistant.sendTitle')}
                             variant={canSend ? 'default' : 'ghost'}
                             disabled={!canSend}
                           >
                             <ArrowUp className="size-4" />
-                            <span className="sr-only">发送请求</span>
+                            <span className="sr-only">
+                              {t('ai.assistant.send')}
+                            </span>
                           </InputGroupButton>
                         );
                       })()
@@ -3508,7 +3621,7 @@ function AiAssistantView({
                       disabled={executionProtected}
                       onClick={onRequestSettings}
                     >
-                      前往 Pel 设置
+                      {t('ai.assistant.goSettings')}
                     </Button>
                   </div>
                 )}
@@ -3519,7 +3632,7 @@ function AiAssistantView({
                   >
                     <span>
                       {text.length}/1000
-                      {text.length === 1000 ? ' · 已达上限' : ''}
+                      {text.length === 1000 ? t('ai.assistant.limit') : ''}
                     </span>
                     {inputNotice && <p role="status">{inputNotice}</p>}
                   </div>
@@ -3535,9 +3648,9 @@ function AiAssistantView({
               {configured && (
                 <div className="flex flex-wrap justify-center gap-2">
                   {[
-                    '我有哪些开发工具网站？',
-                    '加一个 GitHub 网站',
-                    '换浅色模式并调宽搜索岛',
+                    t('ai.assistant.suggestionDev'),
+                    t('ai.assistant.suggestionGithub'),
+                    t('ai.assistant.suggestionTheme'),
                   ].map((example) => (
                     <Button
                       key={example}
@@ -3565,7 +3678,7 @@ function AiAssistantView({
                   role="status"
                   className="mx-auto w-fit rounded-lg bg-muted/35 px-3.5 py-2 text-center type-meta text-muted-foreground"
                 >
-                  Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。
+                  {t('ai.assistant.webPreview')}
                 </p>
               )}
             </div>

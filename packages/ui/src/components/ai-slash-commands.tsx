@@ -1,3 +1,9 @@
+import {
+  translate,
+  type AppLanguage,
+  type MessageKey,
+} from '@oripel/core/i18n';
+
 export interface AiSlashCommand {
   command: string;
   aliases: readonly string[];
@@ -6,54 +12,81 @@ export interface AiSlashCommand {
   requiresInput?: boolean;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
-export const AI_SLASH_COMMANDS: readonly AiSlashCommand[] = [
+type Definition = {
+  command: MessageKey;
+  template: MessageKey;
+  description: MessageKey;
+  aliases: readonly string[];
+  requiresInput?: boolean;
+};
+
+const definitions: readonly Definition[] = [
   {
-    command: '/新增网站',
+    command: 'ai.slash.site.command',
+    template: 'ai.slash.site.template',
+    description: 'ai.slash.site.description',
     aliases: ['site', 'add'],
-    template: '新增网站：',
-    description: '在指定分类添加一个网站',
   },
   {
-    command: '/新增分类',
+    command: 'ai.slash.category.command',
+    template: 'ai.slash.category.template',
+    description: 'ai.slash.category.description',
     aliases: ['category', 'cat'],
-    template: '新增分类：',
-    description: '创建一个新的网站分类',
   },
   {
-    command: '/编辑网站',
+    command: 'ai.slash.edit.command',
+    template: 'ai.slash.edit.template',
+    description: 'ai.slash.edit.description',
     aliases: ['edit', 'rename'],
-    template: '修改网站：',
-    description: '修改已有网站的名称或网址',
   },
   {
-    command: '/移动网站',
+    command: 'ai.slash.move.command',
+    template: 'ai.slash.move.template',
+    description: 'ai.slash.move.description',
     aliases: ['move'],
-    template: '移动网站：',
-    description: '将网站移动到其他分类',
   },
   {
-    command: '/查空分类',
+    command: 'ai.slash.empty.command',
+    template: 'ai.slash.empty.template',
+    description: 'ai.slash.empty.description',
     aliases: ['empty', 'query'],
-    template: '查看所有空分类',
-    description: '列出当前没有网站的空分类',
     requiresInput: false,
   },
   {
-    command: '/调设置',
+    command: 'ai.slash.settings.command',
+    template: 'ai.slash.settings.template',
+    description: 'ai.slash.settings.description',
     aliases: ['settings', 'theme'],
-    template: '调整设置：',
-    description: '修改主题、布局宽度、搜索或问候语',
   },
 ];
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function aiSlashCommands(
+  language: AppLanguage,
+): readonly AiSlashCommand[] {
+  return definitions.map((item) => ({
+    command: translate(language, item.command),
+    aliases: item.aliases,
+    template: translate(language, item.template),
+    description: translate(language, item.description),
+    ...(item.requiresInput === false ? { requiresInput: false } : {}),
+  }));
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const AI_SLASH_COMMANDS = aiSlashCommands('zh-CN');
+
 /** Returns matching slash commands when input starts with `/` without spaces/newlines. */
 // eslint-disable-next-line react-refresh/only-export-components
-export function matchAiSlashCommands(input: string): AiSlashCommand[] {
+export function matchAiSlashCommands(
+  input: string,
+  language: AppLanguage = 'zh-CN',
+): AiSlashCommand[] {
   if (!input.startsWith('/') || /[\s\r\n]/u.test(input)) return [];
+  const commands = aiSlashCommands(language);
   const query = input.slice(1).toLowerCase();
-  if (!query) return [...AI_SLASH_COMMANDS];
-  return AI_SLASH_COMMANDS.filter(
+  if (!query) return [...commands];
+  return commands.filter(
     (item) =>
       item.command.slice(1).toLowerCase().includes(query) ||
       item.aliases.some((alias) => alias.toLowerCase().includes(query)),
@@ -66,18 +99,20 @@ export function AiSlashCommands({
   activeIndex,
   onActiveIndexChange,
   onSelect,
+  label,
 }: {
   commands: readonly AiSlashCommand[];
   activeIndex: number;
   onActiveIndexChange: (index: number) => void;
   onSelect: (command: AiSlashCommand) => void;
+  label: string;
 }) {
   if (!commands.length) return null;
   const safeIndex = Math.min(Math.max(activeIndex, 0), commands.length - 1);
   return (
     <div
       role="listbox"
-      aria-label="快捷指令"
+      aria-label={label}
       data-testid="ai-slash-commands"
       className="absolute inset-x-0 bottom-full z-20 mb-2 overflow-hidden rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
     >

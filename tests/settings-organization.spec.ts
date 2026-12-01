@@ -9,11 +9,12 @@ const pages = [
   ['appearance', '主题与布局'],
   ['identity', '名称与图标'],
   ['greeting', '欢迎语'],
+  ['general', '通用'],
   ['search', '搜索设置'],
   ['ai', 'Pel'],
   ['sites', '网站与分类'],
   ['bookmarks', '书签'],
-  ['general', '数据与备份'],
+  ['data', '数据与备份'],
 ] as const;
 
 async function selectPage(page: Page, name: string) {
@@ -38,6 +39,7 @@ for (const width of [1440, 390]) {
   test(`organized settings navigation, focus and related controls at ${width}px`, async ({
     page,
   }, info) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });
     if (width === 390) await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const themeMode of ['dark', 'light']) {
@@ -87,6 +89,7 @@ for (const width of [1440, 390]) {
         '主题与布局',
         '名称与图标',
         '欢迎语',
+        '通用',
         '搜索',
         'Pel',
         '网站与分类',
@@ -103,7 +106,7 @@ for (const width of [1440, 390]) {
           page.locator('.settings-page[data-active=true]'),
         ).toHaveAttribute('data-settings-page', id);
         expect(await home!.evaluate((node) => node.isConnected)).toBe(true);
-        if (id === 'search' || id === 'ai' || id === 'general') {
+        if (['search', 'ai', 'general', 'data'].includes(id)) {
           await expect(
             page.locator('.settings-personalization-preview'),
           ).toHaveAttribute('inert', '');

@@ -33,9 +33,9 @@ import { HomePreview } from './home-preview';
 import { NavigationIslandPreview } from './resource-sidebar';
 import { BackgroundPicker } from './background-picker';
 import { ThemePicker } from './theme-picker';
-import { LanguagePicker } from './language-picker';
 import { LayoutPicker } from './layout-picker';
 import { GreetingPicker } from './greeting-picker';
+import { GeneralSettings } from './general-settings';
 import { SettingsTabs } from './settings-tabs';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
@@ -75,6 +75,7 @@ const BookmarkManagement = lazy(() =>
 );
 import { Button } from './button';
 import { SearchSettings } from './search-settings';
+import { useI18n } from '../lib/use-i18n';
 import type { useAiHistory } from '../lib/use-ai-history';
 import { AiSettings } from './ai-settings';
 import type { AiService } from '@oripel/core/ai';
@@ -88,33 +89,54 @@ export type SettingsPage =
   | 'bookmarks'
   | 'search'
   | 'ai'
-  | 'general';
+  | 'general'
+  | 'data';
 
 const sections = [
   {
-    label: '个性化',
+    labelKey: 'settings.section.personalization',
     items: [
-      { id: 'appearance', label: '主题与布局', icon: Palette },
-      { id: 'identity', label: '名称与图标', icon: Type },
-      { id: 'greeting', label: '欢迎语', icon: MessageSquare },
+      {
+        id: 'appearance',
+        labelKey: 'settings.page.appearance',
+        icon: Palette,
+      },
+      { id: 'identity', labelKey: 'settings.page.identity', icon: Type },
+      {
+        id: 'greeting',
+        labelKey: 'settings.page.greeting',
+        icon: MessageSquare,
+      },
     ],
   },
   {
-    label: '使用偏好',
+    labelKey: 'settings.section.preferences',
     items: [
-      { id: 'search', label: '搜索', icon: Search },
-      { id: 'ai', label: 'Pel', icon: BotMessageSquare },
+      {
+        id: 'general',
+        labelKey: 'settings.page.general',
+        icon: SlidersHorizontal,
+      },
+      { id: 'search', labelKey: 'settings.page.search', icon: Search },
+      { id: 'ai', labelKey: 'settings.page.ai', icon: BotMessageSquare },
     ],
   },
   {
-    label: '内容管理',
+    labelKey: 'settings.section.content',
     items: [
-      { id: 'sites', label: '网站与分类', icon: Globe },
-      { id: 'bookmarks', label: '书签', icon: Bookmark },
-      { id: 'general', label: '数据与备份', icon: SlidersHorizontal },
+      { id: 'sites', labelKey: 'settings.page.sites', icon: Globe },
+      { id: 'bookmarks', labelKey: 'settings.page.bookmarks', icon: Bookmark },
+      { id: 'data', labelKey: 'settings.page.data', icon: SlidersHorizontal },
     ],
   },
-] as const;
+] as const satisfies readonly {
+  labelKey: import('@oripel/core/i18n').MessageKey;
+  items: readonly {
+    id: SettingsPage;
+    labelKey: import('@oripel/core/i18n').MessageKey;
+    icon: typeof Palette;
+  }[];
+}[];
 
 export function SettingsNavigation({
   page,
@@ -123,6 +145,7 @@ export function SettingsNavigation({
   page: SettingsPage;
   onSelect: (page: SettingsPage) => void;
 }) {
+  const { t } = useI18n();
   const navRef = useScrollEdges<HTMLElement>('y');
   const { pill } = useSlidingIndicator(
     navRef,
@@ -133,7 +156,7 @@ export function SettingsNavigation({
   return (
     <nav
       ref={navRef}
-      aria-label="设置导航"
+      aria-label={t('settings.nav.aria')}
       data-axis="y"
       className="nav-scroll relative h-full min-h-0 overflow-x-hidden overflow-y-auto"
     >
@@ -144,13 +167,15 @@ export function SettingsNavigation({
         className="pointer-events-none absolute top-0 left-0 z-0 rounded-md bg-sidebar-accent"
       />
       {sections.map((section) => (
-        <SidebarGroup key={section.label} className="z-10">
-          <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
+        <SidebarGroup key={section.labelKey} className="z-10">
+          <SidebarGroupLabel>{t(section.labelKey)}</SidebarGroupLabel>
           <SidebarMenu>
             {section.items.map((item) => (
               <SidebarMenuItem key={item.id}>
                 <SidebarMenuButton
-                  aria-label={item.id === 'search' ? '搜索设置' : undefined}
+                  aria-label={
+                    item.id === 'search' ? t('settings.nav.search') : undefined
+                  }
                   isActive={page === item.id}
                   className="data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
                   aria-current={page === item.id ? 'page' : undefined}
@@ -158,7 +183,7 @@ export function SettingsNavigation({
                   onClick={() => onSelect(item.id)}
                 >
                   <item.icon className="text-muted-foreground" />
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
@@ -371,6 +396,7 @@ function SettingsContentView({
   onReplayOnboarding: () => void;
   onReturn: () => void;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const navigationSide = parseLayoutPreferences(
@@ -459,9 +485,10 @@ function SettingsContentView({
     >
       <div className="settings-header-divider" aria-hidden="true" />
       {sections
-        .flatMap<{ id: SettingsPage; label: string }>(
-          (section) => section.items,
-        )
+        .flatMap<{
+          id: SettingsPage;
+          labelKey: import('@oripel/core/i18n').MessageKey;
+        }>((section) => section.items)
         .map((item) => (
           <section
             key={item.id}
@@ -485,14 +512,14 @@ function SettingsContentView({
               <div className="flex items-center gap-3">
                 <SidebarTrigger
                   className="md:hidden"
-                  aria-label="打开设置导航"
+                  aria-label={t('settings.openNav')}
                 />
                 <h1
                   id={`settings-title-${item.id}`}
                   tabIndex={-1}
                   className="type-page-title outline-none"
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </h1>
               </div>
               <div className="flex items-center gap-3">
@@ -502,7 +529,7 @@ function SettingsContentView({
                   className="md:hidden"
                   onClick={onReturn}
                 >
-                  返回首页
+                  {t('settings.returnHome')}
                 </Button>
               </div>
             </header>
@@ -517,7 +544,7 @@ function SettingsContentView({
             >
               {!visitedPages.has(item.id) ? null : item.id === 'appearance' ? (
                 <SettingsTabs
-                  label="主题与布局设置分类"
+                  label={t('settings.appearance.tabs')}
                   value={appearanceTab}
                   onChange={(next) => {
                     setAppearanceTab(next);
@@ -528,18 +555,17 @@ function SettingsContentView({
                   tabs={[
                     {
                       id: 'theme',
-                      label: '主题',
+                      label: t('settings.tab.theme'),
                       content: (
                         <ScrollArea
                           className="settings-controls-scroll"
                           viewportProps={{
                             className: 'settings-appearance-controls',
                             role: 'region',
-                            'aria-label': '主题设置内容',
+                            'aria-label': t('settings.content.theme'),
                           }}
                         >
                           <div className="space-y-6">
-                            <LanguagePicker />
                             <ThemePicker
                               mode={preferences.themeMode}
                               palette={preferences.themePalette ?? 'default'}
@@ -561,14 +587,14 @@ function SettingsContentView({
                     },
                     {
                       id: 'layout',
-                      label: '布局',
+                      label: t('settings.tab.layout'),
                       content: (
                         <ScrollArea
                           className="settings-controls-scroll"
                           viewportProps={{
                             className: 'settings-appearance-controls',
                             role: 'region',
-                            'aria-label': '布局设置内容',
+                            'aria-label': t('settings.content.layout'),
                           }}
                         >
                           <div className="space-y-6">
@@ -590,8 +616,8 @@ function SettingsContentView({
                     role: 'region',
                     'aria-label':
                       item.id === 'identity'
-                        ? '名称与图标设置内容'
-                        : '欢迎语设置内容',
+                        ? t('settings.content.identity')
+                        : t('settings.content.greeting'),
                   }}
                 >
                   <div className="space-y-6">
@@ -612,7 +638,7 @@ function SettingsContentView({
                 <Suspense
                   fallback={
                     <div className="settings-page-scroll text-sm text-muted-foreground">
-                      正在打开管理页面…
+                      {t('settings.loading.sites')}
                     </div>
                   }
                 >
@@ -633,7 +659,7 @@ function SettingsContentView({
                 <Suspense
                   fallback={
                     <p className="p-8 text-sm text-muted-foreground">
-                      正在加载书签管理…
+                      {t('settings.loading.bookmarks')}
                     </p>
                   }
                 >
@@ -649,6 +675,8 @@ function SettingsContentView({
                     }
                   />
                 </Suspense>
+              ) : item.id === 'general' ? (
+                <GeneralSettings onReplayOnboarding={onReplayOnboarding} />
               ) : item.id === 'search' || item.id === 'ai' ? (
                 <ScrollArea
                   className="settings-controls-scroll"
@@ -656,7 +684,9 @@ function SettingsContentView({
                     className: 'settings-appearance-controls',
                     role: 'region',
                     'aria-label':
-                      item.id === 'search' ? '搜索设置内容' : 'Pel 设置内容',
+                      item.id === 'search'
+                        ? t('settings.content.search')
+                        : t('settings.content.ai'),
                   }}
                 >
                   <div
@@ -679,11 +709,11 @@ function SettingsContentView({
                 <Suspense
                   fallback={
                     <p className="p-8 text-sm text-muted-foreground">
-                      正在打开数据管理…
+                      {t('settings.loading.data')}
                     </p>
                   }
                 >
-                  <DataManagement onReplayOnboarding={onReplayOnboarding} />
+                  <DataManagement />
                 </Suspense>
               )}
             </div>
@@ -707,7 +737,10 @@ function SettingsContentView({
             {...(backgroundScene ? { backgroundScene } : {})}
           />
         ) : (
-          <aside className="settings-preview" aria-label="首页预览" />
+          <aside
+            className="settings-preview"
+            aria-label={t('settings.preview.home')}
+          />
         )}
       </div>
       <div

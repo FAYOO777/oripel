@@ -6,10 +6,13 @@ import {
   type ThemePalette,
 } from '@oripel/core/theme';
 import { cn } from '../lib/utils';
+import { useI18n } from '../lib/use-i18n';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
 import {
   THEME_MODES,
+  THEME_MODE_LABEL_KEYS,
+  THEME_PALETTE_LABEL_KEYS,
   THEME_PALETTE_OPTIONS,
   PRIMARY_PALETTES,
   EXTRA_PALETTES,
@@ -26,6 +29,7 @@ export function ThemePicker({
   onChange: (mode: ThemeMode) => void;
   onPaletteChange?: (palette: ThemePalette) => void;
 }) {
+  const { t } = useI18n();
   const paletteLabelId = useId();
   const morePalettesId = useId();
   const paletteGridRef = useRef<HTMLDivElement>(null);
@@ -102,7 +106,9 @@ export function ThemePicker({
           });
         }}
       >
-        <span className="truncate type-label">{item.label}</span>
+        <span className="truncate type-label">
+          {t(THEME_PALETTE_LABEL_KEYS[item.id])}
+        </span>
         <span
           className="flex shrink-0 items-center -space-x-1"
           aria-hidden="true"
@@ -120,9 +126,9 @@ export function ThemePicker({
   }
 
   return (
-    <section aria-label="界面主题">
+    <section aria-label={t('theme.section.aria')}>
       <div className="settings-section-head">
-        <h2 className="type-section-title">主题</h2>
+        <h2 className="type-section-title">{t('theme.section.title')}</h2>
       </div>
       <div className="settings-group">
         <div className="settings-group-row">
@@ -135,23 +141,23 @@ export function ThemePicker({
               if (selected) onChange(selected.id);
             }}
             className="appearance-segments"
-            aria-label="主题模式"
+            aria-label={t('theme.modeAria')}
           >
-            {THEME_MODES.map(({ id, label }) => (
+            {THEME_MODES.map(({ id }) => (
               <ToggleGroupItem
                 key={id}
                 value={id}
                 data-theme-option={id}
-                aria-label={label}
+                aria-label={t(THEME_MODE_LABEL_KEYS[id])}
               >
-                <span>{label}</span>
+                <span>{t(THEME_MODE_LABEL_KEYS[id])}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         </div>
         <div className="settings-group-row space-y-3">
           <p id={paletteLabelId} className="type-label">
-            主题配色
+            {t('theme.paletteTitle')}
           </p>
           <div
             role="radiogroup"
@@ -192,7 +198,7 @@ export function ThemePicker({
             onClick={() => setMoreOpen((open) => !open)}
           >
             <span className="type-label text-muted-foreground">
-              更多配色（{EXTRA_PALETTES.length}）
+              {t('theme.more', { count: EXTRA_PALETTES.length })}
             </span>
             <ChevronDown
               aria-hidden="true"

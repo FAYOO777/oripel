@@ -6,6 +6,8 @@ import {
   type BackupSummary,
 } from '@oripel/core/backup';
 import { readPreferenceBackupState } from '../lib/use-preferences';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
 import { Button } from './button';
 import { ScrollArea } from './scroll-area';
 import {
@@ -17,17 +19,14 @@ import {
   DialogTitle,
 } from './dialog';
 
-function capacity(bytes: number) {
+function capacity(bytes: number, language: string) {
   if (bytes < 1024) return `${bytes} B`;
   const unit = bytes < 1024 * 1024 ? 'KiB' : 'MiB';
   const amount = bytes / (unit === 'KiB' ? 1024 : 1024 * 1024);
-  return `${amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${unit}`;
+  return `${amount.toLocaleString(language, { maximumFractionDigits: 2 })} ${unit}`;
 }
-export function DataManagement({
-  onReplayOnboarding,
-}: {
-  onReplayOnboarding: () => void;
-}) {
+export function DataManagement() {
+  const { t, language } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
   const download = useRef<{
@@ -53,7 +52,7 @@ export function DataManagement({
     if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
-    setBusy(file ? '正在检查备份文件…' : '正在生成完整备份…');
+    setBusy(file ? t('data.checking') : t('data.exporting'));
     setError('');
     setMessage('');
     try {
@@ -86,14 +85,12 @@ export function DataManagement({
           }, 60_000),
         };
         setMessage(
-          `已生成备份（${capacity(result.blob.size)}）。请确认文件已下载并妥善保管，其中包含网站和图片等个人数据。`,
+          t('data.exported', { size: capacity(result.blob.size, language) }),
         );
       }
     } catch (cause) {
       if (!controller.signal.aborted)
-        setError(
-          cause instanceof Error ? cause.message : '文件处理失败，请重试。',
-        );
+        setError(localizedError(cause, language, t('data.failed')));
     } finally {
       if (!controller.signal.aborted) setBusy('');
       if (job.current === controller) job.current = null;
@@ -105,7 +102,7 @@ export function DataManagement({
       viewportProps={{
         className: 'settings-appearance-controls',
         role: 'region',
-        'aria-label': '数据管理',
+        'aria-label': t('data.aria'),
       }}
     >
       <section
@@ -114,30 +111,30 @@ export function DataManagement({
       >
         <div className="settings-section-head">
           <h2 id="data-management-title" className="type-section-title">
-            数据管理
+            {t('data.title')}
           </h2>
           <p className="type-body text-muted-foreground">
-            将网站、分类、外观设置和壁纸保存到本地，所有数据仅在本机处理。
+            {t('data.description')}
           </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="type-label">完整备份</p>
+              <p className="type-label">{t('data.fullBackup')}</p>
               <p className="type-meta text-muted-foreground">
-                导出 .oripelbackup 文件，包含全部设置、网站与已上传图片。
+                {t('data.fullBackupDescription')}
               </p>
             </div>
             <Button size="sm" disabled={!!busy} onClick={() => void run()}>
               <Download />
-              导出完整备份
+              {t('data.exportBackup')}
             </Button>
           </div>
           <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="type-label">检查备份文件</p>
+              <p className="type-label">{t('data.inspectTitle')}</p>
               <p className="type-meta text-muted-foreground">
-                检查备份文件是否完整并查看内容摘要，不会改动当前数据。
+                {t('data.inspectDescription')}
               </p>
             </div>
             <Button
@@ -147,14 +144,14 @@ export function DataManagement({
               onClick={() => input.current?.click()}
             >
               <FileCheck2 />
-              检查备份文件
+              {t('data.inspect')}
             </Button>
             <input
               ref={input}
               type="file"
               accept=".oripelbackup,application/zip"
               className="hidden"
-              aria-label="选择备份文件"
+              aria-label={t('data.chooseFile')}
               disabled={!!busy}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
@@ -165,26 +162,8 @@ export function DataManagement({
           </div>
         </div>
         <p className="type-meta text-muted-foreground">
-          浏览器原生书签不包含在备份中。
+          {t('data.bookmarksExcluded')}
         </p>
-        <div className="settings-group">
-          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="type-label">使用引导</p>
-              <p className="type-meta text-muted-foreground">
-                回到起始页，重看搜索、导航、设置与 Pel 的简短导览。
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!!busy}
-              onClick={onReplayOnboarding}
-            >
-              重新查看引导
-            </Button>
-          </div>
-        </div>
         <p
           role="status"
           aria-live="polite"
@@ -206,9 +185,9 @@ export function DataManagement({
       >
         <DialogContent className="flex max-h-[85dvh] flex-col">
           <DialogHeader>
-            <DialogTitle>备份检查通过</DialogTitle>
+            <DialogTitle>{t('data.inspectPassed')}</DialogTitle>
             <DialogDescription>
-              仅完成文件验证，尚未恢复任何数据。
+              {t('data.inspectDescriptionDetail')}
             </DialogDescription>
           </DialogHeader>
           {summary && (
@@ -218,19 +197,39 @@ export function DataManagement({
             >
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
                 {[
-                  ['导出时间', new Date(summary.createdAt).toLocaleString()],
-                  ['备份版本', String(summary.formatVersion)],
-                  ['分类', `${summary.categories} 个`],
-                  ['网站', `${summary.websites} 个`],
                   [
-                    '壁纸',
-                    `${summary.wallpapers} 张 · ${capacity(summary.wallpaperBytes)}`,
+                    t('data.exportedAt'),
+                    new Date(summary.createdAt).toLocaleString(language),
+                  ],
+                  [t('data.backupVersion'), String(summary.formatVersion)],
+                  [
+                    t('data.categories'),
+                    t('data.countItems', { count: summary.categories }),
                   ],
                   [
-                    '自定义图标',
-                    `${summary.logos} 个 · ${capacity(summary.logoBytes)}`,
+                    t('data.websites'),
+                    t('data.countItems', { count: summary.websites }),
                   ],
-                  ['图片总大小', capacity(summary.resourceBytes)],
+                  [
+                    t('data.wallpapers'),
+                    t('data.sizeWithCount', {
+                      count: t('data.countImages', {
+                        count: summary.wallpapers,
+                      }),
+                      size: capacity(summary.wallpaperBytes, language),
+                    }),
+                  ],
+                  [
+                    t('data.logos'),
+                    t('data.sizeWithCount', {
+                      count: t('data.countItems', { count: summary.logos }),
+                      size: capacity(summary.logoBytes, language),
+                    }),
+                  ],
+                  [
+                    t('data.resourceBytes'),
+                    capacity(summary.resourceBytes, language),
+                  ],
                 ].map(([label, value]) => (
                   <div key={label} className="contents">
                     <dt className="text-muted-foreground">{label}</dt>
@@ -240,13 +239,15 @@ export function DataManagement({
               </dl>
               <div className="mt-6 space-y-2 text-sm leading-6 text-muted-foreground">
                 {summary.warnings.map((warning) => (
-                  <p key={warning}>{warning}</p>
+                  <p key={warning}>
+                    {language === 'en' ? t('data.legacyWarning') : warning}
+                  </p>
                 ))}
               </div>
             </ScrollArea>
           )}
           <DialogFooter>
-            <Button onClick={() => setSummary(null)}>关闭</Button>
+            <Button onClick={() => setSummary(null)}>{t('data.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

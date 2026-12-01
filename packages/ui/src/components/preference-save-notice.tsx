@@ -1,23 +1,25 @@
 import { CircleAlert } from 'lucide-react';
 import { usePreferencePersistence } from '../lib/use-preferences';
 import { cn } from '../lib/utils';
+import { useI18n } from '../lib/use-i18n';
 import { Button } from './button';
 
 export function PreferenceSaveNotice({ className }: { className?: string }) {
+  const { t } = useI18n();
   const [status, retry] = usePreferencePersistence();
   if (status.state === 'saved') return null;
   const issue = status.readError ?? status.protectionError ?? status.writeError;
   const details =
     issue?.kind === 'quota'
-      ? '浏览器存储空间不足。'
+      ? t('notice.quota')
       : issue?.kind === 'security'
-        ? '浏览器阻止了本地存储访问。'
+        ? t('notice.security')
         : issue?.kind === 'unsupported-version'
-          ? '偏好数据来自不兼容的版本，已阻止覆盖。'
+          ? t('notice.unsupported')
           : issue?.kind === 'invalid-data'
-            ? '偏好数据无法识别，已保留原始记录。'
+            ? t('notice.invalid')
             : issue
-              ? '本地存储暂时不可用。'
+              ? t('notice.unavailable')
               : '';
   return (
     <div
@@ -36,17 +38,17 @@ export function PreferenceSaveNotice({ className }: { className?: string }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm">
           {status.hasUnsavedChanges
-            ? '部分修改尚未保存，刷新页面后可能丢失。'
+            ? t('notice.unsaved')
             : status.readError
-              ? '暂时无法读取偏好设置，当前页面仍可使用。'
-              : '暂时无法保存偏好设置，当前页面仍可使用。'}
+              ? t('notice.readFailed')
+              : t('notice.writeFailed')}
         </p>
         {details && (
           <p className="mt-1 text-xs text-muted-foreground">
             {issue?.operation === 'read'
-              ? '读取失败：'
+              ? t('notice.readError')
               : issue?.operation === 'migration'
-                ? '迁移保存失败：'
+                ? t('notice.migrationError')
                 : ''}
             {details}
           </p>
@@ -59,7 +61,7 @@ export function PreferenceSaveNotice({ className }: { className?: string }) {
         onMouseDown={(event) => event.preventDefault()}
         onClick={retry}
       >
-        {status.hasUnsavedChanges ? '重试保存' : '重试'}
+        {status.hasUnsavedChanges ? t('notice.retrySave') : t('notice.retry')}
       </Button>
     </div>
   );

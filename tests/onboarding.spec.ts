@@ -261,14 +261,14 @@ test('Skip closes the tour in both open new tabs by synchronizing preferences', 
   expect((await persisted(other)).onboardingCompleted).toBe(true);
 });
 
-test('data management replays after returning home and preserves the completed preference', async ({
+test('general settings replays onboarding after returning home and preserves the completed preference', async ({
   page,
 }) => {
   const record = { ...legacy, onboardingCompleted: true };
   await seed(page, record);
   await page.goto('/');
   await enterSettings(page);
-  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
   await page.getByRole('button', { name: '重新查看引导', exact: true }).click();
   await waitForSettings(page, false);
   await expect(welcome(page)).toBeVisible();

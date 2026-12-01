@@ -16,6 +16,7 @@ import {
 } from './select';
 import { ScrollArea } from './scroll-area';
 import { WebsiteIcon } from './website-icon';
+import { useI18n } from '../lib/use-i18n';
 
 function formatHost(url: string): string {
   try {
@@ -40,6 +41,7 @@ export function AiSitePreviewCard({
   hideSuggestedBadge?: boolean;
   onChangeCategory?: (categoryName: string) => void;
 }) {
+  const { t } = useI18n();
   const showCategorySelect =
     Boolean(canEditCategory) &&
     Boolean(onChangeCategory) &&
@@ -69,13 +71,15 @@ export function AiSitePreviewCard({
         </div>
         {showCategorySelect ? (
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="type-meta text-muted-foreground">目标分类</span>
+            <span className="type-meta text-muted-foreground">
+              {t('ai.preview.targetCategory')}
+            </span>
             <Select
               value={categoryName}
               onValueChange={(value) => onChangeCategory?.(value)}
             >
               <SelectTrigger
-                aria-label="目标分类"
+                aria-label={t('ai.preview.targetCategory')}
                 className="h-7 min-w-[6.5rem] px-2 type-meta"
               >
                 <SelectValue />
@@ -91,7 +95,9 @@ export function AiSitePreviewCard({
           </div>
         ) : categoryName ? (
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="type-meta text-muted-foreground">分类</span>
+            <span className="type-meta text-muted-foreground">
+              {t('ai.preview.category')}
+            </span>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-border/75 bg-accent/70 px-2.5 py-0.5 type-meta font-medium text-foreground">
               <Folder
                 aria-hidden="true"
@@ -113,7 +119,7 @@ export function AiSitePreviewCard({
         </a>
         {sitePreview.suggestedUrl && !hideSuggestedBadge && (
           <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
-            Pel 建议网址 · 请核对
+            {t('ai.preview.suggestedUrl')}
           </span>
         )}
       </div>
@@ -134,6 +140,7 @@ export function AiSettingsPreviewCard({
   hasNavOperations?: boolean;
   onToggleKey?: (key: keyof AiSettingsPatch, checked: boolean) => void;
 }) {
+  const { t } = useI18n();
   const rows = allItems && allItems.length ? allItems : settingsPlan.items;
   const activeCount = settingsPlan.items.length;
   const showCheckboxes = editable && rows.length >= 2 && Boolean(onToggleKey);
@@ -159,7 +166,7 @@ export function AiSettingsPreviewCard({
                 {showCheckboxes && (
                   <input
                     type="checkbox"
-                    aria-label={`启用 ${item.label}`}
+                    aria-label={t('ai.preview.enable', { label: item.label })}
                     checked={checked}
                     disabled={disableUncheck}
                     onChange={(event) =>
@@ -209,7 +216,7 @@ export function AiSettingsPreviewCard({
       </ul>
       {showCheckboxes && activeCount <= 1 && !hasNavOperations && (
         <p className="type-meta text-muted-foreground">
-          至少保留 1 项设置变更，或直接点击下方取消。
+          {t('ai.preview.keepOne')}
         </p>
       )}
     </div>
@@ -229,6 +236,7 @@ export function AiCompactSiteRow({
   hideSuggestedBadge?: boolean;
   badges?: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -266,7 +274,7 @@ export function AiCompactSiteRow({
         </a>
         {sitePreview.suggestedUrl && !hideSuggestedBadge && (
           <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 type-meta font-medium text-amber-700 dark:text-amber-300">
-            Pel 建议网址 · 请核对
+            {t('ai.preview.suggestedUrl')}
           </span>
         )}
       </div>
@@ -285,6 +293,7 @@ export function AiIconMatchPreviewCard({
   editable?: boolean;
   onToggle?: (siteId: string, checked: boolean) => void;
 }) {
+  const { t } = useI18n();
   const showCheckboxes = editable && Boolean(onToggle);
   return (
     <div
@@ -292,9 +301,11 @@ export function AiIconMatchPreviewCard({
       data-testid="ai-icon-match-preview-card"
     >
       <p className="type-meta text-muted-foreground">
-        匹配到 {matchPlan.matches.length} 个，其余 {matchPlan.unmatchedCount}{' '}
-        个本地库未收录保持不变（已设图标的 {matchPlan.skippedCustomCount}{' '}
-        个已跳过）
+        {t('ai.preview.matchSummary', {
+          matched: matchPlan.matches.length,
+          unmatched: matchPlan.unmatchedCount,
+          skipped: matchPlan.skippedCustomCount,
+        })}
       </p>
       <ScrollArea
         className="max-h-64"
@@ -312,7 +323,9 @@ export function AiIconMatchPreviewCard({
                   {showCheckboxes && (
                     <input
                       type="checkbox"
-                      aria-label={`应用 ${item.name} 图标`}
+                      aria-label={t('ai.preview.applyIcon', {
+                        name: item.name,
+                      })}
                       checked={checked}
                       onChange={(event) =>
                         onToggle?.(item.siteId, event.target.checked)
@@ -351,7 +364,7 @@ export function AiIconMatchPreviewCard({
       </ScrollArea>
       {showCheckboxes && selectedIds.size === 0 && (
         <p className="type-meta text-muted-foreground">
-          请至少勾选 1 个网站，或点击取消。
+          {t('ai.preview.pickOne')}
         </p>
       )}
     </div>

@@ -10,7 +10,7 @@ export function BookmarkStatus({
   readOnly?: boolean;
   detailed?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const bookmarks = useBookmarks();
   const count = bookmarkLinks(bookmarks.nodes).length;
   const message =
@@ -35,7 +35,9 @@ export function BookmarkStatus({
       )}
       {message && <p className="text-muted-foreground">{message}</p>}
       {bookmarks.error && (
-        <p className="text-muted-foreground">{bookmarks.error}</p>
+        <p className="text-muted-foreground">
+          {language === 'en' ? t('bookmarks.error') : bookmarks.error}
+        </p>
       )}
       {!readOnly && bookmarks.status === 'permission' && (
         <Button

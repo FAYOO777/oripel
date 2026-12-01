@@ -1,15 +1,19 @@
 import { useId, useState } from 'react';
+import type { MessageKey } from '@oripel/core/i18n';
 import { DraftField } from './draft-field';
 import {
   DEFAULT_GREETING_SETTINGS,
   daysInMonth,
   DAILY_GREETINGS,
+  MAX_CUSTOM_LENGTH,
+  MAX_NICKNAME_LENGTH,
   type GreetingSettings,
   validateCustomText,
   validateNickname,
 } from '@oripel/core/greeting';
 import { Button } from './button';
 import { Label } from './label';
+import { useI18n } from '../lib/use-i18n';
 import { Switch } from './switch';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
@@ -60,6 +64,7 @@ function BirthdayDraftFields({
   onCommit: (value: GreetingSettings['birthday']) => void;
   monthId: string;
 }) {
+  const { t } = useI18n();
   const [monthOpen, setMonthOpen] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
   // Select menus live in a portal, outside the hidden fields. Close only the
@@ -123,7 +128,7 @@ function BirthdayDraftFields({
           className="h-8 px-2 text-muted-foreground hover:text-foreground"
           onClick={clearBirthday}
         >
-          清除
+          {t('greeting.picker.clear')}
         </Button>
       )}
       <Select
@@ -132,13 +137,17 @@ function BirthdayDraftFields({
         value={draft.month}
         onValueChange={changeMonth}
       >
-        <SelectTrigger id={monthId} aria-label="生日月份" className="w-24">
-          <SelectValue placeholder="月份" />
+        <SelectTrigger
+          id={monthId}
+          aria-label={t('greeting.picker.birthdayMonth')}
+          className="w-24"
+        >
+          <SelectValue placeholder={t('greeting.picker.monthPlaceholder')} />
         </SelectTrigger>
         <SelectContent className="max-h-[min(16rem,var(--radix-select-content-available-height))]">
           {MONTHS.map((month) => (
             <SelectItem key={month} value={month}>
-              {month} 月
+              {t('greeting.picker.monthOption', { month })}
             </SelectItem>
           ))}
         </SelectContent>
@@ -149,14 +158,17 @@ function BirthdayDraftFields({
         value={draft.day}
         onValueChange={changeDay}
       >
-        <SelectTrigger aria-label="生日日期" className="w-24">
-          <SelectValue placeholder="日期" />
+        <SelectTrigger
+          aria-label={t('greeting.picker.birthdayDay')}
+          className="w-24"
+        >
+          <SelectValue placeholder={t('greeting.picker.dayPlaceholder')} />
         </SelectTrigger>
         <SelectContent className="max-h-[min(16rem,var(--radix-select-content-available-height))]">
           {Array.from({ length: dayCount }, (_, i) => String(i + 1)).map(
             (day) => (
               <SelectItem key={day} value={day}>
-                {day} 日
+                {t('greeting.picker.dayOption', { day })}
               </SelectItem>
             ),
           )}
@@ -167,6 +179,7 @@ function BirthdayDraftFields({
 }
 
 export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
+  const { t } = useI18n();
   const value = settings ?? DEFAULT_GREETING_SETTINGS;
   const [customResetVersion, setCustomResetVersion] = useState(0);
   const enabledId = useId();
@@ -182,13 +195,13 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
   };
 
   return (
-    <section className="space-y-6" aria-label="欢迎语">
+    <section className="space-y-6" aria-label={t('greeting.picker.section')}>
       <div className="settings-group">
         <div className="settings-group-row flex items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <Label htmlFor={enabledId}>显示欢迎语</Label>
+            <Label htmlFor={enabledId}>{t('greeting.picker.show')}</Label>
             <p className="type-meta text-muted-foreground">
-              关闭后仅隐藏文字，搜索框位置不变。
+              {t('greeting.picker.showDescription')}
             </p>
           </div>
           <Switch
@@ -205,7 +218,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
         >
           <div className="settings-group-row space-y-3">
             <p id={modeLabelId} className="type-label">
-              模式
+              {t('greeting.picker.mode')}
             </p>
             <ToggleGroup
               type="single"
@@ -218,8 +231,12 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                   update({ mode: next });
               }}
             >
-              <ToggleGroupItem value="daily">每日文案</ToggleGroupItem>
-              <ToggleGroupItem value="custom">固定自定义</ToggleGroupItem>
+              <ToggleGroupItem value="daily">
+                {t('greeting.picker.daily')}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="custom">
+                {t('greeting.picker.custom')}
+              </ToggleGroupItem>
             </ToggleGroup>
           </div>
 
@@ -232,16 +249,21 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                 : 'hidden'
             }
           >
-            <p className="type-meta text-muted-foreground">当前每日文案库</p>
+            <p className="type-meta text-muted-foreground">
+              {t('greeting.picker.currentDaily')}
+            </p>
             <ul className="flex flex-wrap gap-1.5">
-              {DAILY_GREETINGS.map((text) => (
-                <li
-                  key={text}
-                  className="rounded-md border border-border/80 bg-background/60 px-2.5 py-1 type-meta text-muted-foreground"
-                >
-                  {text}
-                </li>
-              ))}
+              {DAILY_GREETINGS.map((_, index) => {
+                const text = t(`greeting.daily.${index}` as MessageKey);
+                return (
+                  <li
+                    key={text}
+                    className="rounded-md border border-border/80 bg-background/60 px-2.5 py-1 type-meta text-muted-foreground"
+                  >
+                    {text}
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
@@ -256,11 +278,22 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
           >
             <DraftField
               id={customId}
-              label="自定义文案"
+              label={t('greeting.picker.customLabel')}
               value={value.customText}
               resetVersion={customResetVersion}
               onCommit={(customText) => update({ customText })}
-              validate={validateCustomText}
+              validate={(text) => {
+                const result = validateCustomText(text);
+                if (result.valid) return result;
+                return {
+                  valid: false,
+                  error: text.trim()
+                    ? t('greeting.picker.customMax', {
+                        count: MAX_CUSTOM_LENGTH,
+                      })
+                    : t('greeting.picker.customEmpty'),
+                };
+              }}
               rightElement={
                 <Button
                   type="button"
@@ -273,7 +306,7 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
                     });
                   }}
                 >
-                  恢复文案
+                  {t('greeting.picker.restore')}
                 </Button>
               }
             />
@@ -289,28 +322,42 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
         }
       >
         <div className="settings-section-head">
-          <h2 className="type-section-title">个性化点缀</h2>
+          <h2 className="type-section-title">
+            {t('greeting.picker.accentTitle')}
+          </h2>
           <p className="type-body text-muted-foreground">
-            昵称、时段与节日问候会在日常文案中克制点缀。
+            {t('greeting.picker.accentDescription')}
           </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row">
             <DraftField
               id={nicknameId}
-              label="昵称（可选）"
-              placeholder="例如：小鱼"
+              label={t('greeting.picker.nickname')}
+              placeholder={t('greeting.picker.nicknamePlaceholder')}
               value={value.nickname}
               onCommit={(nickname) => update({ nickname })}
-              validate={validateNickname}
+              validate={(text) => {
+                const result = validateNickname(text);
+                return result.valid
+                  ? result
+                  : {
+                      valid: false,
+                      error: t('greeting.picker.nicknameMax', {
+                        count: MAX_NICKNAME_LENGTH,
+                      }),
+                    };
+              }}
             />
           </div>
 
           <div className="settings-group-row flex items-center justify-between gap-4">
             <div className="space-y-0.5">
-              <Label htmlFor={timeOfDayId}>时段问候</Label>
+              <Label htmlFor={timeOfDayId}>
+                {t('greeting.picker.timeOfDay')}
+              </Label>
               <p className="type-meta text-muted-foreground">
-                按当前时间显示早上好、下午好等问候。
+                {t('greeting.picker.timeOfDayDescription')}
               </p>
             </div>
             <Switch
@@ -324,7 +371,9 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
 
           <div className="settings-group-row space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Label htmlFor={birthdayMonthId}>生日</Label>
+              <Label htmlFor={birthdayMonthId}>
+                {t('greeting.picker.birthday')}
+              </Label>
               <BirthdayDraftFields
                 active={value.enabled && value.mode === 'daily'}
                 birthday={value.birthday}
@@ -340,16 +389,16 @@ export function GreetingPicker({ settings, onChange }: GreetingPickerProps) {
             </div>
             {value.birthday?.month === 2 && value.birthday?.day === 29 && (
               <p className="type-meta text-muted-foreground">
-                非闰年将按 2 月 28 日问候。
+                {t('greeting.picker.leapDay')}
               </p>
             )}
           </div>
 
           <div className="settings-group-row flex items-center justify-between gap-4">
             <div className="space-y-0.5">
-              <Label htmlFor={newYearId}>节日问候</Label>
+              <Label htmlFor={newYearId}>{t('greeting.picker.holiday')}</Label>
               <p className="type-meta text-muted-foreground">
-                在元旦、春节、中秋等主要节日显示节日问候。
+                {t('greeting.picker.holidayDescription')}
               </p>
             </div>
             <Switch

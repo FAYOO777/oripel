@@ -32,6 +32,8 @@ import {
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
 import { useBookmarks } from '../lib/bookmark-context';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
 import {
   useBookmarkFolderIds,
   updatePreferences as update,
@@ -82,6 +84,7 @@ export function BookmarkManagement({
   location: string;
   onLocation: (id: string) => void;
 }) {
+  const { t, language } = useI18n();
   const openFolders = useBookmarkFolderIds(displayed);
   const bookmarks = useBookmarks();
 
@@ -126,7 +129,7 @@ export function BookmarkManagement({
     const row = heading.current
       ?.closest('.bookmark-management')
       ?.querySelector<HTMLElement>(
-        `[aria-label="书签管理树"] [data-bookmark-id="${CSS.escape(id)}"], [aria-label="书签管理树"] [data-folder="${CSS.escape(id)}"]`,
+        `[aria-label={t('bookmarks.manage.tree')}] [data-bookmark-id="${CSS.escape(id)}"], [aria-label={t('bookmarks.manage.tree')}] [data-folder="${CSS.escape(id)}"]`,
       );
     if (!row) return;
     if (
@@ -201,18 +204,18 @@ export function BookmarkManagement({
       setEditor(null);
       setNotice(
         command.type === 'reorder'
-          ? '已按浏览器确认的顺序调整。'
+          ? t('bookmarks.manage.reordered')
           : command.type === 'move'
             ? command.placement
-              ? '已按浏览器确认的位置移动。'
-              : '已移动到目标文件夹末尾。'
+              ? t('bookmarks.manage.movedPlaced')
+              : t('bookmarks.manage.movedEnd')
             : command.type === 'delete'
-              ? '已从浏览器书签中删除。'
-              : '已保存到浏览器书签。',
+              ? t('bookmarks.manage.deleted')
+              : t('bookmarks.manage.saved'),
       );
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : '浏览器书签保存失败，请重试。',
+        localizedError(error, language, t('bookmarks.manage.saveFailed')),
       );
     } finally {
       pending.current = false;
@@ -222,8 +225,10 @@ export function BookmarkManagement({
   const roots = bookmarkRoots(bookmarks.nodes);
   const linkCount = bookmarkLinks(bookmarks.nodes).length;
   const hasBookmarkTree = bookmarks.status === 'ready' && roots.length > 0;
-  const statusSummary = `${bookmarks.mock ? 'Mock 测试书签 · ' : ''}${
-    linkCount ? `共 ${linkCount} 条书签` : '还没有书签'
+  const statusSummary = `${bookmarks.mock ? t('bookmarks.manage.summary.mock') : ''}${
+    linkCount
+      ? t('bookmarks.manage.summary.count', { count: linkCount })
+      : t('bookmarks.manage.summary.empty')
   }`;
   return (
     <div className="website-management bookmark-management">
@@ -236,10 +241,10 @@ export function BookmarkManagement({
                 tabIndex={-1}
                 className="type-section-title outline-none"
               >
-                浏览器书签
+                {t('bookmarks.manage.title')}
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                直接管理当前浏览器书签，外部修改会自动同步。
+                {t('bookmarks.manage.description')}
               </p>
             </div>
             {writable && (
@@ -253,7 +258,7 @@ export function BookmarkManagement({
                   }
                 >
                   <FolderPlus />
-                  新增文件夹
+                  {t('bookmarks.manage.addFolder')}
                 </Button>
                 <Button
                   size="sm"
@@ -266,7 +271,7 @@ export function BookmarkManagement({
                   }
                 >
                   <Plus />
-                  新增书签
+                  {t('bookmarks.manage.addBookmark')}
                 </Button>
               </div>
             )}
@@ -274,13 +279,15 @@ export function BookmarkManagement({
           {writable ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="type-label shrink-0">当前添加位置</span>
+                <span className="type-label shrink-0">
+                  {t('bookmarks.manage.currentLocation')}
+                </span>
                 <FolderSelect
                   value={parent}
                   disabled={saving}
                   folders={folders}
                   onChange={setLocation}
-                  label="当前添加位置"
+                  label={t('bookmarks.manage.currentLocation')}
                   className="w-56 max-w-xs"
                 />
               </div>
@@ -298,7 +305,10 @@ export function BookmarkManagement({
         </div>
         <ScrollArea
           className="settings-controls-scroll"
-          viewportProps={{ role: 'region', 'aria-label': '书签管理内容' }}
+          viewportProps={{
+            role: 'region',
+            'aria-label': t('bookmarks.manage.content'),
+          }}
         >
           <div className="management-controls management-controls-list">
             {hasBookmarkTree ? (
@@ -316,7 +326,7 @@ export function BookmarkManagement({
                 >
                   {({ renderRow, dragging }) => (
                     <SidebarMenu
-                      aria-label="书签管理树"
+                      aria-label={t('bookmarks.manage.tree')}
                       data-bookmark-dragging={dragging}
                     >
                       <BookmarkTreeItems
@@ -338,11 +348,11 @@ export function BookmarkManagement({
                             return (
                               <span
                                 className="shrink-0 px-2 text-muted-foreground"
-                                title="浏览器系统文件夹或受保护节点"
+                                title={t('bookmarks.manage.protectedTitle')}
                               >
                                 <LockKeyhole
                                   className="size-3.5"
-                                  aria-label="受保护"
+                                  aria-label={t('bookmarks.manage.protected')}
                                 />
                               </span>
                             );
@@ -400,25 +410,28 @@ export function BookmarkManagement({
                 />
                 <p className="text-sm font-medium text-foreground/85">
                   {bookmarks.status === 'permission'
-                    ? '尚未授权读取书签'
+                    ? t('bookmarks.manage.unauthorized')
                     : bookmarks.status === 'error'
-                      ? '无法读取浏览器书签'
+                      ? t('bookmarks.manage.readError')
                       : bookmarks.status === 'loading'
-                        ? '正在读取浏览器书签'
+                        ? t('bookmarks.manage.loading')
                         : bookmarks.status === 'unavailable'
-                          ? '当前环境无法读取书签'
-                          : '还没有书签'}
+                          ? t('bookmarks.manage.unavailable')
+                          : t('bookmarks.manage.empty')}
                 </p>
                 <p className="max-w-sm text-xs text-muted-foreground">
                   {bookmarks.status === 'permission'
-                    ? '授权后可直接查看、整理和同步当前浏览器的书签。'
+                    ? t('bookmarks.manage.permissionDescription')
                     : bookmarks.status === 'error'
-                      ? bookmarks.error || '读取浏览器书签失败，请重试。'
+                      ? language === 'en'
+                        ? t('bookmarks.manage.errorDescription')
+                        : bookmarks.error ||
+                          t('bookmarks.manage.errorDescription')
                       : bookmarks.status === 'loading'
-                        ? '请稍候…'
+                        ? t('bookmarks.manage.loadingDescription')
                         : bookmarks.status === 'unavailable'
-                          ? '浏览器书签仅在扩展中可用，Web 版无法读取。'
-                          : '当前浏览器中没有可显示的书签。'}
+                          ? t('bookmarks.manage.unavailableDescription')
+                          : t('bookmarks.manage.emptyDescription')}
                 </p>
                 {bookmarks.status === 'permission' && (
                   <Button
@@ -427,7 +440,7 @@ export function BookmarkManagement({
                     className="mt-2"
                     onClick={bookmarks.requestPermission}
                   >
-                    授权读取书签
+                    {t('bookmarks.authorize')}
                   </Button>
                 )}
                 {bookmarks.status === 'error' && (
@@ -439,7 +452,7 @@ export function BookmarkManagement({
                       void bookmarks.refresh();
                     }}
                   >
-                    重试读取
+                    {t('bookmarks.retry')}
                   </Button>
                 )}
               </div>
@@ -546,6 +559,7 @@ function BookmarkActions({
   onReorder: (direction: -1 | 1) => void;
   onOpen: (type: Editor['type'], element: HTMLElement) => void;
 }) {
+  const { t } = useI18n();
   const trigger = useRef<HTMLButtonElement>(null);
   const opening = useRef(false);
   const openEditor = (type: Editor['type']) => {
@@ -578,8 +592,8 @@ function BookmarkActions({
             size="icon-sm"
             data-reorder="-1"
             disabled={busy || !canUp}
-            aria-label={`上移 ${item.name}`}
-            title="上移；聚焦排序按钮后可按 ↑ ↓"
+            aria-label={t('bookmarks.manage.up', { name: item.name })}
+            title={t('bookmarks.manage.upTitle')}
             onClick={() => onReorder(-1)}
           >
             <ArrowUp className="size-4" />
@@ -589,8 +603,8 @@ function BookmarkActions({
             size="icon-sm"
             data-reorder="1"
             disabled={busy || !canDown}
-            aria-label={`下移 ${item.name}`}
-            title="下移；聚焦排序按钮后可按 ↑ ↓"
+            aria-label={t('bookmarks.manage.down', { name: item.name })}
+            title={t('bookmarks.manage.downTitle')}
             onClick={() => onReorder(1)}
           >
             <ArrowDown className="size-4" />
@@ -605,7 +619,7 @@ function BookmarkActions({
             variant="ghost"
             size="icon-sm"
             disabled={busy}
-            aria-label={`更多操作 ${item.name}`}
+            aria-label={t('bookmarks.manage.more', { name: item.name })}
           >
             <MoreHorizontal className="size-4" />
           </Button>
@@ -622,7 +636,7 @@ function BookmarkActions({
           {canMove && (
             <DropdownMenuItem onSelect={() => openEditor('move')}>
               <FolderInput />
-              移动到
+              {t('bookmarks.manage.moveTo')}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
@@ -631,14 +645,14 @@ function BookmarkActions({
             }
           >
             <Pencil />
-            编辑
+            {t('bookmarks.manage.edit')}
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
             onSelect={() => openEditor('delete')}
           >
             <Trash2 />
-            删除
+            {t('bookmarks.manage.delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -661,6 +675,7 @@ function BookmarkMove({
   onCancel: () => void;
   onSave: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const [target, setTarget] = useState('');
   return (
     <form
@@ -676,27 +691,31 @@ function BookmarkMove({
       }}
     >
       <DialogHeader>
-        <DialogTitle>移动到其他文件夹</DialogTitle>
+        <DialogTitle>{t('bookmarks.manage.moveTitle')}</DialogTitle>
         <DialogDescription>
           {node
-            ? `将「${node.name}」移动到目标文件夹末尾。${node.kind === 'folder' ? '子文件夹和书签将一并移动。' : ''}`
-            : '该项目已被其他页面删除。'}
+            ? node.kind === 'folder'
+              ? t('bookmarks.manage.moveFolderDescription', {
+                  name: node.name,
+                })
+              : t('bookmarks.manage.moveDescription', { name: node.name })
+            : t('bookmarks.manage.itemDeleted')}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
-        <p className="type-label">目标文件夹</p>
+        <p className="type-label">{t('bookmarks.manage.targetFolder')}</p>
         <fieldset disabled={saving}>
           <FolderSelect
             value={target}
             folders={folders}
-            label="目标文件夹"
+            label={t('bookmarks.manage.targetFolder')}
             onChange={setTarget}
           />
         </fieldset>
       </div>
       {!folders.length && (
         <p className="text-sm text-muted-foreground">
-          没有可移动到的其他文件夹。
+          {t('bookmarks.manage.noOtherFolder')}
         </p>
       )}
       {error && (
@@ -711,7 +730,7 @@ function BookmarkMove({
           disabled={saving}
           onClick={onCancel}
         >
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           type="submit"
@@ -721,7 +740,9 @@ function BookmarkMove({
             !folders.some((folder) => folder.node.id === target)
           }
         >
-          {saving ? '正在移动…' : '确认移动'}
+          {saving
+            ? t('bookmarks.manage.moving')
+            : t('bookmarks.manage.confirmMove')}
         </Button>
       </DialogFooter>
     </form>
@@ -744,6 +765,7 @@ function FolderSelect({
   disabled?: boolean;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
     <Select
       value={value}
@@ -752,7 +774,11 @@ function FolderSelect({
     >
       <SelectTrigger aria-label={label} className={className}>
         <SelectValue
-          placeholder={folders.length ? '请选择文件夹' : '没有可写文件夹'}
+          placeholder={
+            folders.length
+              ? t('bookmarks.manage.folderPlaceholder')
+              : t('bookmarks.manage.noWritableFolder')
+          }
         />
       </SelectTrigger>
       <SelectContent>
@@ -783,6 +809,7 @@ function BookmarkForm({
   onCancel: () => void;
   onSave: (command: BookmarkMutation) => void;
 }) {
+  const { t } = useI18n();
   const id = useId();
   const [name, setName] = useState(node?.name ?? '');
   const [url, setUrl] = useState(node?.kind === 'bookmark' ? node.url : '');
@@ -804,19 +831,24 @@ function BookmarkForm({
     <form onSubmit={submit} className="space-y-5">
       <DialogHeader>
         <DialogTitle>
-          {editor.id ? '编辑' : '新增'}
-          {bookmark ? '书签' : '文件夹'}
+          {editor.id
+            ? bookmark
+              ? t('bookmarks.manage.editBookmarkTitle')
+              : t('bookmarks.manage.editFolderTitle')
+            : bookmark
+              ? t('bookmarks.manage.addBookmarkTitle')
+              : t('bookmarks.manage.addFolderTitle')}
         </DialogTitle>
         <DialogDescription>
           {editor.id
-            ? '修改会直接同步到浏览器书签。'
-            : '选择所属文件夹，保存到浏览器原生书签。'}
+            ? t('bookmarks.manage.editSyncDescription')
+            : t('bookmarks.manage.addDescription')}
         </DialogDescription>
       </DialogHeader>
       <fieldset disabled={saving || missing} className="min-w-0 space-y-5">
         <div className="space-y-2">
           <label htmlFor={`${id}-name`} className="type-label">
-            名称
+            {t('bookmarks.manage.name')}
           </label>
           <Input
             id={`${id}-name`}
@@ -828,7 +860,7 @@ function BookmarkForm({
         {bookmark && (
           <div className="space-y-2">
             <label htmlFor={`${id}-url`} className="type-label">
-              网址
+              {t('bookmarks.manage.url')}
             </label>
             <Input
               id={`${id}-url`}
@@ -844,26 +876,34 @@ function BookmarkForm({
             />
             {special && (
               <p className="text-xs font-normal text-muted-foreground">
-                特殊协议网址仅保留原样，可修改名称；不会访问或执行该网址。
+                {t('bookmarks.manage.specialUrl')}
               </p>
             )}
           </div>
         )}
         {!editor.id && (
           <div className="space-y-2">
-            <p className="type-label">{bookmark ? '所属文件夹' : '父文件夹'}</p>
+            <p className="type-label">
+              {bookmark
+                ? t('bookmarks.manage.targetFolder')
+                : t('bookmarks.manage.parentFolder')}
+            </p>
             <FolderSelect
               value={parent}
               onChange={setParent}
               folders={folders}
-              label={bookmark ? '所属文件夹' : '父文件夹'}
+              label={
+                bookmark
+                  ? t('bookmarks.manage.targetFolder')
+                  : t('bookmarks.manage.parentFolder')
+              }
             />
           </div>
         )}
       </fieldset>
       {(error || missing) && (
         <p role="alert" className="type-body text-destructive">
-          {error || '该项目已被其他页面删除。'}
+          {error || t('bookmarks.manage.itemDeleted')}
         </p>
       )}
       <DialogFooter>
@@ -873,13 +913,13 @@ function BookmarkForm({
           disabled={saving}
           onClick={onCancel}
         >
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           type="submit"
           disabled={saving || missing || (!editor.id && !parent)}
         >
-          {saving ? '正在保存…' : '保存'}
+          {saving ? t('common.saving') : t('common.save')}
         </Button>
       </DialogFooter>
     </form>
@@ -899,6 +939,7 @@ function BookmarkDelete({
   onCancel: () => void;
   onConfirm: (ids: string[]) => void;
 }) {
+  const { t } = useI18n();
   const [confirmed, setConfirmed] = useState<string[] | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -911,15 +952,20 @@ function BookmarkDelete({
       <DialogHeader>
         <DialogTitle>
           {confirmed
-            ? '删除文件夹及全部内容'
-            : `删除${node?.kind === 'folder' ? '文件夹' : '书签'}`}
+            ? t('bookmarks.manage.deleteFolderContents')
+            : node?.kind === 'folder'
+              ? t('bookmarks.manage.deleteFolder')
+              : t('bookmarks.manage.deleteBookmark')}
         </DialogTitle>
         <DialogDescription>
           {!node
-            ? '该项目已被其他页面删除。'
+            ? t('bookmarks.manage.itemDeleted')
             : recursive
-              ? `「${node.name}」里还有 ${descendants.length} 项内容，删除后会一并清空且无法恢复。`
-              : `确定删除「${node.name}」吗？此操作无法撤销。`}
+              ? t('bookmarks.manage.deleteFolderDescription', {
+                  name: node.name,
+                  count: descendants.length,
+                })
+              : t('bookmarks.manage.deleteConfirm', { name: node.name })}
         </DialogDescription>
       </DialogHeader>
       {error && (
@@ -935,7 +981,7 @@ function BookmarkDelete({
           disabled={saving}
           onClick={onCancel}
         >
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           variant="destructive"
@@ -946,12 +992,12 @@ function BookmarkDelete({
           }}
         >
           {saving
-            ? '正在删除…'
+            ? t('common.deleting')
             : recursive && confirmed === null
-              ? '继续删除'
+              ? t('bookmarks.manage.continueDelete')
               : confirmed
-                ? '确认全部删除'
-                : '确认删除'}
+                ? t('bookmarks.manage.confirmDeleteAll')
+                : t('sites.confirmDelete')}
         </Button>
       </DialogFooter>
     </>

@@ -6,6 +6,7 @@ import { CategoryTab } from './navigation-presentation';
 import { useSlidingIndicator } from '../hooks/use-sliding-indicator';
 import { revealHorizontalItem } from '../lib/reveal-horizontal-item';
 import { useI18n } from '../lib/use-i18n';
+import { categoryDisplayName } from '../lib/category-display';
 
 interface Drag {
   id: string;
@@ -43,7 +44,7 @@ export function CategoryTabs({
   onSelect: (id: string) => void;
   onReorder?: ((ids: string[]) => void) | undefined;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const ref = useScrollEdges<HTMLDivElement>('x');
   const drag = useRef<Drag | null>(null);
   const frame = useRef(0);
@@ -331,7 +332,7 @@ export function CategoryTabs({
               }}
             >
               <span className="inline-block truncate" data-nav-title={id}>
-                {category.name}
+                {categoryDisplayName(category, language)}
               </span>
             </CategoryTab>
           );

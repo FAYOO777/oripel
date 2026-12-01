@@ -8,31 +8,33 @@ import {
   type LayoutPreferences,
   type WidthPreset,
 } from '@oripel/core/preferences';
+import type { MessageKey } from '@oripel/core/i18n';
+import { useI18n } from '../lib/use-i18n';
 import { Button } from './button';
 import { Slider } from './slider';
 import { Switch } from './switch';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
-const PRESETS: { id: WidthPreset; label: string }[] = [
-  { id: 'compact', label: '紧凑' },
-  { id: 'standard', label: '标准' },
-  { id: 'spacious', label: '宽敞' },
+const PRESETS: { id: WidthPreset; labelKey: MessageKey }[] = [
+  { id: 'compact', labelKey: 'layout.compact' },
+  { id: 'standard', labelKey: 'layout.standard' },
+  { id: 'spacious', labelKey: 'layout.spacious' },
 ];
-const AI_SIZE_PRESETS: { id: AiIslandSize; label: string }[] = [
-  { id: 'medium', label: '中' },
-  { id: 'large', label: '大' },
-  { id: 'max', label: '最大' },
+const AI_SIZE_PRESETS: { id: AiIslandSize; labelKey: MessageKey }[] = [
+  { id: 'medium', labelKey: 'layout.aiMedium' },
+  { id: 'large', labelKey: 'layout.aiLarge' },
+  { id: 'max', labelKey: 'layout.aiMax' },
 ];
 const GROUPS = [
   {
     key: 'navigationWidth',
-    title: '导航岛宽度',
-    description: '调整首页导航区域的宽度。',
+    titleKey: 'layout.navigationTitle',
+    descriptionKey: 'layout.navigationDescription',
   },
   {
     key: 'searchWidth',
-    title: '搜索岛宽度',
-    description: '调整首页搜索区域的宽度。',
+    titleKey: 'layout.searchTitle',
+    descriptionKey: 'layout.searchDescription',
   },
 ] as const;
 
@@ -43,24 +45,27 @@ export function LayoutPicker({
   layout: LayoutPreferences | undefined;
   onChange: (patch: Partial<LayoutPreferences>) => void;
 }) {
+  const { t } = useI18n();
   const value = parseLayoutPreferences(layout);
   const mirrorId = useId();
   const mirrorDescriptionId = `${mirrorId}-description`;
   return (
-    <section aria-label="布局">
+    <section aria-label={t('layout.section.aria')}>
       <div className="settings-section-head">
-        <h2 className="type-section-title">布局</h2>
+        <h2 className="type-section-title">{t('layout.section.title')}</h2>
       </div>
       <div className="settings-group">
-        {GROUPS.map(({ key, title, description }) => (
+        {GROUPS.map(({ key, titleKey, descriptionKey }) => (
           <section
             key={key}
-            aria-label={title}
+            aria-label={t(titleKey)}
             className="settings-group-row space-y-3"
           >
             <div className="space-y-0.5">
-              <h3 className="type-label">{title}</h3>
-              <p className="type-meta text-muted-foreground">{description}</p>
+              <h3 className="type-label">{t(titleKey)}</h3>
+              <p className="type-meta text-muted-foreground">
+                {t(descriptionKey)}
+              </p>
             </div>
             <ToggleGroup
               type="single"
@@ -70,25 +75,25 @@ export function LayoutPicker({
                 const preset = PRESETS.find(({ id }) => id === next);
                 if (preset) onChange({ [key]: preset.id });
               }}
-              aria-label={title}
+              aria-label={t(titleKey)}
               className="appearance-segments"
             >
-              {PRESETS.map(({ id, label }) => (
-                <ToggleGroupItem key={id} value={id} aria-label={label}>
-                  <span>{label}</span>
+              {PRESETS.map(({ id, labelKey }) => (
+                <ToggleGroupItem key={id} value={id} aria-label={t(labelKey)}>
+                  <span>{t(labelKey)}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           </section>
         ))}
         <section
-          aria-label="Pel 岛大小"
+          aria-label={t('layout.aiAria')}
           className="settings-group-row space-y-3"
         >
           <div className="space-y-0.5">
-            <h3 className="type-label">Pel 岛大小</h3>
+            <h3 className="type-label">{t('layout.aiTitle')}</h3>
             <p className="type-meta text-muted-foreground">
-              调整 Pel 对话窗口的显示尺寸。
+              {t('layout.aiDescription')}
             </p>
           </div>
           <ToggleGroup
@@ -99,19 +104,22 @@ export function LayoutPicker({
               const preset = AI_SIZE_PRESETS.find(({ id }) => id === next);
               if (preset) onChange({ aiSize: preset.id });
             }}
-            aria-label="Pel 岛大小"
+            aria-label={t('layout.aiAria')}
             className="appearance-segments"
           >
-            {AI_SIZE_PRESETS.map(({ id, label }) => (
-              <ToggleGroupItem key={id} value={id} aria-label={label}>
-                <span>{label}</span>
+            {AI_SIZE_PRESETS.map(({ id, labelKey }) => (
+              <ToggleGroupItem key={id} value={id} aria-label={t(labelKey)}>
+                <span>{t(labelKey)}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         </section>
-        <section aria-label="卡片圆角" className="settings-group-row space-y-2">
+        <section
+          aria-label={t('layout.radiusAria')}
+          className="settings-group-row space-y-2"
+        >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 className="type-label">卡片圆角</h3>
+            <h3 className="type-label">{t('layout.radiusTitle')}</h3>
             <span className="ml-auto text-sm text-muted-foreground tabular-nums">
               {value.cardRadius}px
             </span>
@@ -123,12 +131,12 @@ export function LayoutPicker({
                 className="h-7 px-2"
                 onClick={() => onChange({ cardRadius: DEFAULT_CARD_RADIUS })}
               >
-                恢复默认
+                {t('layout.restoreDefault')}
               </Button>
             )}
           </div>
           <Slider
-            thumbLabel="卡片圆角"
+            thumbLabel={t('layout.radiusAria')}
             min={CARD_RADIUS_MIN}
             max={CARD_RADIUS_MAX}
             step={1}
@@ -139,8 +147,11 @@ export function LayoutPicker({
             }}
           />
         </section>
-        <section aria-label="导航岛位置" className="settings-group-row">
-          <h3 className="type-label">导航岛位置</h3>
+        <section
+          aria-label={t('layout.navigationSide')}
+          className="settings-group-row"
+        >
+          <h3 className="type-label">{t('layout.navigationSide')}</h3>
           <ToggleGroup
             type="single"
             spacing={0}
@@ -149,11 +160,11 @@ export function LayoutPicker({
               if (navigationSide === 'left' || navigationSide === 'right')
                 onChange({ navigationSide });
             }}
-            aria-label="导航岛位置"
+            aria-label={t('layout.navigationSide')}
             className="appearance-segments mt-3"
           >
-            <ToggleGroupItem value="left">左侧</ToggleGroupItem>
-            <ToggleGroupItem value="right">右侧</ToggleGroupItem>
+            <ToggleGroupItem value="left">{t('layout.left')}</ToggleGroupItem>
+            <ToggleGroupItem value="right">{t('layout.right')}</ToggleGroupItem>
           </ToggleGroup>
           <div
             className="layout-mirror-reveal"
@@ -165,13 +176,13 @@ export function LayoutPicker({
               <div className="flex items-start justify-between gap-3 pt-3">
                 <div className="min-w-0 space-y-0.5">
                   <label htmlFor={mirrorId} className="type-label">
-                    同步镜像底部按钮与设置预览
+                    {t('layout.mirror')}
                   </label>
                   <p
                     id={mirrorDescriptionId}
                     className="type-meta text-muted-foreground"
                   >
-                    开启后，宽屏设置页改为左预览、右编辑，底部模式按钮顺序同步镜像。
+                    {t('layout.mirrorDescription')}
                   </p>
                 </div>
                 <Switch

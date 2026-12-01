@@ -7,7 +7,19 @@ export const WALLPAPER_LIMITS = {
   totalBytes: 100 * 1024 * 1024,
 };
 
-export function wallpaperError(error: unknown) {
+export function wallpaperError(
+  error: unknown,
+  language: 'zh-CN' | 'en' = 'zh-CN',
+) {
+  if (language === 'en') {
+    const name =
+      error && typeof error === 'object' && 'name' in error ? error.name : '';
+    if (name === 'QuotaExceededError')
+      return 'Browser storage is full; the image was not saved.';
+    if (name === 'SecurityError')
+      return 'The browser blocked image storage. Check site permissions.';
+    return 'The image could not be processed or image storage is unavailable. Try again.';
+  }
   const name =
     error && typeof error === 'object' && 'name' in error ? error.name : '';
   if (name === 'QuotaExceededError') return '浏览器存储空间不足，图片未保存。';

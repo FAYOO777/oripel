@@ -169,7 +169,7 @@ test('settings contents exit before entry, settle on the latest target and retai
     panels: '.settings-page',
     trigger: page.getByRole('button', { name: '数据与备份', exact: true }),
     from: 'appearance',
-    to: 'general',
+    to: 'data',
   });
   await page.getByRole('button', { name: '书签', exact: true }).click();
   await page.getByRole('button', { name: '主题与布局', exact: true }).click();

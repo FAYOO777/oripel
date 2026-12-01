@@ -36,7 +36,6 @@ import {
   saveWebsiteIcon,
   discardWebsiteIcon,
 } from '@oripel/core/website-icons';
-import { wallpaperError } from '@oripel/core/wallpapers';
 import {
   addCategory,
   renameCategory,
@@ -56,6 +55,7 @@ import {
   type WebsiteIconMatchPlan,
 } from '@oripel/core/brand-match';
 import { formatResultUrl } from '@oripel/core/search';
+import { wallpaperError } from '@oripel/core/wallpapers';
 import {
   usePreferencesSelector,
   equalPreferenceValues,
@@ -88,6 +88,9 @@ import { ScrollArea } from './scroll-area';
 import { WebsiteLogoPicker, type LogoDraft } from './website-logo-picker';
 import { loadBrandIndex } from '../lib/website-logos';
 import { AiIconMatchPreviewCard } from './ai-preview-cards';
+import { useI18n } from '../lib/use-i18n';
+import { localizedError } from '../lib/localized-error';
+import { categoryDisplayName } from '../lib/category-display';
 
 type Editor = {
   type: 'category' | 'site' | 'delete-category' | 'delete-site';
@@ -115,6 +118,7 @@ export function WebsiteManagement({
   tab: string;
   onTabChange: (tab: string) => void;
 }) {
+  const { t, language } = useI18n();
   const { catalog, categoryOrder, siteOrder } = usePreferencesSelector(
     ({ navigation }) => ({
       catalog: favoriteCatalog(navigation),
@@ -242,7 +246,7 @@ export function WebsiteManagement({
     setIconMatchNotice('');
     setEditor(next);
   }
-  function change(action: Change, message = '已保存。') {
+  function change(action: Change, message = t('sites.saved')) {
     try {
       const persisted = update((current) => ({
         navigation: action(current.navigation),
@@ -252,7 +256,7 @@ export function WebsiteManagement({
       setNotice(persisted ? message : '');
       return true;
     } catch (error) {
-      setError(error instanceof Error ? error.message : '保存失败，请重试。');
+      setError(localizedError(error, language, t('sites.saveFailed')));
       return false;
     }
   }
@@ -273,8 +277,8 @@ export function WebsiteManagement({
       if (!matchPlan.matches.length) {
         setIconMatchNotice(
           matchPlan.scannedUnsetCount === 0 && matchPlan.skippedCustomCount > 0
-            ? '当前分类下的网站均已设置图标，无需补配。'
-            : '当前分类未设图标的网站暂未在本地图标库中匹配到结果。',
+            ? t('sites.iconAllSet')
+            : t('sites.iconNoMatch'),
         );
         return;
       }
@@ -283,7 +287,7 @@ export function WebsiteManagement({
         selectedIds: new Set(matchPlan.matches.map((m) => m.siteId)),
       });
     } catch {
-      setError('加载本地品牌图标库失败，请重试。');
+      setError(t('sites.iconLoadFailed'));
     } finally {
       setMatchingIcons(false);
     }
@@ -321,17 +325,17 @@ export function WebsiteManagement({
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-2 text-sm">
         <ManagementCheckbox
-          label="全选当前列表"
+          label={t('sites.selectAll')}
           checked={selectAll || (ids.length > 0 ? 'indeterminate' : false)}
           disabled={!items.length}
           onToggle={() =>
             setSelection(selectAll ? [] : items.map((item) => item.id))
           }
         />
-        全选
+        {t('sites.selectAllShort')}
       </label>
       <span role="status" className="text-sm text-muted-foreground">
-        已选 {ids.length} 项
+        {t('sites.selected', { count: ids.length })}
       </span>
       <Button
         size="sm"
@@ -341,7 +345,7 @@ export function WebsiteManagement({
           openBatch(categoryPage ? 'merge' : 'move-sites', e.currentTarget)
         }
       >
-        {categoryPage ? '合并分类' : '移动到分类'}
+        {categoryPage ? t('sites.mergeCategories') : t('sites.moveToCategory')}
       </Button>
       <Button
         size="sm"
@@ -354,11 +358,11 @@ export function WebsiteManagement({
           )
         }
       >
-        批量删除
+        {t('sites.batchDelete')}
       </Button>
       {categoryPage && siteCount > 0 && (
         <p className="basis-full text-sm text-muted-foreground">
-          批量删除仅适用于空分类。
+          {t('sites.batchDeleteEmptyOnly')}
         </p>
       )}
     </div>
@@ -374,7 +378,7 @@ export function WebsiteManagement({
           setSelection(current ? null : []);
         }}
       >
-        {current ? '退出多选' : '多选'}
+        {current ? t('sites.exitMulti') : t('sites.multi')}
       </Button>
     );
   };
@@ -386,13 +390,13 @@ export function WebsiteManagement({
   return (
     <div className="website-management">
       <SettingsTabs
-        label="网站与分类设置分类"
+        label={t('sites.tabs')}
         value={tab}
         onChange={setTab}
         tabs={[
           {
             id: 'categories',
-            label: '分类管理',
+            label: t('sites.tabCategories'),
             content: (
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="management-controls-header">
@@ -403,14 +407,14 @@ export function WebsiteManagement({
                         tabIndex={-1}
                         className="type-section-title outline-none"
                       >
-                        分类管理
+                        {t('sites.categoryTitle')}
                       </h2>
                       <p
                         hidden={categoryPage && multiselect}
                         id="category-order-help"
                         className="mt-2 text-sm text-muted-foreground"
                       >
-                        拖动左侧手柄可调整顺序。
+                        {t('sites.reorderHint')}
                       </p>
                     </div>
                     {toggleSelection(
@@ -428,7 +432,7 @@ export function WebsiteManagement({
                         }
                       >
                         <Plus />
-                        新增分类
+                        {t('sites.addCategory')}
                       </Button>
                     )}
                   </div>
@@ -439,7 +443,7 @@ export function WebsiteManagement({
                   viewportProps={{
                     asChild: true,
                     role: 'region',
-                    'aria-label': '分类管理内容',
+                    'aria-label': t('sites.categoryContent'),
                   }}
                 >
                   <motion.div
@@ -470,7 +474,7 @@ export function WebsiteManagement({
                                 latest,
                               ),
                             };
-                          }, '分类顺序已保存。');
+                          }, t('sites.categoryOrderSaved'));
                         }}
                         onEdit={(id, element) =>
                           open({ type: 'category', id, category: '' }, element)
@@ -486,8 +490,8 @@ export function WebsiteManagement({
                       <div className="w-full max-w-[50rem] overflow-hidden rounded-xl border border-dashed border-border/70">
                         <ManagementEmptyState
                           icon={FolderOpen}
-                          title="还没有分类"
-                          description="新增分类后即可添加网站。"
+                          title={t('sites.noCategories')}
+                          description={t('sites.noCategoriesDescription')}
                         />
                       </div>
                     )}
@@ -498,7 +502,7 @@ export function WebsiteManagement({
           },
           {
             id: 'websites',
-            label: '网站管理',
+            label: t('sites.tabWebsites'),
             content: (
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="management-controls-header">
@@ -508,14 +512,14 @@ export function WebsiteManagement({
                         tabIndex={-1}
                         className="type-section-title outline-none"
                       >
-                        网站管理
+                        {t('sites.websiteTitle')}
                       </h2>
                       <p
                         hidden={!categoryPage && multiselect}
                         className="mt-2 text-sm text-muted-foreground"
                         id="website-order-help"
                       >
-                        拖动左侧手柄可调整顺序。
+                        {t('sites.reorderHint')}
                       </p>
                     </div>
                     {!(!categoryPage && multiselect) && sites.length > 0 && (
@@ -526,7 +530,7 @@ export function WebsiteManagement({
                         onClick={(e) => void startIconMatch(e.currentTarget)}
                       >
                         <Sparkles />
-                        匹配图标
+                        {t('sites.matchIcons')}
                       </Button>
                     )}
                     {toggleSelection(
@@ -545,14 +549,14 @@ export function WebsiteManagement({
                         }
                       >
                         <Plus />
-                        新增网站
+                        {t('sites.addWebsite')}
                       </Button>
                     )}
                   </div>
                   {categories.length ? (
                     <>
                       <CategorySelect
-                        label="管理分类"
+                        label={t('sites.manageCategory')}
                         value={category}
                         categories={categories}
                         onChange={setViewing}
@@ -566,7 +570,7 @@ export function WebsiteManagement({
                   viewportProps={{
                     asChild: true,
                     role: 'region',
-                    'aria-label': '网站管理内容',
+                    'aria-label': t('sites.websiteContent'),
                   }}
                 >
                   <motion.div
@@ -595,7 +599,7 @@ export function WebsiteManagement({
                             change(
                               (nav) =>
                                 reorderWebsites(nav, displayedCategory, ids),
-                              '网站顺序已保存。',
+                              t('sites.websiteOrderSaved'),
                             )
                           }
                           onEdit={(site, element) =>
@@ -623,7 +627,7 @@ export function WebsiteManagement({
                     ) : (
                       <div className="py-8">
                         <p className="mb-4 text-sm text-muted-foreground">
-                          请先新增分类，再添加网站。
+                          {t('sites.addCategoryFirst')}
                         </p>
                         <Button
                           variant="outline"
@@ -636,7 +640,7 @@ export function WebsiteManagement({
                             );
                           }}
                         >
-                          新增分类
+                          {t('sites.addCategory')}
                         </Button>
                       </div>
                     )}
@@ -689,9 +693,9 @@ export function WebsiteManagement({
             {iconMatchDialog ? (
               <>
                 <DialogHeader>
-                  <DialogTitle>匹配品牌图标</DialogTitle>
+                  <DialogTitle>{t('sites.matchDialogTitle')}</DialogTitle>
                   <DialogDescription>
-                    为当前分类中未设图标的网站匹配本地品牌图标，已设图标的网站默认保留。
+                    {t('sites.matchDialogDescription')}
                   </DialogDescription>
                 </DialogHeader>
                 <AiIconMatchPreviewCard
@@ -719,7 +723,7 @@ export function WebsiteManagement({
                     variant="outline"
                     onClick={() => setIconMatchDialog(null)}
                   >
-                    取消
+                    {t('common.cancel')}
                   </Button>
                   <Button
                     type="button"
@@ -733,14 +737,14 @@ export function WebsiteManagement({
                       if (
                         change(
                           (latest) => applyWebsiteIconMatches(latest, updates),
-                          `已为 ${updates.length} 个网站应用品牌图标。`,
+                          t('sites.appliedIcons', { count: updates.length }),
                         )
                       ) {
                         setIconMatchDialog(null);
                       }
                     }}
                   >
-                    确认应用
+                    {t('sites.confirmApply')}
                   </Button>
                 </DialogFooter>
               </>
@@ -806,7 +810,7 @@ export function WebsiteManagement({
                         editor.type === 'delete-category'
                           ? deleteCategory(nav, editor.id!)
                           : deleteWebsite(nav, editor.id!),
-                      '已删除。',
+                      t('sites.deleted'),
                     )
                   )
                     setEditor(null);
@@ -871,6 +875,7 @@ function CategoryOrder({
   onEdit: (id: string, element: HTMLElement) => void;
   onDelete: (id: string, element: HTMLElement) => void;
 }) {
+  const { t } = useI18n();
   const list = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const pending = useRef<string[] | null>(null);
@@ -901,7 +906,7 @@ function CategoryOrder({
           pending.current = next;
           setDraft(next);
         }}
-        aria-label="分类列表"
+        aria-label={t('sites.categoryList')}
         className="management-list"
       >
         {ids.map((id, index) => {
@@ -959,6 +964,7 @@ function CategoryRow({
   onEdit: (id: string, element: HTMLElement) => void;
   onDelete: (id: string, element: HTMLElement) => void;
 }) {
+  const { t, language } = useI18n();
   const drag = useDragControls();
   const reduce = useReducedMotion();
   const dragging = useRef(false);
@@ -1014,7 +1020,7 @@ function CategoryRow({
       {selection ? (
         <div className="grid size-9 shrink-0 place-items-center">
           <ManagementCheckbox
-            label={`选择 ${item.name}`}
+            label={t('sites.selectItem', { name: item.name })}
             checked={selection.ids.has(item.id)}
             onToggle={() => selection.toggle(item.id)}
           />
@@ -1026,7 +1032,7 @@ function CategoryRow({
             variant="ghost"
             size="icon"
             className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-            aria-label={`调整分类 ${item.name} 顺序`}
+            aria-label={t('sites.reorderCategory', { name: item.name })}
             aria-describedby="category-order-help"
             onPointerDown={(event) => {
               if (
@@ -1056,7 +1062,7 @@ function CategoryRow({
           </Button>
           <span
             className="w-7 shrink-0 text-xs tabular-nums text-muted-foreground"
-            aria-label={`排序 ${index + 1}`}
+            aria-label={t('sites.sortIndex', { index: index + 1 })}
           >
             {String(index + 1).padStart(2, '0')}
           </span>
@@ -1064,10 +1070,11 @@ function CategoryRow({
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate type-label" title={item.name}>
-          {item.name}
+          {categoryDisplayName(item, language)}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {count} 个网站{count === 0 ? ' · 首页隐藏' : ''}
+          {t('sites.siteCount', { count })}
+          {count === 0 ? ` · ${t('sites.hiddenOnHome')}` : ''}
         </p>
       </div>
       {!selection && (
@@ -1075,8 +1082,8 @@ function CategoryRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`重命名分类 ${item.name}`}
-            title="重命名"
+            aria-label={t('sites.renameCategory', { name: item.name })}
+            title={t('sites.rename')}
             onClick={(event) => onEdit(item.id, event.currentTarget)}
           >
             <Pencil />
@@ -1084,8 +1091,8 @@ function CategoryRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`删除分类 ${item.name}`}
-            title="删除分类"
+            aria-label={t('sites.deleteCategory', { name: item.name })}
+            title={t('sites.deleteCategoryTitle')}
             onClick={(event) => onDelete(item.id, event.currentTarget)}
           >
             <Trash2 />
@@ -1107,15 +1114,16 @@ function CategorySelect({
   onChange: (id: string) => void;
   categories: FavoriteCategory[];
 }) {
+  const { t, language } = useI18n();
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className="w-full max-w-xs">
-        <SelectValue placeholder="选择分类" />
+        <SelectValue placeholder={t('sites.selectCategory')} />
       </SelectTrigger>
       <SelectContent>
         {categories.map((c) => (
           <SelectItem key={c.id} value={c.id}>
-            {c.name}
+            {categoryDisplayName(c, language)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -1143,6 +1151,7 @@ function EditorForm({
   }) => boolean;
   onCancel: () => void;
 }) {
+  const { t, language } = useI18n();
   const existing =
     editor.type === 'site'
       ? sites.find((s) => s.id === editor.id)
@@ -1189,7 +1198,15 @@ function EditorForm({
       });
     } catch (error) {
       if (mounted.current)
-        setImageError(wallpaperError(error).replaceAll('图片', '图标'));
+        setImageError(
+          language === 'en'
+            ? localizedError(
+                error,
+                language,
+                t('sites.iconUploadFailed', { error: t('sites.saveFailed') }),
+              )
+            : wallpaperError(error, language).replaceAll('图片', '图标'),
+        );
     } finally {
       if (staged && !committed)
         await discardWebsiteIcon(staged).catch(() => {});
@@ -1203,21 +1220,21 @@ function EditorForm({
         <DialogTitle>
           {editor.id
             ? isSite
-              ? '编辑网站'
-              : '重命名分类'
+              ? t('sites.editWebsite')
+              : t('sites.renameCategoryAction')
             : isSite
-              ? '新增网站'
-              : '新增分类'}
+              ? t('sites.newWebsite')
+              : t('sites.newCategory')}
         </DialogTitle>
         <DialogDescription>
           {isSite
-            ? '设置名称、网址及所属分类。'
-            : '空分类会保留在设置中心，添加网站后显示在首页。'}
+            ? t('sites.siteDialogDescription')
+            : t('sites.categoryDialogDescription')}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
         <label className="type-label" htmlFor={`${id}-name`}>
-          {isSite ? '网站名称' : '分类名称'}
+          {isSite ? t('sites.siteName') : t('sites.categoryName')}
         </label>
         <Input
           id={`${id}-name`}
@@ -1231,7 +1248,7 @@ function EditorForm({
         <>
           <div className="space-y-2">
             <label className="type-label" htmlFor={`${id}-url`}>
-              网站网址
+              {t('sites.siteUrl')}
             </label>
             <Input
               id={`${id}-url`}
@@ -1246,9 +1263,9 @@ function EditorForm({
             />
           </div>
           <div className="space-y-2">
-            <p className="type-label">所属分类</p>
+            <p className="type-label">{t('sites.categoryLabel')}</p>
             <CategorySelect
-              label="所属分类"
+              label={t('sites.categoryLabel')}
               value={category}
               onChange={setCategory}
               categories={categories}
@@ -1273,10 +1290,10 @@ function EditorForm({
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          取消
+          {t('common.cancel')}
         </Button>
         <Button type="submit" disabled={saving}>
-          {saving ? '正在保存…' : '保存'}
+          {saving ? t('common.saving') : t('common.save')}
         </Button>
       </DialogFooter>
     </form>
@@ -1300,6 +1317,7 @@ function DeleteConfirmation({
   onConfirm: () => void;
   onManage: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const cancel = useRef<HTMLButtonElement>(null);
   const category = editor.type === 'delete-category';
   const item = category
@@ -1311,13 +1329,20 @@ function DeleteConfirmation({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{category ? '删除分类' : '删除网站'}</DialogTitle>
+        <DialogTitle>
+          {category
+            ? t('sites.deleteCategoryTitle')
+            : t('sites.deleteWebsiteTitle')}
+        </DialogTitle>
         <DialogDescription>
           {!item
-            ? '该项目已被删除。'
+            ? t('sites.itemMissing')
             : count
-              ? `「${item.name}」包含 ${count} 个网站。请先在网站管理中将它们移动到其他分类，再删除此分类。`
-              : `确定删除「${item.name}」吗？此操作无法撤销。`}
+              ? t('sites.categoryDeleteWithSites', {
+                  name: item.name,
+                  count,
+                })
+              : t('sites.deleteConfirm', { name: item.name })}
         </DialogDescription>
       </DialogHeader>
       {error && (
@@ -1327,11 +1352,11 @@ function DeleteConfirmation({
       )}
       <DialogFooter>
         <Button ref={cancel} autoFocus variant="outline" onClick={onCancel}>
-          取消
+          {t('common.cancel')}
         </Button>
         {count > 0 && (
           <Button variant="outline" onClick={() => onManage(editor.id!)}>
-            管理分类中的网站
+            {t('sites.manageCategorySites')}
           </Button>
         )}
         <Button
@@ -1339,7 +1364,7 @@ function DeleteConfirmation({
           disabled={count > 0 || !item}
           onClick={onConfirm}
         >
-          确认删除
+          {t('sites.confirmDelete')}
         </Button>
       </DialogFooter>
     </>
@@ -1361,6 +1386,7 @@ function WebsiteOrder({
   onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
   onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
 }) {
+  const { t } = useI18n();
   const list = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const current = useRef<string[] | null>(null);
@@ -1384,7 +1410,7 @@ function WebsiteOrder({
           current.current = ids;
           setDraft(ids);
         }}
-        aria-label="网站列表"
+        aria-label={t('sites.websiteList')}
         className={
           sites.length
             ? 'management-list'
@@ -1420,8 +1446,8 @@ function WebsiteOrder({
           <li>
             <ManagementEmptyState
               icon={Globe}
-              title="该分类还没有网站"
-              description="点击右上角「新增网站」添加常用链接。"
+              title={t('sites.emptyCategoryTitle')}
+              description={t('sites.emptyCategoryDescription')}
             />
           </li>
         )}
@@ -1449,6 +1475,7 @@ function WebsiteRow({
   onEdit: (site: FavoriteWebsite, element: HTMLElement) => void;
   onDelete: (site: FavoriteWebsite, element: HTMLElement) => void;
 }) {
+  const { t } = useI18n();
   const drag = useDragControls();
   const reduce = useReducedMotion();
   return (
@@ -1473,7 +1500,7 @@ function WebsiteRow({
       {selection ? (
         <div className="grid size-9 shrink-0 place-items-center">
           <ManagementCheckbox
-            label={`选择 ${site.name}`}
+            label={t('sites.selectItem', { name: site.name })}
             checked={selection.ids.has(site.id)}
             onToggle={() => selection.toggle(site.id)}
           />
@@ -1483,7 +1510,7 @@ function WebsiteRow({
           variant="ghost"
           size="icon"
           className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-          aria-label={`调整 ${site.name} 顺序`}
+          aria-label={t('search.settings.reorder', { name: site.name })}
           aria-describedby="website-order-help"
           onPointerDown={(event) => {
             if (
@@ -1537,8 +1564,8 @@ function WebsiteRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`编辑网站 ${site.name}`}
-            title="编辑网站"
+            aria-label={t('sites.editWebsiteAria', { name: site.name })}
+            title={t('sites.editWebsite')}
             onClick={(e) => onEdit(site, e.currentTarget)}
           >
             <Pencil />
@@ -1546,8 +1573,8 @@ function WebsiteRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`删除网站 ${site.name}`}
-            title="删除网站"
+            aria-label={t('sites.deleteWebsiteAria', { name: site.name })}
+            title={t('sites.deleteWebsiteTitle')}
             onClick={(e) => onDelete(site, e.currentTarget)}
           >
             <Trash2 />
@@ -1607,15 +1634,16 @@ function BatchConfirmation({
   onCancel: () => void;
   onConfirm: (target: string) => void;
 }) {
+  const { t } = useI18n();
   const [target, setTarget] = useState('');
   const merge = action === 'merge';
   const deleting = action === 'delete-sites' || action === 'delete-categories';
   const blocked = action === 'delete-categories' && siteCount > 0;
   const title = {
-    'delete-sites': '批量删除网站',
-    'move-sites': '批量移动网站',
-    'delete-categories': '批量删除分类',
-    merge: '合并分类',
+    'delete-sites': t('sites.batchDeleteSites'),
+    'move-sites': t('sites.batchMoveSites'),
+    'delete-categories': t('sites.batchDeleteCategories'),
+    merge: t('sites.merge'),
   }[action];
 
   return (
@@ -1624,12 +1652,12 @@ function BatchConfirmation({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {merge
-            ? `将以下来源分类中的 ${siteCount} 个网站追加到保留分类，再移除来源分类。`
+            ? t('sites.mergeDescription', { count: siteCount })
             : blocked
-              ? '所选分类已有网站，批量删除仅适用于空分类。'
+              ? t('sites.batchDeleteNotEmpty')
               : deleting
-                ? '删除以下项目后无法撤销。'
-                : `将以下 ${siteCount} 个网站按现有顺序追加到目标分类末尾。`}
+                ? t('sites.batchDeleteDescription')
+                : t('sites.batchMoveDescription', { count: siteCount })}
         </DialogDescription>
       </DialogHeader>
       <ScrollArea
@@ -1646,7 +1674,7 @@ function BatchConfirmation({
       </ScrollArea>
       {!deleting && (
         <CategorySelect
-          label={merge ? '保留分类' : '目标分类'}
+          label={merge ? t('sites.keepCategory') : t('sites.targetCategory')}
           value={target}
           onChange={setTarget}
           categories={targets}
@@ -1654,12 +1682,12 @@ function BatchConfirmation({
       )}
       {(stale || error) && (
         <p role="alert" className="type-body text-destructive">
-          {stale ? '所选项目已变化，请取消后重新选择。' : error}
+          {stale ? t('sites.staleSelection') : error}
         </p>
       )}
       <DialogFooter>
         <Button autoFocus variant="outline" onClick={onCancel}>
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           variant={deleting ? 'destructive' : 'default'}
@@ -1671,7 +1699,11 @@ function BatchConfirmation({
           }
           onClick={() => onConfirm(target)}
         >
-          {merge ? '确认合并' : deleting ? '确认删除' : '确认移动'}
+          {merge
+            ? t('sites.confirmMerge')
+            : deleting
+              ? t('sites.confirmDelete')
+              : t('sites.confirmMove')}
         </Button>
       </DialogFooter>
     </>

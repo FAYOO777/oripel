@@ -67,6 +67,7 @@ import { NavigationViewingProvider } from '../lib/navigation-viewing';
 import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import { motionBlur, motionTiming } from '../lib/motion';
 import { useI18n } from '../lib/use-i18n';
+import { categoryDisplayName } from '../lib/category-display';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { CATEGORY_SLIDE, useReducedMotion } from '../lib/category-motion';
 import {
@@ -310,7 +311,7 @@ const CategoryBoard = memo(function CategoryBoard({
   orders: Record<string, string[]>;
   onNavigate: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const scroll = useScrollEdges<HTMLDivElement>('x', true);
   const lastRevealed = useRef<string | null>(null);
   const [range, setRange] = useState({
@@ -404,7 +405,7 @@ const CategoryBoard = memo(function CategoryBoard({
         <BoardColumn
           key={category.id}
           id={category.id}
-          name={category.name}
+          name={categoryDisplayName(category, language)}
           active={active}
           mounted={
             (index >= range.start && index < range.end) ||
@@ -988,9 +989,9 @@ function ResourceNavigation({
 }
 
 const managementDescriptions = {
-  sites: '可切换分类 · 其他入口仅展示',
-  bookmarks: '可切换分类、展开文件夹 · 其他入口仅展示',
-};
+  sites: 'settings.managementPreview.sites',
+  bookmarks: 'settings.managementPreview.bookmarks',
+} as const;
 
 // Same navigation tree as home, in a normal-flow frame rather than a fixed Sidebar.
 export function NavigationIslandPreview({
@@ -1008,6 +1009,7 @@ export function NavigationIslandPreview({
   visible?: boolean;
   mirrored?: boolean;
 }) {
+  const { t } = useI18n();
   const navigationRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const titleId = `${id}-title`;
@@ -1019,7 +1021,7 @@ export function NavigationIslandPreview({
       aria-describedby={descriptionId}
     >
       <h2 id={titleId} className="preview-title">
-        导航岛预览
+        {t('settings.managementPreview.title')}
       </h2>
       <div
         className="management-navigation-island"
@@ -1046,7 +1048,7 @@ export function NavigationIslandPreview({
         {/* Both intrinsic text sizes reserve space; only the live p is described. */}
         {Object.entries(managementDescriptions).map(([area, description]) => (
           <span key={area} aria-hidden="true" className="invisible">
-            {description}
+            {t(description)}
           </span>
         ))}
         <p
@@ -1054,7 +1056,7 @@ export function NavigationIslandPreview({
           className="preview-description"
           data-management-caption=""
         >
-          {managementDescriptions[activeArea]}
+          {t(managementDescriptions[activeArea])}
         </p>
       </div>
     </aside>

@@ -74,7 +74,7 @@ async function patchPreferences(
   );
 }
 
-// `key` is the settings page id: appearance, sites, bookmarks or general.
+// `key` is the settings page id: appearance, sites, bookmarks, or data.
 async function settled(page: Page, key: string) {
   const section = page.locator(`[data-settings-page="${key}"]`);
   await expect(section).toHaveAttribute('data-active', 'true');

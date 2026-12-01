@@ -69,6 +69,8 @@ import {
   usePreferencesSelector,
 } from '../lib/use-preferences';
 import { useNavigationViewing } from '../lib/navigation-viewing-context';
+import { useI18n } from '../lib/use-i18n';
+import { categoryDisplayName } from '../lib/category-display';
 
 // A desktop presentation viewport, scaled as one surface. Never mount StartPage,
 // SearchBox, SidebarProvider, drag controls or another preference store here.
@@ -105,6 +107,7 @@ function HomePreviewView({
   backgroundScene?: BackgroundTransition;
   previewMode?: 'home' | 'ai';
 }) {
+  const { t, language } = useI18n();
   const navigationViewing = useNavigationViewing();
   const category = categoryProp ?? navigationViewing?.viewing ?? '';
   const layout = parseLayoutPreferences(preferences.layout);
@@ -246,7 +249,7 @@ function HomePreviewView({
     >
       <div className="home-preview" data-testid="home-preview">
         <h2 id={titleId} className="preview-title mb-3">
-          首页预览
+          {t('settings.preview.home')}
         </h2>
         <div
           role="img"
@@ -312,7 +315,7 @@ function HomePreviewView({
                         {categories.length > 0 && (
                           <TabsList
                             ref={categoriesRef}
-                            aria-label="预览分类"
+                            aria-label={t('settings.preview.categories')}
                             className="nav-scroll relative mx-3 max-w-[calc(100%-1.5rem)] shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0"
                             data-axis="x"
                           >
@@ -322,7 +325,9 @@ function HomePreviewView({
                                 value={category.id}
                                 asChild
                               >
-                                <span tabIndex={-1}>{category.name}</span>
+                                <span tabIndex={-1}>
+                                  {categoryDisplayName(category, language)}
+                                </span>
                               </CategoryTab>
                             ))}
                           </TabsList>
@@ -337,7 +342,7 @@ function HomePreviewView({
                             <WebsiteMenu sites={sites} readOnly />
                           ) : (
                             <p className="px-3 py-1 text-sm text-muted-foreground">
-                              暂无常用网站
+                              {t('settings.preview.noSites')}
                             </p>
                           )}
                         </div>
@@ -350,7 +355,7 @@ function HomePreviewView({
                       >
                         <SidebarGroup>
                           <SidebarGroupLabel className="type-label text-muted-foreground">
-                            书签
+                            {t('settings.preview.bookmarks')}
                           </SidebarGroupLabel>
                           <SidebarGroupContent>
                             <BookmarkStatus readOnly />
@@ -452,7 +457,7 @@ function HomePreviewView({
                             readOnly
                             tabIndex={-1}
                             className="h-full pr-2 pl-2"
-                            placeholder="搜索，或输入网址"
+                            placeholder={t('search.placeholder')}
                           />
                           <InputGroupAddon>
                             <SearchEngineButton
@@ -485,15 +490,15 @@ function HomePreviewView({
                         <div className="flex w-[36rem] shrink-0 flex-col items-center gap-6">
                           <div className="space-y-2 text-center">
                             <p className="whitespace-nowrap text-2xl font-medium tracking-tight text-foreground">
-                              想整理什么？
+                              {t('settings.preview.aiTitle')}
                             </p>
                             <p className="whitespace-nowrap text-sm text-muted-foreground">
-                              在本地帮你查找、整理网站、书签，或调整起始页设置
+                              {t('settings.preview.aiDescription')}
                             </p>
                           </div>
                           <div className="flex w-full items-center justify-between rounded-2xl border border-input bg-card px-4 py-3 shadow-xs">
                             <span className="whitespace-nowrap text-sm text-muted-foreground">
-                              给 Pel 发消息…
+                              {t('settings.preview.aiPlaceholder')}
                             </span>
                             <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                               <ArrowUp className="size-4" />
@@ -501,13 +506,13 @@ function HomePreviewView({
                           </div>
                           <div className="flex items-center justify-center gap-2">
                             <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                              整理常用网站
+                              {t('settings.preview.aiChipSites')}
                             </span>
                             <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                              调整起始页布局
+                              {t('settings.preview.aiChipLayout')}
                             </span>
                             <span className="whitespace-nowrap rounded-full border border-border/75 bg-background/60 px-3.5 py-1.5 text-xs text-muted-foreground">
-                              查找我的书签
+                              {t('settings.preview.aiChipBookmarks')}
                             </span>
                           </div>
                         </div>
@@ -520,7 +525,7 @@ function HomePreviewView({
           </AspectRatio>
         </div>
         <p id={descriptionId} className="preview-description mt-3">
-          设置实时同步 · 不可操作
+          {t('settings.preview.live')}
         </p>
       </div>
     </aside>

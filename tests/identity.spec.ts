@@ -470,7 +470,7 @@ test('personalization group keeps preview, divider and natural opacity through a
     'inert',
     '',
   );
-  await select(page, '数据与备份', 'general');
+  await select(page, '数据与备份', 'data');
   await select(page, '名称与图标', 'identity');
   expect(await preview.evaluate((node, old) => node === old, original)).toBe(
     true,

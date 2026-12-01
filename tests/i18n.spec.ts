@@ -3,7 +3,12 @@ import {
   formatGreetingDate,
   type GreetingSettings,
 } from '../packages/core/src/greeting';
+import {
+  aiLanguageInstruction,
+  createAiService,
+} from '../packages/core/src/ai';
 import { resolveLanguage, translate } from '../packages/core/src/i18n';
+import { matchAiSlashCommands } from '../packages/ui/src/components/ai-slash-commands';
 import {
   PREFERENCES_KEY,
   parsePreferences,
@@ -57,6 +62,15 @@ async function openSettings(page: Page, name: string, searchName: string) {
     'data-morphing',
     'false',
   );
+  await page
+    .getByRole('navigation', {
+      name: name === 'Settings' ? 'Settings navigation' : '设置导航',
+    })
+    .getByRole('button', {
+      name: name === 'Settings' ? 'General' : '通用',
+      exact: true,
+    })
+    .click();
   await expect(page.locator('[data-language-option="en"]')).toBeVisible();
   await expect(modeButton(page, searchName)).toBeVisible();
 }
@@ -164,7 +178,9 @@ test.describe('system preference follows the browser language', () => {
       await expect(
         page.getByRole('complementary', { name: 'Resource sidebar' }),
       ).toBeVisible();
-      await expect(page.getByText('Bookmarks', { exact: true })).toBeVisible();
+      await expect(
+        page.getByTestId('bookmarks').getByText('Bookmarks', { exact: true }),
+      ).toBeVisible();
       for (const name of ['Settings', 'Pel', 'Search'])
         await expect(modeButton(page, name)).toBeVisible();
       await expect(
@@ -281,7 +297,9 @@ test('quick switch, full English tour, settings switch, reload and cross-tab syn
   );
   for (const name of ['Settings', 'Pel', 'Search'])
     await expect(modeButton(page, name)).toBeVisible();
-  await expect(page.getByText('Bookmarks', { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId('bookmarks').getByText('Bookmarks', { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Expand navigation' }).click();
   await expect(
@@ -385,7 +403,9 @@ test('switching language never rewrites custom sites, categories or greeting tex
   await expect(
     page.getByRole('link', { name: '个人站点', exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('Bookmarks', { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId('bookmarks').getByText('Bookmarks', { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Expand navigation' }),
   ).toBeVisible();
@@ -413,3 +433,390 @@ test('switching language never rewrites custom sites, categories or greeting tex
     '保持自定义欢迎语。',
   );
 });
+
+test('Pel request body carries the resolved language instruction', async () => {
+  const bodies: { messages: { role: string; content: string }[] }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(
+      JSON.stringify({
+        model: 'deepseek-flash',
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'interpret_navigation',
+                    arguments: JSON.stringify({
+                      action: 'query',
+                      scope: 'sites',
+                      target: '',
+                      category: '',
+                      name: '',
+                      url: '',
+                      emptyOnly: false,
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+  try {
+    const service = createAiService({
+      read: async () => 'test-key-12345678',
+      save: async () => {},
+      remove: async () => {},
+      subscribe: () => () => {},
+    });
+    await service.test(new AbortController().signal, 'en');
+    await service.test(new AbortController().signal, 'zh-CN');
+    expect(bodies[0]!.messages[0]!.content).toContain(
+      'current interface language is English',
+    );
+    expect(bodies[1]!.messages[0]!.content).toContain('当前界面语言为简体中文');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('Pel language instruction and English slash commands follow the resolved language', () => {
+  expect(aiLanguageInstruction('en')).toContain('English');
+  expect(aiLanguageInstruction('en')).not.toMatch(/[\u4e00-\u9fff]/u);
+  expect(aiLanguageInstruction('zh-CN')).toContain('中文');
+  expect(matchAiSlashCommands('/add', 'en')[0]?.command).toBe('/add-site');
+  expect(matchAiSlashCommands('/新增', 'zh-CN')[0]?.command).toBe('/新增网站');
+  expect(matchAiSlashCommands('/add', 'en')[0]?.description).not.toMatch(
+    /[\u4e00-\u9fff]/u,
+  );
+});
+
+async function chineseText(locator: import('@playwright/test').Locator) {
+  return locator.evaluate((root) => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const text = node.textContent?.trim() ?? '';
+      const element = node.parentElement;
+      if (
+        text &&
+        /[\u4e00-\u9fff]/u.test(text) &&
+        element &&
+        element.checkVisibility({
+          visibilityProperty: true,
+          opacityProperty: true,
+        }) &&
+        !element.closest(
+          '[data-language-quick], [data-language-option], script, style',
+        )
+      )
+        found.push(text);
+      node = walker.nextNode();
+    }
+    return found;
+  });
+}
+
+async function clickSettingsPage(page: Page, id: string, name: string) {
+  const nav = page.getByRole('navigation', {
+    name: 'Settings navigation',
+  });
+  const wasVisible = await nav.isVisible();
+  if (!wasVisible) {
+    await page
+      .getByRole('button', { name: 'Open settings navigation' })
+      .click();
+    await expect(nav).toBeVisible();
+    await page.waitForTimeout(500);
+  }
+  const button = nav.getByRole('button', { name, exact: true });
+  if (wasVisible) await button.click();
+  else {
+    await button.focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.locator(`#settings-page-${id}`)).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  if (!wasVisible) await expect(nav).toBeHidden();
+  await expect(page.locator('.settings-content')).toHaveAttribute(
+    'data-content-phase',
+    'idle',
+  );
+}
+
+test('English mode leaves no Chinese interface copy on home, board, onboarding, settings, or Pel', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'oripel:preferences:v2',
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: false,
+        language: 'en',
+        greetingSettings: {
+          enabled: true,
+          mode: 'custom',
+          customText: 'Hello.',
+        },
+      }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  const welcome = page.locator('[data-onboarding="welcome"]');
+  expect(await chineseText(welcome)).toEqual([]);
+  await welcome
+    .getByRole('button', { name: 'Take the 30-second tour' })
+    .click();
+  for (let step = 1; step <= 4; step++) {
+    const spotlight = page.locator('[data-onboarding="spotlight"]');
+    await expect(spotlight).toHaveAttribute(
+      'data-onboarding-step',
+      String(step),
+    );
+    expect(await chineseText(spotlight)).toEqual([]);
+    if (step < 4) await spotlight.getByRole('button', { name: 'Next' }).click();
+  }
+  await page
+    .locator('[data-onboarding="spotlight"]')
+    .getByRole('button', { name: 'Get started' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  expect(await chineseText(page.locator('#search-canvas'))).toEqual([]);
+  expect(
+    await chineseText(
+      page.getByRole('complementary', { name: 'Resource sidebar' }),
+    ),
+  ).toEqual([]);
+  await page.getByRole('button', { name: 'Expand navigation' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Favorite sites board' }),
+  ).toBeVisible();
+  expect(await chineseText(page.locator('body'))).toEqual([]);
+  await page.getByRole('button', { name: 'Collapse navigation' }).click();
+
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', {
+      name: 'Settings',
+      exact: true,
+    })
+    .click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  expect(
+    await chineseText(
+      page.getByRole('navigation', { name: 'Settings navigation' }),
+    ),
+  ).toEqual([]);
+  const pages = [
+    ['appearance', 'Theme & layout'],
+    ['identity', 'Name & icon'],
+    ['greeting', 'Greeting'],
+    ['general', 'General'],
+    ['search', 'Search settings'],
+    ['ai', 'Pel'],
+    ['sites', 'Sites & categories'],
+    ['bookmarks', 'Bookmarks'],
+    ['data', 'Data & backup'],
+  ] as const;
+  for (const [id, name] of pages) {
+    await clickSettingsPage(page, id, name);
+    expect(await chineseText(page.locator('body'))).toEqual([]);
+  }
+  await clickSettingsPage(page, 'sites', 'Sites & categories');
+  await page.getByRole('button', { name: 'Add category', exact: true }).click();
+  const siteDialog = page.getByRole('dialog');
+  await expect(siteDialog).toBeVisible();
+  expect(await chineseText(siteDialog)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(siteDialog).toBeHidden();
+  await page.getByRole('tab', { name: 'Sites', exact: true }).click();
+  await page.getByRole('button', { name: 'Add site', exact: true }).click();
+  await expect(siteDialog).toBeVisible();
+  expect(await chineseText(siteDialog)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(siteDialog).toBeHidden();
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', {
+      name: 'Pel',
+      exact: true,
+    })
+    .click();
+  await expect(page.locator('[data-ai-assistant]')).toBeVisible();
+  expect(await chineseText(page.locator('[data-ai-assistant]'))).toEqual([]);
+});
+
+async function expectNoHorizontalOverflow(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    )
+    .toBe(true);
+}
+
+async function expectNoClippedButtonText(
+  root: Page | import('@playwright/test').Locator,
+  selector: string,
+) {
+  const oversized = await root.locator(selector).evaluateAll((nodes) =>
+    nodes.flatMap((node) => {
+      const element = node as HTMLElement;
+      const style = getComputedStyle(element);
+      if (style.visibility === 'hidden' || style.display === 'none') return [];
+      return element.scrollWidth > element.clientWidth + 1
+        ? [
+            element.textContent?.trim() ??
+              element.getAttribute('aria-label') ??
+              '',
+          ]
+        : [];
+    }),
+  );
+  expect(oversized).toEqual([]);
+}
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`English layout stays inside ${viewport.width}×${viewport.height} without clipped controls`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'oripel:preferences:v2',
+        JSON.stringify({
+          schemaVersion: 2,
+          onboardingCompleted: false,
+          language: 'en',
+          greetingSettings: {
+            enabled: true,
+            mode: 'custom',
+            customText: 'Hello.',
+          },
+        }),
+      );
+    });
+    await page.goto('/');
+    await expectNoHorizontalOverflow(page);
+    const welcome = page.locator('[data-onboarding="welcome"]');
+    const box = await welcome.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+    await expectNoClippedButtonText(
+      welcome,
+      '[data-onboarding="welcome"] button',
+    );
+    await welcome
+      .getByRole('button', { name: 'Take the 30-second tour' })
+      .click();
+    const spotlight = page.locator('[data-onboarding="spotlight"]');
+    await expectNoHorizontalOverflow(page);
+    await expectNoClippedButtonText(spotlight, 'button');
+    await spotlight.getByRole('button', { name: 'Skip' }).click();
+    await expectNoHorizontalOverflow(page);
+    await expectNoClippedButtonText(
+      page.locator('[data-mode-switch]'),
+      'button span',
+    );
+
+    if (viewport.width < 768) {
+      if (
+        (await page
+          .getByTestId('primary-island')
+          .getAttribute('data-expanded')) === 'true'
+      ) {
+        await page.getByRole('button', { name: 'Back home' }).click();
+        await expect(page.getByTestId('primary-island')).toHaveAttribute(
+          'data-expanded',
+          'false',
+        );
+      }
+      await page
+        .getByRole('button', { name: 'Open resource navigation' })
+        .click();
+    }
+    await page
+      .locator('[data-mode-switch]')
+      .getByRole('button', {
+        name: 'Settings',
+        exact: true,
+      })
+      .click();
+    await expect(page.getByTestId('primary-island')).toHaveAttribute(
+      'data-morphing',
+      'false',
+    );
+    const pages = [
+      ['appearance', 'Theme & layout'],
+      ['identity', 'Name & icon'],
+      ['greeting', 'Greeting'],
+      ['general', 'General'],
+      ['search', 'Search settings'],
+      ['ai', 'Pel'],
+      ['sites', 'Sites & categories'],
+      ['bookmarks', 'Bookmarks'],
+      ['data', 'Data & backup'],
+    ] as const;
+    for (const [id, name] of pages) {
+      await clickSettingsPage(page, id, name);
+      await expectNoHorizontalOverflow(page);
+      await expectNoClippedButtonText(
+        page.locator(`#settings-page-${id}[data-active="true"]`),
+        '.appearance-segments [data-slot="toggle-group-item"]',
+      );
+      await expectNoClippedButtonText(
+        page.getByRole('navigation', { name: 'Settings navigation' }),
+        'button [data-sidebar="menu-button"] span, button span',
+      );
+    }
+    if (viewport.width < 768) {
+      if (
+        (await page
+          .getByTestId('primary-island')
+          .getAttribute('data-expanded')) === 'true'
+      ) {
+        await page.getByRole('button', { name: 'Back home' }).click();
+        await expect(page.getByTestId('primary-island')).toHaveAttribute(
+          'data-expanded',
+          'false',
+        );
+      }
+      await page
+        .getByRole('button', { name: 'Open resource navigation' })
+        .click();
+    }
+    await page
+      .locator('[data-mode-switch]')
+      .getByRole('button', {
+        name: 'Pel',
+        exact: true,
+      })
+      .click();
+    await expect(page.locator('[data-ai-assistant]')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+}
