@@ -1,31 +1,56 @@
 # Oripel
 
-一个本地优先的浏览器新标签页扩展。把搜索、常用网站、原生书签和起始页助手 **Pel** 放在同一个起始页，无账号，无自建后端。
+一个本地优先的浏览器新标签页扩展，把搜索、常用网站和浏览器书签放在同一个起始页。
 
-目前仍在开发中，需从源码构建并本地加载。
+简体中文 · [English](README.en.md)
 
-## 功能
+[v1.0.0](CHANGELOG.md#100---2026-12-01) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
-- **搜索**：支持切换搜索引擎、直达网址以及本地检索网站与书签。
-- **网站与书签**：按分类整理常用网站，授权后可直接管理浏览器原生书签。
-- **Pel**：通过对话查询和整理本地内容，所有修改需手动确认；需自备 API Key（目前支持 DeepSeek）。
-- **个性化**：支持深浅主题、布局宽度、背景壁纸与字标等外观自定义。
-- **隐私与备份**：数据保存在本机，支持导出和预检 `.oripelbackup` 备份文件。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/home-light.png">
+  <img src="docs/assets/home-light.png" alt="Oripel 起始页，左侧是导航岛，中央是搜索岛" width="1280">
+</picture>
 
-## 构建与加载
+| 半屏分类看板                                                | 12 套主题与实时预览                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| ![导航岛展开为半屏分类看板](docs/assets/expanded-board.png) | ![设置中的主题选择与实时预览](docs/assets/settings-themes.png) |
 
-环境要求：Node.js 24、pnpm 10.34.7。
+## 安装
+
+| 商店                   | 状态                              |
+| ---------------------- | --------------------------------- |
+| Chrome Web Store       | v1.0.0 审核中，过审后补充直达链接 |
+| Firefox Add-ons        | v1.0.0 审核中，过审后补充直达链接 |
+| Microsoft Edge Add-ons | v1.0.0 审核中，过审后补充直达链接 |
+
+### 从源码构建与本地加载
+
+使用 Node.js 24 和 pnpm 10.34.7。在仓库根目录安装依赖并构建目标浏览器的扩展。
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build:extension                               # Firefox
-pnpm --filter @oripel/extension build:chromium     # Chrome
+pnpm build:extension                              # Firefox
+pnpm --filter @oripel/extension build:chromium     # Chrome / Edge
 ```
 
-| 浏览器  | 本地加载方式                                                                                                        |
-| ------- | ------------------------------------------------------------------------------------------------------------------- |
-| Firefox | 打开 `about:debugging#/runtime/this-firefox`，临时加载 `apps/extension/.output/firefox-mv3/manifest.json`           |
-| Chrome  | 打开 `chrome://extensions`，开启开发者模式，点击「加载未打包的扩展程序」并选择 `apps/extension/.output/chrome-mv3/` |
+| 浏览器  | 本地加载方式                                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Firefox | 打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件」，选择 `apps/extension/.output/firefox-mv3/manifest.json`。 |
+| Chrome  | 打开 `chrome://extensions`，开启开发者模式，点击「加载未打包的扩展程序」，选择 `apps/extension/.output/chrome-mv3/`。             |
+| Edge    | 打开 `edge://extensions`，开启开发人员模式，点击「加载解压缩的扩展」，选择 `apps/extension/.output/chrome-mv3/`。                 |
+
+加载后打开一个新标签页，即可进入 Oripel。
+
+## 核心特性
+
+- **搜索岛**支持切换搜索引擎、直达网址，也能检索本地网站和书签。
+- **导航岛**按分类展示常用网站，可展开半屏看板浏览全部分类。
+- **原生书签**经授权后可直接查看和整理当前浏览器的书签。
+- **个性化**包括 12 套支持深浅模式的主题、底纹、壁纸和 7 套离线字标，可在设置中实时预览外观。
+- **首次使用**时可从欢迎卡直接开始，也可选择 4 步导览。
+- **Pel** 是可选的起始页助手，使用你自己的 DeepSeek API Key 查询和整理本地内容。修改需经你确认。
+- **本地数据与备份**无需 Oripel 账号。设置和网站目录可导出至 `.oripelbackup`，并在恢复前预检。
 
 ## 本地开发
 
@@ -52,10 +77,16 @@ docs/            开发路线与工作流说明
 
 ## 文档
 
-- **功能**：[搜索](packages/ui/SEARCH.md) · [导航与书签](packages/ui/NAVIGATION.md) · [网站与分类](packages/ui/CONTENT-MANAGEMENT.md) · [名称与图标](packages/ui/IDENTITY.md) · [Pel](packages/ui/AI.md) · [数据备份](packages/ui/BACKUPS.md)
-- **界面**：[组件与布局](packages/ui/COMPONENTS.md) · [主题](packages/ui/THEMING.md) · [排版](packages/ui/TYPOGRAPHY.md) · [动效](packages/ui/MOTION.md)
-- **开发**：[开发路线](docs/ROADMAP.md) · [开发规范](AGENTS.md) · [扩展 E2E](docs/EXTENSION_E2E.md) · [组件拆解台](docs/COMPONENT_LAB.md) · [AI 评估](docs/AI_EVALUATION.md)
+- **功能** · [搜索](packages/ui/SEARCH.md) · [导航与书签](packages/ui/NAVIGATION.md) · [网站与分类](packages/ui/CONTENT-MANAGEMENT.md) · [名称与图标](packages/ui/IDENTITY.md) · [Pel](packages/ui/AI.md) · [数据备份](packages/ui/BACKUPS.md)
+- **界面** · [组件与布局](packages/ui/COMPONENTS.md) · [主题](packages/ui/THEMING.md) · [排版](packages/ui/TYPOGRAPHY.md) · [动效](packages/ui/MOTION.md)
+- **开发** · [开发路线](docs/ROADMAP.md) · [开发规范](AGENTS.md) · [扩展 E2E](docs/EXTENSION_E2E.md) · [组件拆解台](docs/COMPONENT_LAB.md) · [AI 评估](docs/AI_EVALUATION.md)
 
-## 商店审核构建 / Store review build
+## 商店审核构建
 
-双商店填表、固定工具链与从源码 ZIP 复现 Firefox 构建的命令见 [商店填表与审核说明](docs/STORE_LISTING.md)。See the same section for English reviewer instructions and reproducible build commands. Privacy terms are in [PRIVACY.md](PRIVACY.md).
+商店填表、固定工具链与从源码 ZIP 复现 Firefox 构建的命令见 [商店填表与审核说明](docs/STORE_LISTING.md)。
+
+## 隐私与许可
+
+Oripel 没有自建后端。在线搜索建议与 Pel 涉及的数据传输见 [隐私政策](PRIVACY.md)。
+
+项目采用 [MIT 许可](LICENSE)。
