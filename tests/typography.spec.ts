@@ -72,7 +72,7 @@ test('local variable fonts share weights across home, settings and live preview'
     'font-family',
     '"Bruno Ace", sans-serif',
   );
-  await expect(page.locator('.brand-wordmark')).toHaveCSS('font-weight', '700');
+  await expect(page.locator('.brand-wordmark')).toHaveCSS('font-weight', '400');
 
   // CDP reports the fonts that actually rendered glyphs, rather than only the stack.
   const cdp = await context.newCDPSession(page);

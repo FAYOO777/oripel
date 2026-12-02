@@ -1076,9 +1076,8 @@
 .brand-wordmark[data-font='bruno-ace'] {
   font-family: 'Bruno Ace', sans-serif;
   font-size: 19px;
-  font-weight: 700;
-  font-synthesis: weight;
-  letter-spacing: 0.03em;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   line-height: 32px;
 }
 

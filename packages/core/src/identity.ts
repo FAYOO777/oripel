@@ -259,7 +259,7 @@ export const WORDMARK_FONT_PRESETS: readonly WordmarkFontPreset[] = [
     id: 'bruno-ace',
     name: 'Bruno Ace',
     family: "'Bruno Ace', sans-serif",
-    weight: 700,
+    weight: 400,
     previewSize: 12,
   },
   {

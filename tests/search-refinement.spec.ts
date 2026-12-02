@@ -94,7 +94,7 @@ test('brand font is local; greeting fades without moving the island or adding a 
     '.resource-layout [data-slot=sidebar-container] .brand-wordmark',
   );
   await expect(wordmark).toHaveCSS('font-family', '"Bruno Ace", sans-serif');
-  await expect(wordmark).toHaveCSS('font-weight', '700');
+  await expect(wordmark).toHaveCSS('font-weight', '400');
   await expect(wordmark).toHaveCSS('color', 'rgb(169, 63, 63)');
   expect(
     await page.evaluate(() => document.fonts.check('19px "Bruno Ace"')),
