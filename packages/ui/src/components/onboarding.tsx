@@ -371,7 +371,7 @@ export function Onboarding({
                   Oripel
                 </span>
               </DialogTitle>
-              <DialogDescription className="max-w-sm text-center">
+              <DialogDescription className="sr-only">
                 {t('onboarding.welcomeDescription')}
               </DialogDescription>
               <div

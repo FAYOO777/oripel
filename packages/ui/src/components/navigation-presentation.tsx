@@ -50,19 +50,12 @@ export function BrandWordmark({
   const style = resolvedColor ? { color: resolvedColor } : undefined;
   return (
     <span
-      className="brand-lockup flex min-w-0 items-center gap-3"
+      className="brand-wordmark rounded-sm"
+      data-font={resolvedFont}
       style={style}
       title={label}
     >
-      <OripelLogo className="size-[21px] text-current" />
-      <span
-        className="brand-wordmark rounded-sm"
-        data-font={resolvedFont}
-        style={style}
-        title={label}
-      >
-        {label}
-      </span>
+      {label}
     </span>
   );
 }
