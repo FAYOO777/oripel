@@ -13,8 +13,10 @@ import {
   THEME_PALETTE_LABEL_KEYS,
 } from '../lib/theme-options';
 import { useI18n } from '../lib/use-i18n';
+import { cn } from '../lib/utils';
 import { Button } from './button';
 import { useSidebar } from './sidebar';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
   Dialog,
   DialogContent,
@@ -158,6 +160,9 @@ export function Onboarding({
   const { isMobile } = useSidebar();
   const card = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const modeGroupRef = useRef<HTMLDivElement>(null);
+  const paletteGridRef = useRef<HTMLDivElement>(null);
+  const paletteRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = steps[step - 1];
   const currentTitle = current ? t(current.titleKey) : '';
   const currentDescription = current ? t(current.descriptionKey) : '';
@@ -209,7 +214,7 @@ export function Onboarding({
         className={
           current
             ? 'onboarding-spotlight bg-card text-card-foreground'
-            : 'onboarding-welcome bg-card text-card-foreground'
+            : 'onboarding-welcome gap-6 bg-card p-6 text-card-foreground sm:p-8'
         }
         data-onboarding={current ? 'spotlight' : 'welcome'}
         data-onboarding-step={step}
@@ -313,87 +318,172 @@ export function Onboarding({
         ) : (
           <>
             <DialogHeader className="text-left">
-              <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-                <span className="sr-only">{t('onboarding.welcomeTitle')} </span>
-                <span className="brand-wordmark">Oripel</span>
-              </DialogTitle>
-              <DialogDescription>
-                {t('onboarding.welcomeDescription')}
-              </DialogDescription>
-              <div
-                role="group"
-                aria-label={t('language.quickAria')}
-                data-language-quick=""
-                className="mt-0.5 flex items-center gap-1"
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={language === 'zh-CN' ? 'secondary' : 'ghost'}
-                  className="h-7 px-2 text-xs"
-                  aria-label={t('language.zh')}
-                  aria-pressed={language === 'zh-CN'}
-                  onClick={() => setLanguage('zh-CN')}
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 space-y-1.5">
+                  <DialogTitle
+                    ref={title}
+                    tabIndex={-1}
+                    className="outline-none"
+                  >
+                    <span className="sr-only">
+                      {t('onboarding.welcomeTitle')}{' '}
+                    </span>
+                    <span className="brand-wordmark">Oripel</span>
+                  </DialogTitle>
+                  <DialogDescription>
+                    {t('onboarding.welcomeDescription')}
+                  </DialogDescription>
+                </div>
+                <div
+                  role="group"
+                  aria-label={t('language.quickAria')}
+                  data-language-quick=""
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-border/80 bg-muted/40 p-0.5"
                 >
-                  中
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={language === 'en' ? 'secondary' : 'ghost'}
-                  className="h-7 px-2 text-xs"
-                  aria-label={t('language.en')}
-                  aria-pressed={language === 'en'}
-                  onClick={() => setLanguage('en')}
-                >
-                  EN
-                </Button>
+                  <button
+                    type="button"
+                    className={cn(
+                      'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                      language === 'zh-CN'
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                    aria-label={t('language.zh')}
+                    aria-pressed={language === 'zh-CN'}
+                    onClick={() => setLanguage('zh-CN')}
+                  >
+                    中
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                      language === 'en'
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                    aria-label={t('language.en')}
+                    aria-pressed={language === 'en'}
+                    onClick={() => setLanguage('en')}
+                  >
+                    EN
+                  </button>
+                </div>
               </div>
             </DialogHeader>
-            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-y border-border py-3">
-              <div
-                role="group"
+            <div className="space-y-3">
+              <ToggleGroup
+                ref={modeGroupRef}
+                type="single"
+                spacing={0}
+                value={mode}
+                onValueChange={(value) => {
+                  const selected = THEME_MODES.find(({ id }) => id === value);
+                  if (!selected) return;
+                  const origin =
+                    modeGroupRef.current?.querySelector<HTMLElement>(
+                      `[data-theme-option="${selected.id}"]`,
+                    ) ?? modeGroupRef.current;
+                  if (origin) onThemeChange(selected.id, origin);
+                }}
+                className="appearance-segments"
                 aria-label={t('onboarding.themeGroup')}
-                className="flex flex-wrap gap-1"
               >
                 {THEME_MODES.map(({ id }) => (
-                  <Button
+                  <ToggleGroupItem
                     key={id}
-                    size="sm"
-                    variant={id === mode ? 'secondary' : 'ghost'}
-                    aria-pressed={id === mode}
-                    onClick={(event) => onThemeChange(id, event.currentTarget)}
+                    value={id}
+                    data-theme-option={id}
+                    aria-label={t(THEME_MODE_LABEL_KEYS[id])}
                   >
-                    {t(THEME_MODE_LABEL_KEYS[id])}
-                  </Button>
+                    <span>{t(THEME_MODE_LABEL_KEYS[id])}</span>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
               <div
-                role="group"
+                ref={paletteGridRef}
+                role="radiogroup"
                 aria-label={t('onboarding.paletteGroup')}
-                className="flex flex-wrap items-center gap-1"
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
               >
-                {PRIMARY_PALETTES.slice(0, 4).map(({ id, swatches }) => (
-                  <Button
-                    key={id}
-                    size="icon-sm"
-                    variant={id === palette ? 'secondary' : 'ghost'}
-                    aria-label={t(THEME_PALETTE_LABEL_KEYS[id])}
-                    aria-pressed={id === palette}
-                    onClick={(event) =>
-                      onPaletteChange(id, event.currentTarget)
-                    }
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-4 rounded-full border border-foreground/20"
-                      style={{ backgroundColor: swatches[resolvedTheme][2] }}
-                    />
-                  </Button>
-                ))}
+                {PRIMARY_PALETTES.map((item, index) => {
+                  const selected = item.id === palette;
+                  const hasSelectedPrimary = PRIMARY_PALETTES.some(
+                    (entry) => entry.id === palette,
+                  );
+                  const colors = item.swatches[resolvedTheme];
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(el) => {
+                        paletteRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      tabIndex={
+                        selected || (!hasSelectedPrimary && index === 0)
+                          ? 0
+                          : -1
+                      }
+                      data-theme-palette-option={item.id}
+                      className={cn(
+                        'flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+                        selected
+                          ? 'border-foreground/45 bg-accent/70 text-foreground'
+                          : 'border-border/80 bg-background/40 text-muted-foreground hover:bg-accent/45 hover:text-foreground',
+                      )}
+                      onClick={(event) =>
+                        onPaletteChange(item.id, event.currentTarget)
+                      }
+                      onKeyDown={(event) => {
+                        const columns = paletteGridRef.current
+                          ? Math.max(
+                              1,
+                              getComputedStyle(
+                                paletteGridRef.current,
+                              ).gridTemplateColumns.split(' ').length,
+                            )
+                          : 3;
+                        let delta = 0;
+                        if (event.key === 'ArrowRight') delta = 1;
+                        else if (event.key === 'ArrowLeft') delta = -1;
+                        else if (event.key === 'ArrowDown') delta = columns;
+                        else if (event.key === 'ArrowUp') delta = -columns;
+                        if (!delta) return;
+                        event.preventDefault();
+                        const nextIndex =
+                          (index + delta + PRIMARY_PALETTES.length) %
+                          PRIMARY_PALETTES.length;
+                        const nextPalette = PRIMARY_PALETTES[nextIndex]!;
+                        const nextElement = paletteRefs.current[nextIndex];
+                        if (nextElement) {
+                          onPaletteChange(nextPalette.id, nextElement);
+                          nextElement.focus({ preventScroll: true });
+                        }
+                      }}
+                    >
+                      <span className="truncate type-label">
+                        {t(THEME_PALETTE_LABEL_KEYS[item.id])}
+                      </span>
+                      <span
+                        className="flex shrink-0 items-center -space-x-1"
+                        aria-hidden="true"
+                      >
+                        {colors.map((hex, idx) => (
+                          <span
+                            key={idx}
+                            className="size-3 rounded-full border border-foreground/20"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="gap-2.5 pt-1 sm:justify-between">
               <Button variant="ghost" onClick={onFinish}>
                 {t('onboarding.directStart')}
               </Button>

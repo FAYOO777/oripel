@@ -81,21 +81,21 @@ test('welcome changes the real home theme and Escape persists the choice and com
   const originalColor = await page
     .locator('#search-canvas .search-island')
     .evaluate((node) => getComputedStyle(node).backgroundColor);
-  await dialog.getByRole('button', { name: '浅色', exact: true }).click();
+  await dialog.getByRole('radio', { name: '浅色', exact: true }).click();
   await expect(root).toHaveAttribute('data-theme', 'light');
   expect(
     await page
       .locator('#search-canvas .search-island')
       .evaluate((node) => getComputedStyle(node).backgroundColor),
   ).not.toBe(originalColor);
-  await dialog.getByRole('button', { name: '深色', exact: true }).click();
+  await dialog.getByRole('radio', { name: '深色', exact: true }).click();
   await expect(root).toHaveAttribute('data-theme', 'dark');
-  await dialog.getByRole('button', { name: '跟随系统', exact: true }).click();
+  await dialog.getByRole('radio', { name: '跟随系统', exact: true }).click();
   await expect(root).toHaveAttribute('data-theme', 'light');
-  await dialog.getByRole('button', { name: '松玫', exact: true }).click();
+  await dialog.getByRole('radio', { name: '松玫', exact: true }).click();
   await expect(root).toHaveAttribute('data-theme-palette', 'rose-pine');
-  await expect(dialog.getByRole('button', { name: '松玫' })).toHaveAttribute(
-    'aria-pressed',
+  await expect(dialog.getByRole('radio', { name: '松玫' })).toHaveAttribute(
+    'aria-checked',
     'true',
   );
   await page.keyboard.press('Escape');

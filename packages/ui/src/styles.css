@@ -3296,7 +3296,7 @@ html[data-theme-reveal]::view-transition-new(root) {
    tracks its real anchor without interpolating across unrelated controls. */
 [data-slot='dialog-content'].onboarding-welcome,
 [data-slot='dialog-content'].onboarding-spotlight {
-  max-width: min(30rem, calc(100% - 2rem));
+  max-width: min(36rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow: auto;
 }
