@@ -74,6 +74,8 @@ async function capture(
   const buffer = await page.screenshot({
     path: resolve(directory, filename),
     animations: 'disabled',
+    // Keep third-party marks and palette samples monochrome in store artwork.
+    style: 'html { filter: grayscale(1); }',
   });
   expect(buffer.readUInt32BE(16)).toBe(width);
   expect(buffer.readUInt32BE(20)).toBe(height);
@@ -199,6 +201,13 @@ test('capture store screenshots and the small promotional tile', async ({
     { key: PREFERENCES_KEY, catalog },
   );
   const search = page.getByRole('combobox', { name: '搜索或输入网址' });
+  const captureTheme = async (filename: string, theme: 'light' | 'dark') => {
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-theme', theme);
+    await expect(root).toHaveAttribute('data-theme-palette', 'default');
+    await expect(page.getByText(/Mock 测试书签/u)).toBeHidden();
+    await capture(page, filename);
+  };
   const update = async (patch: Record<string, unknown>) => {
     await page.evaluate(
       ({ key, patch }) => {
@@ -219,7 +228,7 @@ test('capture store screenshots and the small promotional tile', async ({
   await expect(
     page.getByRole('link', { name: 'GitHub', exact: true }),
   ).toBeVisible();
-  await capture(page, '01-home-light.png');
+  await captureTheme('01-home-light.png', 'light');
   await update({
     themeMode: 'dark',
     themePalette: 'default',
@@ -233,7 +242,7 @@ test('capture store screenshots and the small promotional tile', async ({
   await expect(
     page.locator('.start-page > [data-canvas-pattern="topography"]'),
   ).toBeVisible();
-  await capture(page, '02-home-dark-pattern.png');
+  await captureTheme('02-home-dark-pattern.png', 'dark');
   await update({
     themeMode: 'light',
     themePalette: 'default',
@@ -246,7 +255,7 @@ test('capture store screenshots and the small promotional tile', async ({
   await expect(
     page.getByRole('link', { name: 'Figma', exact: true }),
   ).toBeVisible();
-  await capture(page, '03-expanded-board.png');
+  await captureTheme('03-expanded-board.png', 'light');
   await update({
     themeMode: 'light',
     themePalette: 'default',
@@ -257,7 +266,7 @@ test('capture store screenshots and the small promotional tile', async ({
     page.getByRole('radio', { name: '深空', exact: true }),
   ).toBeVisible();
   await page.mouse.move(1100, 650);
-  await capture(page, '04-settings-themes.png');
+  await captureTheme('04-settings-themes.png', 'light');
   await update({
     onboardingCompleted: false,
     themeMode: 'light',
@@ -267,20 +276,27 @@ test('capture store screenshots and the small promotional tile', async ({
   await expect(
     page.getByRole('dialog', { name: '欢迎使用 Oripel' }),
   ).toBeVisible();
-  await capture(page, '05-onboarding-or-pel.png');
+  await captureTheme('05-onboarding-or-pel.png', 'light');
 
   const geist = (
     await readFile(resolve('packages/ui/src/assets/fonts/Geist-Variable.woff2'))
   ).toString('base64');
-  const lockup = (
-    await readFile(resolve('packages/ui/src/assets/oripel-lockup-light.png'))
+  const icon = (
+    await readFile(resolve('packages/ui/src/assets/default-favicon.png'))
+  ).toString('base64');
+  const uiRequire = createRequire(resolve('packages/ui/package.json'));
+  const brunoAce = (
+    await readFile(
+      uiRequire.resolve(
+        '@fontsource/bruno-ace/files/bruno-ace-latin-400-normal.woff2',
+      ),
+    )
   ).toString('base64');
   const shot = async (name: string) =>
     (await readFile(resolve(directory, name))).toString('base64');
   const light = await shot('01-home-light.png');
   const dark = await shot('02-home-dark-pattern.png');
   // Same hero-patterns topography the product canvas uses.
-  const uiRequire = createRequire(resolve('packages/ui/package.json'));
   const { topography } = uiRequire('hero-patterns') as {
     topography: (color: string, opacity: number) => string;
   };
@@ -294,12 +310,15 @@ test('capture store screenshots and the small promotional tile', async ({
   await tile.setContent(`
     <style>
       @font-face {font-family:Geist; font-weight:100 900; src:url(data:font/woff2;base64,${geist}); font-display:block;}
+      @font-face {font-family:'Bruno Ace'; font-weight:400; src:url(data:font/woff2;base64,${brunoAce}); font-display:block;}
       * {box-sizing:border-box;}
       body {margin:0; font-family:Geist,sans-serif; color:#171717;}
       main {position:relative; overflow:hidden; width:440px; height:280px; background:linear-gradient(135deg,#fafafa 0%,#f5f5f5 50%,#eeeeee 100%);}
       main::before {content:''; position:absolute; inset:0; background-image:${contour}; background-size:420px 420px; opacity:0.06;}
       .brand {position:absolute; left:28px; top:50%; transform:translateY(-50%); z-index:2;}
-      .brand img {display:block; width:140px; height:auto;}
+      .lockup {display:flex; align-items:center; gap:8px;}
+      .lockup img {display:block; width:31px; height:31px;}
+      .lockup h1 {margin:0; font:400 26px/1.15 'Bruno Ace',sans-serif;}
       p {margin:13px 0 0 3px; font-size:12px; font-weight:450; color:#6b6b6b; letter-spacing:0.005em;}
       .card {position:absolute; width:300px; height:240px; border-radius:12px; overflow:hidden;}
       .card img {display:block; width:448px; height:280px;}
@@ -308,12 +327,17 @@ test('capture store screenshots and the small promotional tile', async ({
       .front::after {content:''; position:absolute; inset:0; border-radius:12px; box-shadow:inset 0 0 0 1px #ffffffb3; pointer-events:none;}
     </style>
     <main>
-      <div class="brand"><img src="data:image/png;base64,${lockup}" alt=""><p>Local-first new tab</p></div>
+      <div class="brand"><div class="lockup"><img src="data:image/png;base64,${icon}" alt=""><h1>Oripel</h1></div><p>Local-first new tab</p></div>
       <div class="card back"><img src="data:image/png;base64,${dark}" alt=""></div>
       <div class="card front"><img src="data:image/png;base64,${light}" alt=""></div>
     </main>
   `);
-  await tile.evaluate(() => document.fonts.ready.then(() => undefined));
+  expect(
+    await tile.evaluate(async () => {
+      const faces = await document.fonts.load('400 26px "Bruno Ace"', 'Oripel');
+      return faces.some((font) => font.status === 'loaded');
+    }),
+  ).toBe(true);
   const hires = (await tile.screenshot({ animations: 'disabled' })).toString(
     'base64',
   );

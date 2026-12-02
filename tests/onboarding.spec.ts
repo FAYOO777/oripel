@@ -63,37 +63,47 @@ test('empty storage shows welcome; Direct Start commits immediately and restores
   await expect(welcome(page)).toHaveCount(0);
 });
 
-test('welcome step 1 shows the theme-matched Oripel lockup under an accessible title', async ({
+test('welcome step 1 combines a loaded icon and Bruno Ace text in both themes', async ({
   page,
 }) => {
   const lockup = welcome(page).locator('[data-onboarding-lockup]');
-  const loaded = () =>
-    lockup.evaluate(
-      (image: HTMLImageElement) =>
-        image.complete &&
-        image.naturalWidth === 572 &&
-        image.naturalHeight === 128,
-    );
+  const wordmark = lockup.locator('span');
+  const iconLoaded = () =>
+    lockup
+      .locator('img')
+      .evaluate(
+        (image: HTMLImageElement) =>
+          image.complete &&
+          image.naturalWidth === 192 &&
+          image.naturalHeight === 192,
+      );
   await seed(page, {
     schemaVersion: 2,
     onboardingCompleted: false,
     themeMode: 'light',
   });
   await page.goto('/');
-  await expect(lockup).toHaveAttribute('data-onboarding-lockup', 'light');
-  await expect(lockup).toHaveAttribute('src', /oripel-lockup-light/);
-  await expect(welcome(page).getByRole('heading')).toHaveText(
+  await expect(wordmark).toHaveText('Oripel');
+  await expect(wordmark).toHaveCSS('font-family', '"Bruno Ace", sans-serif');
+  await expect(wordmark).toHaveCSS('font-weight', '400');
+  await expect(wordmark).toHaveCSS('color', 'oklch(0.145 0 0)');
+  await expect(welcome(page).getByRole('heading')).toHaveAccessibleName(
     '欢迎使用 Oripel',
   );
-  expect(await loaded()).toBe(true);
+  await expect.poll(iconLoaded).toBe(true);
+  expect(
+    await page.evaluate(async () => {
+      const faces = await document.fonts.load('400 46px "Bruno Ace"', 'Oripel');
+      return faces.some((font) => font.status === 'loaded');
+    }),
+  ).toBe(true);
   await page.evaluate((key) => {
     const record = JSON.parse(localStorage.getItem(key)!);
     localStorage.setItem(key, JSON.stringify({ ...record, themeMode: 'dark' }));
   }, PREFERENCES_KEY);
   await page.reload();
-  await expect(lockup).toHaveAttribute('data-onboarding-lockup', 'dark');
-  await expect(lockup).toHaveAttribute('src', /oripel-lockup-dark/);
-  expect(await loaded()).toBe(true);
+  await expect(wordmark).toHaveCSS('color', 'oklch(0.985 0 0)');
+  await expect.poll(iconLoaded).toBe(true);
 });
 
 test('a v2 record without onboarding stays quiet and retains unknown fields and original bytes', async ({
