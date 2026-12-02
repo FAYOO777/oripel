@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from './app-test';
+import { prototypeNavigation, useCatalogFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { enterSettings, returnHome } from './settings-helpers';
 
@@ -602,6 +603,7 @@ test.describe('keyboard focus contract', () => {
   test('link focus crosses groups, wraps and scrolls only the results', async ({
     page,
   }) => {
+    await useCatalogFixture(page, prototypeNavigation);
     await page.goto('/');
     await inputOf(page).fill('https');
     const items = itemsOf(page);

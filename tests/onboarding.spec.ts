@@ -43,6 +43,19 @@ test('empty storage shows welcome; Direct Start commits immediately and restores
   await welcome(page).getByRole('button', { name: '直接开始' }).click();
   expect((await persisted(page)).onboardingCompleted).toBe(true);
   await expect(search(page)).toBeFocused();
+  const categories = page.getByRole('tablist', { name: '常用网站分类' });
+  await expect(categories.getByRole('tab')).toHaveText(['工作']);
+  const sites = page.getByRole('tabpanel', { name: '工作' }).getByRole('link');
+  await expect(sites).toHaveText(['GitHub', 'Notion', 'YouTube']);
+  expect(
+    await sites.evaluateAll((links) =>
+      links.map((link) => link.getAttribute('href')),
+    ),
+  ).toEqual([
+    'https://github.com/',
+    'https://www.notion.so/',
+    'https://www.youtube.com/',
+  ]);
   await page.reload();
   await expect(search(page)).toBeFocused();
   await expect(welcome(page)).toHaveCount(0);

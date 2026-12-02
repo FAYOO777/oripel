@@ -1,6 +1,10 @@
 import { test, expect, type Locator, type Page } from './app-test';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { mockBookmarkSource } from './navigation-fixture';
+import {
+  compactNavigation,
+  mockBookmarkSource,
+  useCatalogFixture,
+} from './navigation-fixture';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
@@ -177,6 +181,7 @@ for (const viewport of [
         },
       },
     );
+    await useCatalogFixture(page, compactNavigation);
     await page.goto('/');
     if (viewport.width < 768)
       await page

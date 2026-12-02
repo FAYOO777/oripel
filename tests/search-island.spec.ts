@@ -1,9 +1,13 @@
-import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
+import { BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
+import { prototypeNavigation, useCatalogFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { expect, test, type Page } from './app-test';
 import { getSearchSuggestions } from '../packages/core/src/search';
 
-test.beforeEach(async ({ page }) => mockSuggestions(page));
+test.beforeEach(async ({ page }) => {
+  await mockSuggestions(page);
+  await useCatalogFixture(page, prototypeNavigation);
+});
 
 const searchInput = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
@@ -60,7 +64,7 @@ test('focus alone stays closed; typing expands downward without moving the input
   await input.fill('https');
   await expect(list.getByRole('option')).toHaveCount(
     getSearchSuggestions('https', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }).flatMap((group) => group.items).length,
   );
@@ -201,7 +205,7 @@ test('only the result region scrolls, and keyboard selection stays in view', asy
   const list = searchResults(page);
   await expect(list.getByRole('option')).toHaveCount(
     getSearchSuggestions('https', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }).flatMap((group) => group.items).length,
   );
@@ -291,31 +295,31 @@ test('rapid edits reset selection and reduced motion stays usable on narrow scre
 test('local search uses names and URLs, hides empty groups and does not match folder labels', () => {
   expect(
     getSearchSuggestions('   ', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }),
   ).toEqual([]);
   expect(
     getSearchSuggestions('https', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }).map((group) => group.id),
   ).toEqual(['favorites', 'bookmarks']);
   expect(
     getSearchSuggestions('工作空间', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }),
   ).toEqual([]);
   expect(
     getSearchSuggestions('no-matching-local-site', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     }),
   ).toEqual([]);
   expect(
     getSearchSuggestions('REACT', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     })[0]!.items[0]!.label,
   ).toBe('React');

@@ -4,10 +4,7 @@ import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
 } from '../packages/core/src/preferences';
-import {
-  FAVORITES,
-  FAVORITE_CATEGORIES,
-} from '../packages/core/src/navigation';
+import { prototypeNavigation } from './navigation-fixture';
 import { enterSettings, returnHome, primaryIsland } from './settings-helpers';
 
 const test = base.extend({
@@ -26,6 +23,10 @@ const test = base.extend({
 const output = '.output/management-preview';
 const preview = (page: Page) =>
   page.getByRole('complementary', { name: '导航岛预览', exact: true });
+const previewSettingsIcon = (page: Page) =>
+  preview(page).locator(
+    '[data-mode-switch] [data-navigation-mode=settings] [data-sidebar=menu-button]',
+  );
 const manager = (page: Page) => page.locator('.website-management');
 async function choose(page: Page, name: string) {
   await manager(page)
@@ -62,14 +63,14 @@ test('management uses a persistent real island, bidirectional selection and safe
           ...DEFAULT_PREFERENCES.navigation,
           catalog: {
             categories: [
-              ...FAVORITE_CATEGORIES,
+              ...prototypeNavigation.categories,
               ...Array.from({ length: 16 }, (_, i) => ({
                 id: `empty-${i}`,
                 name: `待整理分类 ${i + 1}`,
                 order: i + 10,
               })),
             ],
-            sites: FAVORITES,
+            sites: prototypeNavigation.sites,
           },
         },
       },
@@ -111,7 +112,8 @@ test('management uses a persistent real island, bidirectional selection and safe
     preview(page).getByText('Oripel', { exact: true }),
   ).toBeVisible();
   await expect(preview(page).getByText('书签', { exact: true })).toBeVisible();
-  await expect(preview(page).getByText('设置', { exact: true })).toBeVisible();
+  await expect(previewSettingsIcon(page)).toBeVisible();
+  await expect(previewSettingsIcon(page)).toHaveJSProperty('tagName', 'SPAN');
   const categoriesScroll = manager(page).getByRole('region', {
     name: '分类管理内容',
     exact: true,
@@ -178,7 +180,7 @@ test('management uses a persistent real island, bidirectional selection and safe
   await page.screenshot({ path: `${output}/websites-dark.png` });
   const url = page.url();
   await preview(page).getByText('GitHub', { exact: true }).click();
-  await preview(page).getByText('设置', { exact: true }).click();
+  await previewSettingsIcon(page).click();
   await preview(page).getByText('Oripel', { exact: true }).click();
   await expect(preview(page).locator('a[href]')).toHaveCount(0);
   expect(page.url()).toBe(url);

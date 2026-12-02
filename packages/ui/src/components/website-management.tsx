@@ -10,7 +10,7 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react';
-import { motion, Reorder, useDragControls } from 'motion/react';
+import { motion, Reorder, useDragControls, useMotionValue } from 'motion/react';
 import {
   Check,
   FolderOpen,
@@ -966,6 +966,7 @@ function CategoryRow({
 }) {
   const { t, language } = useI18n();
   const drag = useDragControls();
+  const y = useMotionValue(0);
   const reduce = useReducedMotion();
   const dragging = useRef(false);
   const handle = useRef<HTMLButtonElement>(null);
@@ -975,7 +976,8 @@ function CategoryRow({
     dragging.current = false;
     onCancel();
     drag.cancel();
-  }, [drag, onCancel]);
+    y.jump(0);
+  }, [drag, onCancel, y]);
   useLayoutEffect(() => {
     if (!active) cancelDrag();
     return cancelDrag;
@@ -993,6 +995,7 @@ function CategoryRow({
       initial={false}
       dragListener={false}
       dragControls={drag}
+      style={{ y }}
       dragConstraints={list}
       dragElastic={0}
       dragMomentum={false}

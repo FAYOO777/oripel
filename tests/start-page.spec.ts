@@ -1,5 +1,9 @@
 import { mockSuggestions } from './suggestion-fixture';
-import { useNavigationFixture } from './navigation-fixture';
+import {
+  compactNavigation,
+  useCatalogFixture,
+  useNavigationFixture,
+} from './navigation-fixture';
 import {
   openWallpaperSettings,
   returnHome,
@@ -10,7 +14,10 @@ import { expect, test } from './app-test';
 import { resolveDestination } from '../packages/core/src/search';
 import { setFixedGreeting } from './greeting-helpers';
 
-test.beforeEach(async ({ page }) => mockSuggestions(page));
+test.beforeEach(async ({ page }) => {
+  await mockSuggestions(page);
+  await useCatalogFixture(page, compactNavigation);
+});
 
 test('desktop navigation and bookmark folders are interactive', async ({
   page,

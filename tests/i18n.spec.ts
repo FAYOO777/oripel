@@ -179,6 +179,11 @@ test.describe('system preference follows the browser language', () => {
         page.getByRole('complementary', { name: 'Resource sidebar' }),
       ).toBeVisible();
       await expect(
+        page
+          .getByRole('tablist', { name: 'Favorite site categories' })
+          .getByRole('tab'),
+      ).toHaveText(['Work']);
+      await expect(
         page.getByTestId('bookmarks').getByText('Bookmarks', { exact: true }),
       ).toBeVisible();
       for (const name of ['Settings', 'Pel', 'Search'])

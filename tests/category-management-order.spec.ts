@@ -9,8 +9,10 @@ import { enterSettings } from './settings-helpers';
 
 const test = base.extend({
   browser: [
-    async ({ playwright }, use) => {
-      const browser = await playwright.chromium.launch({ channel: 'chromium' });
+    async ({ playwright, browserName }, use) => {
+      const browser = await playwright[browserName].launch(
+        browserName === 'chromium' ? { channel: 'chromium' } : {},
+      );
       try {
         await use(browser);
       } finally {
@@ -170,6 +172,8 @@ test('category handles reorder shared data, preserve selection and cancel interr
   });
 
   const dailyRow = list(page).locator('[data-category-id=daily]');
+  // The preceding keyboard reorders can still be animating this row.
+  await expect(dailyRow).toHaveCSS('transform', 'none');
   const previousY = (await dailyRow.boundingBox())!.y;
   await beginDrag(page, '日常', 'empty');
   await expect.poll(async () => (await ids(page))[0]).toBe('daily');

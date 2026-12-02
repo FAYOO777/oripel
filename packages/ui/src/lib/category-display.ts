@@ -1,4 +1,3 @@
-import { FAVORITE_CATEGORIES } from '@oripel/core/navigation';
 import {
   translate,
   type AppLanguage,
@@ -17,15 +16,15 @@ const labels: Record<string, MessageKey> = {
   community: 'category.community',
 };
 
-/** Built-in defaults may be translated for display; persisted names are untouched. */
+/** Translate unchanged built-in names, including those in saved older catalogs. */
 export function categoryDisplayName(
   category: { id: string; name: string },
   language: AppLanguage,
 ): string {
   if (language === 'zh-CN') return category.name;
-  const builtIn = FAVORITE_CATEGORIES.find((item) => item.id === category.id);
+  if (!Object.hasOwn(labels, category.id)) return category.name;
   const key = labels[category.id];
-  return builtIn && key && builtIn.name === category.name
+  return key && translate('zh-CN', key) === category.name
     ? translate(language, key)
     : category.name;
 }

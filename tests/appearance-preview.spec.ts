@@ -6,12 +6,9 @@ import {
   PREFERENCES_KEY,
 } from '../packages/core/src/preferences';
 import {
-  FAVORITE_CATEGORIES,
-  FAVORITES,
-} from '../packages/core/src/navigation';
-import {
   compactNavigation,
   overflowNavigation,
+  prototypeNavigation,
   useNavigationFixture,
 } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
@@ -170,7 +167,7 @@ test('the currently selected overflowing category remains visible inside the sca
     },
     {
       key: PREFERENCES_KEY,
-      catalog: { categories: FAVORITE_CATEGORIES, sites: FAVORITES },
+      catalog: prototypeNavigation,
     },
   );
   await page.goto('/');

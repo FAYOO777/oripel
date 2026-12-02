@@ -23,6 +23,7 @@ import {
   categorySites,
 } from '../packages/core/src/navigation';
 import { getSearchSuggestions } from '../packages/core/src/search';
+import { compactNavigation, prototypeNavigation } from './navigation-fixture';
 
 const legacy = () =>
   parsePreferences(
@@ -38,10 +39,15 @@ const legacy = () =>
     }),
   );
 
-test('legacy navigation stays read-only until an edit and materializes without losing sites, icons or order', () => {
+test('legacy layout-only preferences retain their saved order and only materialize current defaults on edit', () => {
   const before = JSON.stringify({ FAVORITES, FAVORITE_CATEGORIES });
   const pref = legacy();
   expect(pref.navigation.catalog).toBeUndefined();
+  expect(pref.navigation.siteOrder.work).toEqual([
+    'https://vercel.com/',
+    'github',
+    'notion',
+  ]);
   expect(favoriteCatalog(pref.navigation).sites).toBe(FAVORITES);
   const nav = addCategory(pref.navigation, 'new', '资料');
   expect(nav.catalog!.sites).toEqual(FAVORITES);
@@ -49,13 +55,13 @@ test('legacy navigation stays read-only until an edit and materializes without l
     categorySites('work', nav.siteOrder.work, nav.catalog!.sites)
       .slice(0, 3)
       .map((s) => s.id),
-  ).toEqual(['vercel', 'github', 'notion']);
+  ).toEqual(['github', 'notion', 'youtube']);
   expect(nav.favoritesPercent).toBe(45);
   expect(nav.openFolderIds).toEqual(['workspace', 'inspiration']);
   expect(JSON.stringify({ FAVORITES, FAVORITE_CATEGORIES })).toBe(before);
-  const withEditedUrl = editWebsite(pref.navigation, 'vercel', {
-    name: 'Vercel',
-    url: 'https://vercel.com/docs?x=1',
+  const withEditedUrl = editWebsite(pref.navigation, 'notion', {
+    name: 'Notion',
+    url: 'https://www.notion.so/docs?x=1',
     category: 'work',
   });
   expect(
@@ -66,7 +72,23 @@ test('legacy navigation stays read-only until an edit and materializes without l
     )
       .slice(0, 3)
       .map((s) => s.id),
-  ).toEqual(['vercel', 'github', 'notion']);
+  ).toEqual(['github', 'notion', 'youtube']);
+});
+
+test('upgrading preserves a saved older catalog, explicit customizations and order', () => {
+  const catalog = structuredClone(prototypeNavigation);
+  catalog.categories[0]!.name = '我的工作网站';
+  catalog.sites[0] = {
+    ...catalog.sites[0]!,
+    name: '团队代码库',
+    url: 'https://github.com/example/',
+    logo: { type: 'brand', id: 'github' },
+  };
+  const navigation = { ...legacy().navigation, catalog };
+  const record = { schemaVersion: 2, navigation };
+  const restored = parsePreferences(JSON.stringify(record)).navigation;
+  expect(restored).toEqual(navigation);
+  expect(favoriteCatalog(restored)).toEqual(catalog);
 });
 
 test('category IDs survive renaming; empty categories stay configured; populated deletion is refused', () => {
@@ -89,12 +111,19 @@ test('category IDs survive renaming; empty categories stay configured; populated
   expect(nav.catalog!.sites).toHaveLength(FAVORITES.length);
   expect(() => addCategory(nav, 'all', '全部')).toThrow();
   expect(() => addCategory(nav, 'new', '全部')).toThrow();
-  expect(() => renameCategory(nav, 'design', '')).toThrow();
+  expect(() => renameCategory(nav, 'work', '')).toThrow();
 });
 
 test('website edits retain exact URL, icon metadata and rank, and migrations append to the destination', () => {
-  let nav = legacy().navigation;
-  const before = categorySites('work', nav.siteOrder.work);
+  let nav: ReturnType<typeof legacy>['navigation'] = {
+    ...legacy().navigation,
+    catalog: compactNavigation,
+  };
+  const before = categorySites(
+    'work',
+    nav.siteOrder.work,
+    compactNavigation.sites,
+  );
   nav = editWebsite(nav, 'github', {
     name: '代码仓库',
     url: 'https://github.com/',
@@ -250,7 +279,11 @@ test('explicit empty catalogs never resurrect defaults and legacy orphan URLs ar
 });
 
 test('default category remains the first ordered nonempty category after edits and deletion', () => {
-  let nav = addCategory(legacy().navigation, 'empty', '空分类');
+  let nav = addCategory(
+    { ...legacy().navigation, catalog: compactNavigation },
+    'empty',
+    '空分类',
+  );
   nav = { ...nav, categoryOrder: ['empty', 'daily', 'design', 'work'] };
   const catalog = favoriteCatalog(nav);
   expect(orderedCategories(nav.categoryOrder, catalog.categories)[0]!.id).toBe(

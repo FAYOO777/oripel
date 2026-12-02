@@ -1739,6 +1739,7 @@ for (const side of ['left', 'right'] as const) {
 test('board and narrow layers stay mounted and preserve scroll across expand/collapse', async ({
   page,
 }) => {
+  await useNavigationFixture(page, overflowNavigation);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const home = page.locator('.navigation-home');

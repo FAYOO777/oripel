@@ -1,5 +1,9 @@
-import { useBookmarkFixture } from './navigation-fixture';
-import { FAVORITES, BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
+import {
+  prototypeNavigation,
+  useBookmarkFixture,
+  useCatalogFixture,
+} from './navigation-fixture';
+import { BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
 import { expect, test, type Route } from './app-test';
 import {
   canRequestSuggestions,
@@ -370,6 +374,7 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
     await page.addInitScript((engine) => {
       localStorage.setItem('oripel:preferences:v1', JSON.stringify({ engine }));
     }, engine);
+    await useCatalogFixture(page, prototypeNavigation);
     const values = ['t z', 't a', 't y', 't b', 't x'];
     await page.route('**/__fff/suggestions/**', (route) => {
       expect(new URL(route.request().url()).pathname).toBe(
@@ -397,7 +402,7 @@ for (const engine of ['google', 'bing', 'duckduckgo'] as const) {
       values,
     );
     const local = getSearchSuggestions('t', {
-      favorites: FAVORITES,
+      favorites: prototypeNavigation.sites,
       bookmarks: BOOKMARK_FOLDERS,
     });
     for (const group of local) {

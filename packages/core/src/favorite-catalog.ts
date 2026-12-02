@@ -18,7 +18,7 @@ export function favoriteCatalog(
   );
 }
 
-// Legacy preferences without a catalog continue to use the existing defaults.
+// Preferences without a saved catalog use the current starter sites.
 export function parseFavoriteCatalog(
   value: unknown,
 ): FavoriteCatalog | undefined {

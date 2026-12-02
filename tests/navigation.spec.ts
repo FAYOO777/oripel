@@ -11,7 +11,11 @@ import {
   PREFERENCES_KEY,
   parsePreferences,
 } from '../packages/core/src/preferences';
-import { compactNavigation, useNavigationFixture } from './navigation-fixture';
+import {
+  compactNavigation,
+  prototypeNavigation,
+  useNavigationFixture,
+} from './navigation-fixture';
 import {
   openWallpaperSettings,
   selectBackgroundMode,
@@ -460,12 +464,13 @@ test('navigation parsing preserves configuration and website order without an al
     mergeCategoryOrder(
       ['empty', 'work', 'design', 'daily'],
       ['daily', 'work', 'design'],
+      prototypeNavigation.categories,
     ),
   ).toEqual([
     'daily',
     'work',
     'design',
-    ...FAVORITE_CATEGORIES.slice(3).map(({ id }) => id),
+    ...prototypeNavigation.categories.slice(3).map(({ id }) => id),
     'empty',
   ]);
   expect(
@@ -484,7 +489,7 @@ test('navigation parsing preserves configuration and website order without an al
 test('expanded prototype content exercises real category and website overflow', async ({
   page,
 }) => {
-  await page.unroute('**/packages/core/src/navigation.ts*');
+  await useNavigationFixture(page, prototypeNavigation);
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.goto('/');
   const list = tabs(page);
@@ -592,6 +597,7 @@ test('drag reorders and saves categories without changing the viewed category or
       .allTextContents(),
   ).toEqual(['GitHub', 'Notion', 'Vercel']);
   const next = await context.newPage();
+  await useNavigationFixture(next, compactNavigation);
   await next.goto('/');
   await expect(selected(next)).toHaveText('日常');
   await next.close();

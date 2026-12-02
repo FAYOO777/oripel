@@ -3,6 +3,7 @@ import {
   selectBackgroundPreset,
 } from './settings-helpers';
 import { expect, test, type Locator, type Page } from './app-test';
+import { compactNavigation, useCatalogFixture } from './navigation-fixture';
 import { mockSuggestions } from './suggestion-fixture';
 import { PREFERENCES_KEY } from '../packages/core/src/preferences';
 import {
@@ -17,7 +18,10 @@ const input = (page: Page) => page.locator('input[name=q]');
 const navigation = (page: Page) =>
   page.getByRole('navigation', { name: '设置导航' });
 
-test.beforeEach(async ({ page }) => mockSuggestions(page));
+test.beforeEach(async ({ page }) => {
+  await mockSuggestions(page);
+  await useCatalogFixture(page, compactNavigation);
+});
 
 async function togglePaused(page: Page) {
   await page
