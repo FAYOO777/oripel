@@ -4,7 +4,7 @@
 
 简体中文 · [English](README.en.md)
 
-[v1.0.0](CHANGELOG.md#100---2026-12-01) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.1.0](CHANGELOG.md#110---2026-12-02) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -18,11 +18,11 @@
 
 ## 安装
 
-| 商店                   | 状态                              |
-| ---------------------- | --------------------------------- |
-| Chrome Web Store       | v1.0.0 审核中，过审后补充直达链接 |
-| Firefox Add-ons        | v1.0.0 审核中，过审后补充直达链接 |
-| Microsoft Edge Add-ons | v1.0.0 审核中，过审后补充直达链接 |
+| 商店                                                                                                                | 状态   |
+| ------------------------------------------------------------------------------------------------------------------- | ------ |
+| [Chrome Web Store](https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio)                | 已上架 |
+| Firefox Add-ons                                                                                                     | 审核中 |
+| [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk) | 已上架 |
 
 ### 从源码构建与本地加载
 
@@ -49,6 +49,7 @@ pnpm --filter @oripel/extension build:chromium     # Chrome / Edge
 - **原生书签**经授权后可直接查看和整理当前浏览器的书签。
 - **个性化**包括 12 套支持深浅模式的主题、底纹、壁纸和 7 套离线字标，可在设置中实时预览外观。
 - **首次使用**时可从欢迎卡直接开始，也可选择 4 步导览。
+- **中英文界面**支持「跟随系统 / 简体中文 / English」，可在「使用偏好 → 通用」即时切换语言或重新查看导览。
 - **Pel** 是可选的起始页助手，使用你自己的 DeepSeek API Key 查询和整理本地内容。修改需经你确认。
 - **本地数据与备份**无需 Oripel 账号。设置和网站目录可导出至 `.oripelbackup`，并在恢复前预检。
 

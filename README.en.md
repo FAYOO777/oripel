@@ -4,7 +4,7 @@ A local-first browser extension that brings search, favorite sites, and browser 
 
 [简体中文](README.md) · English
 
-[v1.0.0](CHANGELOG.md#100---2026-12-01) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.1.0](CHANGELOG.md#110---2026-12-02) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -18,11 +18,11 @@ A local-first browser extension that brings search, favorite sites, and browser 
 
 ## Install
 
-| Store                  | Status                                                           |
-| ---------------------- | ---------------------------------------------------------------- |
-| Chrome Web Store       | v1.0.0 under review. A direct link will be added after approval. |
-| Firefox Add-ons        | v1.0.0 under review. A direct link will be added after approval. |
-| Microsoft Edge Add-ons | v1.0.0 under review. A direct link will be added after approval. |
+| Store                                                                                                               | Status    |
+| ------------------------------------------------------------------------------------------------------------------- | --------- |
+| [Chrome Web Store](https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio)                | Available |
+| Firefox Add-ons                                                                                                     | In review |
+| [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk) | Available |
 
 ### Build from source and load locally
 
@@ -49,6 +49,7 @@ Open a new tab to start using Oripel.
 - **Browser bookmarks** can be viewed and organized directly after you grant permission.
 - **Personalization** includes 12 themes with light and dark modes, background patterns, wallpapers, and seven offline wordmark fonts. Preview changes live in settings.
 - **First-run welcome card** lets you get started right away or take an optional four-step tour.
+- **English and Simplified Chinese interface** lets you follow your system language or select either language. Switch languages instantly or replay the tour in **Preferences → General**.
 - **Pel** is an optional start-page assistant that uses your own DeepSeek API key to find and organize local content. It asks for your confirmation before making changes.
 - **Local data and backups** require no Oripel account. Export your settings and site catalog to an `.oripelbackup` file and validate it before restoring.
 
