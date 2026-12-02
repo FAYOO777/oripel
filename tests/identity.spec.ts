@@ -919,8 +919,8 @@ test('wordmark color supports presets, auto foreground, hex validation, reset an
   });
 
   await expect(previewBrand).toHaveText('Oripel');
-  await expect(previewBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
-  await expect(sidebarBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  await expect(previewBrand).toHaveCSS('color', 'oklch(0.985 0 0)');
+  await expect(sidebarBrand).toHaveCSS('color', 'oklch(0.985 0 0)');
   await expect(hexInput).toHaveValue('#a93f3f');
 
   // Invalid draft while already default is rejected and cleared by reset
@@ -1003,8 +1003,8 @@ test('wordmark color supports presets, auto foreground, hex validation, reset an
   await enterSettings(page);
   await select(page, '名称与图标', 'identity');
   await resetColor.click();
-  await expect(previewBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
-  await expect(sidebarBrand).toHaveCSS('color', 'rgb(169, 63, 63)');
+  await expect(previewBrand).toHaveCSS('color', 'oklch(0.985 0 0)');
+  await expect(sidebarBrand).toHaveCSS('color', 'oklch(0.985 0 0)');
   expect((await read(page)).identity.wordmarkColor).toBe('');
 });
 

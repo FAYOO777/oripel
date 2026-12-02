@@ -2,7 +2,7 @@
 
 正式产品为 Firefox／Zen 与 Chrome／Chromium 新标签页扩展，Web 仅作 Vite 开发预览及自动化测试。下文保留的 PWA 启动、缓存说明与用例属于历史实现，不再安排 PWA 发布或安装验收；当前范围见 [开发路线](../../docs/ROADMAP.md)。
 
-支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。现有字标 `--brand: #A93F3F`、字体、几何尺寸、壁纸选择与动画参数不变。
+支持 `dark / light / system`，默认 `dark`。缺失或无效的模式也回退深色；旧用户不会因系统是浅色而自动换肤。现有字标 `--brand`（默认黑白主题跟随 `--foreground`）、字体、几何尺寸、壁纸选择与动画参数不变。
 
 ## 数据与应用范围
 
@@ -31,7 +31,7 @@ Oripel 默认使用墨黑纯色背景，不提供内置壁纸；用户可自行�
 
 `src/styles.css` 保留原有深色数值，浅色使用同一组 shadcn 语义变量：background、foreground、card、popover、input、border、muted、accent、sidebar 等。新增控件优先使用这些变量，不在组件里分支硬编码深浅颜色。Portal 挂到 body 时也继承 html 的主题，无需复制一份类名或偏好状态。
 
-`--brand` 独立于模式，始终为 `#A93F3F`。`--canvas-foreground` 表示画布欢迎语前景：壁纸按文字所在区域的实际背景自动选择黑／白字及对应阴影，纯色由画布依据背景亮度选择黑／白；它不是设置面板的 foreground。背景管理与存储边界见 [BACKGROUNDS.md](BACKGROUNDS.md)。主题切换不改变用户壁纸与画布预设，不能为了浅色模式擅自替换背景。
+默认黑白主题下 `--brand` 跟随 `--foreground`（浅色深黑、深色纯白），其余彩色主题使用各自的 `--brand`。`--canvas-foreground` 表示画布欢迎语前景：壁纸按文字所在区域的实际背景自动选择黑／白字及对应阴影，纯色由画布依据背景亮度选择黑／白；它不是设置面板的 foreground。背景管理与存储边界见 [BACKGROUNDS.md](BACKGROUNDS.md)。主题切换不改变用户壁纸与画布预设，不能为了浅色模式擅自替换背景。
 
 实时预览继续复用首页呈现，直接继承文档主题，不嵌套另一个应用或主题 store。更改模式仅更新配色，不重挂载预览、重置分类／书签／引擎，不重新发起在线建议或导航请求，不改 1600×900 画布、16:9 缩放与 35%／65% 分栏。
 

@@ -245,7 +245,7 @@ test('default dark retains the existing palette and ignores the OS light default
     sidebar: 'oklch(0.205 0 0)',
     search: 'oklch(0.205 0 0)',
     border: 'oklch(1 0 0 / 0.15)',
-    brand: 'rgb(169, 63, 63)',
+    brand: 'oklch(0.985 0 0)',
     greeting: 'rgb(255, 255, 255)',
   });
   await enterSettings(page);
@@ -428,7 +428,7 @@ test('light mode covers native input, suggestions, Select portals and dialogs wi
   );
   await expect(page.locator('.brand-wordmark').first()).toHaveCSS(
     'color',
-    'rgb(169, 63, 63)',
+    'oklch(0.145 0 0)',
   );
 });
 

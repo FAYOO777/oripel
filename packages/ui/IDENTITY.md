@@ -8,7 +8,7 @@
 
 文字上限以 `@oripel/core/identity` 的 `IDENTITY_TEXT_LIMITS` 为准，按 Unicode 码点计数，不截断 surrogate pair；拒绝控制字符及换行。复用欢迎语提取出的 DraftField：编辑有效时自动提交，超限草稿留在输入框并就近提示；IME 组合期间不校验或保存，结束后处理完整内容。单项恢复默认也清除无效草稿。保存失败由共享 PreferenceSaveNotice 提示并支持重试。
 
-导航字标使用同一 BrandWordmark（纯文字字标，不含图标），覆盖真实首页、设置侧栏、HomePreview、管理导航岛预览；Oripel 矢量 Logo 仅用于欢迎卡第 1 屏与宣传图。默认字标为 `Oripel`，默认字体统一为 `Bruno Ace`（`bruno-ace`，`400` 字重），`Vampiro One` 等仍保留在可选字体列表中，老用户已显式选过的字体保持不变；沿用字标的字号与行高，固定品牌行、单行省略，title 保留完整文字。字标颜色默认使用 `--brand`（`#a93f3f`），支持精选色板（含随深浅主题自动适配的「跟随文字色」`foreground`）、取色器与 HEX（`#RGB` / `#RRGGBB`）自定义，及单项「恢复默认颜色」清除无效草稿并回到默认。标题默认为 `Oripel Tab`，默认图标沿用现有产品 PNG 视觉；favicon 与扩展 manifest 产品图标职责独立，不修改权限或 manifest 图标。
+导航字标使用同一 BrandWordmark（纯文字字标，不含图标），覆盖真实首页、设置侧栏、HomePreview、管理导航岛预览；Oripel 矢量 Logo 仅用于欢迎卡第 1 屏与宣传图。默认字标为 `Oripel`，默认字体统一为 `Bruno Ace`（`bruno-ace`，`400` 字重），`Vampiro One` 等仍保留在可选字体列表中，老用户已显式选过的字体保持不变；沿用字标的字号与行高，固定品牌行、单行省略，title 保留完整文字。字标颜色默认使用 `--brand`（默认黑白主题随 `--foreground` 自动适配深黑／纯白，其余彩色主题使用各自品牌色），支持精选色板（含随深浅主题自动适配的「跟随文字色」`foreground`）、取色器与 HEX（`#RGB` / `#RRGGBB`）自定义，及单项「恢复默认颜色」清除无效草稿并回到默认。标题默认为 `Oripel Tab`，默认图标沿用现有产品 PNG 视觉；favicon 与扩展 manifest 产品图标职责独立，不修改权限或 manifest 图标。
 
 导航岛顶部文字的新提交仅接受 ASCII 英文字母 A–Z、a–z 和普通空格，上限仍由 `IDENTITY_TEXT_LIMITS.wordmark` 定义；原文计数，首尾空格仅在展示时去除，全空格与留空均显示默认 Oripel。新规则通过独立 `validateWordmark` 接入 DraftField，组合输入期间只保留草稿，结束后才校验；不合格草稿不保存并就近提示。此规则不作用于标签页名称。
 
