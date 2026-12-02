@@ -1076,8 +1076,17 @@
 .brand-wordmark[data-font='bruno-ace'] {
   font-family: 'Bruno Ace', sans-serif;
   font-size: 19px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  font-synthesis: weight;
+  letter-spacing: 0.03em;
+  line-height: 32px;
+}
+
+.brand-wordmark.onboarding-brand-wordmark {
+  height: auto;
+  transform: none;
+  font-size: 28px;
+  line-height: 1.2;
 }
 
 .brand-wordmark[data-font='syncopate'] {

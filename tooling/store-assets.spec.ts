@@ -282,6 +282,13 @@ test('capture store screenshots and the small promotional tile', async ({
   const geist = (
     await readFile(resolve('packages/ui/src/assets/fonts/Geist-Variable.woff2'))
   ).toString('base64');
+  const brunoAce = (
+    await readFile(
+      resolve(
+        'packages/ui/node_modules/@fontsource/bruno-ace/files/bruno-ace-latin-400-normal.woff2',
+      ),
+    )
+  ).toString('base64');
   const logo = (
     await readFile(resolve('apps/extension/public/favicon.svg'))
   ).toString('base64');
@@ -307,13 +314,14 @@ test('capture store screenshots and the small promotional tile', async ({
   await tile.setContent(`
     <style>
       @font-face {font-family:Geist; font-weight:100 900; src:url(data:font/woff2;base64,${geist}); font-display:block;}
+      @font-face {font-family:'Bruno Ace'; font-weight:400; src:url(data:font/woff2;base64,${brunoAce}) format('woff2'); font-display:block;}
       * {box-sizing:border-box;}
       body {margin:0; font-family:Geist,sans-serif; color:#1b1d21;}
       main {position:relative; overflow:hidden; width:440px; height:280px; background:linear-gradient(135deg,#f8f7f4 0%,#f4f4f3 45%,#eef1f6 100%);}
       main::before {content:''; position:absolute; inset:0; background-image:${contour}; background-size:420px 420px; opacity:0.06;}
       .brand {position:absolute; left:32px; top:50%; transform:translateY(-50%); z-index:2;}
       .brand img {width:40px; height:40px; display:block; border-radius:11px; box-shadow:0 1px 2px #0000001f, 0 4px 10px #0000000f;}
-      h1 {margin:15px 0 0; font-size:33px; line-height:1; font-weight:650; letter-spacing:-0.035em; color:#17191d;}
+      h1 {margin:15px 0 0; font-family:'Bruno Ace',sans-serif; font-size:28px; line-height:1.1; font-weight:700; font-synthesis:weight; letter-spacing:0.03em; color:#17191d;}
       p {margin:8px 0 0; font-size:12px; font-weight:450; color:#686c74; letter-spacing:0.005em;}
       .dots {display:flex; gap:7px; margin-top:20px;}
       .dots i {width:7px; height:7px; border-radius:50%; box-shadow:inset 0 0 0 0.5px #0000001a;}

@@ -93,11 +93,11 @@ test('brand font is local; greeting fades without moving the island or adding a 
   const wordmark = page.locator(
     '.resource-layout [data-slot=sidebar-container] .brand-wordmark',
   );
-  await expect(wordmark).toHaveCSS('font-family', '"Vampiro One", cursive');
-  await expect(wordmark).toHaveCSS('font-weight', '400');
+  await expect(wordmark).toHaveCSS('font-family', '"Bruno Ace", sans-serif');
+  await expect(wordmark).toHaveCSS('font-weight', '700');
   await expect(wordmark).toHaveCSS('color', 'rgb(169, 63, 63)');
   expect(
-    await page.evaluate(() => document.fonts.check('26px "Vampiro One"')),
+    await page.evaluate(() => document.fonts.check('19px "Bruno Ace"')),
   ).toBe(true);
   expect(await greeting.evaluate((node) => node.getAnimations().length)).toBe(
     0,

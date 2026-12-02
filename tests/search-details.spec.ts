@@ -26,9 +26,9 @@ test('Start shifts left by exactly four pixels without changing navigation geome
     '.resource-layout [data-slot=sidebar-container] .brand-wordmark',
   );
   await expect(brand).toHaveCSS('transform', 'matrix(1, 0, 0, 1, -4, 0)');
-  await expect(brand).toHaveCSS('font-family', '"Vampiro One", cursive');
+  await expect(brand).toHaveCSS('font-family', '"Bruno Ace", sans-serif');
   await expect(brand).toHaveCSS('color', 'rgb(169, 63, 63)');
-  await expect(brand).toHaveCSS('font-size', '26px');
+  await expect(brand).toHaveCSS('font-size', '19px');
   const positions = await brand.evaluate((node) => {
     const element = node as HTMLElement;
     const elements = [

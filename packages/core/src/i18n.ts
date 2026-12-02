@@ -102,6 +102,9 @@ export const zhCN = {
 
   'onboarding.welcomeTitle': '欢迎使用',
   'onboarding.welcomeDescription': '本地优先、安静克制的浏览器起始页。',
+  'onboarding.continue': '继续',
+  'onboarding.lookTitle': '选择你的外观',
+  'onboarding.lookDescription': '随时可在设置中更改',
   'onboarding.themeGroup': '外观模式',
   'onboarding.paletteGroup': '精选配色',
   'onboarding.directStart': '直接开始',
@@ -964,6 +967,9 @@ const en: Record<MessageKey, string> = {
 
   'onboarding.welcomeTitle': 'Welcome to',
   'onboarding.welcomeDescription': 'A local-first, quiet browser start page.',
+  'onboarding.continue': 'Continue',
+  'onboarding.lookTitle': 'Choose your look',
+  'onboarding.lookDescription': 'You can change this anytime in Settings',
   'onboarding.themeGroup': 'Appearance mode',
   'onboarding.paletteGroup': 'Featured palettes',
   'onboarding.directStart': 'Start now',

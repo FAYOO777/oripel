@@ -273,15 +273,15 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
   ).toMatchObject({
     height: '32px',
     overflow: 'ellipsis',
-    font: /Vampiro One/,
-    size: '26px',
+    font: /Bruno Ace/,
+    size: '19px',
     lineHeight: '32px',
   });
   await expect(brand).toHaveAttribute('title', 'W'.repeat(24));
   await page.evaluate(() => document.fonts.ready);
   const font = await brand.evaluate((el) => {
     const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.font = `26px ${getComputedStyle(el).fontFamily}`;
+    ctx.font = `19px ${getComputedStyle(el).fontFamily}`;
     const actual = ctx.measureText('My Start').width;
     ctx.font = '26px cursive';
     return {
@@ -315,7 +315,7 @@ test('navigation, independent text drafts, simulated IME, persistence and shared
     expect(
       fonts.some(
         (face) =>
-          face.familyName === 'Vampiro One' &&
+          face.familyName === 'Bruno Ace' &&
           face.isCustomFont &&
           face.glyphCount > 0,
       ),
@@ -1061,13 +1061,13 @@ test('wordmark font presets update sidebar and preview without height jitter or 
 
   const sidebarBrand = page.locator('[data-slot="sidebar"] .brand-wordmark');
   const previewBrand = page.locator('.home-preview-canvas .brand-wordmark');
-  await expect(sidebarBrand).toHaveAttribute('data-font', 'vampiro');
-  await expect(previewBrand).toHaveAttribute('data-font', 'vampiro');
+  await expect(sidebarBrand).toHaveAttribute('data-font', 'bruno-ace');
+  await expect(previewBrand).toHaveAttribute('data-font', 'bruno-ace');
 
   for (const [id, label] of [
+    ['vampiro', 'Vampiro One'],
     ['sedgwick', 'Sedgwick Ave Display'],
     ['shrikhand', 'Shrikhand'],
-    ['bruno-ace', 'Bruno Ace'],
     ['syncopate', 'Syncopate'],
     ['orbitron', 'Orbitron'],
     ['audiowide', 'Audiowide'],
@@ -1095,6 +1095,6 @@ test('wordmark font presets update sidebar and preview without height jitter or 
   await controls(page)
     .getByRole('button', { name: '恢复默认字体', exact: true })
     .click();
-  await expect(sidebarBrand).toHaveAttribute('data-font', 'vampiro');
+  await expect(sidebarBrand).toHaveAttribute('data-font', 'bruno-ace');
   expect((await read(page)).identity.wordmarkFont).toBe('');
 });

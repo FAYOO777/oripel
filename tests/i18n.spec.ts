@@ -146,10 +146,10 @@ test.describe('system preference follows the browser language', () => {
       });
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      const englishWelcome = page.getByRole('dialog', {
-        name: 'Welcome to Oripel',
-      });
-      await expect(englishWelcome).toBeVisible();
+      const englishWelcome = welcome(page);
+      await expect(
+        page.getByRole('dialog', { name: 'Welcome to Oripel' }),
+      ).toBeVisible();
       await expect(
         englishWelcome.getByText('A local-first, quiet browser start page.'),
       ).toBeVisible();
@@ -157,6 +157,16 @@ test.describe('system preference follows the browser language', () => {
         'placeholder',
         'Search or enter a URL',
       );
+      await expect(
+        englishWelcome.getByRole('button', { name: 'Skip' }),
+      ).toBeVisible();
+      await expect(
+        englishWelcome.getByRole('button', { name: 'Continue' }),
+      ).toBeVisible();
+      await englishWelcome.getByRole('button', { name: 'Continue' }).click();
+      await expect(
+        englishWelcome.getByRole('heading', { name: 'Choose your look' }),
+      ).toBeVisible();
       await expect(
         englishWelcome.getByRole('button', { name: 'Start now' }),
       ).toBeVisible();
@@ -205,10 +215,10 @@ test.describe('system preference follows the browser language', () => {
       });
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
-      const chineseWelcome = page.getByRole('dialog', {
-        name: '欢迎使用 Oripel',
-      });
-      await expect(chineseWelcome).toBeVisible();
+      const chineseWelcome = welcome(page);
+      await expect(
+        page.getByRole('dialog', { name: '欢迎使用 Oripel' }),
+      ).toBeVisible();
       await expect(
         chineseWelcome.getByText('本地优先、安静克制的浏览器起始页。'),
       ).toBeVisible();
@@ -216,6 +226,16 @@ test.describe('system preference follows the browser language', () => {
         'placeholder',
         '搜索，或输入网址',
       );
+      await expect(
+        chineseWelcome.getByRole('button', { name: '跳过' }),
+      ).toBeVisible();
+      await expect(
+        chineseWelcome.getByRole('button', { name: '继续' }),
+      ).toBeVisible();
+      await chineseWelcome.getByRole('button', { name: '继续' }).click();
+      await expect(
+        chineseWelcome.getByRole('heading', { name: '选择你的外观' }),
+      ).toBeVisible();
       await expect(
         chineseWelcome.getByRole('button', { name: '直接开始' }),
       ).toBeVisible();
@@ -273,6 +293,7 @@ test('quick switch, full English tour, settings switch, reload and cross-tab syn
     welcome(page).getByRole('button', { name: 'English', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
 
+  await welcome(page).getByRole('button', { name: 'Continue' }).click();
   await welcome(page)
     .getByRole('button', { name: 'Take the 30-second tour' })
     .click();
@@ -583,6 +604,8 @@ test('English mode leaves no Chinese interface copy on home, board, onboarding, 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const welcome = page.locator('[data-onboarding="welcome"]');
   expect(await chineseText(welcome)).toEqual([]);
+  await welcome.getByRole('button', { name: 'Continue' }).click();
+  expect(await chineseText(welcome)).toEqual([]);
   await welcome
     .getByRole('button', { name: 'Take the 30-second tour' })
     .click();
@@ -731,6 +754,12 @@ for (const viewport of [
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+    await expectNoClippedButtonText(
+      welcome,
+      '[data-onboarding="welcome"] button',
+    );
+    await welcome.getByRole('button', { name: 'Continue' }).click();
+    await expectNoHorizontalOverflow(page);
     await expectNoClippedButtonText(
       welcome,
       '[data-onboarding="welcome"] button',

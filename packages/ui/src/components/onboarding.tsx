@@ -15,6 +15,7 @@ import {
 import { useI18n } from '../lib/use-i18n';
 import { cn } from '../lib/utils';
 import { Button } from './button';
+import { OripelLogo } from './navigation-presentation';
 import { useSidebar } from './sidebar';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
@@ -156,6 +157,7 @@ export function Onboarding({
 }) {
   const { language, t, setLanguage } = useI18n();
   const [step, setStep] = useState(0);
+  const [welcomeStep, setWelcomeStep] = useState<0 | 1>(0);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const { isMobile } = useSidebar();
   const card = useRef<HTMLDivElement>(null);
@@ -198,8 +200,8 @@ export function Onboarding({
   }, [current, isMobile, radius, language]);
 
   useLayoutEffect(() => {
-    if (step > 0) title.current?.focus({ preventScroll: true });
-  }, [step]);
+    title.current?.focus({ preventScroll: true });
+  }, [step, welcomeStep]);
 
   return (
     <Dialog
@@ -315,63 +317,114 @@ export function Onboarding({
               </div>
             </div>
           </>
+        ) : welcomeStep === 0 ? (
+          <>
+            <div className="flex items-center justify-end">
+              <div
+                role="group"
+                aria-label={t('language.quickAria')}
+                data-language-quick=""
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-border/80 bg-muted/40 p-0.5"
+              >
+                <button
+                  type="button"
+                  className={cn(
+                    'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                    language === 'zh-CN'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                  aria-label={t('language.zh')}
+                  aria-pressed={language === 'zh-CN'}
+                  onClick={() => setLanguage('zh-CN')}
+                >
+                  中
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                    language === 'en'
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                  aria-label={t('language.en')}
+                  aria-pressed={language === 'en'}
+                  onClick={() => setLanguage('en')}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+            <DialogHeader
+              key="welcome-0"
+              data-onboarding-copy=""
+              className="items-center py-4 text-center sm:py-6"
+            >
+              <OripelLogo className="mb-2 size-11 text-(--brand)" />
+              <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+                <span className="sr-only">{t('onboarding.welcomeTitle')} </span>
+                <span
+                  className="brand-wordmark onboarding-brand-wordmark rounded-sm"
+                  data-font="bruno-ace"
+                >
+                  Oripel
+                </span>
+              </DialogTitle>
+              <DialogDescription className="max-w-sm text-center">
+                {t('onboarding.welcomeDescription')}
+              </DialogDescription>
+              <div
+                className="flex items-center justify-center gap-1.5 pt-3"
+                aria-hidden="true"
+              >
+                <span className="h-1.5 w-4 rounded-full bg-foreground/70 transition-all" />
+                <span className="size-1.5 rounded-full bg-foreground/20 transition-all" />
+              </div>
+            </DialogHeader>
+            <DialogFooter className="gap-2.5 pt-1 sm:justify-between">
+              <Button variant="ghost" onClick={onFinish}>
+                {t('onboarding.skip')}
+              </Button>
+              <Button onClick={() => setWelcomeStep(1)}>
+                {t('onboarding.continue')} <ArrowRight />
+              </Button>
+            </DialogFooter>
+          </>
         ) : (
           <>
-            <DialogHeader className="text-left">
+            <DialogHeader
+              key="welcome-1"
+              data-onboarding-copy=""
+              className="text-left"
+            >
               <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 space-y-1">
                   <DialogTitle
                     ref={title}
                     tabIndex={-1}
-                    className="outline-none"
+                    className="text-lg font-semibold tracking-tight outline-none"
                   >
-                    <span className="sr-only">
-                      {t('onboarding.welcomeTitle')}{' '}
-                    </span>
-                    <span className="brand-wordmark">Oripel</span>
+                    {t('onboarding.lookTitle')}
                   </DialogTitle>
                   <DialogDescription>
-                    {t('onboarding.welcomeDescription')}
+                    {t('onboarding.lookDescription')}
                   </DialogDescription>
                 </div>
                 <div
-                  role="group"
-                  aria-label={t('language.quickAria')}
-                  data-language-quick=""
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-border/80 bg-muted/40 p-0.5"
+                  className="flex shrink-0 items-center gap-1.5 pt-2"
+                  aria-hidden="true"
                 >
-                  <button
-                    type="button"
-                    className={cn(
-                      'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                      language === 'zh-CN'
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                    aria-label={t('language.zh')}
-                    aria-pressed={language === 'zh-CN'}
-                    onClick={() => setLanguage('zh-CN')}
-                  >
-                    中
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(
-                      'inline-flex h-6 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                      language === 'en'
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                    aria-label={t('language.en')}
-                    aria-pressed={language === 'en'}
-                    onClick={() => setLanguage('en')}
-                  >
-                    EN
-                  </button>
+                  <span className="size-1.5 rounded-full bg-foreground/20 transition-all" />
+                  <span className="h-1.5 w-4 rounded-full bg-foreground/70 transition-all" />
                 </div>
               </div>
             </DialogHeader>
-            <div className="space-y-3">
+            <div
+              key="welcome-1-body"
+              data-onboarding-copy=""
+              className="space-y-3"
+            >
               <ToggleGroup
                 ref={modeGroupRef}
                 type="single"
@@ -484,12 +537,17 @@ export function Onboarding({
               </div>
             </div>
             <DialogFooter className="gap-2.5 pt-1 sm:justify-between">
-              <Button variant="ghost" onClick={onFinish}>
-                {t('onboarding.directStart')}
+              <Button variant="ghost" onClick={() => setWelcomeStep(0)}>
+                {t('onboarding.previous')}
               </Button>
-              <Button onClick={() => setStep(1)}>
-                {t('onboarding.startTour')} <ArrowRight />
-              </Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+                <Button variant="ghost" onClick={onFinish}>
+                  {t('onboarding.directStart')}
+                </Button>
+                <Button onClick={() => setStep(1)}>
+                  {t('onboarding.startTour')} <ArrowRight />
+                </Button>
+              </div>
             </DialogFooter>
           </>
         )}

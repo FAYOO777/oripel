@@ -223,7 +223,7 @@ export const WORDMARK_FONTS = [
   'audiowide',
 ] as const;
 export type WordmarkFontId = (typeof WORDMARK_FONTS)[number];
-export const DEFAULT_WORDMARK_FONT: WordmarkFontId = 'vampiro';
+export const DEFAULT_WORDMARK_FONT: WordmarkFontId = 'bruno-ace';
 
 export interface WordmarkFontPreset {
   id: WordmarkFontId;
@@ -259,7 +259,7 @@ export const WORDMARK_FONT_PRESETS: readonly WordmarkFontPreset[] = [
     id: 'bruno-ace',
     name: 'Bruno Ace',
     family: "'Bruno Ace', sans-serif",
-    weight: 400,
+    weight: 700,
     previewSize: 12,
   },
   {

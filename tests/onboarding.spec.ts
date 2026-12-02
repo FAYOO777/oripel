@@ -5,12 +5,13 @@ import { enterSettings, waitForSettings } from './settings-helpers';
 
 const search = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
-const welcome = (page: Page) =>
-  page.getByRole('dialog', { name: '欢迎使用 Oripel' });
+const welcome = (page: Page) => page.locator('[data-onboarding="welcome"]');
 const spotlight = (page: Page) => page.locator('[data-onboarding="spotlight"]');
 const hole = (page: Page) => page.locator('[data-onboarding-hole]');
-const startTour = (page: Page) =>
-  welcome(page).getByRole('button', { name: '开始 30 秒导览' }).click();
+const startTour = async (page: Page) => {
+  await welcome(page).getByRole('button', { name: '继续' }).click();
+  await welcome(page).getByRole('button', { name: '开始 30 秒导览' }).click();
+};
 const persisted = (page: Page) =>
   page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!),
@@ -40,6 +41,7 @@ test('empty storage shows welcome; Direct Start commits immediately and restores
   await expect(welcome(page)).toBeVisible();
   await expect(welcome(page).getByRole('heading')).toBeFocused();
   expect((await persisted(page)).onboardingCompleted).toBe(false);
+  await welcome(page).getByRole('button', { name: '继续' }).click();
   await welcome(page).getByRole('button', { name: '直接开始' }).click();
   expect((await persisted(page)).onboardingCompleted).toBe(true);
   await expect(search(page)).toBeFocused();
@@ -78,6 +80,7 @@ test('welcome changes the real home theme and Escape persists the choice and com
   await page.goto('/');
   const root = page.locator('html');
   const dialog = welcome(page);
+  await dialog.getByRole('button', { name: '继续' }).click();
   const originalColor = await page
     .locator('#search-canvas .search-island')
     .evaluate((node) => getComputedStyle(node).backgroundColor);
