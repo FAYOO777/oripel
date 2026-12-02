@@ -10,7 +10,7 @@
 
 简体中文 · [English](README.en.md)
 
-[v1.1.0](CHANGELOG.md#110---2026-12-02) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.1.1](CHANGELOG.md#111---2026-12-03) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
