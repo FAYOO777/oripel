@@ -1081,13 +1081,6 @@
   line-height: 32px;
 }
 
-.brand-wordmark.onboarding-brand-wordmark {
-  height: auto;
-  transform: none;
-  font-size: 28px;
-  line-height: 1.2;
-}
-
 .brand-wordmark[data-font='syncopate'] {
   font-family: 'Syncopate', sans-serif;
   font-size: 18px;

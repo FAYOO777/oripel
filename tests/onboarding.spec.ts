@@ -63,6 +63,39 @@ test('empty storage shows welcome; Direct Start commits immediately and restores
   await expect(welcome(page)).toHaveCount(0);
 });
 
+test('welcome step 1 shows the theme-matched Oripel lockup under an accessible title', async ({
+  page,
+}) => {
+  const lockup = welcome(page).locator('[data-onboarding-lockup]');
+  const loaded = () =>
+    lockup.evaluate(
+      (image: HTMLImageElement) =>
+        image.complete &&
+        image.naturalWidth === 572 &&
+        image.naturalHeight === 128,
+    );
+  await seed(page, {
+    schemaVersion: 2,
+    onboardingCompleted: false,
+    themeMode: 'light',
+  });
+  await page.goto('/');
+  await expect(lockup).toHaveAttribute('data-onboarding-lockup', 'light');
+  await expect(lockup).toHaveAttribute('src', /oripel-lockup-light/);
+  await expect(welcome(page).getByRole('heading')).toHaveText(
+    '欢迎使用 Oripel',
+  );
+  expect(await loaded()).toBe(true);
+  await page.evaluate((key) => {
+    const record = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...record, themeMode: 'dark' }));
+  }, PREFERENCES_KEY);
+  await page.reload();
+  await expect(lockup).toHaveAttribute('data-onboarding-lockup', 'dark');
+  await expect(lockup).toHaveAttribute('src', /oripel-lockup-dark/);
+  expect(await loaded()).toBe(true);
+});
+
 test('a v2 record without onboarding stays quiet and retains unknown fields and original bytes', async ({
   page,
 }) => {

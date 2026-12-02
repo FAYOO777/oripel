@@ -1,4 +1,10 @@
-# Oripel
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/oripel-lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/oripel-lockup-light.png">
+    <img src="docs/assets/oripel-lockup-light.png" alt="Oripel" height="64">
+  </picture>
+</h1>
 
 A local-first browser extension that brings search, favorite sites, and browser bookmarks together on your new tab page.
 

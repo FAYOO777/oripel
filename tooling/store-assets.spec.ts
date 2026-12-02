@@ -177,7 +177,7 @@ test('capture store screenshots and the small promotional tile', async ({
             schemaVersion: 2,
             onboardingCompleted: true,
             themeMode: 'light',
-            themePalette: 'nord',
+            themePalette: 'default',
             identity: {
               wordmark: 'Oripel',
               wordmarkColor: 'foreground',
@@ -220,17 +220,9 @@ test('capture store screenshots and the small promotional tile', async ({
     page.getByRole('link', { name: 'GitHub', exact: true }),
   ).toBeVisible();
   await capture(page, '01-home-light.png');
-  const identity = (wordmarkFont: string) => ({
-    wordmark: 'Oripel',
-    wordmarkColor: 'foreground',
-    wordmarkFont,
-    tabTitle: '',
-    favicon: null,
-  });
   await update({
-    identity: identity('syncopate'),
     themeMode: 'dark',
-    themePalette: 'everforest',
+    themePalette: 'default',
     backgroundSettings: {
       mode: 'solid',
       followTheme: true,
@@ -243,9 +235,8 @@ test('capture store screenshots and the small promotional tile', async ({
   ).toBeVisible();
   await capture(page, '02-home-dark-pattern.png');
   await update({
-    identity: identity('orbitron'),
     themeMode: 'light',
-    themePalette: 'catppuccin',
+    themePalette: 'default',
     backgroundSettings: { mode: 'solid', followTheme: true },
   });
   await page.getByRole('button', { name: '展开导航', exact: true }).click();
@@ -257,21 +248,20 @@ test('capture store screenshots and the small promotional tile', async ({
   ).toBeVisible();
   await capture(page, '03-expanded-board.png');
   await update({
-    identity: identity('audiowide'),
     themeMode: 'light',
-    themePalette: 'rose-pine',
+    themePalette: 'default',
   });
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: /更多配色/ }).click();
   await expect(
     page.getByRole('radio', { name: '深空', exact: true }),
   ).toBeVisible();
+  await page.mouse.move(1100, 650);
   await capture(page, '04-settings-themes.png');
   await update({
     onboardingCompleted: false,
-    identity: identity('bruno-ace'),
     themeMode: 'light',
-    themePalette: 'flexoki',
+    themePalette: 'default',
     backgroundSettings: { mode: 'solid', followTheme: true },
   });
   await expect(
@@ -282,15 +272,8 @@ test('capture store screenshots and the small promotional tile', async ({
   const geist = (
     await readFile(resolve('packages/ui/src/assets/fonts/Geist-Variable.woff2'))
   ).toString('base64');
-  const brunoAce = (
-    await readFile(
-      resolve(
-        'packages/ui/node_modules/@fontsource/bruno-ace/files/bruno-ace-latin-400-normal.woff2',
-      ),
-    )
-  ).toString('base64');
-  const logo = (
-    await readFile(resolve('apps/extension/public/favicon.svg'))
+  const lockup = (
+    await readFile(resolve('packages/ui/src/assets/oripel-lockup-light.png'))
   ).toString('base64');
   const shot = async (name: string) =>
     (await readFile(resolve(directory, name))).toString('base64');
@@ -301,10 +284,7 @@ test('capture store screenshots and the small promotional tile', async ({
   const { topography } = uiRequire('hero-patterns') as {
     topography: (color: string, opacity: number) => string;
   };
-  const contour = topography('#1d2433', 1);
-  const dots = ['#af3029', '#5e81ac', '#66800b', '#907aa9']
-    .map((color) => `<i style="background:${color}"></i>`)
-    .join('');
+  const contour = topography('#1a1a1a', 1);
   // Render the tile at 2x DPR, then downsample to the exact store size.
   const hd = await browser.newContext({
     viewport: { width: 440, height: 280 },
@@ -314,25 +294,21 @@ test('capture store screenshots and the small promotional tile', async ({
   await tile.setContent(`
     <style>
       @font-face {font-family:Geist; font-weight:100 900; src:url(data:font/woff2;base64,${geist}); font-display:block;}
-      @font-face {font-family:'Bruno Ace'; font-weight:400; src:url(data:font/woff2;base64,${brunoAce}) format('woff2'); font-display:block;}
       * {box-sizing:border-box;}
-      body {margin:0; font-family:Geist,sans-serif; color:#1b1d21;}
-      main {position:relative; overflow:hidden; width:440px; height:280px; background:linear-gradient(135deg,#f8f7f4 0%,#f4f4f3 45%,#eef1f6 100%);}
+      body {margin:0; font-family:Geist,sans-serif; color:#171717;}
+      main {position:relative; overflow:hidden; width:440px; height:280px; background:linear-gradient(135deg,#fafafa 0%,#f5f5f5 50%,#eeeeee 100%);}
       main::before {content:''; position:absolute; inset:0; background-image:${contour}; background-size:420px 420px; opacity:0.06;}
-      .brand {position:absolute; left:32px; top:50%; transform:translateY(-50%); z-index:2;}
-      .brand img {width:40px; height:40px; display:block; border-radius:11px; box-shadow:0 1px 2px #0000001f, 0 4px 10px #0000000f;}
-      h1 {margin:15px 0 0; font-family:'Bruno Ace',sans-serif; font-size:28px; line-height:1.1; font-weight:400; letter-spacing:0.02em; color:#17191d;}
-      p {margin:8px 0 0; font-size:12px; font-weight:450; color:#686c74; letter-spacing:0.005em;}
-      .dots {display:flex; gap:7px; margin-top:20px;}
-      .dots i {width:7px; height:7px; border-radius:50%; box-shadow:inset 0 0 0 0.5px #0000001a;}
+      .brand {position:absolute; left:28px; top:50%; transform:translateY(-50%); z-index:2;}
+      .brand img {display:block; width:140px; height:auto;}
+      p {margin:13px 0 0 3px; font-size:12px; font-weight:450; color:#6b6b6b; letter-spacing:0.005em;}
       .card {position:absolute; width:300px; height:240px; border-radius:12px; overflow:hidden;}
       .card img {display:block; width:448px; height:280px;}
-      .back {left:180px; top:58px; box-shadow:0 0 0 1px #ffffff1f, 0 6px 18px #10141a29;}
-      .front {left:196px; top:74px; background:#fff; box-shadow:0 0 0 1px #10141a14, 0 1px 2px #10141a14, 0 8px 18px #10141a14, 0 24px 48px #10141a1f;}
+      .back {left:180px; top:58px; box-shadow:0 0 0 1px #ffffff1f, 0 6px 18px #0000002e;}
+      .front {left:196px; top:74px; background:#fff; box-shadow:0 0 0 1px #00000014, 0 1px 2px #00000014, 0 8px 18px #00000014, 0 24px 48px #0000001f;}
       .front::after {content:''; position:absolute; inset:0; border-radius:12px; box-shadow:inset 0 0 0 1px #ffffffb3; pointer-events:none;}
     </style>
     <main>
-      <div class="brand"><img src="data:image/svg+xml;base64,${logo}" alt=""><h1>Oripel</h1><p>Local-first new tab</p><div class="dots">${dots}</div></div>
+      <div class="brand"><img src="data:image/png;base64,${lockup}" alt=""><p>Local-first new tab</p></div>
       <div class="card back"><img src="data:image/png;base64,${dark}" alt=""></div>
       <div class="card front"><img src="data:image/png;base64,${light}" alt=""></div>
     </main>

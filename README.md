@@ -1,4 +1,10 @@
-# Oripel
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/oripel-lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/oripel-lockup-light.png">
+    <img src="docs/assets/oripel-lockup-light.png" alt="Oripel" height="64">
+  </picture>
+</h1>
 
 一个本地优先的浏览器新标签页扩展，把搜索、常用网站和浏览器书签放在同一个起始页。
 

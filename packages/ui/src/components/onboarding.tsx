@@ -14,8 +14,9 @@ import {
 } from '../lib/theme-options';
 import { useI18n } from '../lib/use-i18n';
 import { cn } from '../lib/utils';
+import lockupDark from '../assets/oripel-lockup-dark.png';
+import lockupLight from '../assets/oripel-lockup-light.png';
 import { Button } from './button';
-import { OripelLogo } from './navigation-presentation';
 import { useSidebar } from './sidebar';
 import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 import {
@@ -361,15 +362,20 @@ export function Onboarding({
               data-onboarding-copy=""
               className="items-center py-4 text-center sm:py-6"
             >
-              <OripelLogo className="mb-2 size-11 text-(--brand)" />
               <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-                <span className="sr-only">{t('onboarding.welcomeTitle')} </span>
-                <span
-                  className="brand-wordmark onboarding-brand-wordmark rounded-sm"
-                  data-font="bruno-ace"
-                >
-                  Oripel
+                <span className="sr-only">
+                  {t('onboarding.welcomeTitle')} Oripel
                 </span>
+                <img
+                  src={resolvedTheme === 'dark' ? lockupDark : lockupLight}
+                  alt=""
+                  width={572}
+                  height={128}
+                  aria-hidden="true"
+                  draggable={false}
+                  data-onboarding-lockup={resolvedTheme}
+                  className="mx-auto h-14 w-auto select-none"
+                />
               </DialogTitle>
               <DialogDescription className="sr-only">
                 {t('onboarding.welcomeDescription')}
