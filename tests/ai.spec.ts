@@ -5199,3 +5199,95 @@ test('Pel Phase 2: aiShareBookmarks defaults off, sends bookmark context when en
   expect(seenBodies[1]).toContain('共享的原生书签目录摘要');
   expect(seenBodies[1]).toContain('MDN Web Docs');
 });
+
+test('Pel 20-step bookmark plan saves history cleanly and prevents right-edge dependency badge clipping in ScrollArea', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.addInitScript(
+    ({ key, nav }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation: nav,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, nav: navigation },
+  );
+  await mockDiscussion(page, () => ({
+    message: '已生成 20 步归档与分类计划。',
+    query: null,
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        {
+          key: 's1',
+          dependsOn: [],
+          intent: intent({
+            action: 'create_bookmark_folder',
+            scope: 'bookmarks',
+            target: '',
+            category: '工作空间',
+            name: '浪潮内部系统与研发常用资源归档目录',
+          }),
+        },
+        {
+          key: 's2',
+          dependsOn: ['s1'],
+          intent: intent({
+            action: 'move_bookmark',
+            scope: 'bookmarks',
+            target: 'React',
+            category: '@step:s1',
+          }),
+        },
+        ...Array.from({ length: 18 }, (_, i) => ({
+          key: `s${i + 3}`,
+          dependsOn: ['s1'],
+          intent: intent({
+            action: 'create_category',
+            scope: 'categories',
+            target: '',
+            category: '',
+            name: `归档分类-${i + 1}`,
+          }),
+        })),
+      ],
+    },
+  }));
+
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await ask(page, '新建浪潮内部系统目录并整理 20 步');
+
+  const assistant = page.getByRole('region', { name: 'Pel 对话' });
+  const list = assistant.getByRole('list', { name: '多步骤计划' });
+  await expect(list.locator('li')).toHaveCount(20);
+  await expect(page.getByText('历史数据无法识别')).toHaveCount(0);
+  await expect(page.getByText('历史未保存')).toHaveCount(0);
+
+  const viewport = list.locator(
+    'xpath=ancestor::*[@data-slot="scroll-area-viewport"][1]',
+  );
+  await expect(viewport).toBeVisible();
+  const secondItem = list.locator('li').nth(1);
+  const depBadge = secondItem.getByText('依赖：步骤 1');
+  await expect(depBadge).toBeVisible();
+
+  const [viewportBox, badgeBox] = await Promise.all([
+    viewport.boundingBox(),
+    depBadge.boundingBox(),
+  ]);
+  expect(viewportBox).not.toBeNull();
+  expect(badgeBox).not.toBeNull();
+  expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(
+    viewportBox!.x + viewportBox!.width + 1,
+  );
+});

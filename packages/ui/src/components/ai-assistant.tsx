@@ -3155,7 +3155,8 @@ function AiAssistantView({
                                 <ol
                                   aria-label={t('ai.assistant.multiPlan')}
                                   className={cn(
-                                    '-mx-4 divide-y divide-border/50',
+                                    'min-w-0 divide-y divide-border/50',
+                                    displayedSteps.length <= 5 && '-mx-4',
                                     !isSettledCompact &&
                                       'border-t border-border/50',
                                   )}
@@ -3335,9 +3336,10 @@ function AiAssistantView({
                                     )}
                                   {displayedSteps.length > 5 ? (
                                     <ScrollArea
-                                      className="max-h-72"
+                                      className="-mx-4 max-h-72"
                                       viewportProps={{
-                                        className: 'max-h-72 pr-2',
+                                        className:
+                                          'max-h-72 w-full pr-2 [&>div]:!block [&>div]:w-full [&>div]:min-w-0',
                                       }}
                                     >
                                       {stepList}

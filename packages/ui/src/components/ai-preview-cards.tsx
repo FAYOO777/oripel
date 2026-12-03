@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
+import type { MessageKey } from '@oripel/core/i18n';
 import type {
   AiSettingsPatch,
   AiSettingsPlan,
@@ -242,9 +243,9 @@ export function AiCompactSiteRow({
 }) {
   const { t } = useI18n();
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {leading}
           <WebsiteIcon
             site={{ name: sitePreview.name, logo: sitePreview.logo }}
@@ -260,7 +261,7 @@ export function AiCompactSiteRow({
             {sitePreview.name}
           </span>
           {categoryName && (
-            <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+            <span className="min-w-0 max-w-full truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
               {categoryName}
             </span>
           )}
@@ -271,7 +272,9 @@ export function AiCompactSiteRow({
           )}
         </div>
         {badges && (
-          <div className="flex flex-wrap items-center gap-1.5">{badges}</div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {badges}
+          </div>
         )}
       </div>
       <div
@@ -308,6 +311,24 @@ const findFieldValue = (lines: readonly string[], prefix: RegExp) => {
   return match ? match.replace(prefix, '').trim() : '';
 };
 
+const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  create_category: 'ai.action.create_category',
+  rename_category: 'ai.action.rename_category',
+  delete_category: 'ai.action.delete_category',
+  create_site: 'ai.action.create_site',
+  edit_site: 'ai.action.edit_site',
+  move_site: 'ai.action.move_site',
+  delete_site: 'ai.action.delete_site',
+  create_bookmark: 'ai.action.create_bookmark',
+  edit_bookmark: 'ai.action.edit_bookmark',
+  move_bookmark: 'ai.action.move_bookmark',
+  delete_bookmark: 'ai.action.delete_bookmark',
+  create_bookmark_folder: 'ai.action.create_bookmark_folder',
+  rename_bookmark_folder: 'ai.action.rename_bookmark_folder',
+  move_bookmark_folder: 'ai.action.move_bookmark_folder',
+  delete_bookmark_folder: 'ai.action.delete_bookmark_folder',
+};
+
 export function AiCompactStepRow({
   index,
   title,
@@ -325,40 +346,15 @@ export function AiCompactStepRow({
   leading?: ReactNode;
   dimmed?: boolean;
 }) {
+  const { t } = useI18n();
   const isDestructive =
     action === 'delete_site' ||
     action === 'delete_category' ||
     action === 'delete_bookmark' ||
     action === 'delete_bookmark_folder';
+  const actionKey = action ? ACTION_LABEL_KEYS[action] : undefined;
   const actionLabel =
-    findFieldValue(lines, /^操作：/u) ||
-    (action === 'delete_site'
-      ? '删除网站'
-      : action === 'delete_category'
-        ? '删除分类'
-        : action === 'move_site'
-          ? '移动网站'
-          : action === 'create_category'
-            ? '新建分类'
-            : action === 'rename_category'
-              ? '重命名分类'
-              : action === 'create_bookmark'
-                ? '新增书签'
-                : action === 'edit_bookmark'
-                  ? '编辑书签'
-                  : action === 'move_bookmark'
-                    ? '移动书签'
-                    : action === 'delete_bookmark'
-                      ? '删除书签'
-                      : action === 'create_bookmark_folder'
-                        ? '新建书签文件夹'
-                        : action === 'rename_bookmark_folder'
-                          ? '重命名书签文件夹'
-                          : action === 'move_bookmark_folder'
-                            ? '移动书签文件夹'
-                            : action === 'delete_bookmark_folder'
-                              ? '删除书签文件夹'
-                              : title);
+    findFieldValue(lines, /^操作：/u) || (actionKey ? t(actionKey) : title);
   const renameLine =
     findFieldValue(lines, /^书签名称：/u) ||
     findFieldValue(lines, /^网站名称：/u) ||
@@ -398,9 +394,9 @@ export function AiCompactStepRow({
   const checkNote = findFieldValue(lines, /^待核对：/u);
 
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="min-w-0 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {leading}
           <span className="shrink-0 type-meta tabular-nums text-muted-foreground">
             {index + 1}.
@@ -444,21 +440,23 @@ export function AiCompactStepRow({
             </span>
           )}
           {categoryText && categoryText !== '待补充' && (
-            <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+            <span className="min-w-0 max-w-full truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
               {categoryText}
             </span>
           )}
         </div>
         {badges && (
-          <div className="flex flex-wrap items-center gap-1.5">{badges}</div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {badges}
+          </div>
         )}
       </div>
       {(url || checkNote) && (
         <div
           className={
             leading
-              ? 'flex flex-wrap items-center gap-2 pl-6 type-meta'
-              : 'flex flex-wrap items-center gap-2 pl-5 type-meta'
+              ? 'flex min-w-0 flex-wrap items-center gap-2 pl-6 type-meta'
+              : 'flex min-w-0 flex-wrap items-center gap-2 pl-5 type-meta'
           }
         >
           {url && (
@@ -473,7 +471,9 @@ export function AiCompactStepRow({
             </span>
           )}
           {checkNote && (
-            <span className="text-destructive">待核对：{checkNote}</span>
+            <span className="text-destructive">
+              {t('ai.preview.checkNote', { note: checkNote })}
+            </span>
           )}
         </div>
       )}

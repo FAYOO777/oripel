@@ -128,7 +128,7 @@ export function parseHistorySession(value: unknown): HistorySession {
       ].includes(String(e.state)) ||
       typeof e.operation !== 'boolean' ||
       !Array.isArray(e.lines) ||
-      e.lines.length > 100
+      e.lines.length > 500
     )
       return fail();
     const entry: HistoryEntry = {

@@ -247,3 +247,50 @@ test('continued history claims a fresh revision without recovering execution aut
     }),
   ).rejects.toThrow('删除');
 });
+
+test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 500 lines', async () => {
+  let raw: unknown;
+  const repo = createHistoryRepository({
+    read: async () => raw,
+    write: async (d) => {
+      raw = structuredClone(d);
+    },
+    key: async () => '',
+  });
+  const initial = await repo({ action: 'read' });
+  const lines180 = Array.from(
+    { length: 180 },
+    (_, i) => `步骤 ${Math.floor(i / 9) + 1}：详情行 ${i + 1}`,
+  );
+  const base = sample();
+  const s: HistorySession = {
+    ...base,
+    entries: [
+      {
+        ...base.entries[0]!,
+        state: 'saved',
+        title: '多步骤计划 · 20 项',
+        lines: lines180,
+        note: '已完成 20/20 项',
+      },
+    ],
+  };
+  const saved = await repo({
+    action: 'put',
+    epoch: initial.epoch,
+    session: s,
+    create: true,
+  });
+  expect(saved.sessions[0]!.entries[0]!.lines).toHaveLength(180);
+
+  const over500 = {
+    ...s,
+    entries: [
+      {
+        ...s.entries[0]!,
+        lines: Array.from({ length: 501 }, (_, i) => `行 ${i + 1}`),
+      },
+    ],
+  };
+  expect(() => parseHistorySession(over500)).toThrow('历史数据无法识别');
+});
