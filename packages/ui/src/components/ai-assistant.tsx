@@ -468,6 +468,12 @@ function snapshotSteps(item: Turn): HistoryStepItem[] {
   return steps;
 }
 
+function archiveTurns(items: Turn[], note: string): Turn[] {
+  return items.map((item) =>
+    item.state === 'pending' ? { ...item, state: 'cancelled', note } : item,
+  );
+}
+
 function toHistoryInputs(items: Turn[]) {
   return items.map((item) => ({
     ...item,
@@ -820,11 +826,13 @@ function AiAssistantView({
     setTask(value);
   }, []);
   const cancel = useCallback(
-    (note = '') => {
+    (note = '', { preservePlanning = false } = {}) => {
       const running = job.current;
       if (!running || hasProtectedExecution(running, turnsRef.current)) return;
-      planning.current.clear();
-      setRestriction(planning.current.restricted);
+      if (!preservePlanning) {
+        planning.current.clear();
+        setRestriction(planning.current.restricted);
+      }
       running.controller.abort();
       if (running.action === 'ask') setProgress(null);
       changeJob(null);
@@ -1922,6 +1930,10 @@ function AiAssistantView({
   const menuLatest = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
+  const historyQuickReply =
+    !turns.length && configured && service && h.data && !h.error
+      ? pastEntries.at(-1)
+      : undefined;
   const executionProtected = hasProtectedExecution(task, turns);
   const executionStatus =
     task?.action === 'multi'
@@ -1962,40 +1974,32 @@ function AiAssistantView({
     setConfirmation(null);
     updateTurns(() => []);
   }, [observedEpoch, cancel, updateTurns]);
+  useEffect(() => {
+    if (!h.enabled) return;
+    function archiveOnPageHide(event: PageTransitionEvent) {
+      const history = historyRef.current;
+      if (
+        event.persisted ||
+        history.readonly ||
+        hasProtectedExecution(job.current, turnsRef.current)
+      )
+        return;
+      // The latest staged snapshot remains read-only on reload if the final write is interrupted.
+      history.archive(
+        toHistoryInputs(
+          archiveTurns(turnsRef.current, t('ai.assistant.archived')),
+        ),
+        sessionTitle.current,
+      );
+    }
+    window.addEventListener('pagehide', archiveOnPageHide);
+    return () => window.removeEventListener('pagehide', archiveOnPageHide);
+  }, [h.enabled, t]);
   useImperativeHandle(ref, () => ({
     prepareEnter() {},
     prepareLeave() {
       if (hasProtectedExecution(job.current, turnsRef.current)) return false;
-      cancel();
-      planning.current.clear(true);
-      shownCatalogTruncation.current = '';
-      setRestriction(planning.current.restricted);
-
-      // Keep the unsent draft across island modes; pending plans still expire below.
-      if (historyRef.current.enabled && !historyRef.current.readonly) {
-        updateTurns((items) =>
-          items.map((item) =>
-            item.state === 'pending'
-              ? {
-                  ...item,
-                  state: 'cancelled',
-                  note: t('ai.assistant.archived'),
-                }
-              : item,
-          ),
-        );
-        historyRef.current.archive(
-          toHistoryInputs(turnsRef.current),
-          sessionTitle.current,
-        );
-        sessionTitle.current = undefined;
-        turnsRef.current = [];
-        setTurns([]);
-      } else if (!historyRef.current.enabled) updateTurns(() => []);
-      following.current = true;
-      reviewed.current.clear();
-      scrollPosition.current = 0;
-      setAway(false);
+      cancel('', { preservePlanning: true });
       return true;
     },
     focusInitial,
@@ -2051,7 +2055,10 @@ function AiAssistantView({
   useEffect(() => {
     if (!active) return;
     const resize = new ResizeObserver(() => {
-      if (viewport.current && (turnsRef.current.length || pastEntries.length)) {
+      if (
+        viewport.current?.clientHeight &&
+        (turnsRef.current.length || pastEntries.length)
+      ) {
         const node = viewport.current;
         if (following.current) node.scrollTop = node.scrollHeight;
         const atBottom =
@@ -2233,13 +2240,7 @@ function AiAssistantView({
       return;
     }
     if (h.enabled && !h.readonly) {
-      updateTurns((items) =>
-        items.map((item) =>
-          item.state === 'pending'
-            ? { ...item, state: 'cancelled', note: t('ai.assistant.archived') }
-            : item,
-        ),
-      );
+      updateTurns((items) => archiveTurns(items, t('ai.assistant.archived')));
       h.archive(toHistoryInputs(turnsRef.current), sessionTitle.current);
     }
     if (action === 'new') {
@@ -2746,7 +2747,7 @@ function AiAssistantView({
                   <div
                     role="region"
                     aria-label={t('ai.assistant.chatHistory')}
-                    className="mb-8 space-y-8"
+                    className="space-y-8"
                   >
                     {pastEntries.length > visibleCount && (
                       <Button
@@ -2782,7 +2783,8 @@ function AiAssistantView({
                         !isPlainDiscussionHistory &&
                         entry.operation &&
                         (entry.state === 'saved' ||
-                          entry.state === 'cancelled');
+                          entry.state === 'cancelled' ||
+                          entry.state === 'pending');
                       const historySteps = entry.steps?.length ? (
                         <ol
                           aria-label={t('ai.assistant.multiPlan')}
@@ -2792,8 +2794,7 @@ function AiAssistantView({
                             const state =
                               step.status === 'running'
                                 ? 'unknown'
-                                : step.status === 'waiting' &&
-                                    entry.state === 'running'
+                                : step.status === 'waiting'
                                   ? 'not_run'
                                   : step.status;
                             const label =
@@ -2805,12 +2806,9 @@ function AiAssistantView({
                                     ? t('ai.assistant.state.unconfirmed')
                                     : state === 'unsaved'
                                       ? t('ai.assistant.appliedUnsaved')
-                                      : state === 'waiting' &&
-                                          entry.state === 'pending'
-                                        ? t('ai.assistant.pending')
-                                        : state
-                                          ? t('ai.assistant.state.notRun')
-                                          : '';
+                                      : state
+                                        ? t('ai.assistant.state.notRun')
+                                        : '';
                             return (
                               <li
                                 key={index}
@@ -2995,17 +2993,31 @@ function AiAssistantView({
                           {entry.metrics && (
                             <AiReplyUsage metrics={entry.metrics} />
                           )}
+                          {entry === historyQuickReply && entry.options && (
+                            <AiOptionCards
+                              options={entry.options}
+                              disabled={!active || busy}
+                              onSend={(prompt) => void ask(prompt)}
+                            />
+                          )}
+                          {entry === historyQuickReply && entry.suggestions && (
+                            <AiSuggestionChips
+                              suggestions={entry.suggestions}
+                              disabled={!active || busy}
+                              onSend={(prompt) => void ask(prompt)}
+                            />
+                          )}
                           <time className="block type-meta text-muted-foreground">
                             {new Date(entry.at).toLocaleString()}
                           </time>
                         </section>
                       );
                     })}
-                    <div className="flex items-center gap-3 type-meta text-muted-foreground">
-                      <span className="h-px flex-1 bg-border" />
-                      <span>{t('ai.assistant.historyFooter')}</span>
-                      <span className="h-px flex-1 bg-border" />
-                    </div>
+                    {turns.length > 0 && (
+                      <p className="pb-4 text-center type-meta text-muted-foreground">
+                        {t('ai.assistant.historyFooter')}
+                      </p>
+                    )}
                   </div>
                 )}
                 {restriction && (

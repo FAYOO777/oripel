@@ -123,8 +123,7 @@ export function mapAiOverviewText(
   };
 }
 
-export function parseDiscussionDisplay(raw: Record<string, unknown>) {
-  const overview = parseAiOverview(raw.overview);
+export function parseQuickReplies(raw: Record<string, unknown>) {
   const options: AiDiscussionOption[] = entries(raw.options)
     .flatMap((item) => {
       const title = displayText(item.title);
@@ -150,8 +149,15 @@ export function parseDiscussionDisplay(raw: Record<string, unknown>) {
     })
     .slice(0, 4);
   return {
-    ...(overview ? { overview } : {}),
     ...(options.length ? { options } : {}),
     ...(suggestions.length ? { suggestions } : {}),
+  };
+}
+
+export function parseDiscussionDisplay(raw: Record<string, unknown>) {
+  const overview = parseAiOverview(raw.overview);
+  return {
+    ...(overview ? { overview } : {}),
+    ...parseQuickReplies(raw),
   };
 }

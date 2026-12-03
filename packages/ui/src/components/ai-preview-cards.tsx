@@ -1,3 +1,9 @@
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from './collapsible';
+import { Separator } from './separator';
 import type {
   AiOverview,
   AiDiscussionOption,
@@ -7,7 +13,7 @@ import { Button } from './button';
 import { cleanAiDisplayText } from '../lib/ai-step-display';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
 import type { ReactNode } from 'react';
-import { Folder } from 'lucide-react';
+import { ChevronDown, Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import type { MessageKey } from '@oripel/core/i18n';
@@ -580,40 +586,55 @@ export function AiOverviewCard({ overview }: { overview: AiOverview }) {
   return (
     <section
       aria-label={t('ai.usage.overview')}
-      className="settings-group min-w-0 space-y-3 px-3 py-2.5"
+      className="settings-group min-w-0 space-y-3 px-4 py-3"
     >
       {overview.metrics.length > 0 && (
-        <dl className="flex flex-wrap gap-1.5">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-x-4 gap-y-2">
           {overview.metrics.map(({ label, value }, index) => (
-            <div
-              key={index}
-              className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 type-meta [overflow-wrap:anywhere]"
-            >
-              <dt className="text-muted-foreground">{display(label)}</dt>
-              <dd className="font-semibold tabular-nums">{display(value)}</dd>
+            <div key={index} className="min-w-0 [overflow-wrap:anywhere]">
+              <dt className="type-meta text-muted-foreground">
+                {display(label)}
+              </dt>
+              <dd className="type-label font-semibold tabular-nums">
+                {display(value)}
+              </dd>
             </div>
           ))}
         </dl>
       )}
+      {overview.metrics.length > 0 && Boolean(overview.groups?.length) && (
+        <Separator />
+      )}
       {overview.groups?.map(({ title, items }, index) => (
         <div key={index} className="min-w-0">
-          <h3 className="mb-0.5 inline-flex items-center gap-1.5 rounded-md bg-muted/55 px-1.5 py-0.5 type-meta font-medium text-muted-foreground [overflow-wrap:anywhere]">
+          <h3 className="mb-0.5 flex items-center gap-1.5 type-meta font-medium text-muted-foreground [overflow-wrap:anywhere]">
             <Folder aria-hidden="true" className="size-3.5 shrink-0" />
             {display(title)}
           </h3>
           {rows(items.slice(0, 4))}
           {items.length > 4 && (
-            <details className="group">
-              <summary className="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-ring py-0.5 pl-0.5 pr-1 type-meta text-muted-foreground hover:text-foreground">
-                <span className="group-open:hidden">
-                  {t('ai.usage.showMore', { count: items.length - 4 })}
-                </span>
-                <span className="hidden group-open:inline">
-                  {t('ai.usage.showLess')}
-                </span>
-              </summary>
-              {rows(items.slice(4))}
-            </details>
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="group gap-1.5 px-1.5 type-meta text-muted-foreground"
+                >
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="group-data-[state=open]:rotate-180"
+                  />
+                  <span className="group-data-[state=open]:hidden">
+                    {t('ai.usage.showMore', { count: items.length - 4 })}
+                  </span>
+                  <span className="hidden group-data-[state=open]:inline">
+                    {t('ai.usage.showLess')}
+                  </span>
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>{rows(items.slice(4))}</CollapsibleContent>
+            </Collapsible>
           )}
         </div>
       ))}

@@ -5498,7 +5498,7 @@ test('Pel upgrade restores the reply and readonly compact steps after saving', a
   ).not.toBeChecked();
 });
 
-test('Pel rich UI and usage stats sends quick replies and restores the overview and metrics', async ({
+test('Pel rich UI preserves the live session and continues restored quick replies', async ({
   page,
 }) => {
   await fixture(page, true, false, true);
@@ -5525,13 +5525,21 @@ test('Pel rich UI and usage stats sends quick replies and restores the overview 
             message: '这些网站适合按用途归类。',
             draft: null,
             overview: {
-              metrics: [{ label: '网站', value: '5' }],
+              metrics: [{ label: '网站', value: '25' }],
               groups: [
                 {
                   title: '工作',
-                  items: ['文档', '设计', '代码', '项目', '参考'].map(
-                    (name) => ({ name, url: 'https://oripel.example/path' }),
-                  ),
+                  items: [
+                    '文档',
+                    '设计',
+                    '代码',
+                    '项目',
+                    '参考',
+                    ...Array.from({ length: 20 }, (_, i) => '资料 ' + (i + 1)),
+                  ].map((name) => ({
+                    name,
+                    url: 'https://oripel.example/path',
+                  })),
                 },
               ],
             },
@@ -5595,11 +5603,36 @@ test('Pel rich UI and usage stats sends quick replies and restores the overview 
             .map((chunk) => 'data: ' + JSON.stringify(chunk) + '\n\n')
             .join('') + 'data: [DONE]\n\n',
       });
-    } else {
+    } else if (sent.length === 3) {
       await route.fulfill({
         json: completion({
           message: '可以先区分产品文档和开发文档。',
           draft: null,
+          options: [
+            {
+              title: '按文档用途',
+              summary: '区分产品文档和开发文档。',
+              prompt: '按文档用途继续',
+            },
+          ],
+          suggestions: [{ label: '查看两类文档', prompt: '对比两类文档' }],
+        }),
+      });
+    } else {
+      await route.fulfill({
+        json: completion({
+          message:
+            sent.length === 4
+              ? '先看开发文档的例子。'
+              : '开发文档包括接口说明。',
+          draft: null,
+          ...(sent.length === 4
+            ? {
+                suggestions: [
+                  { label: '举一个开发文档例子', prompt: '举例说明开发文档' },
+                ],
+              }
+            : {}),
         }),
       });
     }
@@ -5611,7 +5644,12 @@ test('Pel rich UI and usage stats sends quick replies and restores the overview 
   const overview = first.getByRole('region', { name: '盘点概览' });
   await expect(overview).toContainText('oripel.example');
   await expect(overview.getByText('参考')).toBeHidden();
-  await overview.getByText('展开其余 1 项').click();
+  await expect(
+    overview.locator('details, dl > .rounded-full, dl > .border'),
+  ).toHaveCount(0);
+  await expect(overview.locator('[data-slot="separator"]')).toBeVisible();
+  const expand = overview.getByRole('button', { name: '展开其余 21 项' });
+  await expand.press('Enter');
   await expect(overview.getByText('参考')).toBeVisible();
   await expect(first.locator('p[title]')).toContainText(
     /\d+(?:\.\d+)? 秒 · 1,240 tokens/u,
@@ -5622,7 +5660,28 @@ test('Pel rich UI and usage stats sends quick replies and restores the overview 
   );
   const option = first.getByRole('button', { name: /按用途整理/u });
   await expect(option).toContainText('推荐');
-  await page.getByLabel('管理请求', { exact: true }).fill('我的草稿');
+  const composer = page.getByLabel('管理请求', { exact: true });
+  await composer.fill('我的草稿');
+  const conversation = page
+    .getByRole('region', { name: 'Pel 对话', exact: true })
+    .and(page.locator('[data-slot="scroll-area-viewport"]'));
+  await conversation.evaluate((node) => {
+    node.scrollTop = 80;
+  });
+  await expect
+    .poll(() => conversation.evaluate((node) => node.scrollTop))
+    .toBe(80);
+  await openAiSettings(page);
+  await openAiFromSettings(page);
+  await expect(first).toContainText('这些网站适合按用途归类。');
+  await expect(overview.getByText('参考')).toBeVisible();
+  await expect(composer).toHaveValue('我的草稿');
+  await expect
+    .poll(() => conversation.evaluate((node) => node.scrollTop))
+    .toBe(80);
+  await expect(page.getByText('以上为历史记录', { exact: true })).toHaveCount(
+    0,
+  );
   await option.click();
   await expect(option).toBeDisabled();
   await expect(first.getByRole('button', { name: '查看网址' })).toHaveCount(0);
@@ -5670,6 +5729,40 @@ test('Pel rich UI and usage stats sends quick replies and restores the overview 
   await expect(
     history.getByRole('button', { name: /按用途整理|从文档开始/u }),
   ).toHaveCount(0);
+  const boundary = page.getByText('以上为历史记录', { exact: true });
+  await expect(boundary).toHaveCount(0);
+  await expect(
+    history.getByRole('button', { name: '查看两类文档' }),
+  ).toBeEnabled();
+  await history.getByRole('button', { name: /按文档用途/u }).click();
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '先看开发文档的例子。',
+  );
+  await expect(boundary).toBeVisible();
+  await expect(
+    history.getByRole('button', { name: '查看两类文档' }),
+  ).toHaveCount(0);
+
+  await page.reload();
+  await open(page);
+  await expect(boundary).toHaveCount(0);
+  await history.getByRole('button', { name: '举一个开发文档例子' }).click();
+  await expect(page.getByLabel('Pel 结果').last()).toContainText(
+    '开发文档包括接口说明。',
+  );
+  expect(sent.slice(-2)).toEqual(['按文档用途继续', '举例说明开发文档']);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const sessions = JSON.parse(
+          localStorage.getItem('test-only-history') ?? '{}',
+        ).sessions;
+        return sessions.map(
+          (session: { entries: unknown[] }) => session.entries.length,
+        );
+      }),
+    )
+    .toEqual([5]);
 });
 
 test('Pel rich UI and usage stats switches chart ranges, inspects a bar, and clears usage', async ({

@@ -1,6 +1,9 @@
 import {
   mapAiOverviewText,
   parseAiOverview,
+  parseQuickReplies,
+  type AiDiscussionOption,
+  type AiSuggestion,
   type AiOverview,
 } from './ai-discussion-display';
 import { parseAiReplyMetrics, type AiReplyMetrics } from './ai-usage';
@@ -43,6 +46,8 @@ export interface HistoryEntry {
   reasoning?: string;
   steps?: HistoryStepItem[];
   overview?: AiOverview;
+  options?: AiDiscussionOption[];
+  suggestions?: AiSuggestion[];
   metrics?: AiReplyMetrics;
 }
 export interface HistorySession {
@@ -166,7 +171,15 @@ export function parseHistorySession(value: unknown): HistorySession {
         'error',
         'note',
       ],
-      ['message', 'reasoning', 'steps', 'overview', 'metrics'],
+      [
+        'message',
+        'reasoning',
+        'steps',
+        'overview',
+        'metrics',
+        'options',
+        'suggestions',
+      ],
     );
     if (
       ![
@@ -196,6 +209,7 @@ export function parseHistorySession(value: unknown): HistorySession {
       operation: e.operation,
       error: str(e.error),
       note: str(e.note),
+      ...parseQuickReplies(e),
     };
     if (e.message !== undefined) entry.message = str(e.message);
     if (e.reasoning !== undefined)
@@ -321,6 +335,24 @@ export function createHistoryRepository(historyStorage: {
             : {}),
           ...(e.overview
             ? { overview: mapAiOverviewText(e.overview, redact) }
+            : {}),
+          ...(e.options
+            ? {
+                options: e.options.map((option) => ({
+                  ...option,
+                  title: redact(option.title),
+                  summary: redact(option.summary),
+                  prompt: redact(option.prompt),
+                })),
+              }
+            : {}),
+          ...(e.suggestions
+            ? {
+                suggestions: e.suggestions.map(({ label, prompt }) => ({
+                  label: redact(label),
+                  prompt: redact(prompt),
+                })),
+              }
             : {}),
           ...(e.steps
             ? {

@@ -352,7 +352,7 @@ test('Pel upgrade round-trips v1 display snapshots and retains older records', a
   ).toThrow();
 });
 
-test('history v1 round-trips overview and usage metrics alongside old entries', async () => {
+test('history v1 round-trips overview, quick replies and usage alongside old entries', async () => {
   let raw: unknown;
   const repo = createHistoryRepository({
     read: async () => raw,
@@ -387,13 +387,40 @@ test('history v1 round-trips overview and usage metrics alongside old entries', 
     reasoningTokens: 40,
     cachedTokens: 500,
   };
-  session.entries.push({ ...old, id: crypto.randomUUID(), overview, metrics });
+  session.entries.push({
+    ...old,
+    id: crypto.randomUUID(),
+    overview,
+    metrics,
+    options: [
+      {
+        title: '按用途整理',
+        summary: '整理 fake-secret-key',
+        prompt: '比较用途 fake-secret-key',
+        recommended: true,
+      },
+    ],
+    suggestions: [
+      { label: '查看 fake-secret-key', prompt: '列出 fake-secret-key' },
+    ],
+  });
   await repo({ action: 'put', epoch, session, create: true });
   const stored = parseHistory(raw);
   expect(stored.version).toBe(1);
   expect(stored.sessions[0]?.entries[0]).toEqual(old);
   expect(stored.sessions[0]?.entries[1]).toMatchObject({
     metrics,
+    options: [
+      {
+        title: '按用途整理',
+        summary: '整理 [敏感内容已隐藏]',
+        prompt: '比较用途 [敏感内容已隐藏]',
+        recommended: true,
+      },
+    ],
+    suggestions: [
+      { label: '查看 [敏感内容已隐藏]', prompt: '列出 [敏感内容已隐藏]' },
+    ],
     overview: {
       ...overview,
       groups: [
