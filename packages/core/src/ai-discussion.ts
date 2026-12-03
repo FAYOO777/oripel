@@ -526,8 +526,18 @@ export class PlanningConversation {
     this.recent = entries.slice(-2).map((entry) => ({
       user: entry.text.slice(0, 600),
       assistant: (entry.operation
-        ? `历史操作记录（不可重放），状态：${entry.state}。${entry.title}。${entry.note}。${entry.error}。${entry.lines.join('；')}`
-        : `${entry.title}。${entry.lines.join('；')}。${entry.error}`
+        ? [
+            `历史操作记录，状态：${entry.state}。`,
+            entry.title,
+            entry.message,
+            entry.note,
+            entry.error,
+            entry.lines.join('；'),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : (entry.message ??
+          `${entry.title}。${entry.lines.join('；')}。${entry.error}`)
       ).slice(0, 600),
     }));
     // Only URLs explicitly present in the retained user messages are eligible.

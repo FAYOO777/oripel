@@ -8,7 +8,7 @@ import {
   Square,
 } from 'lucide-react';
 import {
-  AI_REQUEST_OPTIONS,
+  AI_MODEL,
   type AiConnectionTestResult,
   type AiService,
 } from '@oripel/core/ai';
@@ -81,6 +81,9 @@ export function AiSettings({
   visible: boolean;
 }) {
   const { t, language } = useI18n();
+  const aiThinking = usePreferencesSelector(
+    (prefs) => prefs.aiThinking !== false,
+  );
   const aiShareCatalog = usePreferencesSelector(
     (prefs) => prefs.aiShareCatalog,
   );
@@ -585,20 +588,29 @@ export function AiSettings({
                 {t('ai.settings.model')}
               </dt>
               <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
-                {AI_REQUEST_OPTIONS.model}
-              </dd>
-            </div>
-            <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
-              <dt className="type-label text-muted-foreground">
-                {t('ai.settings.thinking')}
-              </dt>
-              <dd className="type-label">
-                {AI_REQUEST_OPTIONS.thinking.type === 'disabled'
-                  ? t('ai.settings.off')
-                  : t('ai.settings.on')}
+                {AI_MODEL}
               </dd>
             </div>
           </dl>
+          <div className="settings-group-row flex items-start justify-between gap-4 border-t border-border">
+            <div className="min-w-0 space-y-0.5">
+              <Label htmlFor="ai-thinking">{t('ai.settings.thinking')}</Label>
+              <p
+                id="ai-thinking-description"
+                className="type-meta text-muted-foreground"
+              >
+                {t('ai.settings.thinkingDescription')}
+              </p>
+            </div>
+            <Switch
+              id="ai-thinking"
+              aria-describedby="ai-thinking-description"
+              checked={aiThinking}
+              onCheckedChange={(aiThinking) =>
+                updatePreferences({ aiThinking })
+              }
+            />
+          </div>
         </div>
       </section>
       <section aria-labelledby="ai-privacy-title">

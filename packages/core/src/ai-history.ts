@@ -9,6 +9,17 @@ export type HistoryState =
   | 'unsaved'
   | 'failed'
   | 'cancelled';
+export const AI_HISTORY_REASONING_LIMIT = 8000;
+export interface HistoryStepItem {
+  action?: string;
+  title: string;
+  category?: string;
+  url?: string;
+  renameFrom?: string;
+  renameTo?: string;
+  dependsOn?: string[];
+  status?: string;
+}
 export interface HistoryEntry {
   id: string;
   at: number;
@@ -21,6 +32,9 @@ export interface HistoryEntry {
   operation: boolean;
   error: string;
   note: string;
+  message?: string;
+  reasoning?: string;
+  steps?: HistoryStepItem[];
 }
 export interface HistorySession {
   id: string;
@@ -59,12 +73,16 @@ const fail = () => {
 };
 const bytes = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value)).length;
-function object(value: unknown, fields: string[]): Record<string, unknown> {
+function object(
+  value: unknown,
+  fields: readonly string[],
+  optional: readonly string[] = [],
+): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return fail();
   const v = value as Record<string, unknown>;
   if (
-    Object.keys(v).some((k) => !fields.includes(k)) ||
+    Object.keys(v).some((k) => !fields.includes(k) && !optional.includes(k)) ||
     fields.some((k) => !Object.hasOwn(v, k))
   )
     return fail();
@@ -84,6 +102,28 @@ function id(value: unknown): string {
   if (!/^[a-zA-Z0-9-]+$/u.test(s) || !s) return fail();
   return s;
 }
+const stepTextFields = [
+  'action',
+  'category',
+  'url',
+  'renameFrom',
+  'renameTo',
+  'status',
+] as const;
+
+function parseHistoryStep(value: unknown): HistoryStepItem {
+  const raw = object(value, ['title'], [...stepTextFields, 'dependsOn']);
+  const step: HistoryStepItem = { title: str(raw.title) };
+  for (const field of stepTextFields) {
+    if (raw[field] !== undefined) step[field] = str(raw[field]);
+  }
+  if (raw.dependsOn !== undefined) {
+    if (!Array.isArray(raw.dependsOn)) return fail();
+    step.dependsOn = raw.dependsOn.map((v) => str(v));
+  }
+  return step;
+}
+
 export function parseHistorySession(value: unknown): HistorySession {
   const s = object(value, [
     'id',
@@ -102,19 +142,23 @@ export function parseHistorySession(value: unknown): HistorySession {
   )
     return fail();
   const entries = s.entries.map((value) => {
-    const e = object(value, [
-      'id',
-      'at',
-      'updatedAt',
-      'executionAt',
-      'text',
-      'state',
-      'title',
-      'lines',
-      'operation',
-      'error',
-      'note',
-    ]);
+    const e = object(
+      value,
+      [
+        'id',
+        'at',
+        'updatedAt',
+        'executionAt',
+        'text',
+        'state',
+        'title',
+        'lines',
+        'operation',
+        'error',
+        'note',
+      ],
+      ['message', 'reasoning', 'steps'],
+    );
     if (
       ![
         'loading',
@@ -144,6 +188,13 @@ export function parseHistorySession(value: unknown): HistorySession {
       error: str(e.error),
       note: str(e.note),
     };
+    if (e.message !== undefined) entry.message = str(e.message);
+    if (e.reasoning !== undefined)
+      entry.reasoning = str(e.reasoning, AI_HISTORY_REASONING_LIMIT);
+    if (e.steps !== undefined) {
+      if (!Array.isArray(e.steps)) return fail();
+      entry.steps = e.steps.map(parseHistoryStep);
+    }
     if (bytes(entry) > 128 * 1024)
       throw new Error('单轮历史超过 128KiB，请缩小查询；原历史未被删除。');
     return entry;
@@ -246,6 +297,29 @@ export function createHistoryRepository(historyStorage: {
           lines: e.lines.map(redact),
           error: redact(e.error),
           note: redact(e.note),
+          ...(e.message !== undefined ? { message: redact(e.message) } : {}),
+          ...(e.reasoning !== undefined
+            ? {
+                reasoning: redact(e.reasoning).slice(
+                  0,
+                  AI_HISTORY_REASONING_LIMIT,
+                ),
+              }
+            : {}),
+          ...(e.steps
+            ? {
+                steps: e.steps.map((step) => {
+                  const safe: HistoryStepItem = { title: redact(step.title) };
+                  for (const field of stepTextFields) {
+                    const value = step[field];
+                    if (value !== undefined) safe[field] = redact(value);
+                  }
+                  if (step.dependsOn)
+                    safe.dependsOn = step.dependsOn.map(redact);
+                  return safe;
+                }),
+              }
+            : {}),
         }));
       }
       data.sessions = [

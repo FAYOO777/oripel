@@ -294,3 +294,60 @@ test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 
   };
   expect(() => parseHistorySession(over500)).toThrow('历史数据无法识别');
 });
+
+test('Pel upgrade round-trips v1 display snapshots and retains older records', async () => {
+  let raw: unknown;
+  const repository = createHistoryRepository({
+    read: async () => raw,
+    write: async (data) => {
+      raw = structuredClone(data);
+    },
+    key: async () => 'fake-secret-key',
+  });
+  const { epoch } = await repository({ action: 'read' });
+  const session = sample();
+  const legacy = structuredClone(session.entries[0]!);
+  session.entries.push({
+    ...legacy,
+    id: crypto.randomUUID(),
+    message: '- **整理归档** fake-secret-key',
+    reasoning: '先比较原名。fake-secret-key',
+    steps: [
+      {
+        action: 'edit_bookmark',
+        title: '示例',
+        category: '归档',
+        url: 'https://example.com/',
+        renameFrom: '旧名',
+        renameTo: '新名 fake-secret-key',
+        dependsOn: ['s1'],
+        status: 'completed',
+      },
+    ],
+  });
+  await repository({ action: 'put', epoch, session, create: true });
+  const stored = await repository({ action: 'read' });
+  expect(stored.version).toBe(1);
+  expect(stored.sessions[0]?.entries[0]).toEqual(legacy);
+  expect(stored.sessions[0]?.entries[1]).toMatchObject({
+    message: '- **整理归档** [敏感内容已隐藏]',
+    reasoning: '先比较原名。[敏感内容已隐藏]',
+    steps: [
+      { ...session.entries[1]!.steps![0], renameTo: '新名 [敏感内容已隐藏]' },
+    ],
+  });
+  expect(JSON.stringify(raw)).not.toContain('fake-secret-key');
+  const invalidStep = { title: '示例', plan: { command: 'delete' } };
+  expect(() =>
+    parseHistorySession({
+      ...session,
+      entries: [{ ...legacy, steps: [invalidStep] }],
+    }),
+  ).toThrow();
+  expect(() =>
+    parseHistorySession({
+      ...session,
+      entries: [{ ...legacy, reasoning: 'a'.repeat(8001) }],
+    }),
+  ).toThrow();
+});

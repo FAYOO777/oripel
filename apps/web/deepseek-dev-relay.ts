@@ -1,3 +1,6 @@
+import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
+import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
@@ -64,10 +67,9 @@ export function createDeepseekDevRelay(fetchImpl: typeof fetch = fetch) {
         referrerPolicy: 'no-referrer',
         signal: AbortSignal.any([
           controller.signal,
-          AbortSignal.timeout(30_000),
+          AbortSignal.timeout(90_000),
         ]),
       });
-      const text = await upstream.text();
       if (!res.destroyed) {
         res.statusCode = upstream.status;
         res.setHeader(
@@ -75,10 +77,16 @@ export function createDeepseekDevRelay(fetchImpl: typeof fetch = fetch) {
           upstream.headers.get('content-type') ??
             'application/json; charset=utf-8',
         );
-        res.end(text);
+        if (upstream.body)
+          await pipeline(
+            Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>),
+            res,
+          );
+        else res.end();
       }
     } catch {
-      if (!res.destroyed) {
+      if (res.headersSent) res.destroy();
+      else if (!res.destroyed) {
         res.statusCode = 502;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ error: 'Bad Gateway' }));

@@ -646,6 +646,8 @@ export const zhCN = {
   'ai.settings.modelTitle': '模型与行为',
   'ai.settings.model': '使用模型',
   'ai.settings.thinking': '深度思考',
+  'ai.settings.thinkingDescription':
+    '开启后，Pel 会先分析再给出回复。关闭可更快响应。',
   'ai.settings.off': '关闭',
   'ai.settings.on': '开启',
   'ai.settings.privacyTitle': '数据与隐私',
@@ -836,7 +838,9 @@ export const zhCN = {
   'ai.assistant.resultUnconfirmed': '结果未确认，请核查；不会自动执行。',
   'ai.assistant.appliedUnsaved': '当时已应用但未保存，请核查。',
   'ai.assistant.requestInterrupted': '请求中断，结果未确认。',
-  'ai.assistant.historyFooter': '以上为历史记录 · 可以继续聊天，旧操作不可重放',
+  'ai.assistant.thinking': '思考中…',
+  'ai.assistant.reasoning': '思考过程',
+  'ai.assistant.historyFooter': '以上为历史记录',
   'ai.assistant.planOnly': '当前只规划，不会执行修改。',
   'ai.assistant.currentSession': '本次会话',
   'ai.assistant.expired': '已过期',
@@ -1600,6 +1604,8 @@ const en: Record<MessageKey, string> = {
   'ai.settings.modelTitle': 'Model and behavior',
   'ai.settings.model': 'Model',
   'ai.settings.thinking': 'Deep thinking',
+  'ai.settings.thinkingDescription':
+    'Pel takes more time to work through your request. Turn off for faster replies.',
   'ai.settings.off': 'Off',
   'ai.settings.on': 'On',
   'ai.settings.privacyTitle': 'Data and privacy',
@@ -1811,8 +1817,9 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.appliedUnsaved':
     'Applied at the time but not saved. Check the current data.',
   'ai.assistant.requestInterrupted': 'Request interrupted; result unconfirmed.',
-  'ai.assistant.historyFooter':
-    'History · you can keep chatting, but old actions cannot be replayed',
+  'ai.assistant.thinking': 'Thinking…',
+  'ai.assistant.reasoning': 'Thinking process',
+  'ai.assistant.historyFooter': 'End of chat history',
   'ai.assistant.planOnly': 'Planning only. No changes will run.',
   'ai.assistant.currentSession': 'This conversation',
   'ai.assistant.expired': 'Expired',

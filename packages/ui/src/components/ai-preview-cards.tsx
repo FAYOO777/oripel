@@ -1,3 +1,5 @@
+import { cleanAiDisplayText } from '../lib/ai-step-display';
+import type { HistoryStepItem } from '@oripel/core/ai-history';
 import type { ReactNode } from 'react';
 import { Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
@@ -306,11 +308,6 @@ export function AiCompactSiteRow({
   );
 }
 
-const findFieldValue = (lines: readonly string[], prefix: RegExp) => {
-  const match = lines.find((line) => prefix.test(line));
-  return match ? match.replace(prefix, '').trim() : '';
-};
-
 const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   create_category: 'ai.action.create_category',
   rename_category: 'ai.action.rename_category',
@@ -331,70 +328,42 @@ const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
 
 export function AiCompactStepRow({
   index,
-  title,
-  action,
-  lines,
+  step,
+  actionLabel: customActionLabel,
+  checkNote,
   badges,
   leading,
   dimmed = false,
 }: {
   index: number;
-  title: string;
-  action?: string | undefined;
-  lines: readonly string[];
+  step: HistoryStepItem;
+  actionLabel?: string;
+  checkNote?: string;
   badges?: ReactNode;
   leading?: ReactNode;
   dimmed?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const display = (text: string) => cleanAiDisplayText(text, language);
+  const { action, title } = step;
   const isDestructive =
     action === 'delete_site' ||
     action === 'delete_category' ||
     action === 'delete_bookmark' ||
     action === 'delete_bookmark_folder';
-  const actionKey = action ? ACTION_LABEL_KEYS[action] : undefined;
-  const actionLabel =
-    findFieldValue(lines, /^操作：/u) || (actionKey ? t(actionKey) : title);
-  const renameLine =
-    findFieldValue(lines, /^书签名称：/u) ||
-    findFieldValue(lines, /^网站名称：/u) ||
-    findFieldValue(lines, /^分类：/u) ||
-    findFieldValue(lines, /^文件夹：/u);
-  const renameParts = renameLine.includes(' → ')
-    ? renameLine.split(' → ')
-    : undefined;
-  const primaryName =
-    findFieldValue(lines, /^目标网站：/u) ||
-    findFieldValue(lines, /^目标书签：/u) ||
-    findFieldValue(lines, /^删除分类：/u) ||
-    findFieldValue(lines, /^删除文件夹：/u) ||
-    findFieldValue(lines, /^文件夹名称：/u) ||
-    findFieldValue(lines, /^文件夹：/u) ||
-    findFieldValue(lines, /^分类：/u) ||
-    findFieldValue(lines, /^分类名称：/u) ||
-    findFieldValue(lines, /^书签名称：/u) ||
-    findFieldValue(lines, /^目标：/u) ||
-    title;
-  const sourceCategory =
-    findFieldValue(lines, /^来源分类：/u) ||
-    findFieldValue(lines, /^所在文件夹：/u) ||
-    findFieldValue(lines, /^来源路径：/u);
-  const targetCategory =
-    findFieldValue(lines, /^目标分类：/u) ||
-    findFieldValue(lines, /^目标文件夹：/u) ||
-    findFieldValue(lines, /^分类／文件夹：/u) ||
-    findFieldValue(lines, /^所在路径：/u);
-  const categoryText =
-    sourceCategory && targetCategory && sourceCategory !== targetCategory
-      ? `${sourceCategory} → ${targetCategory}`
-      : targetCategory || sourceCategory;
-  const rawUrl =
-    findFieldValue(lines, /^原网址：/u) || findFieldValue(lines, /^网址：/u);
-  const url = rawUrl.includes(' → ') ? rawUrl.split(' → ')[1] : rawUrl;
-  const checkNote = findFieldValue(lines, /^待核对：/u);
+  const actionKey =
+    action && Object.hasOwn(ACTION_LABEL_KEYS, action)
+      ? ACTION_LABEL_KEYS[action]
+      : undefined;
+  const actionLabel = customActionLabel || (actionKey ? t(actionKey) : title);
+  const renameParts =
+    step.renameFrom !== undefined && step.renameTo !== undefined
+      ? ([step.renameFrom, step.renameTo] as const)
+      : undefined;
+  const { title: primaryName, category: categoryText, url } = step;
 
   return (
-    <div className="min-w-0 space-y-1">
+    <div data-ai-compact-step="" className="min-w-0 space-y-1">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {leading}
@@ -408,12 +377,12 @@ export function AiCompactStepRow({
                 : 'shrink-0 rounded-md border border-border/75 bg-muted/45 px-1.5 py-0.5 type-meta font-medium text-foreground'
             }
           >
-            {actionLabel}
+            {display(actionLabel)}
           </span>
-          {renameParts && renameParts.length === 2 ? (
+          {renameParts ? (
             <span className="flex min-w-0 flex-wrap items-center gap-1.5 type-label">
               <span className="truncate text-muted-foreground line-through">
-                {renameParts[0]}
+                {display(renameParts[0])}
               </span>
               <span aria-hidden="true" className="text-muted-foreground">
                 →
@@ -425,7 +394,7 @@ export function AiCompactStepRow({
                     : 'truncate text-foreground'
                 }
               >
-                {renameParts[1]}
+                {display(renameParts[1])}
               </span>
             </span>
           ) : (
@@ -436,12 +405,12 @@ export function AiCompactStepRow({
                   : 'truncate type-label text-foreground'
               }
             >
-              {primaryName}
+              {display(primaryName)}
             </span>
           )}
           {categoryText && categoryText !== '待补充' && (
             <span className="min-w-0 max-w-full truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-              {categoryText}
+              {display(categoryText)}
             </span>
           )}
         </div>
@@ -467,12 +436,12 @@ export function AiCompactStepRow({
                   : 'truncate text-muted-foreground'
               }
             >
-              {url}
+              {display(url)}
             </span>
           )}
           {checkNote && (
             <span className="text-destructive">
-              {t('ai.preview.checkNote', { note: checkNote })}
+              {t('ai.preview.checkNote', { note: display(checkNote) })}
             </span>
           )}
         </div>

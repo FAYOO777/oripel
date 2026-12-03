@@ -1,5 +1,7 @@
 import {
+  AiMessageContent,
   AiMessageLines,
+  AiReasoning,
   AiPlanDisclosure,
   AiSettledDisclosure,
 } from './ai-message-content';
@@ -46,7 +48,8 @@ import {
   type Draft,
 } from '@oripel/core/ai-discussion';
 import type { BrandIndexEntry } from '@oripel/core/brand-match';
-import type { HistoryEntry } from '@oripel/core/ai-history';
+import type { HistoryEntry, HistoryStepItem } from '@oripel/core/ai-history';
+import { cleanAiDisplayText, describeAiStep } from '../lib/ai-step-display';
 import {
   AI_HISTORY_EXECUTION_LOCK,
   type useAiHistory,
@@ -148,6 +151,8 @@ interface Turn {
   id: number;
   text: string;
   result: AiPreview | null;
+  message?: string;
+  reasoning?: string;
   state: TurnState;
   error: string;
   note: string;
@@ -357,7 +362,7 @@ function filterHistoryLines(lines: readonly string[]): string[] {
       (line) =>
         !/^用户确认时间：/u.test(line) &&
         !/^结果核验时间：/u.test(line) &&
-        !/^预计影响：(?!.*删除)/u.test(line) &&
+        !/^(?:预计影响|依赖)[:：]/u.test(line) &&
         !/^草案 v\d+ · 只读记录/u.test(line) &&
         !/^草案操作数量：/u.test(line) &&
         !/^草案预览 · 尚未执行/u.test(line) &&
@@ -396,9 +401,65 @@ function summarizeHistoryEntry(entry: HistoryEntry): string {
   return '已完成操作并保存。';
 }
 
+function snapshotSteps(item: Turn): HistoryStepItem[] {
+  const preview = item.result;
+  if (!preview) return [];
+  const status =
+    item.state === 'pending'
+      ? 'waiting'
+      : item.state === 'saved'
+        ? 'completed'
+        : item.state === 'unsaved'
+          ? 'unsaved'
+          : item.state === 'running'
+            ? 'unknown'
+            : item.state === 'failed'
+              ? 'failed'
+              : 'not_run';
+  const steps =
+    preview.steps?.map((step, index) => ({
+      ...describeAiStep(step).step,
+      ...(item.multiOutcomes?.[index] || item.state !== 'ready'
+        ? { status: item.multiOutcomes?.[index]?.state ?? status }
+        : {}),
+    })) ?? [];
+  if (preview.plan) {
+    const { intent } = preview.plan;
+    steps.push({
+      ...describeAiStep({
+        title: intent.name || intent.target || cleanHistoryTitle(preview.title),
+        action: intent.action,
+        lines: preview.lines,
+      }).step,
+      status:
+        intent.scope === 'bookmarks' &&
+        item.state === 'failed' &&
+        preview.settingsPlan
+          ? 'unknown'
+          : status,
+    });
+  }
+  const settingsStatus =
+    item.multiOutcomes &&
+    item.state === 'failed' &&
+    item.multiOutcomes.some((step) => step.state !== 'completed')
+      ? 'not_run'
+      : status;
+  for (const setting of preview.settingsPlan?.items ?? []) {
+    steps.push({
+      title: setting.label,
+      renameFrom: setting.from,
+      renameTo: setting.to,
+      status: settingsStatus,
+    });
+  }
+  return steps;
+}
+
 function toHistoryInputs(items: Turn[]) {
   return items.map((item) => ({
     ...item,
+    steps: snapshotSteps(item),
     summary:
       item.state === 'saved' &&
       (item.result?.kind === 'multi' ||
@@ -533,6 +594,11 @@ function AiAssistantView({
     });
   }
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [progress, setProgress] = useState<{
+    id: number;
+    reasoning: string;
+    thinking: boolean;
+  } | null>(null);
   const pastEntries = h.readonly
     ? (h.selected?.entries ?? noHistory)
     : h.restored;
@@ -730,6 +796,7 @@ function AiAssistantView({
       planning.current.clear();
       setRestriction(planning.current.restricted);
       running.controller.abort();
+      if (running.action === 'ask') setProgress(null);
       changeJob(null);
       if (running.turnId !== null)
         updateTurns((items) =>
@@ -1169,6 +1236,9 @@ function AiAssistantView({
     setRestriction(planning.current.restricted);
     if (historyRef.current.enabled) service.prepareRequest?.();
     const id = ++nextId.current;
+    const thinking = readPreferences().aiThinking !== false;
+    let reasoning = '';
+    setProgress({ id, reasoning, thinking });
     const running: Job = {
       controller: new AbortController(),
       action: 'ask',
@@ -1241,6 +1311,14 @@ function AiAssistantView({
         buildSettingsContext(preferences),
         language,
         bookmarksContext?.json,
+        {
+          thinking,
+          onProgress(text, thinking) {
+            if (!isJob(running)) return;
+            reasoning = text;
+            setProgress({ id, reasoning, thinking });
+          },
+        },
       );
       if (!isJob(running)) return;
       setAuthenticationError('');
@@ -1272,10 +1350,6 @@ function AiAssistantView({
           ]),
         ],
       );
-      if (response.draft)
-        checked.preview.lines.unshift(
-          `草案 v${planning.current.version} · 只读记录；静态校验仅反映生成时数据，不保证语义覆盖。`,
-        );
       const draftBlocked =
         'draftBlocked' in compiled ? compiled.draftBlocked : '';
       const needsCatalogInfo =
@@ -1309,6 +1383,8 @@ function AiAssistantView({
             ? {
                 ...item,
                 ...compiled,
+                message: response.message,
+                reasoning,
                 ...(catalogNote ? { note: catalogNote } : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
                 ...(needsBookmarksInfo ? { suggestBookmarksShare: true } : {}),
@@ -1346,6 +1422,7 @@ function AiAssistantView({
                       ? t('ai.assistant.sensitiveHidden')
                       : item.text,
                   state: 'failed',
+                  reasoning,
                   error,
                 }
               : item,
@@ -1353,7 +1430,10 @@ function AiAssistantView({
         );
       }
     } finally {
-      if (job.current === running) changeJob(null);
+      if (job.current === running) {
+        setProgress(null);
+        changeJob(null);
+      }
     }
   }
   function staleSettings(plan: AiSettingsPlan) {
@@ -2029,7 +2109,10 @@ function AiAssistantView({
         return item.note || t('ai.assistant.cancelledNoSteps');
       return item.note || t('ai.assistant.stoppedCheck');
     }
-    if (item.state === 'loading') return t('ai.assistant.processing');
+    if (item.state === 'loading')
+      return progress?.id === item.id && progress.thinking
+        ? t('ai.assistant.thinking')
+        : t('ai.assistant.processing');
     if (item.state === 'saved')
       return item.note || t('ai.assistant.savedSuccess');
     if (item.state === 'unsaved')
@@ -2643,7 +2726,10 @@ function AiAssistantView({
                         !isPlainDiscussionHistory && entry.operation
                           ? historyEntryBadge(entry.state, t)
                           : null;
-                      const cleanedTitle = cleanHistoryTitle(entry.title);
+                      const cleanedTitle = cleanAiDisplayText(
+                        cleanHistoryTitle(entry.title),
+                        language,
+                      );
                       const cleanedLines = isPlainDiscussionHistory
                         ? filterPlainDiscussionLines(entry.lines)
                         : filterHistoryLines(entry.lines);
@@ -2652,6 +2738,57 @@ function AiAssistantView({
                         entry.operation &&
                         (entry.state === 'saved' ||
                           entry.state === 'cancelled');
+                      const historySteps = entry.steps?.length ? (
+                        <ol
+                          aria-label={t('ai.assistant.multiPlan')}
+                          className="min-w-0 divide-y divide-border/50"
+                        >
+                          {entry.steps.map((step, index) => {
+                            const state =
+                              step.status === 'running'
+                                ? 'unknown'
+                                : step.status === 'waiting' &&
+                                    entry.state === 'running'
+                                  ? 'not_run'
+                                  : step.status;
+                            const label =
+                              state === 'completed'
+                                ? t('ai.assistant.state.saved')
+                                : state === 'failed'
+                                  ? t('ai.assistant.state.failed')
+                                  : state === 'unknown'
+                                    ? t('ai.assistant.state.unconfirmed')
+                                    : state === 'unsaved'
+                                      ? t('ai.assistant.appliedUnsaved')
+                                      : state === 'waiting' &&
+                                          entry.state === 'pending'
+                                        ? t('ai.assistant.pending')
+                                        : state
+                                          ? t('ai.assistant.state.notRun')
+                                          : '';
+                            return (
+                              <li
+                                key={index}
+                                data-step-state={state}
+                                className="py-2.5"
+                              >
+                                <AiCompactStepRow
+                                  index={index}
+                                  step={step}
+                                  badges={
+                                    label && (
+                                      <StatusBadge
+                                        label={label}
+                                        tone={stepTone(state ?? '')}
+                                      />
+                                    )
+                                  }
+                                />
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      ) : null;
                       const historyDetails = (
                         <>
                           {cleanedTitle && cleanedTitle !== '管理讨论' && (
@@ -2659,6 +2796,7 @@ function AiAssistantView({
                               {cleanedTitle}
                             </h3>
                           )}
+                          {historySteps}
                           <AiMessageLines
                             lines={cleanedLines}
                             fields={entry.operation}
@@ -2669,12 +2807,14 @@ function AiAssistantView({
                                 aria-hidden="true"
                                 className="mt-1 size-4 shrink-0"
                               />
-                              <span>{entry.error}</span>
+                              <span>
+                                {cleanAiDisplayText(entry.error, language)}
+                              </span>
                             </p>
                           )}
                           {!isSettledHistory && entry.note && (
                             <p className="type-meta text-muted-foreground">
-                              {entry.note}
+                              {cleanAiDisplayText(entry.note, language)}
                             </p>
                           )}
                           {entry.executionAt && (
@@ -2694,6 +2834,15 @@ function AiAssistantView({
                           <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
                             {entry.text}
                           </div>
+                          {entry.reasoning && (
+                            <AiReasoning
+                              text={entry.reasoning}
+                              onExplore={exploreDetails}
+                            />
+                          )}
+                          {entry.message && (
+                            <AiMessageContent message={entry.message} />
+                          )}
                           <div
                             className={
                               !isPlainDiscussionHistory && entry.operation
@@ -2714,7 +2863,10 @@ function AiAssistantView({
                                         className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                                       />
                                       <span>
-                                        {summarizeHistoryEntry(entry)}
+                                        {cleanAiDisplayText(
+                                          summarizeHistoryEntry(entry),
+                                          language,
+                                        )}
                                       </span>
                                     </div>
                                   ) : (
@@ -2777,6 +2929,7 @@ function AiAssistantView({
                                     {t('ai.assistant.requestInterrupted')}
                                   </p>
                                 )}
+                                {historySteps}
                                 <AiMessageLines lines={cleanedLines} />
                                 {entry.error && (
                                   <p className="text-destructive">
@@ -2785,7 +2938,7 @@ function AiAssistantView({
                                 )}
                                 {entry.note && (
                                   <p className="text-muted-foreground">
-                                    {entry.note}
+                                    {cleanAiDisplayText(entry.note, language)}
                                   </p>
                                 )}
                               </>
@@ -2998,6 +3151,14 @@ function AiAssistantView({
                       isPlanCard &&
                       (item.state === 'saved' || item.state === 'cancelled'),
                     );
+                    const reasoningText =
+                      item.state === 'loading' && progress?.id === item.id
+                        ? progress.reasoning
+                        : item.reasoning;
+                    const replyLines =
+                      item.result?.lines.filter(
+                        (line) => line !== item.message,
+                      ) ?? [];
                     const bodyNodes = (
                       <>
                         {item.result &&
@@ -3185,7 +3346,10 @@ function AiAssistantView({
                                         type="checkbox"
                                         aria-label={t('ai.preview.enableStep', {
                                           step: index + 1,
-                                          label: step.title,
+                                          label: cleanAiDisplayText(
+                                            step.title,
+                                            language,
+                                          ),
                                         })}
                                         checked={stepChecked}
                                         disabled={depDisabled}
@@ -3249,8 +3413,17 @@ function AiAssistantView({
                                         {step.sitePreview ? (
                                           <AiCompactSiteRow
                                             sitePreview={step.sitePreview}
-                                            categoryName={categoryName}
-                                            actionLabel={step.title}
+                                            categoryName={
+                                              categoryName &&
+                                              cleanAiDisplayText(
+                                                categoryName,
+                                                language,
+                                              )
+                                            }
+                                            actionLabel={cleanAiDisplayText(
+                                              step.title,
+                                              language,
+                                            )}
                                             hideSuggestedBadge={
                                               item.state === 'saved'
                                             }
@@ -3263,9 +3436,7 @@ function AiAssistantView({
                                         ) : (
                                           <AiCompactStepRow
                                             index={index}
-                                            title={step.title}
-                                            action={step.action}
-                                            lines={step.lines}
+                                            {...describeAiStep(step)}
                                             badges={stepBadges}
                                             leading={checkboxNode}
                                             dimmed={
@@ -3311,7 +3482,9 @@ function AiAssistantView({
                                       item.multiCandidateSteps?.length
                                     ) && (
                                       <AiMessageLines
-                                        lines={item.result.lines.filter(
+                                        lines={filterHistoryLines(
+                                          replyLines,
+                                        ).filter(
                                           (line) =>
                                             !item.result?.steps?.some(
                                               (step, index) =>
@@ -3321,13 +3494,6 @@ function AiAssistantView({
                                                   ...step.lines,
                                                 ].join('\n'),
                                             ) &&
-                                            !line.startsWith(
-                                              `草案 v${item.draftVersion} · 只读记录；`,
-                                            ) &&
-                                            line !==
-                                              `草案操作数量：${item.draft?.steps.length}` &&
-                                            line !==
-                                              '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
                                             !Object.values(draftLabels).some(
                                               (label) => label === line,
                                             ),
@@ -3416,7 +3582,7 @@ function AiAssistantView({
                                 ) : item.result.plan &&
                                   !item.result.iconMatchPreview ? (
                                   <AiMessageLines
-                                    lines={item.result.lines}
+                                    lines={replyLines}
                                     fields
                                     sitePreview={item.result.sitePreview}
                                     hideSuggestedBadge={item.state === 'saved'}
@@ -3427,29 +3593,21 @@ function AiAssistantView({
                               <AiMessageLines
                                 lines={
                                   isZeroOpDraft
-                                    ? item.result.lines.filter(
+                                    ? filterHistoryLines(replyLines).filter(
                                         (line) =>
-                                          !line.startsWith(
-                                            `草案 v${item.draftVersion} · 只读记录；`,
-                                          ) &&
-                                          line !== '草案操作数量：0' &&
-                                          line !==
-                                            '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
                                           !/^待补充：/u.test(line) &&
                                           (!/^暂不支持：/u.test(line) ||
                                             Boolean(
                                               item.draft?.unhandled.some(
                                                 (u) =>
-                                                  !item.result?.lines[0]?.includes(
-                                                    u,
-                                                  ),
+                                                  !item.message?.includes(u),
                                               ),
                                             )) &&
                                           !Object.values(draftLabels).some(
                                             (label) => label === line,
                                           ),
                                       )
-                                    : item.result.lines
+                                    : replyLines
                                 }
                                 fields={Boolean(item.result.plan)}
                                 sitePreview={item.result.sitePreview}
@@ -3608,83 +3766,97 @@ function AiAssistantView({
                         <section
                           aria-label={t('ai.assistant.result')}
                           data-ai-state={item.state}
-                          className={
-                            isPlanCard
-                              ? cn(
-                                  'settings-group',
-                                  isSettledCompact ? 'px-4 py-3' : 'p-4',
-                                  cardBorderTone,
-                                )
-                              : 'space-y-2.5'
-                          }
+                          className="space-y-2.5"
                         >
                           <span className="sr-only">Pel：</span>
-                          {isSettledCompact ? (
-                            <AiSettledDisclosure
+                          {reasoningText && (
+                            <AiReasoning
+                              streaming={item.state === 'loading'}
+                              text={reasoningText}
                               onExplore={exploreDetails}
-                              summary={
-                                item.state === 'saved' ? (
-                                  <div
-                                    className="flex items-center gap-2 type-body text-foreground"
-                                    {...(item.draftVersion
-                                      ? {
-                                          'data-draft-version':
-                                            item.draftVersion,
-                                        }
-                                      : {})}
-                                  >
-                                    <CheckCircle2
-                                      aria-hidden="true"
-                                      className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                                    />
-                                    <span className="sr-only">
-                                      {t('ai.assistant.savedSuccess')}
-                                    </span>
-                                    <span>{summarizeSavedTurn(item)}</span>
-                                  </div>
-                                ) : (
-                                  <div
-                                    className="type-body text-muted-foreground"
-                                    {...(item.draftVersion
-                                      ? {
-                                          'data-draft-version':
-                                            item.draftVersion,
-                                        }
-                                      : {})}
-                                  >
-                                    {t('ai.assistant.cancelledNoChange')}
-                                  </div>
-                                )
-                              }
-                            >
-                              {bodyNodes}
-                            </AiSettledDisclosure>
-                          ) : (
-                            <AiPlanDisclosure
-                              onExplore={exploreDetails}
-                              collapsed={isSupersededDraft}
-                              summary={
-                                isSupersededDraft ? (
-                                  <span
-                                    className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
-                                    data-draft-version={item.draftVersion}
-                                  >
-                                    <span>
-                                      {t('ai.assistant.historyPlanUpdated')}
-                                    </span>
-                                    {cardBadge && (
-                                      <StatusBadge
-                                        label={cardBadge.label}
-                                        tone={cardBadge.tone}
-                                      />
-                                    )}
-                                  </span>
-                                ) : null
-                              }
-                            >
-                              {bodyNodes}
-                            </AiPlanDisclosure>
+                            />
                           )}
+                          {item.message && (
+                            <AiMessageContent message={item.message} />
+                          )}
+                          <div
+                            className={
+                              isPlanCard
+                                ? cn(
+                                    'settings-group',
+                                    isSettledCompact ? 'px-4 py-3' : 'p-4',
+                                    cardBorderTone,
+                                  )
+                                : 'space-y-2.5'
+                            }
+                          >
+                            {isSettledCompact ? (
+                              <AiSettledDisclosure
+                                onExplore={exploreDetails}
+                                summary={
+                                  item.state === 'saved' ? (
+                                    <div
+                                      className="flex items-center gap-2 type-body text-foreground"
+                                      {...(item.draftVersion
+                                        ? {
+                                            'data-draft-version':
+                                              item.draftVersion,
+                                          }
+                                        : {})}
+                                    >
+                                      <CheckCircle2
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                      />
+                                      <span className="sr-only">
+                                        {t('ai.assistant.savedSuccess')}
+                                      </span>
+                                      <span>{summarizeSavedTurn(item)}</span>
+                                    </div>
+                                  ) : (
+                                    <div
+                                      className="type-body text-muted-foreground"
+                                      {...(item.draftVersion
+                                        ? {
+                                            'data-draft-version':
+                                              item.draftVersion,
+                                          }
+                                        : {})}
+                                    >
+                                      {t('ai.assistant.cancelledNoChange')}
+                                    </div>
+                                  )
+                                }
+                              >
+                                {bodyNodes}
+                              </AiSettledDisclosure>
+                            ) : (
+                              <AiPlanDisclosure
+                                onExplore={exploreDetails}
+                                collapsed={isSupersededDraft}
+                                summary={
+                                  isSupersededDraft ? (
+                                    <span
+                                      className="flex w-full items-center justify-between gap-2 type-meta text-muted-foreground"
+                                      data-draft-version={item.draftVersion}
+                                    >
+                                      <span>
+                                        {t('ai.assistant.historyPlanUpdated')}
+                                      </span>
+                                      {cardBadge && (
+                                        <StatusBadge
+                                          label={cardBadge.label}
+                                          tone={cardBadge.tone}
+                                        />
+                                      )}
+                                    </span>
+                                  ) : null
+                                }
+                              >
+                                {bodyNodes}
+                              </AiPlanDisclosure>
+                            )}
+                          </div>
                         </section>
                       </li>
                     );

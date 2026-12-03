@@ -74,6 +74,7 @@ export interface Preferences {
   onboardingCompleted?: boolean;
   language: LanguagePreference;
   aiDefaultMode?: AiSessionMode;
+  aiThinking?: boolean;
   aiShareCatalog?: boolean;
   aiShareBookmarks?: boolean;
   identity?: IdentitySettings;
@@ -156,6 +157,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   onlineSuggestions: true,
   engineOrder: SEARCH_ENGINES.map(({ id }) => id),
   searchOpenMode: 'current',
+  aiThinking: true,
   aiShareCatalog: false,
   aiShareBookmarks: false,
   enabledEngineIds: ['google', 'bing', 'duckduckgo'],
@@ -209,6 +211,7 @@ export function parsePreferences(raw: string | null): Preferences {
         enabledEngineIds.includes(id),
       ),
       engineOrder,
+      aiThinking: record.aiThinking !== false,
       aiShareCatalog:
         typeof record.aiShareCatalog === 'boolean'
           ? record.aiShareCatalog

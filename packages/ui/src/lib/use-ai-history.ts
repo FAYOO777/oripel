@@ -6,7 +6,9 @@ import type {
   HistorySession,
   HistoryEntry,
   HistoryState,
+  HistoryStepItem,
 } from '@oripel/core/ai-history';
+import { AI_HISTORY_REASONING_LIMIT } from '@oripel/core/ai-history';
 import {
   multiHistoryLines,
   type MultiStepOutcome,
@@ -17,6 +19,9 @@ type Input = {
   text: string;
   state: HistoryState;
   result: AiPreview | null;
+  message?: string;
+  reasoning?: string;
+  steps?: HistoryStepItem[];
   error: string;
   note: string;
   summary?: string | undefined;
@@ -199,17 +204,38 @@ export function useAiHistory(service: AiHistoryService | undefined) {
                 ...(item.verifiedAt
                   ? [`结果核验时间：${new Date(item.verifiedAt).toISOString()}`]
                   : []),
-                ...multiHistoryLines(
-                  item.result,
-                  item.multiOutcomes,
-                  item.state,
-                ),
+                ...(item.steps?.length
+                  ? [
+                      ...(item.result.kind === 'query'
+                        ? item.result.lines.filter(
+                            (line) =>
+                              line !== item.message &&
+                              !/^步骤 \d+：/u.test(line),
+                          )
+                        : []),
+                      ...(item.multiOutcomes?.flatMap((step) =>
+                        step.state === 'failed' && step.message
+                          ? [step.message]
+                          : [],
+                      ) ?? []),
+                    ]
+                  : multiHistoryLines(
+                      item.result,
+                      item.multiOutcomes,
+                      item.state,
+                    ).filter((line) => line !== item.message)),
               ]
             : [],
           operation:
             item.result?.kind === 'multi' ||
             Boolean(item.result?.plan) ||
+            Boolean(item.result?.settingsPlan) ||
             Boolean(item.draftVersion),
+          ...(item.message !== undefined ? { message: item.message } : {}),
+          ...(item.reasoning
+            ? { reasoning: item.reasoning.slice(0, AI_HISTORY_REASONING_LIMIT) }
+            : {}),
+          ...(item.steps?.length ? { steps: item.steps } : {}),
           error: item.error,
           note:
             item.state === 'saved' && item.summary ? item.summary : item.note,

@@ -1,3 +1,4 @@
+import { cleanAiDisplayText } from '../lib/ai-step-display';
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
@@ -11,6 +12,164 @@ import {
   CollapsibleTrigger,
 } from './collapsible';
 
+function inline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern =
+    /\x60([^\x60\n]+)\x60|\*\*([^\n]+?)\*\*|\[([^\]\n]+)\]\((\S+?)\)/gu;
+  let end = 0;
+  for (const match of text.matchAll(pattern)) {
+    const { index } = match;
+    nodes.push(text.slice(end, index));
+    end = index + match[0].length;
+    const [, code, bold, label, href] = match;
+    if (code !== undefined) {
+      nodes.push(
+        <code
+          key={index}
+          className="rounded bg-muted/70 px-1 font-mono text-[0.9em]"
+        >
+          {code}
+        </code>,
+      );
+    } else if (bold !== undefined) {
+      nodes.push(
+        <strong key={index} className="font-semibold">
+          {bold}
+        </strong>,
+      );
+    } else {
+      const url =
+        href && /^https?:\/\//iu.test(href) && URL.canParse(href)
+          ? new URL(href)
+          : null;
+      nodes.push(
+        url ? (
+          <a
+            key={index}
+            href={url.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2"
+          >
+            {label}
+          </a>
+        ) : (
+          match[0]
+        ),
+      );
+    }
+  }
+  nodes.push(text.slice(end));
+  return nodes;
+}
+
+const headingPattern = /^(#{2,3})\s+(.+)$/u;
+const listPattern = /^(?:([-*])|(\d+)\.)\s+(.+)$/u;
+
+export function AiMessageContent({ message }: { message: string }) {
+  const { language } = useI18n();
+  const lines = cleanAiDisplayText(message, language)
+    .replace(/\r\n?/gu, '\n')
+    .split('\n');
+  const blocks: ReactNode[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const start = index;
+    const line = lines[index++]!.trim();
+    if (!line) continue;
+    const heading = line.match(headingPattern);
+    const list = line.match(listPattern);
+    if (heading) {
+      const Heading = heading[1] === '##' ? 'h2' : 'h3';
+      blocks.push(
+        <Heading key={start} className="type-label text-foreground">
+          {inline(heading[2]!)}
+        </Heading>,
+      );
+    } else if (list) {
+      const ordered = Boolean(list[2]);
+      const List = ordered ? 'ol' : 'ul';
+      const items = [list[3]!];
+      while (index < lines.length) {
+        const next = lines[index]!.trim().match(listPattern);
+        if (!next || Boolean(next[2]) !== ordered) break;
+        items.push(next[3]!);
+        index++;
+      }
+      blocks.push(
+        <List
+          key={start}
+          start={ordered ? Number(list[2]) : undefined}
+          className={
+            ordered ? 'list-decimal space-y-1 pl-5' : 'list-disc space-y-1 pl-5'
+          }
+        >
+          {items.map((item, i) => (
+            <li key={i}>{inline(item)}</li>
+          ))}
+        </List>,
+      );
+    } else {
+      const paragraph = [line];
+      while (index < lines.length) {
+        const next = lines[index]!.trim();
+        if (!next || headingPattern.test(next) || listPattern.test(next)) break;
+        paragraph.push(next);
+        index++;
+      }
+      blocks.push(
+        <p key={start} className="whitespace-pre-wrap">
+          {inline(paragraph.join('\n'))}
+        </p>,
+      );
+    }
+  }
+  if (!blocks.length) return null;
+  return (
+    <div className="min-w-0 space-y-2.5 type-reading [overflow-wrap:anywhere]">
+      {blocks}
+    </div>
+  );
+}
+
+export function AiReasoning({
+  text,
+  streaming = false,
+  onExplore,
+}: {
+  text: string;
+  streaming?: boolean;
+  onExplore?: () => void;
+}) {
+  const { t, language } = useI18n();
+  const phase = streaming ? 'streaming' : 'settled';
+  const [openFor, setOpenFor] = useState<typeof phase | null>(null);
+  return (
+    <Collapsible
+      open={openFor === phase}
+      onOpenChange={(open) => {
+        setOpenFor(open ? phase : null);
+        if (open) onExplore?.();
+      }}
+    >
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-1.5 type-meta text-muted-foreground [&[data-state=open]>svg]:rotate-90"
+        >
+          <ChevronRight aria-hidden="true" />
+          {t('ai.assistant.reasoning')}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1 border-l border-border pl-3 type-meta whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+        {cleanAiDisplayText(text, language)}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 /** Presentation only: every original value remains visible in current plans. */
 export function AiMessageLines({
   lines,
@@ -23,21 +182,25 @@ export function AiMessageLines({
   sitePreview?: AiSitePreview | undefined;
   hideSuggestedBadge?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const labelText = (label: string) => {
     const keys: Record<string, MessageKey> = {
       网址: 'ai.message.url',
       网站名称: 'ai.message.siteName',
     };
-    return keys[label] ? t(keys[label]) : label;
+    return Object.hasOwn(keys, label) ? t(keys[label]!) : label;
   };
+  const displayLines = lines
+    .map((line) => cleanAiDisplayText(line, language))
+    .filter(Boolean);
+  if (!displayLines.length) return null;
   return (
     <div
       className={
         fields ? '@container/fields space-y-1.5' : 'space-y-2.5 type-reading'
       }
     >
-      {lines.map((line, index) => {
+      {displayLines.map((line, index) => {
         const match = fields && line.match(/^([^：\n]{1,16})：(.*)$/u);
         if (!match)
           return (

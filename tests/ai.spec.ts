@@ -5291,3 +5291,192 @@ test('Pel 20-step bookmark plan saves history cleanly and prevents right-edge de
     viewportBox!.x + viewportBox!.width + 1,
   );
 });
+
+test('Pel upgrade streams thinking and renders a Markdown discussion without a plan', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript(
+    ({ body, secret }) => {
+      sessionStorage.setItem('test-only-ai-key', secret);
+      const original = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        if (input !== 'https://api.deepseek.com/chat/completions')
+          return original(input, init);
+        Reflect.set(window, 'pelRequest', JSON.parse(String(init?.body)));
+        const enc = new TextEncoder();
+        const chunk = (delta: unknown, finish_reason: string | null = null) =>
+          'data: ' +
+          JSON.stringify({ choices: [{ delta, finish_reason }] }) +
+          '\r\n\r\n';
+        const response = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const first = enc.encode(
+              ': keep-alive\r\n\r\n' +
+                chunk({
+                  reasoning_content: '先比较两种归类方式。',
+                  extra: true,
+                }),
+            );
+            controller.enqueue(first.slice(0, first.length - 11));
+            controller.enqueue(first.slice(first.length - 11));
+            Reflect.set(window, 'finishPelResponse', () => {
+              const tool = (fn: Record<string, string>, type?: string) =>
+                chunk({ tool_calls: [{ index: 0, type, function: fn }] });
+              controller.enqueue(
+                enc.encode(
+                  tool(
+                    {
+                      name: 'discuss_navigation',
+                      arguments: body.slice(0, 25),
+                    },
+                    'function',
+                  ) +
+                    tool({ arguments: body.slice(25) }) +
+                    chunk({}, 'tool_calls') +
+                    'data: {"choices":[],"usage":{"completion_tokens":20,"extra":7}}\n\n' +
+                    'data: [DONE]\n\n',
+                ),
+              );
+              controller.close();
+            });
+          },
+        });
+        return new Response(response, {
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      };
+    },
+    {
+      secret,
+      body: JSON.stringify({
+        message:
+          '## 整理思路\n\n- **按用途**归类\n- 阅读时用 \x60稍后阅读\x60\n\n1. 先整理一组\n2. 再处理其余\n\n[示例](https://example.com) [无效链接](javascript:alert%281%29) <img src=x>',
+      }),
+    },
+  );
+  await page.goto('/');
+  const settings = await openAiSettings(page);
+  await expect(
+    settings.getByRole('switch', { name: '深度思考' }),
+  ).toBeChecked();
+  await openAiFromSettings(page);
+
+  await ask(page, '书签太乱了，怎么整理？');
+  const result = page.getByLabel('Pel 结果').last();
+  const reasoning = result.getByRole('button', { name: '思考过程' });
+  await expect(result.getByText('思考中…')).toBeVisible();
+  await expect(reasoning).toHaveAttribute('aria-expanded', 'false');
+  await reasoning.click();
+  await expect(result.getByText('先比较两种归类方式。')).toBeVisible();
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'pelRequest')),
+  ).toMatchObject({
+    stream: true,
+    thinking: { type: 'enabled' },
+    max_tokens: 16000,
+  });
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'pelRequest').temperature),
+  ).toBeUndefined();
+  await page.evaluate(() => Reflect.get(window, 'finishPelResponse')());
+
+  await expect(result).toHaveAttribute('data-ai-state', 'ready');
+  await expect(reasoning).toHaveAttribute('aria-expanded', 'false');
+  await expect(reasoning).toBeFocused();
+  await expect(result.getByRole('heading', { name: '整理思路' })).toBeVisible();
+  await expect(result.locator('ul li strong')).toHaveText('按用途');
+  await expect(result.locator('ul li code')).toHaveText('稍后阅读');
+  await expect(result.locator('ol li')).toHaveCount(2);
+  await expect(result.getByRole('link')).toHaveCount(1);
+  await expect(result.getByRole('link', { name: '示例' })).toHaveAttribute(
+    'href',
+    'https://example.com/',
+  );
+  await expect(result.locator('img')).toHaveCount(0);
+  await expect(result.getByRole('button', { name: '确认并执行' })).toHaveCount(
+    0,
+  );
+});
+
+test('Pel upgrade restores the reply and readonly compact steps after saving', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.addInitScript(
+    (key) => sessionStorage.setItem('test-only-ai-key', key),
+    secret,
+  );
+  const reply = {
+    message: '我会这样整理：\n\n- **新建归档分类**\n- 加入示例网站',
+    draft: {
+      status: 'complete',
+      steps: [
+        {
+          key: 's1',
+          dependsOn: [],
+          intent: intent({
+            action: 'create_category',
+            scope: 'categories',
+            target: '',
+            name: '新归档分类',
+          }),
+        },
+        {
+          key: 's2',
+          dependsOn: ['s1'],
+          intent: intent({
+            action: 'create_site',
+            target: '',
+            name: '示例网站',
+            category: '@step:s1',
+            url: 'https://example.com/',
+          }),
+        },
+      ],
+    },
+  };
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      stream: true,
+      thinking: { type: 'disabled' },
+      max_tokens: 6000,
+      temperature: 0,
+    });
+    await route.fulfill({ json: completion(reply) });
+  });
+  await page.goto('/');
+  const settings = await openAiSettings(page);
+  const thinking = settings.getByRole('switch', { name: '深度思考' });
+  await thinking.click();
+  await expect(thinking).not.toBeChecked();
+  await openAiFromSettings(page);
+  await ask(page, '新建新归档分类，加入示例网站 https://example.com/');
+  const result = page.getByLabel('Pel 结果').last();
+  await expect(result).toHaveAttribute('data-ai-state', 'pending');
+  await expect(result.locator('li strong')).toHaveText('新建归档分类');
+  await expect(result).not.toContainText('@step:s1');
+  await result.getByRole('button', { name: '确认并执行' }).click();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  await returnToSearch(page);
+  await page.reload();
+  await open(page);
+
+  const history = page.getByRole('region', { name: '聊天历史' });
+  await expect(history.locator('li strong')).toHaveText('新建归档分类');
+  await history.getByRole('button', { name: '详情', exact: true }).click();
+  const rows = history.locator('[data-ai-compact-step]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('新归档分类');
+  await expect(rows.nth(1)).toContainText('https://example.com/');
+  await expect(rows.nth(1)).toContainText('已核验保存');
+  await expect(history).not.toContainText(/@step:s1|依赖：s1|预计影响/u);
+  await expect(history.getByRole('checkbox')).toHaveCount(0);
+  await expect(history.getByRole('button', { name: '确认并执行' })).toHaveCount(
+    0,
+  );
+  const reopenedSettings = await openAiSettings(page);
+  await expect(
+    reopenedSettings.getByRole('switch', { name: '深度思考' }),
+  ).not.toBeChecked();
+});
