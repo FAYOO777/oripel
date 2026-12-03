@@ -142,7 +142,7 @@ export function parseAiUsage(value: unknown, today = new Date()): AiUsageData {
 }
 
 export function createAiUsageRepository(
-  storage: {
+  usageStore: {
     read(): Promise<unknown>;
     write(data: AiUsageData): Promise<void>;
   },
@@ -155,20 +155,20 @@ export function createAiUsageRepository(
     return result;
   }
   return {
-    read: () => run(async () => parseAiUsage(await storage.read(), now())),
+    read: () => run(async () => parseAiUsage(await usageStore.read(), now())),
     record: (value: AiReplyMetrics) =>
       run(async () => {
         const metrics = parseAiReplyMetrics(value);
         if (!metrics) return;
         const today = now();
-        const data = parseAiUsage(await storage.read(), today);
+        const data = parseAiUsage(await usageStore.read(), today);
         const key = localDate(today);
         const bucket = data[key] ?? zeroUsage();
         addUsage(bucket, { ...metrics, requests: 1 });
         data[key] = bucket;
-        await storage.write(data);
+        await usageStore.write(data);
       }),
-    clear: () => run(() => storage.write({})),
+    clear: () => run(() => usageStore.write({})),
   };
 }
 
