@@ -6,6 +6,7 @@ import {
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
 } from '@oripel/core/ai-multi';
+import type { BookmarkNode, BookmarkWritePlan } from '@oripel/core/bookmarks';
 import type { NavigationPreferences } from '@oripel/core/navigation';
 
 export interface MultiExecutionIo {
@@ -13,6 +14,15 @@ export interface MultiExecutionIo {
   writable(): boolean;
   write(plan: ReturnType<typeof materializeAiMultiStep>): boolean;
   checkpoint(outcomes: MultiStepOutcome[]): Promise<void>;
+  bookmarks?: () => {
+    ready: boolean;
+    canWrite: boolean;
+    nodes: readonly BookmarkNode[];
+    execute: (
+      plan: BookmarkWritePlan,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>;
+  };
 }
 export interface MultiExecutionResult {
   outcomes: MultiStepOutcome[];
@@ -51,7 +61,15 @@ export async function runAiMulti(
     if (!io.writable())
       throw new Error('当前偏好存在未保存或读取异常，请先处理后重新生成计划。');
     expected = read();
-    validateAiMultiPlan(plan, expected);
+    const bm = io.bookmarks?.();
+    if (
+      plan.steps.some((s) => Boolean(s.bookmark)) &&
+      (!bm || !bm.canWrite || !bm.ready)
+    )
+      throw new Error(
+        '原生书签尚不可用或未授权，请先在书签页面授权并完成加载。',
+      );
+    validateAiMultiPlan(plan, expected, bm?.nodes);
   } catch (error) {
     return finish(
       error instanceof Error ? error.message : '执行前校验失败，未执行。',
@@ -61,6 +79,48 @@ export async function runAiMulti(
 
   for (const [index, template] of plan.steps.entries()) {
     const outcome = outcomes[index]!;
+    if (template.bookmark) {
+      let step: ReturnType<typeof materializeAiMultiStep>;
+      const bmIo = io.bookmarks?.();
+      try {
+        signal.throwIfAborted();
+        if (!bmIo || !bmIo.canWrite || !bmIo.ready)
+          throw new Error('原生书签尚不可用或已撤销授权，停止后续步骤。');
+        step = materializeAiMultiStep(template, read(), outputs, bmIo.nodes);
+        outcome.state = 'running';
+        outcome.at = Date.now();
+        await io.checkpoint(structuredClone(outcomes));
+        signal.throwIfAborted();
+      } catch (error) {
+        outcome.state = 'failed';
+        outcome.message =
+          error instanceof Error ? error.message : '书签步骤未能开始。';
+        return finish(
+          '已停止。' + outcome.message + ' 已完成修改保留，不会回滚或重试。',
+        );
+      }
+      try {
+        const createdRealId = await bmIo.execute(step.bookmark!, signal);
+        outcome.state = 'completed';
+        outcome.message = '已读取并核验原生书签结果。';
+        if (template.createdId && createdRealId)
+          outputs.set(template.createdId, createdRealId);
+      } catch (error) {
+        outcome.state = 'failed';
+        outcome.message =
+          error instanceof Error ? error.message : '原生书签执行失败。';
+      }
+      try {
+        await io.checkpoint(structuredClone(outcomes));
+      } catch {
+        return finish(
+          '实际结果如各步骤所示；历史未保存，余下步骤停止。重试历史不会重做业务修改。',
+        );
+      }
+      if (outcome.state !== 'completed')
+        return finish('已停止。已完成修改保留，不会回滚或重试。');
+      continue;
+    }
     let before: NavigationPreferences,
       after: NavigationPreferences,
       step: ReturnType<typeof materializeAiMultiStep>;

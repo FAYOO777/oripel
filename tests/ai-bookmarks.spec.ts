@@ -604,3 +604,165 @@ for (const theme of ['dark', 'light'])
     await page.getByRole('button', { name: '取消', exact: true }).click();
     expect(await state(page)).toEqual(before);
   });
+
+test('bookmark folder ops (create, rename, move with cycle guard, delete empty) protect root folders and never call removeTree', async () => {
+  const rawTree = [
+    {
+      id: 'root',
+      title: '',
+      children: [
+        {
+          id: 'bar',
+          parentId: 'root',
+          title: '书签工具栏',
+          folderType: 'bookmarks-bar',
+          children: [
+            {
+              id: 'work',
+              parentId: 'bar',
+              title: '工作',
+              children: [
+                {
+                  id: 'sub',
+                  parentId: 'work',
+                  title: '子夹',
+                  children: [],
+                },
+                {
+                  id: 'bm1',
+                  parentId: 'work',
+                  title: 'GitHub',
+                  url: 'https://github.com/',
+                },
+              ],
+            },
+            {
+              id: 'empty',
+              parentId: 'bar',
+              title: '空夹',
+              children: [],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const nodes = convertBookmarks(rawTree);
+
+  // Create folder
+  const createPlan = previewAiIntent(
+    intent({
+      action: 'create_bookmark_folder',
+      target: '',
+      category: '书签工具栏',
+      name: '新资料',
+    }),
+    DEFAULT_PREFERENCES.navigation,
+    nodes,
+    true,
+  );
+  expect(createPlan.plan?.bookmark?.command).toEqual({
+    type: 'create',
+    parentId: 'bar',
+    title: '新资料',
+  });
+
+  // Rename folder
+  const renamePlan = previewAiIntent(
+    intent({
+      action: 'rename_bookmark_folder',
+      target: '书签工具栏 / 工作',
+      name: '工作区',
+    }),
+    DEFAULT_PREFERENCES.navigation,
+    nodes,
+    true,
+  );
+  expect(renamePlan.plan?.bookmark?.command).toEqual({
+    type: 'update',
+    id: 'work',
+    title: '工作区',
+  });
+
+  // Move folder cycle guard (into self or descendant)
+  expect(() =>
+    previewAiIntent(
+      intent({
+        action: 'move_bookmark_folder',
+        target: '书签工具栏 / 工作',
+        category: '书签工具栏 / 工作 / 子夹',
+      }),
+      DEFAULT_PREFERENCES.navigation,
+      nodes,
+      true,
+    ),
+  ).toThrow('自身或其子文件夹');
+
+  // Protected root folder cannot be renamed or deleted
+  expect(() =>
+    previewAiIntent(
+      intent({
+        action: 'rename_bookmark_folder',
+        target: '书签工具栏',
+        name: '改名',
+      }),
+      DEFAULT_PREFERENCES.navigation,
+      nodes,
+      true,
+    ),
+  ).toThrow('受保护');
+
+  // Non-empty folder delete rejected
+  expect(() =>
+    previewAiIntent(
+      intent({
+        action: 'delete_bookmark_folder',
+        target: '书签工具栏 / 工作',
+      }),
+      DEFAULT_PREFERENCES.navigation,
+      nodes,
+      true,
+    ),
+  ).toThrow('非空');
+
+  // Empty folder delete uses writer.remove, NEVER writer.removeTree
+  const deletePlan = previewAiIntent(
+    intent({
+      action: 'delete_bookmark_folder',
+      target: '书签工具栏 / 空夹',
+    }),
+    DEFAULT_PREFERENCES.navigation,
+    nodes,
+    true,
+  );
+  let removeCalled = '';
+  let removeTreeCalled = false;
+  const currentRaw = structuredClone(rawTree);
+  await writeBookmark(
+    {
+      kind: 'extension',
+      getScope: async () => 'test',
+      hasPermission: async () => true,
+      requestPermission: async () => true,
+      getTree: async () => currentRaw,
+      onPermissionChange: () => () => {},
+      onChange: () => () => {},
+      writer: {
+        create: async () => ({}),
+        update: async () => ({}),
+        remove: async (id) => {
+          removeCalled = id;
+          currentRaw[0]!.children![0]!.children =
+            currentRaw[0]!.children![0]!.children!.filter((c) => c.id !== id);
+        },
+        removeTree: async () => {
+          removeTreeCalled = true;
+        },
+      },
+    },
+    deletePlan.plan!.bookmark!.command,
+    deletePlan.plan!.bookmark!,
+  );
+  expect(removeCalled).toBe('empty');
+  expect(removeTreeCalled).toBe(false);
+});

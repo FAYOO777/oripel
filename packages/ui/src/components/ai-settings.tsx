@@ -24,6 +24,7 @@ import {
   usePreferencesSelector,
   updatePreferences,
 } from '../lib/use-preferences';
+import { useBookmarks } from '../lib/bookmark-context';
 import { Button } from './button';
 import {
   Collapsible,
@@ -83,6 +84,10 @@ export function AiSettings({
   const aiShareCatalog = usePreferencesSelector(
     (prefs) => prefs.aiShareCatalog,
   );
+  const aiShareBookmarks = usePreferencesSelector(
+    (prefs) => prefs.aiShareBookmarks,
+  );
+  const bookmarks = useBookmarks();
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearFeedback, setClearFeedback] = useState<Feedback | null>(null);
@@ -626,6 +631,44 @@ export function AiSettings({
                 updatePreferences({ aiShareCatalog })
               }
             />
+          </div>
+          <div className="settings-group-row space-y-2.5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="ai-share-bookmarks">
+                  {t('ai.settings.shareBookmarks')}
+                </Label>
+                <p
+                  id="ai-share-bookmarks-description"
+                  className="type-meta text-muted-foreground"
+                >
+                  {t('ai.settings.shareBookmarksDescription')}
+                </p>
+              </div>
+              <Switch
+                id="ai-share-bookmarks"
+                aria-describedby="ai-share-bookmarks-description"
+                checked={Boolean(aiShareBookmarks)}
+                onCheckedChange={(aiShareBookmarks) =>
+                  updatePreferences({ aiShareBookmarks })
+                }
+              />
+            </div>
+            {bookmarks.status === 'permission' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2">
+                <p className="type-meta text-muted-foreground">
+                  {t('ai.settings.shareBookmarksNeedPermission')}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => bookmarks.requestPermission()}
+                >
+                  {t('ai.settings.grantBookmarksPermission')}
+                </Button>
+              </div>
+            )}
           </div>
           {history.enabled && (
             <div className="settings-group-row space-y-2">

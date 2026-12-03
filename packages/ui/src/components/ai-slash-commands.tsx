@@ -58,6 +58,32 @@ const definitions: readonly Definition[] = [
     description: 'ai.slash.settings.description',
     aliases: ['settings', 'theme'],
   },
+  {
+    command: 'ai.slash.bookmarks.command',
+    template: 'ai.slash.bookmarks.template',
+    description: 'ai.slash.bookmarks.description',
+    aliases: ['bookmarks', 'bm', 'folder'],
+  },
+  {
+    command: 'ai.slash.tidy.command',
+    template: 'ai.slash.tidy.template',
+    description: 'ai.slash.tidy.description',
+    aliases: ['tidy', 'shorten', 'clean'],
+    requiresInput: false,
+  },
+  {
+    command: 'ai.slash.dedup.command',
+    template: 'ai.slash.dedup.template',
+    description: 'ai.slash.dedup.description',
+    aliases: ['dedup', 'duplicate', 'duplicates'],
+    requiresInput: false,
+  },
+  {
+    command: 'ai.slash.importBookmarks.command',
+    template: 'ai.slash.importBookmarks.template',
+    description: 'ai.slash.importBookmarks.description',
+    aliases: ['import-bookmarks', 'import'],
+  },
 ];
 
 // eslint-disable-next-line react-refresh/only-export-components

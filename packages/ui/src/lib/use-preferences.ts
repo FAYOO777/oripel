@@ -254,6 +254,7 @@ export async function executeAiMulti(
   plan: AiMultiExecutionPlan,
   signal: AbortSignal,
   checkpoint: MultiExecutionIo['checkpoint'],
+  bookmarks?: MultiExecutionIo['bookmarks'],
 ) {
   if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
   return navigator.locks.request(
@@ -262,6 +263,7 @@ export async function executeAiMulti(
     async () => {
       await assertDataIdle();
       return runAiMulti(plan, signal, {
+        ...(bookmarks ? { bookmarks } : {}),
         read() {
           const raw = localStorage.getItem(PREFERENCES_KEY);
           // A fresh installation legitimately has no preference record yet.

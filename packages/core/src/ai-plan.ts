@@ -1,4 +1,4 @@
-import { includesRequestUrl } from './ai-request-urls';
+import { includesRequestUrl, trustedLocalUrls } from './ai-request-urls';
 import { parseDiscussion, type Draft } from './ai-discussion';
 import { previewAiSettingsPlan } from './ai-settings';
 import {
@@ -47,12 +47,16 @@ export function compileDraft(
     throw Error(
       `当前执行能力为单步或 2–${AI_MULTI_MAX_STEPS} 步，请通过对话拆分整份草案；不会只执行其中一部分。`,
     );
+  const allowedUrls = new Set([
+    ...urls,
+    ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+  ]);
   for (const step of draft.steps) {
     if (
       step.intent.url &&
       (step.intent.action.endsWith('bookmark') ||
         step.intent.scope === 'bookmarks') &&
-      !includesRequestUrl(urls, step.intent.url)
+      !includesRequestUrl(allowedUrls, step.intent.url)
     )
       throw Error('请在对话中提供或确认准确的书签网址，再生成最终计划。');
   }
@@ -64,7 +68,10 @@ export function compileDraft(
         return previewAiSettingsPlan(draft.settings, data.preferences);
       })()
     : null;
-  const previewOptions: AiPreviewOptions = { ...options, userUrls: urls };
+  const previewOptions: AiPreviewOptions = {
+    ...options,
+    userUrls: allowedUrls,
+  };
   let navPreview: AiPreview;
   if (draft.steps.length > 1) {
     navPreview = previewAiStructuredSteps(draft.steps, data, previewOptions);

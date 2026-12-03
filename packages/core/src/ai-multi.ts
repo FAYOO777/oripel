@@ -1,4 +1,8 @@
-import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
+import {
+  includesRequestUrl,
+  trustedLocalUrls,
+  userRequestUrls,
+} from './ai-request-urls';
 import {
   AI_MULTI_MAX_STEPS,
   applyAiPlan,
@@ -14,6 +18,14 @@ import {
   type AiPreview,
   type AiPreviewOptions,
 } from './ai';
+import {
+  applyBookmarkCommand,
+  bookmarkEntries,
+  bookmarkPlanVersion,
+  isHttpBookmark,
+  type BookmarkNode,
+  type BookmarkPlanCommand,
+} from './bookmarks';
 import { favoriteCatalog } from './favorite-catalog';
 import type { AiContextData, AiConversation } from './ai-context';
 
@@ -83,6 +95,7 @@ export const getAiMultiPlan = (preview: AiPreview) => approvals.get(preview);
 export function validateAiMultiPlan(
   plan: AiMultiExecutionPlan,
   navigation: AiContextData['navigation'],
+  bookmarks?: readonly BookmarkNode[],
 ) {
   if (
     !approved.has(plan) ||
@@ -93,6 +106,8 @@ export function validateAiMultiPlan(
   if (plan.baseline !== multiNavigationVersion(navigation))
     throw new Error('数据已变化，多步骤计划已过期；未执行任何步骤。');
   let projected = navigation;
+  let projectedBookmarks = bookmarks ? [...bookmarks] : undefined;
+  const bookmarkOutputs = new Map<string, string>();
   for (const step of plan.steps) {
     const intent = parseAiIntent(step.intent);
     if (
@@ -104,10 +119,42 @@ export function validateAiMultiPlan(
         'edit_site',
         'move_site',
         'delete_site',
-      ].includes(intent.action) ||
-      step.bookmark
+        'create_bookmark',
+        'edit_bookmark',
+        'move_bookmark',
+        'delete_bookmark',
+        'create_bookmark_folder',
+        'rename_bookmark_folder',
+        'move_bookmark_folder',
+        'delete_bookmark_folder',
+      ].includes(intent.action)
     )
       throw new Error('多步骤计划包含不允许的操作。');
+    if (step.bookmark) {
+      if (projectedBookmarks) {
+        const resolved = materializeBookmarkCommand(
+          step.bookmark.command,
+          bookmarkOutputs,
+        );
+        if (!step.createdId) {
+          if (
+            bookmarkPlanVersion(projectedBookmarks, resolved) !==
+            step.bookmark.baseline
+          )
+            throw new Error(
+              '书签数据已变化，多步骤计划已过期；未执行任何步骤。',
+            );
+        }
+        const nextId = step.createdId ?? `virtual-${crypto.randomUUID()}`;
+        if (step.createdId) bookmarkOutputs.set(step.createdId, nextId);
+        projectedBookmarks = applyBookmarkCommand(
+          projectedBookmarks,
+          resolved,
+          nextId,
+        );
+      }
+      continue;
+    }
     if (
       multiNavigationVersion(JSON.parse(step.baseNavigation)) !==
       multiNavigationVersion(projected)
@@ -119,13 +166,52 @@ export function validateAiMultiPlan(
     );
   }
 }
+function materializeBookmarkCommand(
+  command: BookmarkPlanCommand,
+  outputs: ReadonlyMap<string, string>,
+): BookmarkPlanCommand {
+  const id = (value: string) => outputs.get(value) ?? value;
+  switch (command.type) {
+    case 'create':
+      return { ...command, parentId: id(command.parentId) };
+    case 'update':
+      return { ...command, id: id(command.id) };
+    case 'move':
+      return {
+        ...command,
+        id: id(command.id),
+        parentId: id(command.parentId),
+        fromParentId: id(command.fromParentId),
+      };
+    case 'delete':
+      return { ...command, id: id(command.id) };
+  }
+}
 /** Bind only outputs verified persisted by the caller, never virtual IDs. */
 export function materializeAiMultiStep(
   template: AiPlan,
   navigation: AiContextData['navigation'],
   outputs: ReadonlyMap<string, string>,
+  bookmarks?: readonly BookmarkNode[],
 ): AiPlan {
   const id = (value: string) => outputs.get(value) ?? value;
+  if (template.bookmark) {
+    const command = materializeBookmarkCommand(
+      template.bookmark.command,
+      outputs,
+    );
+    return {
+      intent: { ...template.intent },
+      baseNavigation: '',
+      ...(template.createdId ? { createdId: template.createdId } : {}),
+      bookmark: {
+        command,
+        baseline: bookmarks
+          ? bookmarkPlanVersion(bookmarks, command)
+          : template.bookmark.baseline,
+      },
+    };
+  }
   return {
     intent: { ...template.intent },
     baseNavigation: aiNavigationVersion(navigation),
@@ -145,9 +231,9 @@ const label = (s: string) =>
     .replace(/(?:网站|分别|都)$/u, '')
     .trim();
 export function validateMultiSource(text: string, multi: AiMultiIntent) {
-  if (/书签|文件夹|自动分类|自动整理|排序|去重/u.test(text))
+  if (/自动分类|自动整理|排序/u.test(text))
     throw new Error(
-      '指令包含本轮多步骤不支持的操作，整份计划已拒绝；请明确本地网站与分类操作。',
+      '指令包含本轮多步骤不支持的操作，整份计划已拒绝；请明确本地网站、分类或书签操作。',
     );
   const clauses = text
     .split(/然后|接着|随后|之后|并且|并将|并把|[，,；;。\n]/u)
@@ -211,14 +297,17 @@ export function previewAiMulti(
 ): AiPreview {
   const multi = parseAiMultiIntent(raw);
   validateMultiSource(text, multi);
-  const urls = userRequestUrls(text);
+  const urls = new Set([
+    ...userRequestUrls(text),
+    ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+  ]);
   if (
     multi.steps.some(
       ({ intent }) => intent.url && !includesRequestUrl(urls, intent.url),
     )
   )
     throw new Error('请补充本次修改所用的准确网址，暂不生成多步骤计划。');
-  return compileSteps(multi.steps, data, context, text);
+  return compileSteps(multi.steps, data, context, text, { userUrls: urls });
 }
 /** Same local compiler and approvals; Plan drafts have no natural-language source contract. */
 export function previewAiStructuredSteps(
@@ -242,12 +331,14 @@ function compileSteps(
   options: AiPreviewOptions = {},
 ): AiPreview {
   let virtual = structuredClone(data.navigation);
+  let virtualBookmarks = structuredClone(data.bookmarks);
   const outputs = new Map<
     string,
-    { kind: 'sites' | 'categories'; id: string }
+    { kind: 'sites' | 'categories' | 'bookmarks' | 'folders'; id: string }
   >();
   const written = new Map<string, { step: string; created: boolean }>();
   const categoryRemovals = new Map<string, Set<string>>();
+  const folderRemovals = new Map<string, Set<string>>();
   const touchedSites = new Set<string>();
   const createdUrls = new Set<string>();
   const compiled: AiPlan[] = [];
@@ -261,14 +352,16 @@ function compileSteps(
         `步骤 ${index + 1} 存在循环、向后或未知依赖，整份计划已拒绝。`,
       );
     const catalog = favoriteCatalog(virtual);
+    const bmEntries = data.ready ? bookmarkEntries(virtualBookmarks) : [];
     let i: AiIntent = { ...step.intent };
     const bindings: AiBindings = {};
+    const isBookmarkStep =
+      i.action.endsWith('bookmark') || i.action.endsWith('bookmark_folder');
     const resolve = (
-      kind: 'sites' | 'categories',
+      kind: 'sites' | 'categories' | 'bookmarks' | 'folders',
       selector: string,
       filter?: string,
-    ) => {
-      const items = kind === 'sites' ? catalog.sites : catalog.categories;
+    ): { id: string; name: string; url?: string; parentId?: string } => {
       let id: string | undefined;
       if (selector.startsWith('@step:')) {
         const key = selector.slice(6),
@@ -281,9 +374,69 @@ function compileSteps(
           throw new Error(`步骤 ${index + 1} 未声明临时引用 ${key} 的依赖。`);
         id = output.id;
       } else if (selector.startsWith('@')) {
-        if (!context) throw Error('草案引用尚未明确，请指定对象名称或步骤。');
+        if (!context || (kind !== 'sites' && kind !== 'categories'))
+          throw Error('草案引用尚未明确，请指定对象名称或步骤。');
         id = context.referenceForPreview(selector, kind, data);
       }
+      if (kind === 'bookmarks' || kind === 'folders') {
+        if (!data.ready)
+          throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
+        if (kind === 'folders') {
+          const matches = bmEntries.filter(
+            (e) =>
+              e.node.kind === 'folder' &&
+              (id
+                ? e.node.id === id
+                : fold(e.node.name) === fold(selector) ||
+                  fold(e.path) === fold(selector)),
+          );
+          if (matches.length !== 1)
+            throw new Error(
+              `步骤 ${index + 1} 的书签文件夹${matches.length ? '不唯一，请提供完整路径' : '不存在或未指定，请补充准确文件夹'}；整份计划未生成。`,
+            );
+          const n = matches[0]!;
+          const previous = written.get(`folders:${n.node.id}`);
+          if (previous?.created && !selector.startsWith('@step:'))
+            throw new Error('尚未创建的文件夹必须使用显式 @step:sN 临时引用。');
+          if (previous) deps.add(previous.step);
+          return {
+            id: n.node.id,
+            name: n.path,
+            ...(n.node.parentId ? { parentId: n.node.parentId } : {}),
+          };
+        }
+        const canonicalUrl = isHttpBookmark(selector)
+          ? new URL(selector).href
+          : undefined;
+        const matches = bmEntries.filter(
+          (e) =>
+            e.node.kind === 'bookmark' &&
+            (id
+              ? e.node.id === id
+              : canonicalUrl
+                ? e.node.url === canonicalUrl
+                : fold(e.node.name) === fold(selector) ||
+                  e.node.url === selector) &&
+            (!filter || e.node.parentId === filter),
+        );
+        if (matches.length !== 1)
+          throw new Error(
+            `步骤 ${index + 1} 的书签${matches.length ? '有重名，请补充来源文件夹或完整网址' : '不存在或未指定，请补充准确目标'}；整份计划未生成。`,
+          );
+        const n = matches[0]!;
+        const bm = n.node as Extract<BookmarkNode, { kind: 'bookmark' }>;
+        const previous = written.get(`bookmarks:${bm.id}`);
+        if (previous?.created && !selector.startsWith('@step:'))
+          throw new Error('尚未创建的书签必须使用显式 @step:sN 临时引用。');
+        if (previous) deps.add(previous.step);
+        return {
+          id: bm.id,
+          name: bm.name,
+          url: bm.url,
+          ...(bm.parentId ? { parentId: bm.parentId } : {}),
+        };
+      }
+      const items = kind === 'sites' ? catalog.sites : catalog.categories;
       const matches = items.filter(
         (n) =>
           (id
@@ -301,8 +454,111 @@ function compileSteps(
       if (previous?.created && !selector.startsWith('@step:'))
         throw new Error('尚未创建的对象必须使用显式 @step:sN 临时引用。');
       if (previous) deps.add(previous.step);
-      return n;
+      return {
+        id: n.id,
+        name: n.name,
+        ...('url' in n ? { url: String(n.url) } : {}),
+      };
     };
+    if (isBookmarkStep) {
+      if (i.sourceFolder) {
+        const src = resolve('folders', i.sourceFolder);
+        bindings.sourceFolderId = src.id;
+        i = { ...i, sourceFolder: src.name };
+      }
+      if (i.category) {
+        const dest = resolve('folders', i.category);
+        bindings.categoryId = dest.id;
+        i = { ...i, category: dest.name };
+      }
+      let targetKey: string | undefined;
+      let sourceFolderId: string | undefined;
+      if (!i.action.startsWith('create_')) {
+        const targetKind = i.action.endsWith('bookmark_folder')
+          ? 'folders'
+          : 'bookmarks';
+        const resolved = resolve(
+          targetKind,
+          i.target,
+          targetKind === 'bookmarks' ? bindings.sourceFolderId : undefined,
+        );
+        bindings.targetId = resolved.id;
+        sourceFolderId = resolved.parentId;
+        i = {
+          ...i,
+          target: resolved.url ?? resolved.name,
+        };
+        targetKey = `${targetKind}:${resolved.id}`;
+        const previous = written.get(targetKey);
+        if (
+          previous &&
+          !(previous.created && step.intent.target === `@step:${previous.step}`)
+        )
+          throw new Error(
+            `步骤 ${index + 1} 重复或冲突修改同一目标，请合并为一步。`,
+          );
+      }
+      const preview = previewAiIntent(
+        i,
+        virtual,
+        virtualBookmarks,
+        data.ready,
+        bindings,
+        options,
+      );
+      const plan = preview.plan;
+      if (!plan?.bookmark) throw new Error('多步骤计划包含不支持的操作。');
+      compiled.push(
+        Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
+      );
+      if (
+        (i.action === 'delete_bookmark' ||
+          i.action === 'move_bookmark' ||
+          i.action === 'delete_bookmark_folder' ||
+          i.action === 'move_bookmark_folder') &&
+        sourceFolderId &&
+        (i.action.startsWith('delete_') ||
+          sourceFolderId !== bindings.categoryId)
+      ) {
+        let removals = folderRemovals.get(sourceFolderId);
+        if (!removals) {
+          removals = new Set<string>();
+          folderRemovals.set(sourceFolderId, removals);
+        }
+        removals.add(step.key);
+      }
+      if (i.action === 'delete_bookmark_folder' && bindings.targetId) {
+        const removals = folderRemovals.get(bindings.targetId);
+        if (removals) {
+          for (const removalStep of removals) deps.add(removalStep);
+        }
+      }
+      virtualBookmarks = applyBookmarkCommand(
+        virtualBookmarks,
+        plan.bookmark.command,
+        plan.createdId,
+      );
+      if (i.action.startsWith('create_')) {
+        const kind =
+          i.action === 'create_bookmark_folder' ? 'folders' : 'bookmarks';
+        outputs.set(step.key, { kind, id: plan.createdId! });
+        targetKey = `${kind}:${plan.createdId!}`;
+      }
+      written.set(targetKey!, {
+        step: step.key,
+        created: i.action.startsWith('create_'),
+      });
+      summaries.push({
+        key: step.key,
+        action: i.action,
+        title: preview.title,
+        lines: preview.lines,
+        dependsOn: [...deps].sort(
+          (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+        ),
+      });
+      continue;
+    }
     if (i.category) {
       const destination = resolve('categories', i.category);
       bindings.categoryId = destination.id;
@@ -317,7 +573,7 @@ function compileSteps(
         i.action === 'edit_site' ? bindings.categoryId : undefined,
       );
       bindings.targetId = n.id;
-      i = { ...i, target: 'url' in n ? String(n.url) : n.name };
+      i = { ...i, target: n.url ?? n.name };
       targetKey = `${kind}:${n.id}`;
       const previous = written.get(targetKey);
       if (
@@ -329,7 +585,14 @@ function compileSteps(
         );
       if (kind === 'sites') touchedSites.add(n.id);
     }
-    const preview = previewAiIntent(i, virtual, [], false, bindings, options);
+    const preview = previewAiIntent(
+      i,
+      virtual,
+      virtualBookmarks,
+      data.ready,
+      bindings,
+      options,
+    );
     const plan = preview.plan;
     if (!plan || plan.bookmark) throw new Error('多步骤计划包含不支持的操作。');
     compiled.push(

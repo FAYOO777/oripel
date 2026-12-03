@@ -654,6 +654,12 @@ export const zhCN = {
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
   'ai.settings.shareCatalogDescription':
     '开启后，Pel 可参考你的分类和常用网站（最多 200 个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
+  'ai.settings.shareBookmarks': '共享书签目录给 Pel',
+  'ai.settings.shareBookmarksDescription':
+    '开启并授予书签权限后，发送消息时会附带书签文件夹路径、标题与网址摘要（最多 250 条或 16 KiB），用于书签整理、重命名、去重与跨空间互导；不会自动联网抓取，也不会发送 API Key。',
+  'ai.settings.shareBookmarksNeedPermission':
+    '尚未授予浏览器书签权限，开启前请先授权以读取书签目录。',
+  'ai.settings.grantBookmarksPermission': '授权书签权限',
   'ai.settings.historyLoading': '正在读取历史会话…',
   'ai.settings.historyCount': '历史会话：{count} 条',
   'ai.settings.clearAll': '清空全部会话',
@@ -688,6 +694,19 @@ export const zhCN = {
   'ai.slash.settings.command': '/调设置',
   'ai.slash.settings.template': '调整设置：',
   'ai.slash.settings.description': '修改主题、布局宽度、搜索或问候语',
+  'ai.slash.bookmarks.command': '/整理书签',
+  'ai.slash.bookmarks.template': '整理书签：',
+  'ai.slash.bookmarks.description': '按主题归类书签或管理书签文件夹',
+  'ai.slash.tidy.command': '/精简名称',
+  'ai.slash.tidy.template': '精简过长的书签或网站名称',
+  'ai.slash.tidy.description': 'AI 优化重命名过长标题并保留核心含义',
+  'ai.slash.dedup.command': '/查找重复',
+  'ai.slash.dedup.template': '查找并清理重复的书签或网站',
+  'ai.slash.dedup.description': '按规范化网址识别重复项并生成清理计划',
+  'ai.slash.importBookmarks.command': '/导入书签',
+  'ai.slash.importBookmarks.template': '从书签导入网站到分类：',
+  'ai.slash.importBookmarks.description':
+    '将书签导入 Oripel 网站目录（可同时精简名称）',
   'ai.slash.aria': '快捷指令',
   'ai.slash.remove': '移除 {command} 指令',
   'ai.preview.targetCategory': '目标分类',
@@ -704,7 +723,13 @@ export const zhCN = {
   'ai.preview.depCancelled': '依赖已取消：{deps}',
   'ai.preview.deleteSites': '{count} 个网站',
   'ai.preview.deleteCategories': '{count} 个分类',
+  'ai.preview.deleteBookmarks': '{count} 条书签',
+  'ai.preview.deleteBookmarkFolders': '{count} 个书签文件夹',
   'ai.preview.deleteWarning': '将删除 {summary}，此操作无法撤销。',
+  'ai.assistant.noBookmarksShare':
+    '未向模型共享书签目录，Pel 无法直接读取你的书签结构。可按需开启以整理、精简或导入书签。',
+  'ai.assistant.bookmarksSyncNote':
+    '浏览器书签可能参与账号同步，删除可能同步到其他设备。',
   'ai.message.details': '详情',
   'ai.message.collapse': '收起',
   'ai.message.url': '网址',
@@ -1567,6 +1592,12 @@ const en: Record<MessageKey, string> = {
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',
   'ai.settings.shareCatalogDescription':
     'When enabled, Pel can reference up to 200 categories and favorite sites for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',
+  'ai.settings.shareBookmarks': 'Share bookmark catalog with Pel',
+  'ai.settings.shareBookmarksDescription':
+    'When enabled and bookmarks permission is granted, requests include a capped summary of bookmark folder paths, titles, and URLs (up to 250 items or 16 KiB) for organizing, renaming, deduplicating, and cross-space importing. Never fetches web pages or sends your API key.',
+  'ai.settings.shareBookmarksNeedPermission':
+    'Browser bookmarks permission is not granted yet. Grant permission so Pel can read your bookmark catalog.',
+  'ai.settings.grantBookmarksPermission': 'Grant bookmarks permission',
   'ai.settings.historyLoading': 'Reading conversation history…',
   'ai.settings.historyCount': 'Conversations: {count}',
   'ai.settings.clearAll': 'Clear all conversations',
@@ -1603,6 +1634,21 @@ const en: Record<MessageKey, string> = {
   'ai.slash.settings.template': 'Adjust settings: ',
   'ai.slash.settings.description':
     'Change theme, layout width, search, or greeting',
+  'ai.slash.bookmarks.command': '/bookmarks',
+  'ai.slash.bookmarks.template': 'Organize bookmarks: ',
+  'ai.slash.bookmarks.description':
+    'Group bookmarks by topic or manage bookmark folders',
+  'ai.slash.tidy.command': '/tidy',
+  'ai.slash.tidy.template': 'Tidy overly long bookmark or site names',
+  'ai.slash.tidy.description': 'Shorten noisy titles while keeping key meaning',
+  'ai.slash.dedup.command': '/dedup',
+  'ai.slash.dedup.template': 'Find and remove duplicate bookmarks or sites',
+  'ai.slash.dedup.description':
+    'Detect duplicate URLs and prepare a cleanup plan',
+  'ai.slash.importBookmarks.command': '/import-bookmarks',
+  'ai.slash.importBookmarks.template': 'Import bookmarks into category: ',
+  'ai.slash.importBookmarks.description':
+    'Import bookmarks into Oripel sites (optionally tidying names)',
   'ai.slash.aria': 'Quick commands',
   'ai.slash.remove': 'Remove {command} command',
   'ai.preview.targetCategory': 'Target category',
@@ -1619,8 +1665,14 @@ const en: Record<MessageKey, string> = {
   'ai.preview.depCancelled': 'Dependency unchecked: {deps}',
   'ai.preview.deleteSites': '{count} site(s)',
   'ai.preview.deleteCategories': '{count} category(ies)',
+  'ai.preview.deleteBookmarks': '{count} bookmark(s)',
+  'ai.preview.deleteBookmarkFolders': '{count} bookmark folder(s)',
   'ai.preview.deleteWarning':
     'This will permanently delete {summary}. This action cannot be undone.',
+  'ai.assistant.noBookmarksShare':
+    'Bookmark catalog sharing is off, so Pel cannot see your bookmark structure. Turn it on in Pel Settings to organize, tidy, or import bookmarks.',
+  'ai.assistant.bookmarksSyncNote':
+    'Browser bookmarks may sync across devices. Deletions can propagate to synced devices.',
   'ai.message.details': 'Details',
   'ai.message.collapse': 'Collapse',
   'ai.message.url': 'URL',

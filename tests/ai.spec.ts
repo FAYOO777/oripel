@@ -4357,7 +4357,7 @@ test('Pel auto session title summary and slash command picker', async ({
   await input.fill('/');
   const slashMenu = assistant.getByTestId('ai-slash-commands');
   await expect(slashMenu).toBeVisible();
-  await expect(slashMenu.getByRole('option')).toHaveCount(6);
+  await expect(slashMenu.getByRole('option')).toHaveCount(10);
 
   await input.press('Escape');
   await expect(slashMenu).toBeHidden();
@@ -5074,4 +5074,128 @@ test('Pel UI supports 6-step plans in ScrollArea and executes single-step when o
       (c: { name: string }) => c.name === '批量分类2',
     ),
   ).toBe(false);
+});
+
+test('Pel Phase 2: aiShareBookmarks defaults off, sends bookmark context when enabled, shows rename diffs, and exposes 4 new slash commands', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript(
+    ({ key, nav }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation: nav,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, nav: navigation },
+  );
+  const seenBodies: string[] = [];
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    const body = route.request().postData() ?? '';
+    seenBodies.push(body);
+    await route.fulfill({
+      json: {
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'discuss_navigation',
+                    arguments: JSON.stringify({
+                      message: '已生成 AI 优化重命名与文件夹整理计划。',
+                      query: null,
+                      draft: {
+                        status: 'complete',
+                        missing: [],
+                        unhandled: [],
+                        steps: [
+                          {
+                            key: 's1',
+                            dependsOn: [],
+                            intent: intent({
+                              action: 'create_bookmark_folder',
+                              scope: 'bookmarks',
+                              target: '',
+                              category: '书签工具栏',
+                              name: '精选开发',
+                            }),
+                          },
+                          {
+                            key: 's2',
+                            dependsOn: ['s1'],
+                            intent: intent({
+                              action: 'move_bookmark',
+                              scope: 'bookmarks',
+                              target: 'React',
+                              category: '@step:s1',
+                            }),
+                          },
+                          {
+                            key: 's3',
+                            dependsOn: [],
+                            intent: intent({
+                              action: 'edit_bookmark',
+                              scope: 'bookmarks',
+                              target: 'MDN Web Docs',
+                              name: 'MDN 文档',
+                            }),
+                          },
+                        ],
+                      },
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  await page.goto('/');
+  await open(page);
+  await save(page);
+
+  // 1. Verify 4 new slash commands appear in composer picker
+  const composer = page.getByLabel('管理请求');
+  await composer.fill('/');
+  const slashMenu = page.getByTestId('ai-slash-commands');
+  await expect(slashMenu).toBeVisible();
+  for (const cmd of ['/整理书签', '/精简名称', '/查找重复', '/导入书签']) {
+    await expect(slashMenu).toContainText(cmd);
+  }
+  await composer.fill('');
+
+  // 2. With aiShareBookmarks off (default), request does NOT carry bookmark catalog
+  await ask(page, '整理并精简我的书签名称');
+  expect(seenBodies[0]).not.toContain('共享的原生书签目录摘要');
+
+  // Verify rename diff ("MDN Web Docs → MDN 文档") in draft preview
+  const assistant = page.getByRole('region', { name: 'Pel 对话' });
+  await expect(assistant).toContainText('MDN Web Docs');
+  await expect(assistant).toContainText('MDN 文档');
+
+  // 3. Enable aiShareBookmarks in Pel Settings and verify bookmark context is sent
+  await page.getByRole('button', { name: '更多 Pel 选项' }).click();
+  await page.getByRole('menuitem', { name: 'Pel 设置' }).click();
+  const shareBmSwitch = page.getByRole('switch', {
+    name: '共享书签目录给 Pel',
+  });
+  await expect(shareBmSwitch).not.toBeChecked();
+  await shareBmSwitch.click();
+  await expect(shareBmSwitch).toBeChecked();
+
+  await open(page);
+  await ask(page, '再次整理书签');
+  expect(seenBodies[1]).toContain('共享的原生书签目录摘要');
+  expect(seenBodies[1]).toContain('MDN Web Docs');
 });

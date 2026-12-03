@@ -75,6 +75,7 @@ export interface Preferences {
   language: LanguagePreference;
   aiDefaultMode?: AiSessionMode;
   aiShareCatalog?: boolean;
+  aiShareBookmarks?: boolean;
   identity?: IdentitySettings;
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
@@ -156,6 +157,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   engineOrder: SEARCH_ENGINES.map(({ id }) => id),
   searchOpenMode: 'current',
   aiShareCatalog: false,
+  aiShareBookmarks: false,
   enabledEngineIds: ['google', 'bing', 'duckduckgo'],
   navigation: parseNavigationPreferences(null),
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
@@ -210,6 +212,10 @@ export function parsePreferences(raw: string | null): Preferences {
       aiShareCatalog:
         typeof record.aiShareCatalog === 'boolean'
           ? record.aiShareCatalog
+          : false,
+      aiShareBookmarks:
+        typeof record.aiShareBookmarks === 'boolean'
+          ? record.aiShareBookmarks
           : false,
       searchOpenMode:
         record.searchOpenMode === 'new-tab' ? 'new-tab' : 'current',

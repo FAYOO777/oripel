@@ -328,7 +328,8 @@ export function AiCompactStepRow({
   const isDestructive =
     action === 'delete_site' ||
     action === 'delete_category' ||
-    action === 'delete_bookmark';
+    action === 'delete_bookmark' ||
+    action === 'delete_bookmark_folder';
   const actionLabel =
     findFieldValue(lines, /^操作：/u) ||
     (action === 'delete_site'
@@ -341,24 +342,59 @@ export function AiCompactStepRow({
             ? '新建分类'
             : action === 'rename_category'
               ? '重命名分类'
-              : title);
+              : action === 'create_bookmark'
+                ? '新增书签'
+                : action === 'edit_bookmark'
+                  ? '编辑书签'
+                  : action === 'move_bookmark'
+                    ? '移动书签'
+                    : action === 'delete_bookmark'
+                      ? '删除书签'
+                      : action === 'create_bookmark_folder'
+                        ? '新建书签文件夹'
+                        : action === 'rename_bookmark_folder'
+                          ? '重命名书签文件夹'
+                          : action === 'move_bookmark_folder'
+                            ? '移动书签文件夹'
+                            : action === 'delete_bookmark_folder'
+                              ? '删除书签文件夹'
+                              : title);
+  const renameLine =
+    findFieldValue(lines, /^书签名称：/u) ||
+    findFieldValue(lines, /^网站名称：/u) ||
+    findFieldValue(lines, /^分类：/u) ||
+    findFieldValue(lines, /^文件夹：/u);
+  const renameParts = renameLine.includes(' → ')
+    ? renameLine.split(' → ')
+    : undefined;
   const primaryName =
     findFieldValue(lines, /^目标网站：/u) ||
+    findFieldValue(lines, /^目标书签：/u) ||
     findFieldValue(lines, /^删除分类：/u) ||
+    findFieldValue(lines, /^删除文件夹：/u) ||
+    findFieldValue(lines, /^文件夹名称：/u) ||
+    findFieldValue(lines, /^文件夹：/u) ||
     findFieldValue(lines, /^分类：/u) ||
     findFieldValue(lines, /^分类名称：/u) ||
+    findFieldValue(lines, /^书签名称：/u) ||
     findFieldValue(lines, /^目标：/u) ||
     title;
-  const sourceCategory = findFieldValue(lines, /^来源分类：/u);
+  const sourceCategory =
+    findFieldValue(lines, /^来源分类：/u) ||
+    findFieldValue(lines, /^所在文件夹：/u) ||
+    findFieldValue(lines, /^来源路径：/u);
   const targetCategory =
     findFieldValue(lines, /^目标分类：/u) ||
-    findFieldValue(lines, /^分类／文件夹：/u);
+    findFieldValue(lines, /^目标文件夹：/u) ||
+    findFieldValue(lines, /^分类／文件夹：/u) ||
+    findFieldValue(lines, /^所在路径：/u);
   const categoryText =
     sourceCategory && targetCategory && sourceCategory !== targetCategory
       ? `${sourceCategory} → ${targetCategory}`
       : targetCategory || sourceCategory;
-  const url =
+  const rawUrl =
     findFieldValue(lines, /^原网址：/u) || findFieldValue(lines, /^网址：/u);
+  const url = rawUrl.includes(' → ') ? rawUrl.split(' → ')[1] : rawUrl;
   const checkNote = findFieldValue(lines, /^待核对：/u);
 
   return (
@@ -378,15 +414,35 @@ export function AiCompactStepRow({
           >
             {actionLabel}
           </span>
-          <span
-            className={
-              dimmed
-                ? 'truncate type-label text-muted-foreground line-through'
-                : 'truncate type-label text-foreground'
-            }
-          >
-            {primaryName}
-          </span>
+          {renameParts && renameParts.length === 2 ? (
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5 type-label">
+              <span className="truncate text-muted-foreground line-through">
+                {renameParts[0]}
+              </span>
+              <span aria-hidden="true" className="text-muted-foreground">
+                →
+              </span>
+              <span
+                className={
+                  dimmed
+                    ? 'truncate text-muted-foreground line-through'
+                    : 'truncate text-foreground'
+                }
+              >
+                {renameParts[1]}
+              </span>
+            </span>
+          ) : (
+            <span
+              className={
+                dimmed
+                  ? 'truncate type-label text-muted-foreground line-through'
+                  : 'truncate type-label text-foreground'
+              }
+            >
+              {primaryName}
+            </span>
+          )}
           {categoryText && categoryText !== '待补充' && (
             <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
               {categoryText}

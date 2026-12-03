@@ -444,3 +444,68 @@ test('Plan supports deleting multiple sites, emptying then deleting a category, 
   };
   expect(compile(eight, ctx).steps).toHaveLength(8);
 });
+
+test('Plan allows trusted local bookmark/site URLs without chat repetition and compiles mixed cross-space plans', async () => {
+  const { convertBookmarks } = await import('../packages/core/src/bookmarks');
+  const ctx = {
+    ...data(),
+    ready: true,
+    bookmarks: convertBookmarks([
+      {
+        id: 'root',
+        title: '',
+        children: [
+          {
+            id: 'bar',
+            parentId: 'root',
+            title: '书签工具栏',
+            folderType: 'bookmarks-bar',
+            children: [
+              {
+                id: 'b1',
+                parentId: 'bar',
+                title: 'Docs',
+                url: 'https://docs.example.com/',
+              },
+            ],
+          },
+        ],
+      },
+    ]),
+  };
+
+  const site = ctx.navigation.catalog!.sites[0]!;
+  // Empty userUrls: URL from bookmarks tree + URL from site catalog are both trusted
+  const mixedDraft: Draft = {
+    ...draft(),
+    steps: [
+      {
+        key: 's1',
+        dependsOn: [],
+        intent: intent({
+          action: 'create_site',
+          scope: 'sites',
+          target: '',
+          category: '开发',
+          name: 'Docs',
+          url: 'https://docs.example.com/',
+        }),
+      },
+      {
+        key: 's2',
+        dependsOn: [],
+        intent: intent({
+          action: 'create_bookmark',
+          scope: 'bookmarks',
+          target: '',
+          category: '书签工具栏',
+          name: site.name,
+          url: site.url,
+        }),
+      },
+    ],
+  };
+  const compiled = compileDraft(mixedDraft, ctx, new Set());
+  expect(compiled.kind).toBe('multi');
+  expect(compiled.steps).toHaveLength(2);
+});

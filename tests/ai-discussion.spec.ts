@@ -370,3 +370,84 @@ test('inspectDraft validates multi-step delete drafts and 6-20 step drafts witho
   );
   expect(overTwenty.preview.lines.join('\n')).toContain('20 步');
 });
+
+test('buildBookmarkContext caps at 250 items / 16KiB, filters separators, and inspectDraft validates bookmark @step:sN plans', async () => {
+  const { buildBookmarkContext } =
+    await import('../packages/core/src/ai-discussion');
+  const { convertBookmarks } = await import('../packages/core/src/bookmarks');
+  const manyChildren = Array.from({ length: 260 }, (_, i) => ({
+    id: `bm-${i}`,
+    parentId: 'bar',
+    title: `书签 ${i}`,
+    url: `https://example-${i}.com/path`,
+  }));
+  manyChildren.splice(2, 0, {
+    id: 'sep-1',
+    parentId: 'bar',
+    type: 'separator',
+    title: '',
+    url: '',
+  } as (typeof manyChildren)[number]);
+  const nodes = convertBookmarks([
+    {
+      id: 'root',
+      title: '',
+      children: [
+        {
+          id: 'bar',
+          parentId: 'root',
+          title: '书签工具栏',
+          folderType: 'bookmarks-bar',
+          children: manyChildren,
+        },
+      ],
+    },
+  ]);
+  const summary = buildBookmarkContext(nodes);
+  expect(summary.truncated).toBe(true);
+  expect(summary.totalBookmarks).toBe(260);
+  expect(summary.includedBookmarks).toBeLessThanOrEqual(250);
+  expect(new TextEncoder().encode(summary.json).length).toBeLessThanOrEqual(
+    16384,
+  );
+  expect(summary.json).not.toContain('sep-1');
+
+  const inspected = inspectDraft(
+    {
+      message: '创建文件夹并移动书签',
+      query: null,
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: {
+              ...intent(''),
+              action: 'create_bookmark_folder',
+              scope: 'bookmarks',
+              category: '书签工具栏',
+              name: '归档',
+            },
+          },
+          {
+            key: 's2',
+            dependsOn: ['s1'],
+            intent: {
+              ...intent(''),
+              action: 'move_bookmark',
+              scope: 'bookmarks',
+              target: '书签 0',
+              category: '@step:s1',
+            },
+          },
+        ],
+      },
+    },
+    { ...data(), bookmarks: nodes, ready: true },
+  );
+  expect(inspected.status).toBe('validated');
+  expect(inspected.feedback).toEqual([]);
+});

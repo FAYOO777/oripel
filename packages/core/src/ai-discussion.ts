@@ -1,4 +1,8 @@
-import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
+import {
+  includesRequestUrl,
+  trustedLocalUrls,
+  userRequestUrls,
+} from './ai-request-urls';
 import {
   AI_MULTI_MAX_STEPS,
   AI_SCHEMA,
@@ -17,6 +21,11 @@ import {
   type AiSettingsPatch,
 } from './ai-settings';
 import { favoriteCatalog } from './favorite-catalog';
+import {
+  applyBookmarkCommand,
+  bookmarkEntries,
+  type BookmarkNode,
+} from './bookmarks';
 import {
   categorySites,
   orderedCategories,
@@ -214,6 +223,10 @@ const actionLabels: Record<string, string> = {
   edit_bookmark: '编辑书签',
   move_bookmark: '移动书签',
   delete_bookmark: '删除书签',
+  create_bookmark_folder: '新建书签文件夹',
+  rename_bookmark_folder: '重命名书签文件夹',
+  move_bookmark_folder: '移动书签文件夹',
+  delete_bookmark_folder: '删除书签文件夹',
   unsupported: '待明确的要求',
   query: '查询',
 };
@@ -257,6 +270,13 @@ export function inspectDraft(
   if (reply.draft) {
     const d = reply.draft;
     let nav = structuredClone(data.navigation);
+    let bm = structuredClone(data.bookmarks);
+    const allowedUrls = userUrls
+      ? new Set([
+          ...userUrls,
+          ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+        ])
+      : undefined;
     const outputs = new Map<string, { id: string; scope: string }>();
     const errors: string[] = [];
     const steps = d.steps.map((step, i) => {
@@ -277,6 +297,8 @@ export function inspectDraft(
           'move_site',
           'create_bookmark',
           'move_bookmark',
+          'create_bookmark_folder',
+          'move_bookmark_folder',
         ].includes(step.intent.action)
           ? [`分类／文件夹：${step.intent.category || '待补充'}`]
           : []),
@@ -293,58 +315,110 @@ export function inspectDraft(
         const intent = { ...step.intent };
         if (
           intent.url &&
-          userUrls &&
+          allowedUrls &&
           (intent.action.endsWith('bookmark') ||
             intent.scope === 'bookmarks') &&
-          !includesRequestUrl(userUrls, intent.url)
+          !includesRequestUrl(allowedUrls, intent.url)
         )
           throw Error(
-            '新书签网址未在当前任务的用户输入中提供，请补充或确认网址。',
+            '新书签网址未在当前任务的用户输入或本地目录中提供，请补充或确认网址。',
           );
         const bindings: { targetId?: string; categoryId?: string } = {};
+        const isBookmarkAction =
+          intent.action.endsWith('bookmark') ||
+          intent.action.endsWith('bookmark_folder');
         for (const field of ['target', 'category'] as const) {
           const value = intent[field];
           if (value.startsWith('@step:')) {
             const key = value.slice(6),
               out = outputs.get(key);
-            const scope = field === 'category' ? 'categories' : intent.scope;
-            if (!out || out.scope !== scope || !step.dependsOn.includes(key))
+            const expectedScope =
+              field === 'category'
+                ? isBookmarkAction
+                  ? 'folders'
+                  : 'categories'
+                : intent.action.endsWith('bookmark_folder')
+                  ? 'folders'
+                  : intent.scope;
+            if (
+              !out ||
+              out.scope !== expectedScope ||
+              !step.dependsOn.includes(key)
+            )
               throw Error('临时引用不存在、类型不符或缺少依赖。');
             if (field === 'target') {
               bindings.targetId = out.id;
-              const n =
-                scope === 'categories'
-                  ? nav.catalog?.categories.find((n) => n.id === out.id)
-                  : nav.catalog?.sites.find((n) => n.id === out.id);
-              if (!n) throw Error('临时目标未找到。');
-              intent.target = 'url' in n ? String(n.url) : n.name;
+              if (
+                expectedScope === 'folders' ||
+                expectedScope === 'bookmarks'
+              ) {
+                const entry = bookmarkEntries(bm).find(
+                  (e) => e.node.id === out.id,
+                );
+                if (!entry) throw Error('临时目标未找到。');
+                intent.target =
+                  entry.node.kind === 'folder'
+                    ? entry.path
+                    : entry.node.kind === 'bookmark'
+                      ? entry.node.url
+                      : entry.node.name;
+              } else {
+                const n =
+                  expectedScope === 'categories'
+                    ? nav.catalog?.categories.find((n) => n.id === out.id)
+                    : nav.catalog?.sites.find((n) => n.id === out.id);
+                if (!n) throw Error('临时目标未找到。');
+                intent.target = 'url' in n ? String(n.url) : n.name;
+              }
             } else {
               bindings.categoryId = out.id;
-              intent.category = nav.catalog!.categories.find(
-                (n) => n.id === out.id,
-              )!.name;
+              if (expectedScope === 'folders') {
+                const entry = bookmarkEntries(bm).find(
+                  (e) => e.node.id === out.id,
+                );
+                if (!entry) throw Error('临时目标文件夹未找到。');
+                intent.category = entry.path;
+              } else {
+                intent.category = nav.catalog!.categories.find(
+                  (n) => n.id === out.id,
+                )!.name;
+              }
             }
           } else if (value.startsWith('@'))
             throw Error('请明确当前草案中的对象名称或步骤引用。');
         }
         if (intent.action === 'query' || intent.action === 'unsupported')
           throw Error('此项仅供讨论，尚非已验证修改。');
-        const p = previewAiIntent(
-          intent,
-          nav,
-          data.bookmarks,
-          data.ready,
-          bindings,
-          { ...options, ...(userUrls ? { userUrls } : {}) },
-        );
+        const p = previewAiIntent(intent, nav, bm, data.ready, bindings, {
+          ...options,
+          ...(allowedUrls ? { userUrls: allowedUrls } : {}),
+        });
         details.push(...p.lines);
         sitePreview = p.sitePreview;
         if (!p.plan) throw Error('此项尚无可验证的业务修改。');
-        if (p.plan.bookmark && d.steps.length > 1)
-          throw Error('多步骤原生书签草案仅供讨论，请拆分为单步。');
-        if (!p.plan.bookmark) nav = applyAiPlan(p.plan, nav);
-        if (p.plan.createdId)
-          outputs.set(step.key, { id: p.plan.createdId, scope: intent.scope });
+        if (p.plan.bookmark) {
+          bm = applyBookmarkCommand(
+            bm,
+            p.plan.bookmark.command,
+            p.plan.createdId,
+          );
+          if (p.plan.createdId) {
+            outputs.set(step.key, {
+              id: p.plan.createdId,
+              scope:
+                intent.action === 'create_bookmark_folder'
+                  ? 'folders'
+                  : 'bookmarks',
+            });
+          }
+        } else {
+          nav = applyAiPlan(p.plan, nav);
+          if (p.plan.createdId)
+            outputs.set(step.key, {
+              id: p.plan.createdId,
+              scope: intent.scope,
+            });
+        }
       } catch (error) {
         const note = error instanceof Error ? error.message : '需要补充信息。';
         details.push(`待核对：${note}`);
@@ -645,5 +719,116 @@ export function buildCatalogContext(navigation: NavigationPreferences): {
     truncated: true,
     totalSites: allSites.length,
     includedSites: included.length,
+  };
+}
+
+const BOOKMARK_CONTEXT_MAX_ITEMS = 250;
+const BOOKMARK_CONTEXT_MAX_FOLDERS = 150;
+
+export function buildBookmarkContext(nodes: readonly BookmarkNode[]): {
+  json: string;
+  truncated: boolean;
+  totalBookmarks: number;
+  includedBookmarks: number;
+} {
+  const entries = bookmarkEntries(nodes);
+  const pathById = new Map<string, string>();
+  const folders: { path: string; editable: boolean; canAdd: boolean }[] = [];
+  for (const entry of entries) {
+    if (entry.node.kind === 'folder') {
+      pathById.set(entry.node.id, entry.path);
+      if (entry.canAdd || entry.editable) {
+        folders.push({
+          path: entry.path,
+          editable: entry.editable,
+          canAdd: entry.canAdd,
+        });
+      }
+    }
+  }
+  const allBookmarks = entries.flatMap((entry) =>
+    entry.node.kind === 'bookmark'
+      ? [
+          {
+            name: entry.node.name,
+            url: entry.node.url,
+            folder:
+              (entry.node.parentId && pathById.get(entry.node.parentId)) || '',
+          },
+        ]
+      : [],
+  );
+  const encoder = new TextEncoder();
+  const serialize = (
+    folderItems: { path: string; editable: boolean; canAdd: boolean }[],
+    bookmarkItems: { name: string; url: string; folder: string }[],
+    truncated: boolean,
+  ) =>
+    JSON.stringify({
+      folders: folderItems,
+      bookmarks: bookmarkItems,
+      ...(truncated
+        ? {
+            truncated: true,
+            totalBookmarks: allBookmarks.length,
+            includedBookmarks: bookmarkItems.length,
+          }
+        : {}),
+    });
+
+  const baseFolders = folders.slice(0, BOOKMARK_CONTEXT_MAX_FOLDERS);
+  if (
+    allBookmarks.length <= BOOKMARK_CONTEXT_MAX_ITEMS &&
+    folders.length <= BOOKMARK_CONTEXT_MAX_FOLDERS
+  ) {
+    const full = serialize(baseFolders, allBookmarks, false);
+    if (encoder.encode(full).length <= AI_CATALOG_CONTEXT_BYTES) {
+      return {
+        json: full,
+        truncated: false,
+        totalBookmarks: allBookmarks.length,
+        includedBookmarks: allBookmarks.length,
+      };
+    }
+  }
+
+  const included: { name: string; url: string; folder: string }[] = [];
+  const cap = Math.min(allBookmarks.length, BOOKMARK_CONTEXT_MAX_ITEMS);
+  for (let i = 0; i < cap; i++) {
+    const candidate = [...included, allBookmarks[i]!];
+    if (
+      encoder.encode(serialize(baseFolders, candidate, true)).length >
+      AI_CATALOG_CONTEXT_BYTES
+    )
+      break;
+    included.push(allBookmarks[i]!);
+  }
+  if (
+    encoder.encode(serialize(baseFolders, included, true)).length <=
+    AI_CATALOG_CONTEXT_BYTES
+  ) {
+    return {
+      json: serialize(baseFolders, included, true),
+      truncated: true,
+      totalBookmarks: allBookmarks.length,
+      includedBookmarks: included.length,
+    };
+  }
+  const fittingFolders: { path: string; editable: boolean; canAdd: boolean }[] =
+    [];
+  for (const folder of baseFolders) {
+    const next = [...fittingFolders, folder];
+    if (
+      encoder.encode(serialize(next, [], true)).length >
+      AI_CATALOG_CONTEXT_BYTES
+    )
+      break;
+    fittingFolders.push(folder);
+  }
+  return {
+    json: serialize(fittingFolders, [], true),
+    truncated: true,
+    totalBookmarks: allBookmarks.length,
+    includedBookmarks: 0,
   };
 }

@@ -170,13 +170,13 @@ test('multi rejects unsupported, overlong, partial and extra-authority schemas',
   const deletion = multi();
   deletion.steps[1]!.intent = intent({ action: 'delete_site', category: '' });
   expect(parseAiMultiIntent(deletion).steps).toHaveLength(3);
-  const bookmark = multi();
-  bookmark.steps[1]!.intent = intent({
-    action: 'delete_bookmark',
-    scope: 'bookmarks',
+  const unsupportedAction = multi();
+  unsupportedAction.steps[1]!.intent = intent({
+    action: 'match_site_icons',
+    scope: 'sites',
     category: '',
   });
-  expect(() => parseAiMultiIntent(bookmark)).toThrow('仅支持');
+  expect(() => parseAiMultiIntent(unsupportedAction)).toThrow('仅支持');
   const ids = multi();
   Object.assign(ids.steps[1]!.intent, { targetId: 'ds' });
   expect(() => parseAiMultiIntent(ids)).toThrow();
@@ -252,7 +252,7 @@ test('multi refuses omitted clauses, coordinated targets and unsupported request
   const omitted = multi();
   omitted.steps.pop();
   expect(() => preview(omitted)).toThrow('未全部');
-  expect(() => preview(multi(), request + '，然后新建书签文件夹')).toThrow(
+  expect(() => preview(multi(), request + '，然后按访问排序')).toThrow(
     '不支持',
   );
   expect(() =>
@@ -744,4 +744,244 @@ test('multi rejects non-empty category delete, duplicate deletes, and > 20 steps
       ctx,
     ).steps,
   ).toHaveLength(8);
+});
+
+test('multi supports bookmark folder creation + @step move, expanded folder delete, cross-space import, and partial failure reporting', async () => {
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { convertBookmarks, applyBookmarkCommand } =
+    await import('../packages/core/src/bookmarks');
+  const nodes = convertBookmarks([
+    {
+      id: 'root',
+      title: '',
+      children: [
+        {
+          id: 'bar',
+          parentId: 'root',
+          title: '书签工具栏',
+          folderType: 'bookmarks-bar',
+          children: [
+            {
+              id: 'b1',
+              parentId: 'bar',
+              title: 'GitHub',
+              url: 'https://github.com/',
+            },
+            {
+              id: 'b2',
+              parentId: 'bar',
+              title: 'MDN',
+              url: 'https://developer.mozilla.org/',
+            },
+            {
+              id: 'old',
+              parentId: 'bar',
+              title: '旧夹',
+              children: [
+                {
+                  id: 'b3',
+                  parentId: 'old',
+                  title: 'Example',
+                  url: 'https://example.com/',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const ctx: AiContextData = {
+    ...data(),
+    bookmarks: nodes,
+    ready: true,
+  };
+
+  // 1. Create folder + move two bookmarks via @step:s1, execute and bind real ID
+  const moveOrg: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      {
+        key: 's1',
+        source: '新建 AI 工具文件夹',
+        dependsOn: [],
+        intent: intent({
+          action: 'create_bookmark_folder',
+          scope: 'bookmarks',
+          target: '',
+          category: '书签工具栏',
+          name: 'AI 工具',
+          url: '',
+        }),
+      },
+      {
+        key: 's2',
+        source: '把 GitHub 移进去',
+        dependsOn: ['s1'],
+        intent: intent({
+          action: 'move_bookmark',
+          scope: 'bookmarks',
+          target: 'GitHub',
+          category: '@step:s1',
+          name: '',
+          url: '',
+        }),
+      },
+      {
+        key: 's3',
+        source: '把 MDN 移进去',
+        dependsOn: ['s1'],
+        intent: intent({
+          action: 'move_bookmark',
+          scope: 'bookmarks',
+          target: 'MDN',
+          category: '@step:s1',
+          name: '',
+          url: '',
+        }),
+      },
+    ],
+  };
+  const orgPreview = preview(
+    moveOrg,
+    '新建 AI 工具文件夹，把 GitHub 移进去，把 MDN 移进去',
+    ctx,
+  );
+  expect(orgPreview.steps).toHaveLength(3);
+  const movedParents: string[] = [];
+  let liveNodes = nodes;
+  const orgResult = await runAiMulti(
+    getAiMultiPlan(orgPreview)!,
+    new AbortController().signal,
+    {
+      read: () => ctx.navigation,
+      writable: () => true,
+      write: () => true,
+      checkpoint: async () => {},
+      bookmarks: () => ({
+        ready: true,
+        canWrite: true,
+        nodes: liveNodes,
+        execute: async (bmPlan) => {
+          const createdId =
+            bmPlan.command.type === 'create' ? 'real-folder-99' : undefined;
+          liveNodes = applyBookmarkCommand(
+            liveNodes,
+            bmPlan.command,
+            createdId,
+          );
+          if (bmPlan.command.type === 'move')
+            movedParents.push(bmPlan.command.parentId);
+          return createdId;
+        },
+      }),
+    },
+  );
+  expect(orgResult.complete).toBe(true);
+  expect(movedParents).toEqual(['real-folder-99', 'real-folder-99']);
+
+  // 2. Non-empty folder deletion must be expanded into delete_bookmark -> delete_bookmark_folder
+  const expandedDel: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      {
+        key: 's1',
+        source: '删除 Example',
+        dependsOn: [],
+        intent: intent({
+          action: 'delete_bookmark',
+          scope: 'bookmarks',
+          target: 'Example',
+          category: '',
+          name: '',
+          url: '',
+        }),
+      },
+      {
+        key: 's2',
+        source: '删除旧夹',
+        dependsOn: [],
+        intent: intent({
+          action: 'delete_bookmark_folder',
+          scope: 'bookmarks',
+          target: '旧夹',
+          category: '',
+          name: '',
+          url: '',
+        }),
+      },
+    ],
+  };
+  const delPreview = preview(expandedDel, '删除 Example，删除旧夹', ctx);
+  expect(delPreview.steps![1]!.dependsOn).toEqual(['s1']);
+
+  // 3. Partial failure stops subsequent steps cleanly
+  let callIndex = 0;
+  const partialRes = await runAiMulti(
+    getAiMultiPlan(delPreview)!,
+    new AbortController().signal,
+    {
+      read: () => ctx.navigation,
+      writable: () => true,
+      write: () => true,
+      checkpoint: async () => {},
+      bookmarks: () => ({
+        ready: true,
+        canWrite: true,
+        nodes,
+        execute: async () => {
+          callIndex++;
+          if (callIndex === 1) throw new Error('模拟书签删除失败');
+          return undefined;
+        },
+      }),
+    },
+  );
+  expect(partialRes.complete).toBe(false);
+  expect(partialRes.outcomes[0]!.state).toBe('failed');
+  expect(partialRes.outcomes[1]!.state).toBe('not_run');
+
+  // 4. Cross-space import without typing URLs in prompt (trustedLocalUrls)
+  const crossImport: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      {
+        key: 's1',
+        source: '新建书签导入分类',
+        dependsOn: [],
+        intent: intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          category: '',
+          name: '书签导入',
+          url: '',
+        }),
+      },
+      {
+        key: 's2',
+        source: '导入 Example',
+        dependsOn: ['s1'],
+        intent: intent({
+          action: 'create_site',
+          scope: 'sites',
+          target: '',
+          category: '@step:s1',
+          name: 'Example',
+          url: 'https://example.com/',
+        }),
+      },
+    ],
+  };
+  expect(
+    preview(crossImport, '新建书签导入分类，导入 Example', ctx).steps,
+  ).toHaveLength(2);
 });

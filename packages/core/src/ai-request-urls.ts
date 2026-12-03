@@ -1,4 +1,10 @@
-import { validateWebsiteUrl } from './favorite-catalog';
+import {
+  bookmarkEntries,
+  isHttpBookmark,
+  type BookmarkNode,
+} from './bookmarks';
+import { favoriteCatalog, validateWebsiteUrl } from './favorite-catalog';
+import type { NavigationPreferences } from './navigation';
 
 const PROTOCOL_URL = /https?:\/\/[^\s，,；;。<>）)」"']+/giu;
 const BARE_DOMAIN =
@@ -32,4 +38,32 @@ export function includesRequestUrl(
   } catch {
     return false;
   }
+}
+
+/** Collect canonical HTTP(S) URLs already present in local sites or loaded bookmarks. */
+export function trustedLocalUrls(
+  navigation: NavigationPreferences,
+  bookmarks: readonly BookmarkNode[],
+  bookmarksReady: boolean,
+): Set<string> {
+  const urls = new Set<string>();
+  for (const site of favoriteCatalog(navigation).sites) {
+    try {
+      urls.add(new URL(validateWebsiteUrl(site.url)).href);
+    } catch {
+      /* ignore invalid stored URLs */
+    }
+  }
+  if (bookmarksReady) {
+    for (const entry of bookmarkEntries(bookmarks)) {
+      if (entry.node.kind === 'bookmark' && isHttpBookmark(entry.node.url)) {
+        try {
+          urls.add(new URL(entry.node.url).href);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  return urls;
 }

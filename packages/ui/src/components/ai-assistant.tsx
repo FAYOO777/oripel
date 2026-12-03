@@ -38,6 +38,7 @@ import {
 } from '@oripel/core/ai-settings';
 import {
   PlanningConversation,
+  buildBookmarkContext,
   buildCatalogContext,
   inspectDraft,
   mayShareQuery,
@@ -154,6 +155,7 @@ interface Turn {
   draft?: Draft | null;
   draftBlocked?: string;
   suggestCatalogShare?: boolean;
+  suggestBookmarksShare?: boolean;
   confirmedAt?: number;
   verifiedAt?: number;
   multiPlan?: AiMultiExecutionPlan | undefined;
@@ -663,6 +665,9 @@ function AiAssistantView({
   const aiShareCatalog = usePreferencesSelector(
     (prefs) => prefs.aiShareCatalog,
   );
+  const aiShareBookmarks = usePreferencesSelector(
+    (prefs) => prefs.aiShareBookmarks,
+  );
   // Only live cards need to reflect plan staleness in the rendered UI.
   // Requests read current preferences, and the writers revalidate under lock.
   const hasPendingNavigation =
@@ -765,13 +770,18 @@ function AiAssistantView({
       const result = compileDraft(draft, contextData(), planning.current.urls, {
         brandIndex: brandIndexRef.current,
       });
-      if (result.plan?.bookmark && !currentBookmarks.current.canWrite)
+      const multiPlan = getAiMultiPlan(result);
+      if (
+        (result.plan?.bookmark ||
+          multiPlan?.steps.some((step) => Boolean(step.bookmark))) &&
+        !currentBookmarks.current.canWrite
+      )
         throw Error('请先在书签页面授权原生书签，再继续生成最终计划。');
       result.title = `最终计划 v${version} · ${result.title}`;
       const isMulti = result.kind === 'multi' && Boolean(result.steps?.length);
       return {
         result,
-        multiPlan: getAiMultiPlan(result),
+        multiPlan,
         ...(isMulti
           ? {
               multiBaseSteps: draft.steps,
@@ -1215,9 +1225,14 @@ function AiAssistantView({
       if (!isJob(running)) return;
       const preferences = readPreferences();
       const shareCatalog = Boolean(preferences.aiShareCatalog);
+      const shareBookmarks = Boolean(preferences.aiShareBookmarks);
       const catalogContext = shareCatalog
         ? buildCatalogContext(preferences.navigation)
         : null;
+      const bookmarksContext =
+        shareBookmarks && currentBookmarks.current.status === 'ready'
+          ? buildBookmarkContext(currentBookmarks.current.nodes)
+          : null;
       const response = await service.discuss(
         instruction,
         running.controller.signal,
@@ -1225,6 +1240,7 @@ function AiAssistantView({
         catalogContext?.json,
         buildSettingsContext(preferences),
         language,
+        bookmarksContext?.json,
       );
       if (!isJob(running)) return;
       setAuthenticationError('');
@@ -1271,6 +1287,12 @@ function AiAssistantView({
           /分类|目标|未找到|不存在|提供.*(?:分类|名称|网址)/u.test(
             response.message,
           ));
+      const needsBookmarksInfo =
+        !shareBookmarks &&
+        /书签|bookmark/iu.test(instruction) &&
+        (!response.draft?.steps.length ||
+          Boolean(response.draft?.unhandled.length) ||
+          /共享书签|书签目录|书签权限/u.test(response.message));
       const catalogSummary = catalogContext?.truncated
         ? `${catalogContext.includedSites}/${catalogContext.totalSites}`
         : '';
@@ -1289,6 +1311,7 @@ function AiAssistantView({
                 ...compiled,
                 ...(catalogNote ? { note: catalogNote } : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
+                ...(needsBookmarksInfo ? { suggestBookmarksShare: true } : {}),
                 draftVersion: response.draft
                   ? planning.current.version
                   : undefined,
@@ -1596,11 +1619,12 @@ function AiAssistantView({
           historyRef.current.error))
     )
       return;
+    const hasBookmarkSteps = plan.steps.some((step) => Boolean(step.bookmark));
     const running: Job = {
       controller: new AbortController(),
       action: 'multi',
       turnId: id,
-      native: false,
+      native: hasBookmarkSteps,
     };
     await runConfirmation(running, async () => {
       const update = (
@@ -1635,6 +1659,15 @@ function AiAssistantView({
             update(outcomes);
             await historyRef.current.flush();
           },
+          hasBookmarkSteps
+            ? () => ({
+                ready: currentBookmarks.current.status === 'ready',
+                canWrite: currentBookmarks.current.canWrite,
+                nodes: currentBookmarks.current.nodes,
+                execute: (bmPlan, signal) =>
+                  bookmarks.executePlan(bmPlan, signal),
+              })
+            : undefined,
         );
         if (result.complete && settingsPlan) {
           try {
@@ -2850,8 +2883,19 @@ function AiAssistantView({
                     const deleteCategoriesCount = activePlans.filter(
                       (p) => p.intent.action === 'delete_category',
                     ).length;
+                    const deleteBookmarksCount = activePlans.filter(
+                      (p) => p.intent.action === 'delete_bookmark',
+                    ).length;
+                    const deleteBookmarkFoldersCount = activePlans.filter(
+                      (p) => p.intent.action === 'delete_bookmark_folder',
+                    ).length;
+                    const hasBookmarkDelete =
+                      deleteBookmarksCount > 0 ||
+                      deleteBookmarkFoldersCount > 0;
                     const hasDestructiveDelete =
-                      deleteSitesCount > 0 || deleteCategoriesCount > 0;
+                      deleteSitesCount > 0 ||
+                      deleteCategoriesCount > 0 ||
+                      hasBookmarkDelete;
                     const deleteSummaryParts = [
                       deleteSitesCount > 0
                         ? t('ai.preview.deleteSites', {
@@ -2861,6 +2905,16 @@ function AiAssistantView({
                       deleteCategoriesCount > 0
                         ? t('ai.preview.deleteCategories', {
                             count: deleteCategoriesCount,
+                          })
+                        : '',
+                      deleteBookmarksCount > 0
+                        ? t('ai.preview.deleteBookmarks', {
+                            count: deleteBookmarksCount,
+                          })
+                        : '',
+                      deleteBookmarkFoldersCount > 0
+                        ? t('ai.preview.deleteBookmarkFolders', {
+                            count: deleteBookmarkFoldersCount,
                           })
                         : '',
                     ].filter(Boolean);
@@ -3033,7 +3087,7 @@ function AiAssistantView({
                           )}
                         {(canConfirmMulti || canConfirmSingle) &&
                           deleteWarningText && (
-                            <p
+                            <div
                               role="alert"
                               data-testid="ai-delete-warning"
                               className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
@@ -3042,8 +3096,15 @@ function AiAssistantView({
                                 aria-hidden="true"
                                 className="mt-1 size-4 shrink-0"
                               />
-                              <span>{deleteWarningText}</span>
-                            </p>
+                              <div className="space-y-1">
+                                <p>{deleteWarningText}</p>
+                                {hasBookmarkDelete && (
+                                  <p className="type-meta text-destructive/90">
+                                    {t('ai.assistant.bookmarksSyncNote')}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
                           )}
                         {(item.result?.kind === 'multi' ||
                           (item.state === 'pending' &&
@@ -3489,6 +3550,19 @@ function AiAssistantView({
                         {item.suggestCatalogShare && !aiShareCatalog && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
                             <span>{t('ai.assistant.noCatalog')}</span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={onRequestSettings}
+                            >
+                              {t('ai.assistant.goSettings')}
+                            </Button>
+                          </div>
+                        )}
+                        {item.suggestBookmarksShare && !aiShareBookmarks && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/75 bg-muted/35 px-3 py-2 type-meta text-muted-foreground">
+                            <span>{t('ai.assistant.noBookmarksShare')}</span>
                             <Button
                               type="button"
                               variant="outline"
