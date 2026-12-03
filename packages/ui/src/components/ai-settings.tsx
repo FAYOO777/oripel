@@ -1,3 +1,5 @@
+import type { AiUsageService } from '@oripel/core/ai-usage';
+import { AiUsageSettings } from './ai-usage-chart';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -72,11 +74,13 @@ const keyStatusKeys: Record<AiConfiguration['status'], MessageKey> = {
 export function AiSettings({
   service,
   history,
+  usage,
   configuration,
   visible,
 }: {
   service: AiService | undefined;
   history: ReturnType<typeof useAiHistory>;
+  usage?: AiUsageService | undefined;
   configuration: AiConfiguration;
   visible: boolean;
 }) {
@@ -613,6 +617,7 @@ export function AiSettings({
           </div>
         </div>
       </section>
+      {usage && <AiUsageSettings service={usage} visible={visible} />}
       <section aria-labelledby="ai-privacy-title">
         <div className="settings-section-head">
           <h2 id="ai-privacy-title" className="type-section-title">

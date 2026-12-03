@@ -22,6 +22,8 @@ type Input = {
   message?: string;
   reasoning?: string;
   steps?: HistoryStepItem[];
+  overview?: NonNullable<HistoryEntry['overview']>;
+  metrics?: NonNullable<HistoryEntry['metrics']>;
   error: string;
   note: string;
   summary?: string | undefined;
@@ -236,6 +238,8 @@ export function useAiHistory(service: AiHistoryService | undefined) {
             ? { reasoning: item.reasoning.slice(0, AI_HISTORY_REASONING_LIMIT) }
             : {}),
           ...(item.steps?.length ? { steps: item.steps } : {}),
+          ...(item.overview ? { overview: item.overview } : {}),
+          ...(item.metrics ? { metrics: item.metrics } : {}),
           error: item.error,
           note:
             item.state === 'saved' && item.summary ? item.summary : item.note,

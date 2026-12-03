@@ -351,3 +351,135 @@ test('Pel upgrade round-trips v1 display snapshots and retains older records', a
     }),
   ).toThrow();
 });
+
+test('history v1 round-trips overview and usage metrics alongside old entries', async () => {
+  let raw: unknown;
+  const repo = createHistoryRepository({
+    read: async () => raw,
+    write: async (data) => {
+      raw = structuredClone(data);
+    },
+    key: async () => 'fake-secret-key',
+  });
+  const { epoch } = await repo({ action: 'read' });
+  const session = sample();
+  const old = structuredClone(session.entries[0]!);
+  const overview = {
+    metrics: [{ label: '书签', value: '4' }],
+    groups: [
+      {
+        title: '工作',
+        items: [
+          {
+            name: '网站 fake-secret-key',
+            url: 'https://example.com/',
+            badge: '长标题',
+          },
+        ],
+      },
+    ],
+  };
+  const metrics = {
+    durationMs: 3200,
+    promptTokens: 1000,
+    completionTokens: 240,
+    totalTokens: 1240,
+    reasoningTokens: 40,
+    cachedTokens: 500,
+  };
+  session.entries.push({ ...old, id: crypto.randomUUID(), overview, metrics });
+  await repo({ action: 'put', epoch, session, create: true });
+  const stored = parseHistory(raw);
+  expect(stored.version).toBe(1);
+  expect(stored.sessions[0]?.entries[0]).toEqual(old);
+  expect(stored.sessions[0]?.entries[1]).toMatchObject({
+    metrics,
+    overview: {
+      ...overview,
+      groups: [
+        {
+          title: '工作',
+          items: [
+            {
+              name: '网站 [敏感内容已隐藏]',
+              url: 'https://example.com/',
+              badge: '长标题',
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(JSON.stringify(raw)).not.toContain('fake-secret-key');
+});
+
+test('Pel usage fills local periods, trims to 180 days and recovers damaged storage', async () => {
+  const { createAiUsageRepository, summarizeAiUsage } =
+    await import('../packages/core/src/ai-usage');
+  const today = new Date(2026, 7, 31, 12);
+  const bucket = {
+    requests: 1,
+    durationMs: 100,
+    promptTokens: 5,
+    completionTokens: 6,
+    reasoningTokens: 3,
+    totalTokens: 11,
+  };
+  let raw: unknown = {
+    '2026-03-04': bucket,
+    '2026-03-05': bucket,
+    '2026-08-31': bucket,
+  };
+  const repo = createAiUsageRepository(
+    {
+      read: async () => raw,
+      write: async (data) => {
+        raw = structuredClone(data);
+      },
+    },
+    () => today,
+  );
+  await Promise.all([
+    repo.record({
+      durationMs: 700,
+      promptTokens: 13,
+      completionTokens: 2,
+      reasoningTokens: 1,
+      totalTokens: 15,
+    }),
+    repo.record({ durationMs: 200 }),
+  ]);
+  const data = await repo.read();
+  expect(Object.keys(raw as object)).toEqual(['2026-03-05', '2026-08-31']);
+  const week = summarizeAiUsage(data, '7d', today);
+  expect(week.buckets).toHaveLength(7);
+  expect(week.buckets[0]).toMatchObject({ start: '2026-08-25', requests: 0 });
+  expect(week.totals).toEqual({
+    requests: 3,
+    durationMs: 1000,
+    totalTokens: 26,
+    promptTokens: 18,
+    completionTokens: 8,
+    reasoningTokens: 4,
+  });
+  const month = summarizeAiUsage(data, '30d', today);
+  expect(month.buckets).toHaveLength(30);
+  expect(month.buckets[0]?.start).toBe('2026-08-02');
+  const half = summarizeAiUsage(data, '180d', today);
+  expect(half.buckets).toHaveLength(27);
+  expect(half.buckets[0]).toMatchObject({
+    start: '2026-03-05',
+    end: '2026-03-08',
+    requests: 1,
+  });
+  expect(half.totals.requests).toBe(4);
+
+  raw = { '2026-08-31': { requests: 'broken' } };
+  await expect(repo.read()).resolves.toEqual({});
+  await repo.record({ durationMs: 53 });
+  expect(await repo.read()).toMatchObject({
+    '2026-08-31': { requests: 1, totalTokens: 0, durationMs: 53 },
+  });
+  await repo.clear();
+  await expect(repo.read()).resolves.toEqual({});
+});

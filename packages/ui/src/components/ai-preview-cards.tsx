@@ -1,3 +1,9 @@
+import type {
+  AiOverview,
+  AiDiscussionOption,
+  AiSuggestion,
+} from '@oripel/core/ai-discussion';
+import { Button } from './button';
 import { cleanAiDisplayText } from '../lib/ai-step-display';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
 import type { ReactNode } from 'react';
@@ -535,6 +541,153 @@ export function AiIconMatchPreviewCard({
           {t('ai.preview.pickOne')}
         </p>
       )}
+    </div>
+  );
+}
+
+export function AiOverviewCard({ overview }: { overview: AiOverview }) {
+  const { t, language } = useI18n();
+  const display = (text: string) => cleanAiDisplayText(text, language);
+  function rows(items: NonNullable<AiOverview['groups']>[number]['items']) {
+    return (
+      <ul className="divide-y divide-border/50" role="list">
+        {items.map(({ name, url, badge }, index) => (
+          <li
+            key={index}
+            className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 type-body"
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {display(name)}
+            </span>
+            {url && (
+              <span
+                title={url}
+                className="min-w-0 type-meta text-muted-foreground [overflow-wrap:anywhere]"
+              >
+                {display(formatHost(url))}
+              </span>
+            )}
+            {badge && (
+              <span className="rounded-md bg-muted px-1.5 type-meta text-muted-foreground [overflow-wrap:anywhere]">
+                {display(badge)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <section
+      aria-label={t('ai.usage.overview')}
+      className="settings-group min-w-0 space-y-3 px-3 py-2.5"
+    >
+      {overview.metrics.length > 0 && (
+        <dl className="flex flex-wrap gap-1.5">
+          {overview.metrics.map(({ label, value }, index) => (
+            <div
+              key={index}
+              className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 type-meta [overflow-wrap:anywhere]"
+            >
+              <dt className="text-muted-foreground">{display(label)}</dt>
+              <dd className="font-semibold tabular-nums">{display(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {overview.groups?.map(({ title, items }, index) => (
+        <div key={index} className="min-w-0">
+          <h3 className="mb-0.5 inline-flex items-center gap-1.5 rounded-md bg-muted/55 px-1.5 py-0.5 type-meta font-medium text-muted-foreground [overflow-wrap:anywhere]">
+            <Folder aria-hidden="true" className="size-3.5 shrink-0" />
+            {display(title)}
+          </h3>
+          {rows(items.slice(0, 4))}
+          {items.length > 4 && (
+            <details className="group">
+              <summary className="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-ring py-0.5 pl-0.5 pr-1 type-meta text-muted-foreground hover:text-foreground">
+                <span className="group-open:hidden">
+                  {t('ai.usage.showMore', { count: items.length - 4 })}
+                </span>
+                <span className="hidden group-open:inline">
+                  {t('ai.usage.showLess')}
+                </span>
+              </summary>
+              {rows(items.slice(4))}
+            </details>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+type AiQuickReplies = { disabled?: boolean; onSend: (prompt: string) => void };
+
+export function AiOptionCards({
+  options,
+  disabled,
+  onSend,
+}: AiQuickReplies & { options: AiDiscussionOption[] }) {
+  const { t, language } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t('ai.usage.options')}
+      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2"
+    >
+      {options.map(({ title, summary, recommended, prompt }, index) => (
+        <Button
+          key={index}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          className="h-auto min-h-11 min-w-0 flex-col items-start justify-start gap-1 rounded-lg p-3 text-left whitespace-normal [overflow-wrap:anywhere]"
+          onClick={() => onSend(prompt)}
+        >
+          <span className="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <span className="min-w-0">
+              {cleanAiDisplayText(title, language)}
+            </span>
+            {recommended && (
+              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 type-meta text-primary">
+                {t('ai.usage.recommended')}
+              </span>
+            )}
+          </span>
+          <span className="w-full type-meta text-muted-foreground">
+            {cleanAiDisplayText(summary, language)}
+          </span>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+export function AiSuggestionChips({
+  suggestions,
+  disabled,
+  onSend,
+}: AiQuickReplies & { suggestions: AiSuggestion[] }) {
+  const { t, language } = useI18n();
+  return (
+    <div
+      role="group"
+      aria-label={t('ai.usage.suggestions')}
+      className="flex flex-wrap gap-1.5"
+    >
+      {suggestions.map(({ label, prompt }, index) => (
+        <Button
+          key={index}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          className="h-auto min-h-8 min-w-0 rounded-full px-2.5 py-1 type-meta whitespace-normal text-muted-foreground shadow-none [overflow-wrap:anywhere]"
+          onClick={() => onSend(prompt)}
+        >
+          {cleanAiDisplayText(label, language)}
+        </Button>
+      ))}
     </div>
   );
 }

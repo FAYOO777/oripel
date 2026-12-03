@@ -11,7 +11,7 @@ type CompletionMessage = {
 
 export type AiCompletion = {
   model?: unknown;
-  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+  usage?: unknown;
   choices?: { finish_reason?: string; message?: CompletionMessage }[];
 };
 

@@ -1,3 +1,10 @@
+import {
+  mapAiOverviewText,
+  parseAiOverview,
+  type AiOverview,
+} from './ai-discussion-display';
+import { parseAiReplyMetrics, type AiReplyMetrics } from './ai-usage';
+
 // View-only records: executable plans and navigation baselines never cross here.
 export const AI_HISTORY_KEY = 'oripel:ai-history:v1';
 export type HistoryState =
@@ -35,6 +42,8 @@ export interface HistoryEntry {
   message?: string;
   reasoning?: string;
   steps?: HistoryStepItem[];
+  overview?: AiOverview;
+  metrics?: AiReplyMetrics;
 }
 export interface HistorySession {
   id: string;
@@ -157,7 +166,7 @@ export function parseHistorySession(value: unknown): HistorySession {
         'error',
         'note',
       ],
-      ['message', 'reasoning', 'steps'],
+      ['message', 'reasoning', 'steps', 'overview', 'metrics'],
     );
     if (
       ![
@@ -195,6 +204,10 @@ export function parseHistorySession(value: unknown): HistorySession {
       if (!Array.isArray(e.steps)) return fail();
       entry.steps = e.steps.map(parseHistoryStep);
     }
+    const overview = parseAiOverview(e.overview);
+    if (overview) entry.overview = overview;
+    const metrics = parseAiReplyMetrics(e.metrics);
+    if (metrics) entry.metrics = metrics;
     if (bytes(entry) > 128 * 1024)
       throw new Error('单轮历史超过 128KiB，请缩小查询；原历史未被删除。');
     return entry;
@@ -305,6 +318,9 @@ export function createHistoryRepository(historyStorage: {
                   AI_HISTORY_REASONING_LIMIT,
                 ),
               }
+            : {}),
+          ...(e.overview
+            ? { overview: mapAiOverviewText(e.overview, redact) }
             : {}),
           ...(e.steps
             ? {

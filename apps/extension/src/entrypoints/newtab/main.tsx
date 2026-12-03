@@ -1,3 +1,4 @@
+import { aiUsage } from '../../ai-usage';
 import { browser } from 'wxt/browser';
 import { aiHistory } from '../../ai-history';
 import { aiService } from '../../ai';
@@ -16,6 +17,7 @@ createRoot(document.getElementById('root')!).render(
       bookmarkSource={nativeBookmarks}
       aiService={aiService}
       aiHistory={aiHistory}
+      aiUsage={aiUsage}
     />
   </StrictMode>,
 );

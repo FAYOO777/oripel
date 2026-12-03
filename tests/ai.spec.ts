@@ -1,3 +1,4 @@
+import { AI_USAGE_KEY, type AiUsageData } from '../packages/core/src/ai-usage';
 import {
   returnToSearch,
   deleteAiKey,
@@ -236,7 +237,12 @@ test('AI accepts one tool call only and distinguishes network/invalid responses'
     };
     expect(
       await service.discuss('GitHub在哪', new AbortController().signal, '{}'),
-    ).toEqual({ message: '已查询。', draft: null, query: intent() });
+    ).toEqual({
+      message: '已查询。',
+      draft: null,
+      query: intent(),
+      metrics: { durationMs: expect.any(Number) },
+    });
   } finally {
     globalThis.fetch = original;
   }
@@ -380,17 +386,27 @@ test('local AI queries and previews never mutate navigation; targets and URLs ar
   expect(JSON.stringify(navigation)).toBe(before);
 });
 
-async function fixture(page: Page, history = false, sharedKey = false) {
+async function fixture(
+  page: Page,
+  history = false,
+  sharedKey = false,
+  usage = false,
+) {
   await useNavigationFixture(page, compactNavigation);
   await page.route('**/src/main.tsx*', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
+    const usageSetup = usage
+      ? `import {createDevAiUsage as createTestAiUsage} from '/@fs/root/fff-start/apps/web/src/dev-ai-usage.ts';
+const testUsage = createTestAiUsage();
+`
+      : '';
     const injection = `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
 const aiListeners=new Set();
 const testKeyStorage=${sharedKey ? 'localStorage' : 'sessionStorage'};
 const notifyKey=()=>aiListeners.forEach(fn=>fn());
 window.addEventListener('storage',event=>{if(event.storageArea===testKeyStorage&&event.key==='test-only-ai-key')notifyKey();});
-const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai-key')||'',save:async key=>{if(window.keySaveFailure)throw Error('Save failure');testKeyStorage.setItem('test-only-ai-key',key);notifyKey();},remove:async()=>{testKeyStorage.removeItem('test-only-ai-key');notifyKey();},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}});\n`;
+const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai-key')||'',save:async key=>{if(window.keySaveFailure)throw Error('Save failure');testKeyStorage.setItem('test-only-ai-key',key);notifyKey();},remove:async()=>{testKeyStorage.removeItem('test-only-ai-key');notifyKey();},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}}${usage ? ', { usage: testUsage }' : ''});\n`;
     await route.fulfill({
       response,
       body:
@@ -399,11 +415,12 @@ const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai
 const historyListeners=new Set();window.addEventListener('storage',event=>{if(event.key==='test-only-history')historyListeners.forEach(fn=>fn());});const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem('test-only-history')||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');if(window.holdVerifiedHistory&&d.sessions.some(s=>s.entries.some(e=>e.state==='saved')))await new Promise(resolve=>{window.releaseVerifiedHistory=resolve;});localStorage.setItem('test-only-history',JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
 `
           : '') +
+        usageSetup +
         injection +
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
           (match) =>
-            `${match}, aiService:testAi, ${history ? 'aiHistory:testHistory,' : ''} bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
+            `${match}, aiService:testAi, ${history ? 'aiHistory:testHistory,' : ''} ${usage ? 'aiUsage:testUsage,' : ''} bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
         ),
     });
   });
@@ -5479,4 +5496,269 @@ test('Pel upgrade restores the reply and readonly compact steps after saving', a
   await expect(
     reopenedSettings.getByRole('switch', { name: '深度思考' }),
   ).not.toBeChecked();
+});
+
+test('Pel rich UI and usage stats sends quick replies and restores the overview and metrics', async ({
+  page,
+}) => {
+  await fixture(page, true, false, true);
+  await page.addInitScript(
+    (key) => sessionStorage.setItem('test-only-ai-key', key),
+    secret,
+  );
+  const sent: string[] = [];
+  let releaseFollowUp!: () => void;
+  const followUp = new Promise<void>((resolve) => {
+    releaseFollowUp = resolve;
+  });
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body).toMatchObject({
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+    sent.push(body.messages.at(-1).content);
+    if (sent.length === 1) {
+      await route.fulfill({
+        json: {
+          ...completion({
+            message: '这些网站适合按用途归类。',
+            draft: null,
+            overview: {
+              metrics: [{ label: '网站', value: '5' }],
+              groups: [
+                {
+                  title: '工作',
+                  items: ['文档', '设计', '代码', '项目', '参考'].map(
+                    (name) => ({ name, url: 'https://oripel.example/path' }),
+                  ),
+                },
+              ],
+            },
+            options: [
+              {
+                title: '按用途整理',
+                summary: '先把相同用途放在一起。',
+                prompt: '我选按用途整理',
+                recommended: true,
+              },
+            ],
+            suggestions: [{ label: '查看网址', prompt: '列出网址' }],
+          }),
+          usage: {
+            prompt_tokens: 1000,
+            completion_tokens: 240,
+            total_tokens: 1240,
+            completion_tokens_details: { reasoning_tokens: 40 },
+            prompt_tokens_details: { cached_tokens: 100 },
+          },
+        },
+      });
+    } else if (sent.length === 2) {
+      await followUp;
+      const argumentsText = JSON.stringify({
+        message: '可以从文档和开发工具开始。',
+        suggestions: [{ label: '从文档开始', prompt: '先说说文档如何归类' }],
+      });
+      const chunks = [
+        {
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    type: 'function',
+                    function: {
+                      name: 'discuss_navigation',
+                      arguments: argumentsText,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          choices: [{ delta: {}, finish_reason: 'tool_calls' }],
+          usage: {
+            prompt_tokens: 43,
+            completion_tokens: 17,
+            total_tokens: 60,
+          },
+        },
+      ];
+      await route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          chunks
+            .map((chunk) => 'data: ' + JSON.stringify(chunk) + '\n\n')
+            .join('') + 'data: [DONE]\n\n',
+      });
+    } else {
+      await route.fulfill({
+        json: completion({
+          message: '可以先区分产品文档和开发文档。',
+          draft: null,
+        }),
+      });
+    }
+  });
+  await page.goto('/');
+  await open(page);
+  await ask(page, '帮我盘点网站');
+  const first = page.getByLabel('Pel 结果').first();
+  const overview = first.getByRole('region', { name: '盘点概览' });
+  await expect(overview).toContainText('oripel.example');
+  await expect(overview.getByText('参考')).toBeHidden();
+  await overview.getByText('展开其余 1 项').click();
+  await expect(overview.getByText('参考')).toBeVisible();
+  await expect(first.locator('p[title]')).toContainText(
+    /\d+(?:\.\d+)? 秒 · 1,240 tokens/u,
+  );
+  await expect(first.locator('p[title]')).toHaveAttribute(
+    'title',
+    '输入 1,000 · 输出 240 · 思考 40 · 缓存命中 100',
+  );
+  const option = first.getByRole('button', { name: /按用途整理/u });
+  await expect(option).toContainText('推荐');
+  await page.getByLabel('管理请求', { exact: true }).fill('我的草稿');
+  await option.click();
+  await expect(option).toBeDisabled();
+  await expect(first.getByRole('button', { name: '查看网址' })).toHaveCount(0);
+  releaseFollowUp();
+
+  const second = page.getByLabel('Pel 结果').nth(1);
+  await expect(second.locator('p[title]')).toContainText('60 tokens');
+  await second.getByRole('button', { name: '从文档开始' }).click();
+  await expect(page.getByLabel('Pel 结果').nth(2)).toContainText(
+    '可以先区分产品文档和开发文档。',
+  );
+  await expect(page.getByLabel('Pel 结果').nth(2)).toContainText(
+    /\d+(?:\.\d+)? 秒/u,
+  );
+  await expect(page.getByLabel('Pel 结果').nth(2)).not.toContainText('tokens');
+  expect(sent).toEqual([
+    '帮我盘点网站',
+    '我选按用途整理',
+    '先说说文档如何归类',
+  ]);
+  await expect(page.getByLabel('管理请求', { exact: true })).toHaveValue(
+    '我的草稿',
+  );
+  await expect
+    .poll(async () =>
+      page.evaluate((key) => {
+        const stored = JSON.parse(
+          localStorage.getItem(key) ?? '{}',
+        ) as AiUsageData;
+        return Object.values(stored)[0];
+      }, AI_USAGE_KEY),
+    )
+    .toMatchObject({ requests: 3, totalTokens: 1300, reasoningTokens: 40 });
+
+  await returnToSearch(page);
+  await page.reload();
+  await open(page);
+  const history = page.getByRole('region', { name: '聊天历史' });
+  await expect(history.getByRole('region', { name: '盘点概览' })).toContainText(
+    'oripel.example',
+  );
+  await expect(history.locator('p[title]').first()).toContainText(
+    '1,240 tokens',
+  );
+  await expect(
+    history.getByRole('button', { name: /按用途整理|从文档开始/u }),
+  ).toHaveCount(0);
+});
+
+test('Pel rich UI and usage stats switches chart ranges, inspects a bar, and clears usage', async ({
+  page,
+}) => {
+  await fixture(page, false, false, true);
+  const today = new Date(2026, 7, 31, 12);
+  await page.clock.setFixedTime(today);
+  await page.addInitScript(
+    ({ secret, key }) => {
+      sessionStorage.setItem('test-only-ai-key', secret);
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          '2026-08-31': {
+            requests: 2,
+            durationMs: 3400,
+            promptTokens: 1000,
+            completionTokens: 240,
+            reasoningTokens: 40,
+            totalTokens: 1240,
+          },
+        }),
+      );
+    },
+    { secret, key: AI_USAGE_KEY },
+  );
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.stream).toBe(false);
+    expect(body).not.toHaveProperty('stream_options');
+    await route.fulfill({
+      json: {
+        ...completion(intent({ scope: 'categories', target: '' })),
+        model: 'deepseek-flash',
+        usage: { prompt_tokens: 42, completion_tokens: 8, total_tokens: 50 },
+      },
+    });
+  });
+  await page.goto('/');
+  const settings = await openAiSettings(page);
+  const section = settings.getByRole('region', { name: '用量统计' });
+  const bars = section.locator('[data-ai-usage-bucket]');
+  await expect(bars).toHaveCount(7);
+  await expect(section).toContainText('1.7 秒');
+  await settings.getByRole('button', { name: '测试连接' }).click();
+  await expect(settings).toContainText('连接成功，结构化响应可用。');
+  await expect(bars.last()).toHaveAttribute(
+    'aria-label',
+    /对话 2 次.*1,240 tokens/u,
+  );
+
+  await section.getByText('近 1 个月', { exact: true }).click();
+  await expect(bars).toHaveCount(30);
+  await bars.last().hover();
+  await expect(
+    section.getByText(/对话 2 次.*输入 1,000.*输出 240.*思考 40/u),
+  ).toBeVisible();
+  await section.getByText('近半年', { exact: true }).click();
+  await expect(bars).toHaveCount(27);
+  await bars.last().focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(bars.nth(25)).toBeFocused();
+  await expect(section.getByText(/对话 0 次.*平均耗时 —/u)).toBeVisible();
+  await page.setViewportSize({ width: 420, height: 900 });
+  await expect(section.locator('[data-ai-usage-axis]')).toBeVisible();
+  expect(
+    await section.locator('[data-ai-usage-axis]').evaluate((axis) => {
+      const labels = Array.from(axis.children, (label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect();
+      });
+      return labels.every(
+        (label, index) => index === 0 || labels[index - 1]!.right < label.left,
+      );
+    }),
+  ).toBe(true);
+  await section.getByRole('button', { name: '清空统计' }).click();
+  await page
+    .getByRole('dialog', { name: '清空统计' })
+    .getByRole('button', { name: '清空统计' })
+    .click();
+  await expect(section.getByText('还没有用量记录')).toBeVisible();
+  await expect(bars).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? 'null'),
+      AI_USAGE_KEY,
+    ),
+  ).toEqual({});
 });

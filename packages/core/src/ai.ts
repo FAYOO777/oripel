@@ -1,3 +1,4 @@
+import { measureAiReply, type AiUsageService } from './ai-usage';
 import { AiCompletionReadError, readAiCompletion } from './ai-completion';
 import {
   discussionSchema,
@@ -51,8 +52,8 @@ export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 export const AI_MODEL = 'deepseek-flash';
 
 const planningPacing = {
-  'zh-CN': `用户在探索方向（如「怎么整理书签」「这些书签太乱了」「帮我想想分类」「我想优化一下」），或只简短回应但尚未对齐分类结构、命名风格或整理标准时，先用简洁的 Markdown 分点给出分组思路、选项和需要对齐的问题，省略 draft。用户提出明确修改（如「删掉这 3 个网站」「把主题换深色」「把 GitHub 移到工作」），或拍板已对齐的方案（如「好，就按这个方案生成操作清单」）时，直接返回 status="complete" 的完整 draft，并在 message 中用自然语言概括将做什么。`,
-  en: `When the user is exploring (for example, “How should I organize my bookmarks?”, “My bookmarks are a mess”, or “Help me think of categories”), or gives a brief acknowledgment before agreeing on the grouping, naming style, or criteria, offer a concise Markdown list of ideas and align on a direction. Omit draft. When the user gives a clear instruction (“Delete these three sites”, “Switch to dark mode”, “Move GitHub to Work”) or approves an agreed direction (“Go ahead and make the operation list”), return a complete draft with status="complete" and summarize the proposed changes naturally in message.`,
+  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，最多 6 个指标，可按分类或文件夹分组；message 只写一句核心诊断。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。有明确的下一步时，可给 2–4 个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
+  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with up to six metrics and optional category or folder groups. Put a one-sentence diagnosis in message. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. For clear next actions, offer two to four short suggestions with natural follow-up requests. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
 } satisfies Record<AppLanguage, string>;
 
 const actions = [
@@ -460,7 +461,7 @@ export class AiAuthenticationError extends Error {}
 
 export function createAiService(
   store: AiKeyStore,
-  options?: { endpoint?: string },
+  options?: { endpoint?: string; usage?: Pick<AiUsageService, 'record'> },
 ): AiService {
   const endpoint = options?.endpoint ?? AI_ENDPOINT;
   let preparedConsent: Promise<boolean> | undefined;
@@ -569,8 +570,9 @@ export function createAiService(
     )
       throw new Error('目录上下文过长或包含敏感内容。');
     let response: Response;
+    let started: number;
     try {
-      response = await fetch(endpoint, {
+      const init: RequestInit = {
         method: 'POST',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -585,6 +587,7 @@ export function createAiService(
           model: AI_MODEL,
           thinking: { type: thinking ? 'enabled' : 'disabled' },
           stream: planning,
+          ...(planning ? { stream_options: { include_usage: true } } : {}),
           max_tokens: thinking ? 16000 : planning ? 6000 : multi ? 2800 : 1200,
           ...(thinking ? {} : { temperature: 0 }),
           messages: [
@@ -692,7 +695,9 @@ ${planningPacing[language]}
                 },
               }),
         }),
-      });
+      };
+      started = performance.now();
+      response = await fetch(endpoint, init);
     } catch {
       if (signal.aborted) throw new Error('请求已取消。');
       throw new Error('网络连接失败或请求超时，请检查网络后重试。');
@@ -718,6 +723,9 @@ ${planningPacing[language]}
         planning ? 128_000 : 64_000,
         reportProgress,
       );
+      const metrics = measureAiReply(performance.now() - started, data?.usage);
+      if (planning && options?.usage)
+        void options.usage.record(metrics).catch(() => {});
       const choices = data?.choices;
       const choice = choices?.[0];
       const calls = choice?.message?.tool_calls;
@@ -734,7 +742,7 @@ ${planningPacing[language]}
       ) {
         return {
           intent: parseDiscussion({ message: choice.message.content }),
-          usage: data.usage,
+          metrics,
         };
       }
       if (
@@ -767,7 +775,7 @@ ${planningPacing[language]}
         !model.includes(key)
           ? model
           : undefined;
-      return { intent, responseModel, usage: data.usage };
+      return { intent, responseModel, metrics };
     } catch (error) {
       if (error instanceof AiCompletionReadError)
         throw new Error(
@@ -799,21 +807,20 @@ ${planningPacing[language]}
     ) {
       if (!text.trim() || text.length > 1000)
         throw new Error('请输入 1–1000 个字符。');
-      return (
-        await request(
-          text.trim(),
-          signal,
-          true,
-          undefined,
-          false,
-          context,
-          catalog,
-          settingsContext,
-          language,
-          bookmarksContext,
-          discussionOptions,
-        )
-      ).intent as Discussion;
+      const result = await request(
+        text.trim(),
+        signal,
+        true,
+        undefined,
+        false,
+        context,
+        catalog,
+        settingsContext,
+        language,
+        bookmarksContext,
+        discussionOptions,
+      );
+      return { ...(result.intent as Discussion), metrics: result.metrics };
     },
     prepareRequest() {
       // Firefox consent must originate in the user gesture, before awaiting the
@@ -847,7 +854,7 @@ ${planningPacing[language]}
     subscribe: store.subscribe,
     async test(signal, language = 'zh-CN') {
       const started = performance.now();
-      const { responseModel, usage } = await request(
+      const { responseModel, metrics } = await request(
         language === 'en' ? 'List all categories' : '查询所有分类',
         signal,
         false,
@@ -858,21 +865,13 @@ ${planningPacing[language]}
         undefined,
         language,
       );
-      const inputTokens = usage?.prompt_tokens;
-      const outputTokens = usage?.completion_tokens;
+      const { promptTokens: inputTokens, completionTokens: outputTokens } =
+        metrics;
       return {
         durationMs: Math.round(performance.now() - started),
         ...(responseModel ? { responseModel } : {}),
-        ...(typeof inputTokens === 'number' &&
-        Number.isSafeInteger(inputTokens) &&
-        inputTokens >= 0
-          ? { inputTokens }
-          : {}),
-        ...(typeof outputTokens === 'number' &&
-        Number.isSafeInteger(outputTokens) &&
-        outputTokens >= 0
-          ? { outputTokens }
-          : {}),
+        ...(inputTokens === undefined ? {} : { inputTokens }),
+        ...(outputTokens === undefined ? {} : { outputTokens }),
       };
     },
   };

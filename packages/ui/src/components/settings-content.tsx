@@ -1,3 +1,4 @@
+import type { AiUsageService } from '@oripel/core/ai-usage';
 import {
   lazy,
   memo,
@@ -353,6 +354,7 @@ function SettingsContentView({
   page,
   aiService,
   aiHistory,
+  aiUsage,
   aiConfiguration,
   active,
   visible,
@@ -371,6 +373,7 @@ function SettingsContentView({
   page: SettingsPage;
   aiService: AiService | undefined;
   aiHistory: ReturnType<typeof useAiHistory>;
+  aiUsage: AiUsageService | undefined;
   aiConfiguration: AiConfiguration;
   active: boolean;
   visible: boolean;
@@ -699,6 +702,7 @@ function SettingsContentView({
                       <AiSettings
                         service={aiService}
                         history={aiHistory}
+                        usage={aiUsage}
                         configuration={aiConfiguration}
                         visible={visible && page === 'ai'}
                       />

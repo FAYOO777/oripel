@@ -1,9 +1,10 @@
+import type { AiUsageService } from '@oripel/core/ai-usage';
 import { createAiService, type AiService } from '@oripel/core/ai';
 
 const DEV_KEY_STORAGE = 'oripel:dev-deepseek-key:v1';
 const DEV_RELAY_ENDPOINT = '/__oripel/dev-deepseek';
 
-export function createDevAiService(): AiService {
+export function createDevAiService(usage: AiUsageService): AiService {
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -37,6 +38,6 @@ export function createDevAiService(): AiService {
         };
       },
     },
-    { endpoint: DEV_RELAY_ENDPOINT },
+    { endpoint: DEV_RELAY_ENDPOINT, usage },
   );
 }

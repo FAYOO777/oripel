@@ -1,3 +1,4 @@
+import type { AiUsageService } from '@oripel/core/ai-usage';
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@oripel/core/ai-history';
 import { useAiHistory } from './lib/use-ai-history';
@@ -78,6 +79,7 @@ export function StartPage({
 }: {
   bookmarkSource?: BookmarkSource;
   aiService?: AiService;
+  aiUsage?: AiUsageService | undefined;
   aiHistory?: AiHistoryService;
   className?: string;
   suggestionTransport?: SuggestionTransport;
@@ -96,12 +98,14 @@ function StartPageContent({
   suggestionTransport = 'direct',
   openSearchTab,
   aiService,
+  aiUsage,
   history,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
   aiService?: AiService;
+  aiUsage?: AiUsageService | undefined;
   history: ReturnType<typeof useAiHistory>;
 }) {
   const { t } = useI18n();
@@ -678,6 +682,7 @@ function StartPageContent({
                     page={page}
                     aiService={aiService}
                     aiHistory={history}
+                    aiUsage={aiUsage}
                     aiConfiguration={aiConfiguration}
                     active={settings && !busy}
                     visible={settings}

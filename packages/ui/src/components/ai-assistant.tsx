@@ -1,3 +1,5 @@
+import { aiUsageFormat } from '../lib/ai-usage-format';
+import type { AiReplyMetrics } from '@oripel/core/ai-usage';
 import {
   AiMessageContent,
   AiMessageLines,
@@ -8,6 +10,9 @@ import {
 import {
   AiCompactSiteRow,
   AiCompactStepRow,
+  AiOverviewCard,
+  AiOptionCards,
+  AiSuggestionChips,
   AiIconMatchPreviewCard,
   AiSettingsPreviewCard,
   AiSitePreviewCard,
@@ -46,6 +51,9 @@ import {
   mayShareQuery,
   draftLabels,
   type Draft,
+  type AiOverview,
+  type AiDiscussionOption,
+  type AiSuggestion,
 } from '@oripel/core/ai-discussion';
 import type { BrandIndexEntry } from '@oripel/core/brand-match';
 import type { HistoryEntry, HistoryStepItem } from '@oripel/core/ai-history';
@@ -153,6 +161,10 @@ interface Turn {
   result: AiPreview | null;
   message?: string;
   reasoning?: string;
+  overview?: AiOverview;
+  options?: AiDiscussionOption[];
+  suggestions?: AiSuggestion[];
+  metrics?: AiReplyMetrics;
   state: TurnState;
   error: string;
   note: string;
@@ -487,6 +499,24 @@ function formatCardTitle(item: Turn): string {
     return cleaned.replace(/^待确认操作 · /u, '操作详情 · ');
   }
   return cleaned;
+}
+
+function AiReplyUsage({ metrics }: { metrics: AiReplyMetrics }) {
+  const i18n = useI18n();
+  const format = aiUsageFormat(i18n);
+  const elapsed = format.duration(metrics.durationMs);
+  const tokens =
+    metrics.totalTokens === undefined ? '' : format.tokens(metrics.totalTokens);
+  const detail = format.breakdown(metrics);
+  return (
+    <p
+      className="type-meta tabular-nums text-muted-foreground"
+      title={detail || undefined}
+    >
+      {tokens ? [elapsed, tokens].join(' · ') : elapsed}
+      {detail && <span className="sr-only"> · {detail}</span>}
+    </p>
+  );
 }
 
 function AiAssistantView({
@@ -1212,26 +1242,31 @@ function AiAssistantView({
     ].join('\n');
     planning.current.settle(item.draftVersion, summary);
   }
-  async function ask() {
+  async function ask(prompt?: string) {
     if (
       !service ||
       !configured ||
       job.current ||
       !active ||
       historyRef.current.isRemoving() ||
+      (prompt !== undefined &&
+        turnsRef.current.some((item) => item.state === 'pending')) ||
       (historyRef.current.enabled &&
         (!historyRef.current.data || historyRef.current.error))
     )
       return;
     const rawText = text.trim();
-    const instruction = slashCommand
-      ? rawText
-        ? `${slashCommand.template}${rawText}`
-        : slashCommand.requiresInput === false
-          ? slashCommand.template
-          : ''
-      : rawText;
+    const instruction =
+      prompt ??
+      (slashCommand
+        ? rawText
+          ? `${slashCommand.template}${rawText}`
+          : slashCommand.requiresInput === false
+            ? slashCommand.template
+            : ''
+        : rawText);
     if (!instruction || instruction.length > 1000) return;
+    if (prompt !== undefined) composer.current?.focus({ preventScroll: true });
     planning.current.restrict(instruction);
     setRestriction(planning.current.restricted);
     if (historyRef.current.enabled) service.prepareRequest?.();
@@ -1285,8 +1320,10 @@ function AiAssistantView({
         note: '',
       },
     ]);
-    setText('');
-    setSlashCommand(null);
+    if (prompt === undefined) {
+      setText('');
+      setSlashCommand(null);
+    }
     try {
       await historyRef.current.flush();
       if (!isJob(running)) return;
@@ -1352,21 +1389,23 @@ function AiAssistantView({
       );
       const draftBlocked =
         'draftBlocked' in compiled ? compiled.draftBlocked : '';
+      const hasRichGuidance = Boolean(response.overview || response.options);
       const needsCatalogInfo =
         !shareCatalog &&
         (checked.status === 'needs_info' ||
           Boolean(draftBlocked) ||
           checked.feedback.length > 0 ||
           Boolean(response.draft?.missing.length) ||
-          /分类|目标|未找到|不存在|提供.*(?:分类|名称|网址)/u.test(
-            response.message,
-          ));
+          (!hasRichGuidance &&
+            /分类|目标|未找到|不存在|提供.*(?:分类|名称|网址)/u.test(
+              response.message,
+            )));
       const needsBookmarksInfo =
         !shareBookmarks &&
         /书签|bookmark/iu.test(instruction) &&
-        (!response.draft?.steps.length ||
+        (/共享书签|书签目录|书签权限/u.test(response.message) ||
           Boolean(response.draft?.unhandled.length) ||
-          /共享书签|书签目录|书签权限/u.test(response.message));
+          (!hasRichGuidance && !response.draft?.steps.length));
       const catalogSummary = catalogContext?.truncated
         ? `${catalogContext.includedSites}/${catalogContext.totalSites}`
         : '';
@@ -1385,6 +1424,12 @@ function AiAssistantView({
                 ...compiled,
                 message: response.message,
                 reasoning,
+                ...(response.overview ? { overview: response.overview } : {}),
+                ...(response.options ? { options: response.options } : {}),
+                ...(response.suggestions
+                  ? { suggestions: response.suggestions }
+                  : {}),
+                ...(response.metrics ? { metrics: response.metrics } : {}),
                 ...(catalogNote ? { note: catalogNote } : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
                 ...(needsBookmarksInfo ? { suggestBookmarksShare: true } : {}),
@@ -2843,6 +2888,9 @@ function AiAssistantView({
                           {entry.message && (
                             <AiMessageContent message={entry.message} />
                           )}
+                          {entry.overview && (
+                            <AiOverviewCard overview={entry.overview} />
+                          )}
                           <div
                             className={
                               !isPlainDiscussionHistory && entry.operation
@@ -2944,6 +2992,9 @@ function AiAssistantView({
                               </>
                             )}
                           </div>
+                          {entry.metrics && (
+                            <AiReplyUsage metrics={entry.metrics} />
+                          )}
                           <time className="block type-meta text-muted-foreground">
                             {new Date(entry.at).toLocaleString()}
                           </time>
@@ -3779,6 +3830,16 @@ function AiAssistantView({
                           {item.message && (
                             <AiMessageContent message={item.message} />
                           )}
+                          {item.overview && (
+                            <AiOverviewCard overview={item.overview} />
+                          )}
+                          {item.options && (
+                            <AiOptionCards
+                              options={item.options}
+                              disabled={busy || pending}
+                              onSend={(prompt) => void ask(prompt)}
+                            />
+                          )}
                           <div
                             className={
                               isPlanCard
@@ -3857,6 +3918,18 @@ function AiAssistantView({
                               </AiPlanDisclosure>
                             )}
                           </div>
+                          {item.metrics && (
+                            <AiReplyUsage metrics={item.metrics} />
+                          )}
+                          {item.suggestions &&
+                            item.id === turns.at(-1)?.id &&
+                            !busy &&
+                            !pending && (
+                              <AiSuggestionChips
+                                suggestions={item.suggestions}
+                                onSend={(prompt) => void ask(prompt)}
+                              />
+                            )}
                         </section>
                       </li>
                     );

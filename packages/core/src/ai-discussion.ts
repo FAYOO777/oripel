@@ -1,4 +1,17 @@
 import {
+  discussionDisplaySchema,
+  parseDiscussionDisplay,
+  type AiOverview,
+  type AiDiscussionOption,
+  type AiSuggestion,
+} from './ai-discussion-display';
+import type { AiReplyMetrics } from './ai-usage';
+export type {
+  AiOverview,
+  AiDiscussionOption,
+  AiSuggestion,
+} from './ai-discussion-display';
+import {
   includesRequestUrl,
   trustedLocalUrls,
   userRequestUrls,
@@ -46,6 +59,10 @@ export interface Discussion {
   title?: string;
   draft: Draft | null;
   query: AiIntent | null;
+  overview?: AiOverview;
+  options?: AiDiscussionOption[];
+  suggestions?: AiSuggestion[];
+  metrics?: AiReplyMetrics;
 }
 export function discussionSchema() {
   const strings = { type: 'array', items: { type: 'string' } };
@@ -55,6 +72,7 @@ export function discussionSchema() {
     required: ['message'],
     properties: {
       message: { type: 'string' },
+      ...discussionDisplaySchema,
       title: {
         type: 'string',
         description:
@@ -138,8 +156,16 @@ const parseTitle = (v: unknown): string | undefined => {
 export function parseDiscussion(v: unknown): Discussion {
   const r = object(
     v,
-    ['message', 'title', 'draft', 'query'],
-    ['title', 'draft', 'query'],
+    [
+      'message',
+      'title',
+      'draft',
+      'query',
+      'overview',
+      'options',
+      'suggestions',
+    ],
+    ['title', 'draft', 'query', 'overview', 'options', 'suggestions'],
   );
   const title = parseTitle(r.title);
   let draft: Draft | null = null;
@@ -198,6 +224,7 @@ export function parseDiscussion(v: unknown): Discussion {
     throw Error('对话查询不能包含写入指令。');
   return {
     message: string(r.message),
+    ...parseDiscussionDisplay(r),
     ...(title ? { title } : {}),
     draft,
     query,
