@@ -1,5 +1,6 @@
 import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
 import {
+  AI_MULTI_MAX_STEPS,
   applyAiPlan,
   aiNavigationVersion,
   parseAiIntent,
@@ -83,7 +84,11 @@ export function validateAiMultiPlan(
   plan: AiMultiExecutionPlan,
   navigation: AiContextData['navigation'],
 ) {
-  if (!approved.has(plan) || plan.steps.length < 2 || plan.steps.length > 5)
+  if (
+    !approved.has(plan) ||
+    plan.steps.length < 2 ||
+    plan.steps.length > AI_MULTI_MAX_STEPS
+  )
     throw new Error('计划未经过本地完整校验，请重新生成。');
   if (plan.baseline !== multiNavigationVersion(navigation))
     throw new Error('数据已变化，多步骤计划已过期；未执行任何步骤。');
@@ -94,9 +99,11 @@ export function validateAiMultiPlan(
       ![
         'create_category',
         'rename_category',
+        'delete_category',
         'create_site',
         'edit_site',
         'move_site',
+        'delete_site',
       ].includes(intent.action) ||
       step.bookmark
     )
@@ -138,11 +145,9 @@ const label = (s: string) =>
     .replace(/(?:网站|分别|都)$/u, '')
     .trim();
 export function validateMultiSource(text: string, multi: AiMultiIntent) {
-  if (
-    /删(?:除|掉)?|移除|清空|书签|文件夹|自动分类|自动整理|排序|去重/u.test(text)
-  )
+  if (/书签|文件夹|自动分类|自动整理|排序|去重/u.test(text))
     throw new Error(
-      '指令包含本轮多步骤不支持的操作，整份计划已拒绝；请明确网站与分类的非删除操作。',
+      '指令包含本轮多步骤不支持的操作，整份计划已拒绝；请明确本地网站与分类操作。',
     );
   const clauses = text
     .split(/然后|接着|随后|之后|并且|并将|并把|[，,；;。\n]/u)
@@ -242,6 +247,7 @@ function compileSteps(
     { kind: 'sites' | 'categories'; id: string }
   >();
   const written = new Map<string, { step: string; created: boolean }>();
+  const categoryRemovals = new Map<string, Set<string>>();
   const touchedSites = new Set<string>();
   const createdUrls = new Set<string>();
   const compiled: AiPlan[] = [];
@@ -332,6 +338,31 @@ function compileSteps(
     const next = applyAiPlan(plan, virtual);
     if (JSON.stringify(next) === JSON.stringify(virtual))
       throw new Error(`步骤 ${index + 1} 没有实际变更，请核对指令。`);
+    if (
+      (i.action === 'delete_site' || i.action === 'move_site') &&
+      bindings.targetId
+    ) {
+      const sourceCategoryId = catalog.sites.find(
+        (site) => site.id === bindings.targetId,
+      )?.category;
+      if (
+        sourceCategoryId &&
+        (i.action === 'delete_site' || sourceCategoryId !== bindings.categoryId)
+      ) {
+        let removals = categoryRemovals.get(sourceCategoryId);
+        if (!removals) {
+          removals = new Set<string>();
+          categoryRemovals.set(sourceCategoryId, removals);
+        }
+        removals.add(step.key);
+      }
+    }
+    if (i.action === 'delete_category' && bindings.targetId) {
+      const removals = categoryRemovals.get(bindings.targetId);
+      if (removals) {
+        for (const removalStep of removals) deps.add(removalStep);
+      }
+    }
     virtual = next;
     if (i.action.startsWith('create_')) {
       const kind = i.scope as 'sites' | 'categories';
@@ -352,9 +383,12 @@ function compileSteps(
     });
     summaries.push({
       key: step.key,
+      action: i.action,
       title: preview.title,
       lines: preview.lines,
-      dependsOn: [...deps].sort(),
+      dependsOn: [...deps].sort(
+        (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+      ),
       ...(preview.sitePreview ? { sitePreview: preview.sitePreview } : {}),
     });
   }

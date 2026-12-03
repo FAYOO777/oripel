@@ -4836,3 +4836,242 @@ test('session switch animates message flow and empty state smoothly without repl
   );
   expect(afterReduced).toBe(beforeReduced);
 });
+
+test('Pel UI supports multi-step local deletes with destructive warning, dependency-aware unchecking, and chat-text non-execution', async ({
+  page,
+}) => {
+  await fixture(page);
+  const workNav = structuredClone(navigation);
+  workNav.catalog!.categories = [{ id: 'work', name: '工作', order: 0 }];
+  workNav.catalog!.sites = [
+    {
+      ...navigation.catalog!.sites[0]!,
+      id: 'w1',
+      name: 'GitHub',
+      url: 'https://github.com',
+      category: 'work',
+      order: 0,
+    },
+    {
+      ...navigation.catalog!.sites[0]!,
+      id: 'w2',
+      name: 'Figma',
+      url: 'https://figma.com',
+      category: 'work',
+      order: 1,
+    },
+    {
+      ...navigation.catalog!.sites[0]!,
+      id: 'w3',
+      name: 'Notion',
+      url: 'https://notion.so',
+      category: 'work',
+      order: 2,
+    },
+  ];
+  await page.addInitScript(
+    ({ key, nav }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation: nav,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, nav: workNav },
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  const initialNav = await persistedNavigation(page);
+  const workCat = initialNav.catalog!.categories.find(
+    (c: { name: string }) => c.name === '工作',
+  )!;
+  const workSites = initialNav.catalog!.sites.filter(
+    (s: { category: string }) => s.category === workCat.id,
+  );
+  expect(workSites).toHaveLength(3);
+  const targetSites = workSites;
+
+  await mockDiscussion(page, () => ({
+    message: '已整理删除工作分类及内部网站的计划，请确认。',
+    query: null,
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        ...targetSites.map((s: { name: string }, i: number) => ({
+          key: `s${i + 1}`,
+          dependsOn: [],
+          intent: intent({
+            action: 'delete_site',
+            scope: 'sites',
+            target: s.name,
+            category: '工作',
+            name: '',
+            url: '',
+          }),
+        })),
+        {
+          key: `s${targetSites.length + 1}`,
+          dependsOn: targetSites.map((_: unknown, i: number) => `s${i + 1}`),
+          intent: intent({
+            action: 'delete_category',
+            scope: 'categories',
+            target: '工作',
+            category: '',
+            name: '',
+            url: '',
+          }),
+        },
+      ],
+    },
+  }));
+
+  await ask(page, '删除工作分类下的所有网站并删除工作分类');
+  const assistant = page.getByRole('region', { name: 'Pel 对话' });
+  const warning = assistant.getByTestId('ai-delete-warning');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('3 个网站');
+  await expect(warning).toContainText('1 个分类');
+  await expect(warning).toContainText('无法撤销');
+
+  const confirmBtn = assistant.getByRole('button', { name: '确认并执行' });
+  await expect(confirmBtn).toBeEnabled();
+  await expect(confirmBtn).toHaveAttribute('data-variant', 'destructive');
+
+  // Typing "确认删除" in chat never executes any write.
+  await page.getByLabel('管理请求').fill('确认删除');
+  const afterTypingNav = await persistedNavigation(page);
+  expect(
+    afterTypingNav.catalog!.sites.filter(
+      (s: { category: string }) => s.category === workCat.id,
+    ).length,
+  ).toBe(workSites.length);
+  await page.getByLabel('管理请求').fill('');
+
+  const checkboxes = assistant
+    .getByRole('list', { name: '多步骤计划' })
+    .locator('input[type="checkbox"]');
+  await expect(checkboxes).toHaveCount(targetSites.length + 1);
+
+  // Unchecking the 3rd delete_site step automatically unchecks & disables delete_category.
+  await checkboxes.nth(2).uncheck();
+  await expect(checkboxes.nth(3)).not.toBeChecked();
+  await expect(checkboxes.nth(3)).toBeDisabled();
+  await expect(assistant).toContainText('依赖已取消：步骤 3');
+  await expect(warning).toContainText('2 个网站');
+  await expect(warning).not.toContainText('1 个分类');
+
+  // Unchecking all remaining steps disables the Confirm button.
+  await checkboxes.nth(0).uncheck();
+  await checkboxes.nth(1).uncheck();
+  await expect(confirmBtn).toBeDisabled();
+  await expect(assistant).toContainText('请至少保留 1 个操作步骤');
+
+  // Re-check first 2 delete_site steps and confirm execution.
+  await checkboxes.nth(0).check();
+  await checkboxes.nth(1).check();
+  await expect(confirmBtn).toBeEnabled();
+  await confirmBtn.click();
+
+  await expect(assistant).toContainText('执行成功，修改已保存');
+  const finalNav = await persistedNavigation(page);
+  expect(
+    finalNav.catalog!.sites.some(
+      (s: { id: string }) => s.id === targetSites[0].id,
+    ),
+  ).toBe(false);
+  expect(
+    finalNav.catalog!.sites.some(
+      (s: { id: string }) => s.id === targetSites[1].id,
+    ),
+  ).toBe(false);
+  expect(
+    finalNav.catalog!.sites.some(
+      (s: { id: string }) => s.id === targetSites[2].id,
+    ),
+  ).toBe(true);
+  expect(
+    finalNav.catalog!.categories.some(
+      (c: { id: string }) => c.id === workCat.id,
+    ),
+  ).toBe(true);
+});
+
+test('Pel UI supports 6-step plans in ScrollArea and executes single-step when only 1 step remains checked', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript(
+    ({ key, nav }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            navigation: nav,
+            onlineSuggestions: false,
+          }),
+        );
+    },
+    { key: PREFERENCES_KEY, nav: navigation },
+  );
+  await page.goto('/');
+  await open(page);
+  await save(page);
+  await mockDiscussion(page, () => ({
+    message: '已生成 6 步新建分类计划。',
+    query: null,
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: Array.from({ length: 6 }, (_, i) => ({
+        key: `s${i + 1}`,
+        dependsOn: [],
+        intent: intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          category: '',
+          name: `批量分类${i + 1}`,
+        }),
+      })),
+    },
+  }));
+
+  await ask(page, '新建 6 个分类');
+  const assistant = page.getByRole('region', { name: 'Pel 对话' });
+  const list = assistant.getByRole('list', { name: '多步骤计划' });
+  await expect(
+    list.locator('xpath=ancestor::*[@data-slot="scroll-area"][1]'),
+  ).toBeVisible();
+  const checkboxes = list.locator('input[type="checkbox"]');
+  await expect(checkboxes).toHaveCount(6);
+
+  for (let i = 1; i < 6; i++) {
+    await checkboxes.nth(i).uncheck();
+  }
+  const confirmBtn = assistant.getByRole('button', { name: '确认并执行' });
+  await expect(confirmBtn).toBeEnabled();
+  await expect(confirmBtn).toHaveAttribute('data-variant', 'default');
+  await confirmBtn.click();
+
+  await expect(assistant).toContainText('执行成功，修改已保存');
+  const finalNav = await persistedNavigation(page);
+  expect(
+    finalNav.catalog!.categories.some(
+      (c: { name: string }) => c.name === '批量分类1',
+    ),
+  ).toBe(true);
+  expect(
+    finalNav.catalog!.categories.some(
+      (c: { name: string }) => c.name === '批量分类2',
+    ),
+  ).toBe(false);
+});

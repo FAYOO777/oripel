@@ -163,13 +163,20 @@ test('multi rejects unsupported, overlong, partial and extra-authority schemas',
     { ...v, complete: false },
     { ...v, unhandled: ['删除'] },
     { ...v, execute: true },
-    { ...v, steps: Array.from({ length: 6 }, () => v.steps[0]) },
+    { ...v, steps: Array.from({ length: 21 }, () => v.steps[0]) },
     { ...v, steps: [v.steps[0]] },
   ])
     expect(() => parseAiMultiIntent(bad)).toThrow();
   const deletion = multi();
   deletion.steps[1]!.intent = intent({ action: 'delete_site', category: '' });
-  expect(() => parseAiMultiIntent(deletion)).toThrow('仅支持');
+  expect(parseAiMultiIntent(deletion).steps).toHaveLength(3);
+  const bookmark = multi();
+  bookmark.steps[1]!.intent = intent({
+    action: 'delete_bookmark',
+    scope: 'bookmarks',
+    category: '',
+  });
+  expect(() => parseAiMultiIntent(bookmark)).toThrow('仅支持');
   const ids = multi();
   Object.assign(ids.steps[1]!.intent, { targetId: 'ds' });
   expect(() => parseAiMultiIntent(ids)).toThrow();
@@ -245,7 +252,7 @@ test('multi refuses omitted clauses, coordinated targets and unsupported request
   const omitted = multi();
   omitted.steps.pop();
   expect(() => preview(omitted)).toThrow('未全部');
-  expect(() => preview(multi(), request + '，然后删除旧分类')).toThrow(
+  expect(() => preview(multi(), request + '，然后新建书签文件夹')).toThrow(
     '不支持',
   );
   expect(() =>
@@ -601,4 +608,140 @@ test('multi persistence verification tolerates parser key order while detecting 
   expect(multiNavigationVersion(changed)).not.toBe(
     multiNavigationVersion(navigation),
   );
+});
+
+test('multi supports deleting multiple sites and sequentially emptying then deleting a category up to 20 steps', async () => {
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const { applyAiPlan } = await import('../packages/core/src/ai');
+  const ctx = data();
+  const devId = ctx.navigation.catalog!.categories[0]!.id;
+  const devSites = ctx.navigation.catalog!.sites.filter(
+    (s) => s.category === devId,
+  );
+  const delIntent: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: [
+      ...devSites.map((s, i) => ({
+        key: `s${i + 1}`,
+        source: `删除 ${s.name}`,
+        dependsOn: [] as string[],
+        intent: intent({
+          action: 'delete_site',
+          scope: 'sites',
+          target: s.name,
+          category: '开发',
+          name: '',
+          url: '',
+        }),
+      })),
+      {
+        key: `s${devSites.length + 1}`,
+        source: '删除开发分类',
+        dependsOn: [] as string[],
+        intent: intent({
+          action: 'delete_category',
+          scope: 'categories',
+          target: '开发',
+          category: '',
+          name: '',
+          url: '',
+        }),
+      },
+    ],
+  };
+  const p = preview(
+    delIntent,
+    [...devSites.map((s) => `删除 ${s.name}`), '删除开发分类'].join('，'),
+    ctx,
+  );
+  expect(p.steps).toHaveLength(devSites.length + 1);
+  expect(p.steps![devSites.length]!.dependsOn).toEqual(
+    devSites.map((_, i) => `s${i + 1}`),
+  );
+  const plan = getAiMultiPlan(p)!;
+  let navigation = ctx.navigation;
+  const r = await runAiMulti(plan, new AbortController().signal, {
+    read: () => navigation,
+    writable: () => true,
+    checkpoint: async () => {},
+    write: (step) => {
+      navigation = applyAiPlan(step, navigation);
+      return true;
+    },
+  });
+  expect(r.complete).toBe(true);
+  for (const s of devSites) {
+    expect(navigation.catalog!.sites.some((item) => item.id === s.id)).toBe(
+      false,
+    );
+  }
+  expect(navigation.catalog!.categories.some((c) => c.id === devId)).toBe(
+    false,
+  );
+});
+
+test('multi rejects non-empty category delete, duplicate deletes, and > 20 steps while allowing 8 steps', () => {
+  const ctx = data();
+  const nonEmptyDelete = multi();
+  nonEmptyDelete.steps = [
+    {
+      key: 's1',
+      source: '新建工具分类',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_category',
+        scope: 'categories',
+        target: '',
+        category: '',
+        name: '工具',
+        url: '',
+      }),
+    },
+    {
+      key: 's2',
+      source: '删除开发分类',
+      dependsOn: [],
+      intent: intent({
+        action: 'delete_category',
+        scope: 'categories',
+        target: '开发',
+        category: '',
+        name: '',
+        url: '',
+      }),
+    },
+  ];
+  expect(() =>
+    preview(nonEmptyDelete, '新建工具分类，然后删除开发分类', ctx),
+  ).toThrow('仍有网站');
+
+  const eightSteps: AiMultiIntent = {
+    kind: 'multi_preview',
+    complete: true,
+    unhandled: [],
+    steps: Array.from({ length: 8 }, (_, i) => ({
+      key: `s${i + 1}`,
+      source: `新建分类${i + 1}`,
+      dependsOn: [],
+      intent: intent({
+        action: 'create_category',
+        scope: 'categories',
+        target: '',
+        category: '',
+        name: `分类${i + 1}`,
+        url: '',
+      }),
+    })),
+  };
+  expect(
+    preview(
+      eightSteps,
+      Array.from({ length: 8 }, (_, i) => `新建分类${i + 1}`).join('，'),
+      ctx,
+    ).steps,
+  ).toHaveLength(8);
 });

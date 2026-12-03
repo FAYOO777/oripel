@@ -5,6 +5,7 @@ import {
 } from './ai-message-content';
 import {
   AiCompactSiteRow,
+  AiCompactStepRow,
   AiIconMatchPreviewCard,
   AiSettingsPreviewCard,
   AiSitePreviewCard,
@@ -157,6 +158,9 @@ interface Turn {
   verifiedAt?: number;
   multiPlan?: AiMultiExecutionPlan | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
+  multiBaseSteps?: Draft['steps'] | undefined;
+  multiCandidateSteps?: NonNullable<AiPreview['steps']> | undefined;
+  multiSelectedKeys?: string[] | undefined;
   settingsCandidates?: AiSettingsPlanItem[] | undefined;
   settingsBasePatch?: AiSettingsPatch | undefined;
 }
@@ -764,9 +768,17 @@ function AiAssistantView({
       if (result.plan?.bookmark && !currentBookmarks.current.canWrite)
         throw Error('请先在书签页面授权原生书签，再继续生成最终计划。');
       result.title = `最终计划 v${version} · ${result.title}`;
+      const isMulti = result.kind === 'multi' && Boolean(result.steps?.length);
       return {
         result,
         multiPlan: getAiMultiPlan(result),
+        ...(isMulti
+          ? {
+              multiBaseSteps: draft.steps,
+              multiCandidateSteps: result.steps,
+              multiSelectedKeys: draft.steps.map((step) => step.key),
+            }
+          : {}),
         settingsCandidates: result.settingsPlan?.items,
         settingsBasePatch: result.settingsPlan?.patch,
         state: 'pending' as const,
@@ -934,6 +946,170 @@ function AiAssistantView({
           : entry,
       ),
     );
+  }
+  function toggleMultiStepItem(
+    turnId: number,
+    stepKey: string,
+    checked: boolean,
+  ) {
+    const item = turnsRef.current.find((entry) => entry.id === turnId);
+    if (
+      !item ||
+      item.state !== 'pending' ||
+      !item.multiBaseSteps ||
+      !item.multiCandidateSteps ||
+      !item.draft ||
+      !item.draftVersion ||
+      !currentDraft(item) ||
+      job.current
+    )
+      return;
+    const nextSelected = new Set(
+      item.multiSelectedKeys ?? item.multiBaseSteps.map((step) => step.key),
+    );
+    if (checked) {
+      const candidate = item.multiCandidateSteps.find(
+        (step) => step.key === stepKey,
+      );
+      if (
+        !candidate ||
+        candidate.dependsOn.some((dep) => !nextSelected.has(dep))
+      )
+        return;
+      nextSelected.add(stepKey);
+    } else {
+      nextSelected.delete(stepKey);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const candidate of item.multiCandidateSteps) {
+          if (
+            nextSelected.has(candidate.key) &&
+            candidate.dependsOn.some((dep) => !nextSelected.has(dep))
+          ) {
+            nextSelected.delete(candidate.key);
+            changed = true;
+          }
+        }
+      }
+    }
+    const selectedSteps = item.multiBaseSteps.filter((step) =>
+      nextSelected.has(step.key),
+    );
+    const activeSettings = item.result?.settingsPlan?.patch;
+    if (!selectedSteps.length) {
+      if (activeSettings) {
+        const nextDraft: Draft = {
+          ...item.draft,
+          steps: [],
+          settings: activeSettings,
+        };
+        const compiled = compileDraft(
+          nextDraft,
+          contextData(),
+          planning.current.urls,
+          { brandIndex: brandIndexRef.current },
+        );
+        compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
+        planning.current.draft = nextDraft;
+        updateTurns((items) =>
+          items.map((entry) =>
+            entry.id === turnId
+              ? {
+                  ...entry,
+                  draft: nextDraft,
+                  result: compiled,
+                  multiPlan: undefined,
+                  multiSelectedKeys: [],
+                  error: '',
+                }
+              : entry,
+          ),
+        );
+      } else {
+        updateTurns((items) =>
+          items.map((entry) => {
+            if (entry.id !== turnId) return entry;
+            if (!entry.result) {
+              return {
+                ...entry,
+                multiPlan: undefined,
+                multiSelectedKeys: [],
+                error: '',
+              };
+            }
+            const nextResult = { ...entry.result, total: 0 };
+            delete nextResult.plan;
+            return {
+              ...entry,
+              result: nextResult,
+              multiPlan: undefined,
+              multiSelectedKeys: [],
+              error: '',
+            };
+          }),
+        );
+      }
+      return;
+    }
+    const keyMap = new Map(
+      selectedSteps.map((step, index) => [step.key, `s${index + 1}`]),
+    );
+    const remapRef = (value: string) =>
+      value.startsWith('@step:')
+        ? `@step:${keyMap.get(value.slice(6)) ?? value.slice(6)}`
+        : value;
+    const remappedSteps: Draft['steps'] = selectedSteps.map((step, index) => ({
+      key: `s${index + 1}`,
+      dependsOn: step.dependsOn
+        .map((dep) => keyMap.get(dep))
+        .filter((dep): dep is string => Boolean(dep)),
+      intent: {
+        ...step.intent,
+        target: remapRef(step.intent.target),
+        category: remapRef(step.intent.category),
+      },
+    }));
+    const nextDraft: Draft = {
+      ...item.draft,
+      steps: remappedSteps,
+      ...(activeSettings ? { settings: activeSettings } : {}),
+    };
+    try {
+      const compiled = compileDraft(
+        nextDraft,
+        contextData(),
+        planning.current.urls,
+        { brandIndex: brandIndexRef.current },
+      );
+      compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
+      planning.current.draft = nextDraft;
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === turnId
+            ? {
+                ...entry,
+                draft: nextDraft,
+                result: compiled,
+                multiPlan: getAiMultiPlan(compiled),
+                multiSelectedKeys: selectedSteps.map((step) => step.key),
+                error: '',
+              }
+            : entry,
+        ),
+      );
+    } catch (cause) {
+      const message = localizedError(
+        cause,
+        language,
+        t('ai.assistant.failedRetry'),
+      );
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === turnId ? { ...entry, error: message } : entry,
+        ),
+      );
+    }
   }
   function finishDraft(item: Turn) {
     if (
@@ -2609,6 +2785,7 @@ function AiAssistantView({
                   {turns.map((item) => {
                     const hasSubstantiveAction = Boolean(
                       (item.draft?.steps.length ?? 0) > 0 ||
+                      Boolean(item.multiCandidateSteps?.length) ||
                       Boolean(item.draft?.settings) ||
                       Boolean(item.result?.plan) ||
                       Boolean(item.result?.settingsPlan) ||
@@ -2655,6 +2832,45 @@ function AiAssistantView({
                       Boolean(item.result.plan || item.result.settingsPlan) &&
                       item.state === 'pending' &&
                       (!item.draftVersion || currentDraft(item));
+                    const canConfirmEmptyMulti = Boolean(
+                      item.state === 'pending' &&
+                      item.multiCandidateSteps?.length &&
+                      !(item.multiSelectedKeys?.length ?? 0) &&
+                      !item.result?.settingsPlan &&
+                      (!item.draftVersion || currentDraft(item)),
+                    );
+                    const activePlans = item.multiPlan
+                      ? item.multiPlan.steps
+                      : item.result?.plan
+                        ? [item.result.plan]
+                        : [];
+                    const deleteSitesCount = activePlans.filter(
+                      (p) => p.intent.action === 'delete_site',
+                    ).length;
+                    const deleteCategoriesCount = activePlans.filter(
+                      (p) => p.intent.action === 'delete_category',
+                    ).length;
+                    const hasDestructiveDelete =
+                      deleteSitesCount > 0 || deleteCategoriesCount > 0;
+                    const deleteSummaryParts = [
+                      deleteSitesCount > 0
+                        ? t('ai.preview.deleteSites', {
+                            count: deleteSitesCount,
+                          })
+                        : '',
+                      deleteCategoriesCount > 0
+                        ? t('ai.preview.deleteCategories', {
+                            count: deleteCategoriesCount,
+                          })
+                        : '',
+                    ].filter(Boolean);
+                    const deleteWarningText = hasDestructiveDelete
+                      ? t('ai.preview.deleteWarning', {
+                          summary: deleteSummaryParts.join(
+                            language === 'en' ? ', ' : '、',
+                          ),
+                        })
+                      : '';
                     const cardBadge: { label: string; tone: BadgeTone } | null =
                       isPlanCard
                         ? item.state === 'pending'
@@ -2815,13 +3031,35 @@ function AiAssistantView({
                               </Button>
                             </div>
                           )}
-                        {item.result?.kind === 'multi' &&
-                          item.result.settingsPlan && (
+                        {(canConfirmMulti || canConfirmSingle) &&
+                          deleteWarningText && (
+                            <p
+                              role="alert"
+                              data-testid="ai-delete-warning"
+                              className="flex items-start gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 type-body text-destructive"
+                            >
+                              <AlertCircle
+                                aria-hidden="true"
+                                className="mt-1 size-4 shrink-0"
+                              />
+                              <span>{deleteWarningText}</span>
+                            </p>
+                          )}
+                        {(item.result?.kind === 'multi' ||
+                          (item.state === 'pending' &&
+                            Boolean(item.multiCandidateSteps?.length))) &&
+                          item.result?.settingsPlan && (
                             <AiSettingsPreviewCard
                               settingsPlan={item.result.settingsPlan}
                               allItems={item.settingsCandidates}
-                              editable={canConfirmMulti && !isStale}
-                              hasNavOperations
+                              editable={
+                                (canConfirmMulti || canConfirmSingle) &&
+                                !isStale
+                              }
+                              hasNavOperations={Boolean(
+                                item.multiSelectedKeys?.length ??
+                                item.result.steps?.length,
+                              )}
                               onToggleKey={(key, checked) =>
                                 toggleSettingItem(item.id, key, checked)
                               }
@@ -2829,246 +3067,332 @@ function AiAssistantView({
                           )}
                         {item.result &&
                         (item.result.kind === 'multi' ||
+                          (item.state === 'pending' &&
+                            Boolean(item.multiCandidateSteps?.length)) ||
                           (item.draftVersion &&
-                            Boolean(item.result.steps?.length))) ? (
-                          <div className="space-y-3">
-                            {item.result.kind !== 'multi' && (
-                              <AiMessageLines
-                                lines={item.result.lines.filter(
-                                  (line) =>
-                                    !item.result?.steps?.some(
-                                      (step, index) =>
-                                        line ===
-                                        [
-                                          `步骤 ${index + 1}：${step.title}`,
-                                          ...step.lines,
-                                        ].join('\n'),
-                                    ) &&
-                                    !line.startsWith(
-                                      `草案 v${item.draftVersion} · 只读记录；`,
-                                    ) &&
-                                    line !==
-                                      `草案操作数量：${item.draft?.steps.length}` &&
-                                    line !==
-                                      '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                    !Object.values(draftLabels).some(
-                                      (label) => label === line,
-                                    ),
-                                )}
-                              />
-                            )}
-                            <ol
-                              aria-label={t('ai.assistant.multiPlan')}
-                              className={cn(
-                                '-mx-4 divide-y divide-border/50',
-                                !isSettledCompact &&
-                                  'border-t border-border/50',
-                              )}
-                            >
-                              {item.result.steps?.map((step, index) => {
-                                const state =
-                                  item.multiOutcomes?.[index]?.state ??
-                                  (item.state === 'pending'
-                                    ? 'waiting'
-                                    : 'not_run');
-                                const outcomeMessage =
-                                  item.multiOutcomes?.[index]?.message;
-                                const outcomeAt =
-                                  item.multiOutcomes?.[index]?.at;
-                                const depBadge =
-                                  step.dependsOn.length > 0 ? (
-                                    <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                                      {t('ai.assistant.dependency')}
-                                      {step.dependsOn
-                                        .map((key) => `步骤 ${key.slice(1)}`)
-                                        .join('、')}
-                                    </span>
-                                  ) : null;
-                                const stepBadge =
-                                  item.result?.kind === 'multi' ? (
-                                    <StatusBadge
-                                      label={
-                                        state === 'completed' &&
-                                        item.state === 'saved'
-                                          ? '已保存'
-                                          : multiStepLabel(state)
-                                      }
-                                      tone={stepTone(state)}
-                                    />
-                                  ) : null;
-                                const stepBadges =
-                                  depBadge || stepBadge ? (
-                                    <>
-                                      {depBadge}
-                                      {stepBadge}
-                                    </>
-                                  ) : null;
-                                const categoryLine = step.lines.find((line) =>
-                                  /^(?:所属分类|目标分类)：/u.test(line),
-                                );
-                                const categoryName = categoryLine
-                                  ? categoryLine.replace(
-                                      /^(?:所属分类|目标分类)：/u,
-                                      '',
-                                    )
-                                  : undefined;
-                                const filteredLines = step.lines.filter(
-                                  (line) =>
-                                    !/^预计影响：(?!.*删除)/u.test(line),
-                                );
-                                return (
-                                  <li
-                                    key={step.key}
-                                    data-step-state={state}
-                                    className="space-y-1.5 px-4 py-2.5"
-                                  >
-                                    {step.sitePreview ? (
-                                      <AiCompactSiteRow
-                                        sitePreview={step.sitePreview}
-                                        categoryName={categoryName}
-                                        actionLabel={step.title}
-                                        hideSuggestedBadge={
-                                          item.state === 'saved'
+                            Boolean(item.result.steps?.length)))
+                          ? (() => {
+                              const displayedSteps =
+                                item.state === 'pending' &&
+                                item.multiCandidateSteps?.length
+                                  ? item.multiCandidateSteps
+                                  : (item.result.steps ?? []);
+                              const showStepCheckboxes = Boolean(
+                                item.state === 'pending' &&
+                                item.multiCandidateSteps?.length &&
+                                item.multiBaseSteps?.length &&
+                                (!item.draftVersion || currentDraft(item)) &&
+                                !isStale &&
+                                !busy,
+                              );
+                              const selectedStepSet = new Set(
+                                item.multiSelectedKeys ??
+                                  item.multiBaseSteps?.map((s) => s.key) ??
+                                  [],
+                              );
+                              const stepList = (
+                                <ol
+                                  aria-label={t('ai.assistant.multiPlan')}
+                                  className={cn(
+                                    '-mx-4 divide-y divide-border/50',
+                                    !isSettledCompact &&
+                                      'border-t border-border/50',
+                                  )}
+                                >
+                                  {displayedSteps.map((step, index) => {
+                                    const state =
+                                      item.multiOutcomes?.[index]?.state ??
+                                      (item.state === 'pending'
+                                        ? 'waiting'
+                                        : 'not_run');
+                                    const outcomeMessage =
+                                      item.multiOutcomes?.[index]?.message;
+                                    const outcomeAt =
+                                      item.multiOutcomes?.[index]?.at;
+                                    const stepChecked = showStepCheckboxes
+                                      ? selectedStepSet.has(step.key)
+                                      : true;
+                                    const unmetDeps = showStepCheckboxes
+                                      ? step.dependsOn.filter(
+                                          (dep) => !selectedStepSet.has(dep),
+                                        )
+                                      : [];
+                                    const depDisabled = unmetDeps.length > 0;
+                                    const checkboxNode = showStepCheckboxes ? (
+                                      <input
+                                        type="checkbox"
+                                        aria-label={t('ai.preview.enableStep', {
+                                          step: index + 1,
+                                          label: step.title,
+                                        })}
+                                        checked={stepChecked}
+                                        disabled={depDisabled}
+                                        onChange={(event) =>
+                                          toggleMultiStepItem(
+                                            item.id,
+                                            step.key,
+                                            event.target.checked,
+                                          )
                                         }
-                                        badges={stepBadges}
+                                        className="size-4 shrink-0 rounded border-border accent-foreground disabled:opacity-45"
                                       />
-                                    ) : (
-                                      <>
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <h3 className="type-label text-foreground">
-                                            步骤 {index + 1}：{step.title}
-                                          </h3>
-                                          {stepBadges && (
-                                            <div className="flex flex-wrap items-center gap-2">
-                                              {stepBadges}
-                                            </div>
-                                          )}
-                                        </div>
-                                        {filteredLines.length > 0 && (
-                                          <AiMessageLines
-                                            lines={filteredLines}
-                                            fields
+                                    ) : null;
+                                    const depBadge =
+                                      step.dependsOn.length > 0 ? (
+                                        <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                                          {t('ai.assistant.dependency')}
+                                          {step.dependsOn
+                                            .map(
+                                              (key) => `步骤 ${key.slice(1)}`,
+                                            )
+                                            .join('、')}
+                                        </span>
+                                      ) : null;
+                                    const stepBadge =
+                                      item.result?.kind === 'multi' &&
+                                      item.state !== 'pending' ? (
+                                        <StatusBadge
+                                          label={
+                                            state === 'completed' &&
+                                            item.state === 'saved'
+                                              ? '已保存'
+                                              : multiStepLabel(state)
+                                          }
+                                          tone={stepTone(state)}
+                                        />
+                                      ) : null;
+                                    const stepBadges =
+                                      depBadge || stepBadge ? (
+                                        <>
+                                          {depBadge}
+                                          {stepBadge}
+                                        </>
+                                      ) : null;
+                                    const categoryLine = step.lines.find(
+                                      (line) =>
+                                        /^(?:所属分类|目标分类)：/u.test(line),
+                                    );
+                                    const categoryName = categoryLine
+                                      ? categoryLine.replace(
+                                          /^(?:所属分类|目标分类)：/u,
+                                          '',
+                                        )
+                                      : undefined;
+                                    return (
+                                      <li
+                                        key={step.key}
+                                        data-step-state={state}
+                                        className="space-y-1 px-4 py-2.5"
+                                      >
+                                        {step.sitePreview ? (
+                                          <AiCompactSiteRow
+                                            sitePreview={step.sitePreview}
+                                            categoryName={categoryName}
+                                            actionLabel={step.title}
+                                            hideSuggestedBadge={
+                                              item.state === 'saved'
+                                            }
+                                            badges={stepBadges}
+                                            leading={checkboxNode}
+                                            dimmed={
+                                              showStepCheckboxes && !stepChecked
+                                            }
+                                          />
+                                        ) : (
+                                          <AiCompactStepRow
+                                            index={index}
+                                            title={step.title}
+                                            action={step.action}
+                                            lines={step.lines}
+                                            badges={stepBadges}
+                                            leading={checkboxNode}
+                                            dimmed={
+                                              showStepCheckboxes && !stepChecked
+                                            }
                                           />
                                         )}
-                                      </>
-                                    )}
-                                    {outcomeMessage &&
-                                      state !== 'completed' && (
-                                        <p className="type-meta text-muted-foreground">
-                                          {outcomeMessage}
-                                        </p>
-                                      )}
-                                    {outcomeAt && state !== 'completed' && (
-                                      <time className="block type-meta text-muted-foreground">
-                                        {new Date(outcomeAt).toLocaleString()}
-                                      </time>
-                                    )}
-                                  </li>
-                                );
-                              })}
-                            </ol>
-                          </div>
-                        ) : (
-                          item.result &&
-                          (item.result.settingsPlan ||
-                          item.result.iconMatchPreview ||
-                          (item.result.sitePreview &&
-                            item.result.plan?.intent.action ===
-                              'create_site') ? (
-                            <div className="space-y-2.5">
-                              {item.result.settingsPlan && (
-                                <AiSettingsPreviewCard
-                                  settingsPlan={item.result.settingsPlan}
-                                  allItems={item.settingsCandidates}
-                                  editable={canConfirmSingle && !isStale}
-                                  hasNavOperations={Boolean(item.result.plan)}
-                                  onToggleKey={(key, checked) =>
-                                    toggleSettingItem(item.id, key, checked)
-                                  }
-                                />
-                              )}
-                              {item.result.iconMatchPreview && (
-                                <AiIconMatchPreviewCard
-                                  matchPlan={item.result.iconMatchPreview}
-                                  selectedIds={
-                                    new Set(
-                                      item.result.plan?.iconMatches?.map(
-                                        (m) => m.siteId,
-                                      ) ??
-                                        item.result.iconMatchPreview.matches.map(
-                                          (m) => m.siteId,
-                                        ),
-                                    )
-                                  }
-                                  editable={canConfirmSingle && !isStale}
-                                  onToggle={(siteId, checked) =>
-                                    toggleIconMatchItem(
-                                      item.id,
-                                      siteId,
-                                      checked,
-                                    )
-                                  }
-                                />
-                              )}
-                              {item.result.sitePreview &&
-                              item.result.plan?.intent.action ===
-                                'create_site' ? (
-                                <AiSitePreviewCard
-                                  sitePreview={item.result.sitePreview}
-                                  categoryName={
-                                    item.result.plan.intent.category
-                                  }
-                                  categories={siteCategories ?? []}
-                                  canEditCategory={canConfirmSingle && !isStale}
-                                  hideSuggestedBadge={item.state === 'saved'}
-                                  onChangeCategory={(categoryName) =>
-                                    changeSiteCategory(item.id, categoryName)
-                                  }
-                                />
-                              ) : item.result.plan &&
-                                !item.result.iconMatchPreview ? (
-                                <AiMessageLines
-                                  lines={item.result.lines}
-                                  fields
-                                  sitePreview={item.result.sitePreview}
-                                  hideSuggestedBadge={item.state === 'saved'}
-                                />
-                              ) : null}
-                            </div>
-                          ) : (
-                            <AiMessageLines
-                              lines={
-                                isZeroOpDraft
-                                  ? item.result.lines.filter(
-                                      (line) =>
-                                        !line.startsWith(
-                                          `草案 v${item.draftVersion} · 只读记录；`,
-                                        ) &&
-                                        line !== '草案操作数量：0' &&
-                                        line !==
-                                          '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
-                                        !/^待补充：/u.test(line) &&
-                                        (!/^暂不支持：/u.test(line) ||
-                                          Boolean(
-                                            item.draft?.unhandled.some(
-                                              (u) =>
-                                                !item.result?.lines[0]?.includes(
-                                                  u,
-                                                ),
+                                        {depDisabled && (
+                                          <p className="pl-6 type-meta text-muted-foreground">
+                                            {t('ai.preview.depCancelled', {
+                                              deps: unmetDeps
+                                                .map(
+                                                  (key) =>
+                                                    `步骤 ${key.slice(1)}`,
+                                                )
+                                                .join('、'),
+                                            })}
+                                          </p>
+                                        )}
+                                        {outcomeMessage &&
+                                          state !== 'completed' && (
+                                            <p className="type-meta text-muted-foreground">
+                                              {outcomeMessage}
+                                            </p>
+                                          )}
+                                        {outcomeAt && state !== 'completed' && (
+                                          <time className="block type-meta text-muted-foreground">
+                                            {new Date(
+                                              outcomeAt,
+                                            ).toLocaleString()}
+                                          </time>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                              );
+                              return (
+                                <div className="space-y-3">
+                                  {item.result.kind !== 'multi' &&
+                                    !(
+                                      item.state === 'pending' &&
+                                      item.multiCandidateSteps?.length
+                                    ) && (
+                                      <AiMessageLines
+                                        lines={item.result.lines.filter(
+                                          (line) =>
+                                            !item.result?.steps?.some(
+                                              (step, index) =>
+                                                line ===
+                                                [
+                                                  `步骤 ${index + 1}：${step.title}`,
+                                                  ...step.lines,
+                                                ].join('\n'),
+                                            ) &&
+                                            !line.startsWith(
+                                              `草案 v${item.draftVersion} · 只读记录；`,
+                                            ) &&
+                                            line !==
+                                              `草案操作数量：${item.draft?.steps.length}` &&
+                                            line !==
+                                              '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                            !Object.values(draftLabels).some(
+                                              (label) => label === line,
                                             ),
-                                          )) &&
-                                        !Object.values(draftLabels).some(
-                                          (label) => label === line,
-                                        ),
-                                    )
-                                  : item.result.lines
-                              }
-                              fields={Boolean(item.result.plan)}
-                              sitePreview={item.result.sitePreview}
-                              hideSuggestedBadge={item.state === 'saved'}
-                            />
-                          ))
-                        )}
+                                        )}
+                                      />
+                                    )}
+                                  {displayedSteps.length > 5 ? (
+                                    <ScrollArea
+                                      className="max-h-72"
+                                      viewportProps={{
+                                        className: 'max-h-72 pr-2',
+                                      }}
+                                    >
+                                      {stepList}
+                                    </ScrollArea>
+                                  ) : (
+                                    stepList
+                                  )}
+                                  {canConfirmEmptyMulti && (
+                                    <p className="type-meta text-muted-foreground">
+                                      {t('ai.preview.pickOneStep')}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          : item.result &&
+                            (item.result.settingsPlan ||
+                            item.result.iconMatchPreview ||
+                            (item.result.sitePreview &&
+                              item.result.plan?.intent.action ===
+                                'create_site') ? (
+                              <div className="space-y-2.5">
+                                {item.result.settingsPlan && (
+                                  <AiSettingsPreviewCard
+                                    settingsPlan={item.result.settingsPlan}
+                                    allItems={item.settingsCandidates}
+                                    editable={canConfirmSingle && !isStale}
+                                    hasNavOperations={Boolean(item.result.plan)}
+                                    onToggleKey={(key, checked) =>
+                                      toggleSettingItem(item.id, key, checked)
+                                    }
+                                  />
+                                )}
+                                {item.result.iconMatchPreview && (
+                                  <AiIconMatchPreviewCard
+                                    matchPlan={item.result.iconMatchPreview}
+                                    selectedIds={
+                                      new Set(
+                                        item.result.plan?.iconMatches?.map(
+                                          (m) => m.siteId,
+                                        ) ??
+                                          item.result.iconMatchPreview.matches.map(
+                                            (m) => m.siteId,
+                                          ),
+                                      )
+                                    }
+                                    editable={canConfirmSingle && !isStale}
+                                    onToggle={(siteId, checked) =>
+                                      toggleIconMatchItem(
+                                        item.id,
+                                        siteId,
+                                        checked,
+                                      )
+                                    }
+                                  />
+                                )}
+                                {item.result.sitePreview &&
+                                item.result.plan?.intent.action ===
+                                  'create_site' ? (
+                                  <AiSitePreviewCard
+                                    sitePreview={item.result.sitePreview}
+                                    categoryName={
+                                      item.result.plan.intent.category
+                                    }
+                                    categories={siteCategories ?? []}
+                                    canEditCategory={
+                                      canConfirmSingle && !isStale
+                                    }
+                                    hideSuggestedBadge={item.state === 'saved'}
+                                    onChangeCategory={(categoryName) =>
+                                      changeSiteCategory(item.id, categoryName)
+                                    }
+                                  />
+                                ) : item.result.plan &&
+                                  !item.result.iconMatchPreview ? (
+                                  <AiMessageLines
+                                    lines={item.result.lines}
+                                    fields
+                                    sitePreview={item.result.sitePreview}
+                                    hideSuggestedBadge={item.state === 'saved'}
+                                  />
+                                ) : null}
+                              </div>
+                            ) : (
+                              <AiMessageLines
+                                lines={
+                                  isZeroOpDraft
+                                    ? item.result.lines.filter(
+                                        (line) =>
+                                          !line.startsWith(
+                                            `草案 v${item.draftVersion} · 只读记录；`,
+                                          ) &&
+                                          line !== '草案操作数量：0' &&
+                                          line !==
+                                            '草案预览 · 尚未执行；执行条件与界面确认另行检查' &&
+                                          !/^待补充：/u.test(line) &&
+                                          (!/^暂不支持：/u.test(line) ||
+                                            Boolean(
+                                              item.draft?.unhandled.some(
+                                                (u) =>
+                                                  !item.result?.lines[0]?.includes(
+                                                    u,
+                                                  ),
+                                              ),
+                                            )) &&
+                                          !Object.values(draftLabels).some(
+                                            (label) => label === line,
+                                          ),
+                                      )
+                                    : item.result.lines
+                                }
+                                fields={Boolean(item.result.plan)}
+                                sitePreview={item.result.sitePreview}
+                                hideSuggestedBadge={item.state === 'saved'}
+                              />
+                            ))}
                         {item.note &&
                           item.state !== 'saved' &&
                           item.result?.kind !== 'multi' && (
@@ -3088,7 +3412,9 @@ function AiAssistantView({
                             <span>{item.error}</span>
                           </p>
                         )}
-                        {(canConfirmMulti || canConfirmSingle) && (
+                        {(canConfirmMulti ||
+                          canConfirmSingle ||
+                          canConfirmEmptyMulti) && (
                           <div
                             className={cn(
                               'flex flex-wrap items-center gap-3 border-t border-border/50 pt-3',
@@ -3118,11 +3444,17 @@ function AiAssistantView({
                               <Button
                                 type="button"
                                 size="sm"
+                                variant={
+                                  hasDestructiveDelete
+                                    ? 'destructive'
+                                    : 'default'
+                                }
                                 disabled={
                                   busy ||
                                   !configured ||
                                   Boolean(h.error) ||
                                   isStale ||
+                                  canConfirmEmptyMulti ||
                                   (item.result?.plan?.intent.action ===
                                     'match_site_icons' &&
                                     !item.result.plan.iconMatches?.length)

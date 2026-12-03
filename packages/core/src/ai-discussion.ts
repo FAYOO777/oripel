@@ -1,5 +1,6 @@
 import { includesRequestUrl, userRequestUrls } from './ai-request-urls';
 import {
+  AI_MULTI_MAX_STEPS,
   AI_SCHEMA,
   AI_CATALOG_CONTEXT_BYTES,
   parseAiIntent,
@@ -352,6 +353,7 @@ export function inspectDraft(
       }
       return {
         key: step.key,
+        action: step.intent.action,
         title: `${
           step.intent.name ||
           step.intent.target ||
@@ -389,8 +391,10 @@ export function inspectDraft(
       draftLabels[status],
       `草案操作数量：${steps.length + settingsLines.length}`,
       '草案预览 · 尚未执行；执行条件与界面确认另行检查',
-      ...(steps.length > 5
-        ? ['超过现有执行器 5 步能力，请通过对话拆分；不会执行部分步骤。']
+      ...(steps.length > AI_MULTI_MAX_STEPS
+        ? [
+            `超过现有执行器 ${AI_MULTI_MAX_STEPS} 步能力，请通过对话拆分；不会执行部分步骤。`,
+          ]
         : []),
       ...(d.missing.length
         ? [d.missing.map((s) => `待补充：${s}`).join('\n')]

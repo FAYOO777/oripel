@@ -94,20 +94,12 @@ test('incomplete, unhandled, oversized, unsafe, cyclic or unsupported drafts can
   );
   variants.push({
     ...draft(),
-    steps: Array.from({ length: 6 }, (_, i) => ({
+    steps: Array.from({ length: 21 }, (_, i) => ({
       key: `s${i + 1}`,
       dependsOn: [],
       intent: intent({ name: `C${i}` }),
     })),
   });
-  const deletion = draft();
-  deletion.steps[1]!.intent = intent({
-    action: 'delete_site',
-    scope: 'sites',
-    target: 'DeepSeek',
-    name: '',
-  });
-  variants.push(deletion);
   const cycle = draft();
   cycle.steps[0]!.dependsOn = ['s2'];
   variants.push(cycle);
@@ -381,4 +373,74 @@ test('all supported Plan sizes 2 through 5 execute the exact full structured dra
       navigation.catalog!.categories.filter((c) => c.name.startsWith('Range ')),
     ).toHaveLength(count);
   }
+});
+
+test('Plan supports deleting multiple sites, emptying then deleting a category, and 8-step plans', async () => {
+  const ctx = data();
+  const devId = ctx.navigation.catalog!.categories[0]!.id;
+  const devSites = ctx.navigation.catalog!.sites.filter(
+    (s) => s.category === devId,
+  );
+  const delDraft: Draft = {
+    ...draft(),
+    steps: [
+      ...devSites.map((s, i) => ({
+        key: `s${i + 1}`,
+        dependsOn: [] as string[],
+        intent: intent({
+          action: 'delete_site',
+          scope: 'sites',
+          target: s.name,
+          category: '开发',
+          name: '',
+        }),
+      })),
+      {
+        key: `s${devSites.length + 1}`,
+        dependsOn: devSites.map((_, i) => `s${i + 1}`),
+        intent: intent({
+          action: 'delete_category',
+          scope: 'categories',
+          target: '开发',
+          name: '',
+        }),
+      },
+    ],
+  };
+  const compiled = compile(delDraft, ctx);
+  expect(compiled.kind).toBe('multi');
+  expect(compiled.steps).toHaveLength(devSites.length + 1);
+  let navigation = ctx.navigation;
+  const r = await runAiMulti(
+    getAiMultiPlan(compiled)!,
+    new AbortController().signal,
+    {
+      read: () => navigation,
+      writable: () => true,
+      checkpoint: async () => {},
+      write: (p) => {
+        navigation = applyAiPlan(p, navigation);
+        return true;
+      },
+    },
+  );
+  expect(r.complete).toBe(true);
+  for (const s of devSites) {
+    expect(navigation.catalog!.sites.some((item) => item.id === s.id)).toBe(
+      false,
+    );
+  }
+  expect(navigation.catalog!.categories.some((c) => c.id === devId)).toBe(
+    false,
+  );
+
+  const eight: Draft = {
+    ...draft(),
+    steps: Array.from({ length: 8 }, (_, i) => ({
+      key: `s${i + 1}`,
+      dependsOn: [],
+      intent: intent({ name: `Batch-${i + 1}` }),
+    })),
+  };
+  expect(compile(eight, ctx).steps).toHaveLength(8);
 });

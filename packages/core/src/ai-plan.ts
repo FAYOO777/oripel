@@ -1,7 +1,12 @@
 import { includesRequestUrl } from './ai-request-urls';
 import { parseDiscussion, type Draft } from './ai-discussion';
 import { previewAiSettingsPlan } from './ai-settings';
-import { previewAiIntent, type AiPreview, type AiPreviewOptions } from './ai';
+import {
+  AI_MULTI_MAX_STEPS,
+  previewAiIntent,
+  type AiPreview,
+  type AiPreviewOptions,
+} from './ai';
 import { previewAiStructuredSteps } from './ai-multi';
 import type { AiContextData } from './ai-context';
 
@@ -38,9 +43,9 @@ export function compileDraft(
       settingsPlan: sp.plan,
     };
   }
-  if (!draft.steps.length || draft.steps.length > 5)
+  if (!draft.steps.length || draft.steps.length > AI_MULTI_MAX_STEPS)
     throw Error(
-      '当前执行能力为单步或 2–5 步，请通过对话拆分整份草案；不会只执行其中一部分。',
+      `当前执行能力为单步或 2–${AI_MULTI_MAX_STEPS} 步，请通过对话拆分整份草案；不会只执行其中一部分。`,
     );
   for (const step of draft.steps) {
     if (

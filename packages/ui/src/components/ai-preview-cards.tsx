@@ -229,23 +229,34 @@ export function AiCompactSiteRow({
   actionLabel,
   hideSuggestedBadge = false,
   badges,
+  leading,
+  dimmed = false,
 }: {
   sitePreview: AiSitePreview;
   categoryName?: string | undefined;
   actionLabel?: string | undefined;
   hideSuggestedBadge?: boolean;
   badges?: ReactNode;
+  leading?: ReactNode;
+  dimmed?: boolean;
 }) {
   const { t } = useI18n();
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
+          {leading}
           <WebsiteIcon
             site={{ name: sitePreview.name, logo: sitePreview.logo }}
             className="size-4 shrink-0 text-foreground"
           />
-          <span className="truncate type-label text-foreground">
+          <span
+            className={
+              dimmed
+                ? 'truncate type-label text-muted-foreground line-through'
+                : 'truncate type-label text-foreground'
+            }
+          >
             {sitePreview.name}
           </span>
           {categoryName && (
@@ -263,12 +274,22 @@ export function AiCompactSiteRow({
           <div className="flex flex-wrap items-center gap-1.5">{badges}</div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 pl-6 type-meta">
+      <div
+        className={
+          leading
+            ? 'flex flex-wrap items-center gap-2 pl-12 type-meta'
+            : 'flex flex-wrap items-center gap-2 pl-6 type-meta'
+        }
+      >
         <a
           href={sitePreview.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="truncate text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          className={
+            dimmed
+              ? 'truncate text-muted-foreground/60 underline underline-offset-2 line-through'
+              : 'truncate text-muted-foreground underline underline-offset-2 hover:text-foreground'
+          }
         >
           {sitePreview.url}
         </a>
@@ -278,6 +299,128 @@ export function AiCompactSiteRow({
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+const findFieldValue = (lines: readonly string[], prefix: RegExp) => {
+  const match = lines.find((line) => prefix.test(line));
+  return match ? match.replace(prefix, '').trim() : '';
+};
+
+export function AiCompactStepRow({
+  index,
+  title,
+  action,
+  lines,
+  badges,
+  leading,
+  dimmed = false,
+}: {
+  index: number;
+  title: string;
+  action?: string | undefined;
+  lines: readonly string[];
+  badges?: ReactNode;
+  leading?: ReactNode;
+  dimmed?: boolean;
+}) {
+  const isDestructive =
+    action === 'delete_site' ||
+    action === 'delete_category' ||
+    action === 'delete_bookmark';
+  const actionLabel =
+    findFieldValue(lines, /^操作：/u) ||
+    (action === 'delete_site'
+      ? '删除网站'
+      : action === 'delete_category'
+        ? '删除分类'
+        : action === 'move_site'
+          ? '移动网站'
+          : action === 'create_category'
+            ? '新建分类'
+            : action === 'rename_category'
+              ? '重命名分类'
+              : title);
+  const primaryName =
+    findFieldValue(lines, /^目标网站：/u) ||
+    findFieldValue(lines, /^删除分类：/u) ||
+    findFieldValue(lines, /^分类：/u) ||
+    findFieldValue(lines, /^分类名称：/u) ||
+    findFieldValue(lines, /^目标：/u) ||
+    title;
+  const sourceCategory = findFieldValue(lines, /^来源分类：/u);
+  const targetCategory =
+    findFieldValue(lines, /^目标分类：/u) ||
+    findFieldValue(lines, /^分类／文件夹：/u);
+  const categoryText =
+    sourceCategory && targetCategory && sourceCategory !== targetCategory
+      ? `${sourceCategory} → ${targetCategory}`
+      : targetCategory || sourceCategory;
+  const url =
+    findFieldValue(lines, /^原网址：/u) || findFieldValue(lines, /^网址：/u);
+  const checkNote = findFieldValue(lines, /^待核对：/u);
+
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {leading}
+          <span className="shrink-0 type-meta tabular-nums text-muted-foreground">
+            {index + 1}.
+          </span>
+          <span
+            className={
+              isDestructive
+                ? 'shrink-0 rounded-md border border-destructive/35 bg-destructive/10 px-1.5 py-0.5 type-meta font-medium text-destructive'
+                : 'shrink-0 rounded-md border border-border/75 bg-muted/45 px-1.5 py-0.5 type-meta font-medium text-foreground'
+            }
+          >
+            {actionLabel}
+          </span>
+          <span
+            className={
+              dimmed
+                ? 'truncate type-label text-muted-foreground line-through'
+                : 'truncate type-label text-foreground'
+            }
+          >
+            {primaryName}
+          </span>
+          {categoryText && categoryText !== '待补充' && (
+            <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+              {categoryText}
+            </span>
+          )}
+        </div>
+        {badges && (
+          <div className="flex flex-wrap items-center gap-1.5">{badges}</div>
+        )}
+      </div>
+      {(url || checkNote) && (
+        <div
+          className={
+            leading
+              ? 'flex flex-wrap items-center gap-2 pl-6 type-meta'
+              : 'flex flex-wrap items-center gap-2 pl-5 type-meta'
+          }
+        >
+          {url && (
+            <span
+              className={
+                dimmed
+                  ? 'truncate text-muted-foreground/60 line-through'
+                  : 'truncate text-muted-foreground'
+              }
+            >
+              {url}
+            </span>
+          )}
+          {checkNote && (
+            <span className="text-destructive">待核对：{checkNote}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

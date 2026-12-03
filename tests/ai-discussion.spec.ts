@@ -250,3 +250,123 @@ test('continued discussion restores only bounded summaries and never an executab
     8192,
   );
 });
+
+test('inspectDraft validates multi-step delete drafts and 6-20 step drafts without 5-step cap warning', () => {
+  const ctx = data();
+  const baseSite = {
+    order: 0,
+    mark: '',
+    tone: 'blue' as const,
+    logo: null,
+  };
+  ctx.navigation.catalog!.categories.push({
+    id: 'dev',
+    name: '开发',
+    order: 0,
+  });
+  ctx.navigation.catalog!.sites.push(
+    {
+      ...baseSite,
+      id: 'ds',
+      name: 'DeepSeek',
+      url: 'https://chat.deepseek.com',
+      category: 'dev',
+      order: 0,
+    },
+    {
+      ...baseSite,
+      id: 'gh',
+      name: 'GitHub',
+      url: 'https://github.com',
+      category: 'dev',
+      order: 1,
+    },
+  );
+  const delInspect = inspectDraft(
+    {
+      message: '已生成删除计划',
+      query: null,
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: {
+              ...intent(''),
+              action: 'delete_site',
+              scope: 'sites',
+              target: 'DeepSeek',
+              category: '开发',
+            },
+          },
+          {
+            key: 's2',
+            dependsOn: [],
+            intent: {
+              ...intent(''),
+              action: 'delete_site',
+              scope: 'sites',
+              target: 'GitHub',
+              category: '开发',
+            },
+          },
+          {
+            key: 's3',
+            dependsOn: ['s1', 's2'],
+            intent: {
+              ...intent(''),
+              action: 'delete_category',
+              scope: 'categories',
+              target: '开发',
+            },
+          },
+        ],
+      },
+    },
+    ctx,
+  );
+  expect(delInspect.status).toBe('validated');
+  expect(delInspect.feedback).toEqual([]);
+
+  const eightInspect = inspectDraft(
+    {
+      message: '已生成 8 步计划',
+      query: null,
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: Array.from({ length: 8 }, (_, i) => ({
+          key: `s${i + 1}`,
+          dependsOn: [],
+          intent: intent(`分组${i + 1}`),
+        })),
+      },
+    },
+    ctx,
+  );
+  expect(eightInspect.status).toBe('validated');
+  expect(eightInspect.preview.lines.join('\n')).not.toContain('5 步');
+
+  const overTwenty = inspectDraft(
+    {
+      message: '21 步',
+      query: null,
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: Array.from({ length: 21 }, (_, i) => ({
+          key: `s${i + 1}`,
+          dependsOn: [],
+          intent: intent(`超限${i + 1}`),
+        })),
+      },
+    },
+    ctx,
+  );
+  expect(overTwenty.preview.lines.join('\n')).toContain('20 步');
+});
