@@ -54,6 +54,7 @@
 - **版本号规则**：采用纯数字 SemVer（`X.Y.Z`，兼顾 Chrome MV3 与 Firefox AMO 清单校验）。1.0 正式上架前，阶段性里程碑升 `0.MINOR.0`，细节修补与问题修复升 `0.MINOR.PATCH`；首次提交扩展商店正式发布定为 `1.0.0`，之后每次上架更新严格递增。
 - **日常体验包 vs 阶段封版**：日常高频迭代与体验包交付不修改 `version`，Chrome 扩展构建通过 `manifest.version_name` 自动附带短 commit（如 `0.2.0 (d7c32b3)`）便于在 `chrome://extensions` 区分（Firefox 构建不输出 `version_name`）。仅在用户拍板封版时，统一同步全仓 5 个 `package.json` 的 `version`（通过 `pnpm version:set <X.Y.Z>`）、更新根目录 [变更日志](CHANGELOG.md) 并打本地 annotated tag（`vX.Y.Z`）。
 - **测试与检查节奏**：日常迭代运行 `pnpm format && pnpm check`、受影响的定向 Chromium 回归与 Chromium 体验包构建；每次封版前清理积压的过期测试断言，并跑通 Chromium + Firefox 双端扩展构建，确认无误后再由用户决定推送 `main` 与对应 tag。
+- **正式发版后的 Firefox 自托管更新与 GitHub Release**：每次正式封版（`vX.Y.Z`）经用户确认推送后，同步完成 Firefox 自托管自动更新闭环（详见 [Firefox 自托管签名与更新](docs/FIREFOX_SELF_HOSTED.md)）：使用仓库外凭据 `~/.config/oripel/amo.env`（绝不读取或输出密钥）执行 `(set -a; source ~/.config/oripel/amo.env; set +a; pnpm ext:firefox:self)` 生成 AMO Unlisted 签名 `.xpi` 并更新 `updates/firefox-self.json`，提交推送 `main`，同时通过 `gh release create vX.Y.Z` 发布 GitHub Release 并附带签名 `.xpi` 及双端正式 `.zip`，让用户本机 Firefox 自动静默升级。
 
 ## Scout 桌面实机检查
 

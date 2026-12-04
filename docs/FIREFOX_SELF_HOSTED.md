@@ -4,14 +4,14 @@
 
 ## 首次配置和安装
 
-1. 登录 AMO，申请一次 [API 凭据](https://addons.mozilla.org/developers/addon/api/key/)。在仓库根目录创建已被 Git 忽略的 `.env.amo.local`，填入 JWT issuer 和 secret。也可以设置同名环境变量，脚本优先读取环境变量。
+1. 登录 AMO，申请一次 [API 凭据](https://addons.mozilla.org/developers/addon/api/key/)。推荐保存在仓库目录外（例如 `~/.config/oripel/amo.env` 并执行 `chmod 600 ~/.config/oripel/amo.env`），避免被仓库扫描工具接触；脚本优先读取环境变量，也支持仓库根目录被 Git 忽略的 `.env.amo.local`。
 
    ```dotenv
    AMO_JWT_ISSUER=<JWT issuer>
    AMO_JWT_SECRET=<JWT secret>
    ```
 
-2. 在仓库根目录运行 `pnpm ext:firefox:self`。脚本使用根 `package.json` 的版本号构建，提交 AMO Unlisted 签名，输出 `.output/firefox-self/<version>/oripel-self-<version>-firefox.xpi` 并更新本地的 `updates/firefox-self.json`。本地校验可用 `pnpm ext:firefox:self --dry-run`，只构建和核对扩展清单，无需凭据。
+2. 在仓库根目录运行 `(set -a; source ~/.config/oripel/amo.env; set +a; pnpm ext:firefox:self)`（若使用 `.env.amo.local` 可直接运行 `pnpm ext:firefox:self`）。脚本使用根 `package.json` 的版本号构建，提交 AMO Unlisted 签名，输出 `.output/firefox-self/<version>/oripel-self-<version>-firefox.xpi` 并更新本地的 `updates/firefox-self.json`。本地校验可用 `pnpm ext:firefox:self --dry-run`，只构建和核对扩展清单，无需凭据。
 3. 将签名后的 `.xpi` 拖入 Firefox 窗口，确认安装。[Mozilla 安装说明](https://extensionworkshop.com/documentation/publish/install-self-distributed/)
 
 ## 发布更新
