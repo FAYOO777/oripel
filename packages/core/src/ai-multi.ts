@@ -396,8 +396,6 @@ function compileSteps(
             );
           const n = matches[0]!;
           const previous = written.get(`folders:${n.node.id}`);
-          if (previous?.created && !selector.startsWith('@step:'))
-            throw new Error('尚未创建的文件夹必须使用显式 @step:sN 临时引用。');
           if (previous) deps.add(previous.step);
           return {
             id: n.node.id,
@@ -427,7 +425,7 @@ function compileSteps(
         const bm = n.node as Extract<BookmarkNode, { kind: 'bookmark' }>;
         const previous = written.get(`bookmarks:${bm.id}`);
         if (previous?.created && !selector.startsWith('@step:'))
-          throw new Error('尚未创建的书签必须使用显式 @step:sN 临时引用。');
+          throw new Error('尚未创建的书签须引用其创建步骤。');
         if (previous) deps.add(previous.step);
         return {
           id: bm.id,
@@ -451,8 +449,12 @@ function compileSteps(
         );
       const n = matches[0]!;
       const previous = written.get(`${kind}:${n.id}`);
-      if (previous?.created && !selector.startsWith('@step:'))
-        throw new Error('尚未创建的对象必须使用显式 @step:sN 临时引用。');
+      if (
+        kind === 'sites' &&
+        previous?.created &&
+        !selector.startsWith('@step:')
+      )
+        throw new Error('尚未创建的网站须引用其创建步骤。');
       if (previous) deps.add(previous.step);
       return {
         id: n.id,
@@ -490,10 +492,8 @@ function compileSteps(
         };
         targetKey = `${targetKind}:${resolved.id}`;
         const previous = written.get(targetKey);
-        if (
-          previous &&
-          !(previous.created && step.intent.target === `@step:${previous.step}`)
-        )
+        // resolve() already requires an explicit reference for a newly created bookmark.
+        if (previous && !previous.created)
           throw new Error(
             `步骤 ${index + 1} 重复或冲突修改同一目标，请合并为一步。`,
           );
@@ -576,10 +576,8 @@ function compileSteps(
       i = { ...i, target: n.url ?? n.name };
       targetKey = `${kind}:${n.id}`;
       const previous = written.get(targetKey);
-      if (
-        previous &&
-        !(previous.created && step.intent.target === `@step:${previous.step}`)
-      )
+      // resolve() already requires an explicit reference for a newly created site.
+      if (previous && !previous.created)
         throw new Error(
           `步骤 ${index + 1} 重复或冲突修改同一目标，请合并为一步。`,
         );

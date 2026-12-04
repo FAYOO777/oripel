@@ -193,9 +193,125 @@ test('multi rejects missing, wrong-type and forward temporary references, cycles
   const missing = multi();
   missing.steps[1]!.dependsOn = [];
   expect(() => preview(missing)).toThrow('依赖');
-  const named = multi();
-  named.steps[1]!.intent.category = 'AI 工具';
-  expect(() => preview(named)).toThrow('临时引用');
+});
+test('multi resolves newly created category and folder names and executes with real IDs', async () => {
+  const { compileDraft } = await import('../packages/core/src/ai-plan');
+  const { getAiMultiPlan } = await import('../packages/core/src/ai-multi');
+  const { applyAiPlan } = await import('../packages/core/src/ai');
+  const { applyBookmarkCommand, bookmarkEntries, convertBookmarks } =
+    await import('../packages/core/src/bookmarks');
+  const { runAiMulti } =
+    await import('../packages/ui/src/lib/execute-ai-multi');
+  const url = 'https://docs.example.com/';
+  let navigation = data().navigation;
+  let nodes = convertBookmarks([
+    {
+      id: 'root',
+      title: '',
+      children: [
+        { id: 'bar', parentId: 'root', title: '书签工具栏', children: [] },
+      ],
+    },
+  ]);
+  const result = compileDraft(
+    {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      steps: [
+        intent({
+          action: 'create_category',
+          scope: 'categories',
+          target: '',
+          category: '',
+          name: '技术文档',
+        }),
+        intent({
+          action: 'create_site',
+          target: '',
+          category: '技术文档',
+          name: '接口指南',
+          url,
+        }),
+        intent({
+          action: 'create_bookmark_folder',
+          scope: 'bookmarks',
+          target: '',
+          category: '书签工具栏',
+          name: '技术文档',
+        }),
+        intent({
+          action: 'create_bookmark',
+          scope: 'bookmarks',
+          target: '',
+          category: '书签工具栏 / 技术文档',
+          name: '接口指南',
+          url,
+        }),
+        intent({
+          action: 'rename_bookmark_folder',
+          scope: 'bookmarks',
+          target: '技术文档',
+          category: '',
+          name: '开发文档',
+        }),
+      ].map((stepIntent, index) => ({
+        key: `s${index + 1}`,
+        dependsOn: [],
+        intent: stepIntent,
+      })),
+    },
+    { navigation, bookmarks: nodes, ready: true },
+    new Set([url]),
+  );
+  expect(result.steps?.map((step) => step.dependsOn)).toEqual([
+    [],
+    ['s1'],
+    [],
+    ['s3'],
+    ['s3'],
+  ]);
+  expect(result.lines.join('\n')).not.toContain('@step:');
+  const plan = getAiMultiPlan(result)!;
+  const outcome = await runAiMulti(plan, new AbortController().signal, {
+    read: () => navigation,
+    writable: () => true,
+    write: (step) => {
+      navigation = applyAiPlan(step, navigation);
+      return true;
+    },
+    checkpoint: async () => {},
+    bookmarks: () => ({
+      ready: true,
+      canWrite: true,
+      nodes,
+      execute: async ({ command }) => {
+        const id =
+          command.type === 'create'
+            ? command.url
+              ? 'real-bookmark'
+              : 'real-folder'
+            : undefined;
+        nodes = applyBookmarkCommand(nodes, command, id);
+        return id;
+      },
+    }),
+  });
+  expect(outcome.complete).toBe(true);
+  const category = navigation.catalog?.categories.find(
+    (entry) => entry.name === '技术文档',
+  );
+  expect(category?.id).toBeDefined();
+  expect(category?.id).not.toBe(plan.steps[0]?.createdId);
+  expect(
+    navigation.catalog?.sites.find((site) => site.url === url)?.category,
+  ).toBe(category?.id);
+  expect(
+    bookmarkEntries(nodes).find(({ node }) => node.id === 'real-bookmark'),
+  ).toMatchObject({
+    node: { parentId: 'real-folder' },
+    path: '书签工具栏 / 开发文档 / 接口指南',
+  });
 });
 test('multi rejects ambiguity, missing targets, conflicting duplicate writes and unsafe URLs as a whole', () => {
   const d = data();

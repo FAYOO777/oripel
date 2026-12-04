@@ -178,6 +178,7 @@ interface Turn {
   multiPlan?: AiMultiExecutionPlan | undefined;
   multiOutcomes?: MultiStepOutcome[] | undefined;
   multiBaseSteps?: Draft['steps'] | undefined;
+  multiBaseNavigation?: string | undefined;
   multiCandidateSteps?: NonNullable<AiPreview['steps']> | undefined;
   multiSelectedKeys?: string[] | undefined;
   settingsCandidates?: AiSettingsPlanItem[] | undefined;
@@ -890,6 +891,7 @@ function AiAssistantView({
         ...(isMulti
           ? {
               multiBaseSteps: draft.steps,
+              multiBaseNavigation: multiPlan?.baseline,
               multiCandidateSteps: result.steps,
               multiSelectedKeys: draft.steps.map((step) => step.key),
             }
@@ -3062,7 +3064,8 @@ function AiAssistantView({
                       item.state === 'pending' &&
                       ((Boolean(item.draftVersion) &&
                         navigation &&
-                        item.multiPlan?.baseline !==
+                        (item.multiPlan?.baseline ??
+                          item.multiBaseNavigation) !==
                           multiNavigationVersion(navigation)) ||
                         (Boolean(item.result.settingsPlan) &&
                           staleSettings(item.result.settingsPlan!)));

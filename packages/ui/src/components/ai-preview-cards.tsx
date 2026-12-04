@@ -280,7 +280,7 @@ export function AiCompactSiteRow({
               {categoryName}
             </span>
           )}
-          {actionLabel && (
+          {actionLabel && actionLabel.trim() !== sitePreview.name.trim() && (
             <span className="shrink-0 type-meta text-muted-foreground">
               {actionLabel}
             </span>
@@ -559,7 +559,7 @@ export function AiOverviewCard({ overview }: { overview: AiOverview }) {
   return (
     <section
       aria-label={t('ai.usage.overview')}
-      className="settings-group mx-auto w-full min-w-0 max-w-2xl space-y-2 px-4 py-3"
+      className="settings-group w-full min-w-0 max-w-2xl space-y-2 px-4 py-3"
     >
       {metrics.length > 0 && (
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
@@ -607,21 +607,30 @@ export function AiOverviewCard({ overview }: { overview: AiOverview }) {
                   {items.map(({ name, url, badge }, index) => (
                     <li
                       key={index}
-                      className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 type-body [overflow-wrap:anywhere] hover:bg-muted/40"
+                      className="flex items-center gap-2 rounded-md px-2.5 py-1 type-body hover:bg-muted/40"
                     >
-                      <span className="min-w-0 grow">{display(name)}</span>
-                      {url && (
-                        <span
-                          title={url}
-                          className="min-w-0 type-meta text-muted-foreground"
-                        >
-                          {display(formatHost(url))}
-                        </span>
-                      )}
-                      {badge && (
-                        <span className="rounded-md bg-muted px-1.5 type-meta text-muted-foreground">
-                          {display(badge)}
-                        </span>
+                      <span
+                        title={display(name)}
+                        className="min-w-0 flex-1 truncate"
+                      >
+                        {display(name)}
+                      </span>
+                      {(url || badge) && (
+                        <div className="flex max-w-[70%] shrink-0 items-center gap-2">
+                          {url && (
+                            <span
+                              title={url}
+                              className="min-w-0 truncate type-meta text-muted-foreground"
+                            >
+                              {display(formatHost(url))}
+                            </span>
+                          )}
+                          {badge && (
+                            <span className="min-w-0 truncate rounded-md bg-muted px-1.5 type-meta text-muted-foreground">
+                              {display(badge)}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </li>
                   ))}

@@ -5502,6 +5502,7 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   page,
 }) => {
   await fixture(page, true, false, true);
+  const longTitle = '开发文档与接口说明'.repeat(24);
   await page.addInitScript(
     (key) => sessionStorage.setItem('test-only-ai-key', key),
     secret,
@@ -5540,10 +5541,12 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
                     '代码',
                     '项目',
                     '参考',
-                    ...Array.from({ length: 20 }, (_, i) => '资料 ' + (i + 1)),
+                    longTitle,
+                    ...Array.from({ length: 19 }, (_, i) => '资料 ' + (i + 1)),
                   ].map((name) => ({
                     name,
                     url: 'https://oripel.example/path',
+                    ...(name === longTitle ? { badge: '标题过长' } : {}),
                   })),
                 },
                 {
@@ -5626,6 +5629,33 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
           suggestions: [{ label: '查看两类文档', prompt: '对比两类文档' }],
         }),
       });
+    } else if (sent.length === 6) {
+      await route.fulfill({
+        json: completion({
+          message: '可以把接口指南加入技术文档。',
+          draft: {
+            status: 'complete',
+            steps: [
+              {
+                key: 's1',
+                intent: intent({
+                  action: 'create_category',
+                  name: '技术文档',
+                }),
+              },
+              {
+                key: 's2',
+                intent: intent({
+                  action: 'create_site',
+                  name: '接口指南',
+                  category: '技术文档',
+                  url: 'https://docs.example.com/',
+                }),
+              },
+            ],
+          },
+        }),
+      });
     } else {
       await route.fulfill({
         json: completion({
@@ -5651,6 +5681,16 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   const first = page.getByLabel('Pel 结果').first();
   const overview = first.getByRole('region', { name: '盘点概览' });
   await expect(overview.locator('dt')).toHaveText(['网站', '长标题', '重复']);
+  const [overviewBox, replyBox, optionBox] = await first.evaluate((result) =>
+    [
+      result.querySelector('section[aria-label="盘点概览"]'),
+      result.querySelector('p.whitespace-pre-wrap'),
+      result.querySelector('[role="group"][aria-label="整理方案"] button'),
+    ].map((element) => element!.getBoundingClientRect().toJSON()),
+  );
+  expect(replyBox.width - overviewBox.width).toBeGreaterThan(20);
+  expect(Math.abs(overviewBox.x - replyBox.x)).toBeLessThan(1);
+  expect(Math.abs(overviewBox.x - optionBox.x)).toBeLessThan(1);
   await expect(overview.getByRole('listitem')).toHaveCount(0);
   await expect(
     overview.locator('details, dl > .rounded-full, dl > .border'),
@@ -5674,6 +5714,31 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   await expect(overview).toContainText('oripel.example');
   await expect(overview.getByText('文档', { exact: true })).toBeVisible();
   await expect(overview.getByText('参考')).toBeVisible();
+  const longRow = overview.getByRole('listitem').filter({ hasText: longTitle });
+  await expect(longRow.getByText('标题过长')).toBeVisible();
+  expect(
+    await longRow.evaluate((row) => {
+      const name = row.querySelector('span[title]')!;
+      const right = row.querySelector('div')!;
+      const style = getComputedStyle(name);
+      const midpoints = Array.from(right.children, (node) => {
+        const box = node.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      const nameBox = name.getBoundingClientRect();
+      return (
+        name.scrollWidth > name.clientWidth &&
+        style.textOverflow === 'ellipsis' &&
+        style.whiteSpace === 'nowrap' &&
+        row.scrollWidth === row.clientWidth &&
+        midpoints.length === 2 &&
+        midpoints.every(
+          (midpoint) =>
+            Math.abs(midpoint - nameBox.top - nameBox.height / 2) < 1,
+        )
+      );
+    }),
+  ).toBe(true);
   await expect(first.locator('p[title]')).toContainText(
     /\d+(?:\.\d+)? 秒 · 1,240 tokens/u,
   );
@@ -5707,7 +5772,20 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   await expect
     .poll(() => conversation.evaluate((node) => node.scrollTop))
     .toBe(80);
-  await openAiSettings(page);
+  const settings = await openAiSettings(page);
+  const bars = settings
+    .getByRole('region', { name: '用量统计' })
+    .locator('[data-ai-usage-bucket]');
+  await expect(bars).toHaveCount(7);
+  const lastBar = bars.last();
+  await lastBar.hover();
+  await expect(lastBar.locator('rect').first()).toHaveAttribute(
+    'opacity',
+    '0.45',
+  );
+  expect(
+    (await lastBar.locator('rect.usage-focus').boundingBox())!.width,
+  ).toBeLessThan(30);
   await openAiFromSettings(page);
   await expect(first).toContainText('这些网站适合按用途归类。');
   await expect(overview.getByText('参考')).toBeVisible();
@@ -5821,6 +5899,25 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
       }),
     )
     .toEqual([5]);
+
+  await ask(
+    page,
+    '先看看新建技术文档分类，再把接口指南 https://docs.example.com/ 加进去的方案',
+  );
+  const plan = page.getByLabel('Pel 结果').last();
+  const row = plan.getByRole('listitem').nth(1);
+  await expect(row.getByText('接口指南', { exact: true })).toHaveCount(1);
+  await plan.getByRole('button', { name: '解除只规划限制（不执行）' }).click();
+  await expect(plan).toHaveAttribute('data-ai-state', 'pending');
+  await expect(plan).not.toContainText('@step:');
+  const checkboxes = plan.getByRole('checkbox');
+  await expect(checkboxes.nth(1)).toBeChecked();
+  await checkboxes.first().uncheck();
+  await expect(checkboxes.nth(1)).not.toBeChecked();
+  await expect(checkboxes.nth(1)).toBeDisabled();
+  await expect(plan.getByRole('button', { name: '确认并执行' })).toBeDisabled();
+  await checkboxes.first().check();
+  await expect(checkboxes.nth(1)).toBeEnabled();
 });
 
 test('Pel rich UI and usage stats switches chart ranges, inspects a bar, and clears usage', async ({

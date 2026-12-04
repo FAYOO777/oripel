@@ -300,30 +300,8 @@ export function inspectDraft(
     const outputs = new Map<string, { id: string; scope: string }>();
     const errors: string[] = [];
     const steps = d.steps.map((step, i) => {
-      const details = [
-        `操作：${actionLabels[step.intent.action]}`,
-        `目标：${
-          step.intent.target ||
-          step.intent.name ||
-          (step.intent.action === 'match_site_icons'
-            ? step.intent.category
-              ? `分类「${step.intent.category}」`
-              : '全部未设图标网站'
-            : '待补充')
-        }`,
-        ...(step.intent.category ||
-        [
-          'create_site',
-          'move_site',
-          'create_bookmark',
-          'move_bookmark',
-          'create_bookmark_folder',
-          'move_bookmark_folder',
-        ].includes(step.intent.action)
-          ? [`分类／文件夹：${step.intent.category || '待补充'}`]
-          : []),
-        `依赖：${step.dependsOn.join('、') || '无'}`,
-      ];
+      const intent = { ...step.intent };
+      const details: string[] = [];
       let sitePreview: AiPreview['sitePreview'];
       try {
         if (
@@ -332,7 +310,6 @@ export function inspectDraft(
           )
         )
           throw Error('依赖存在循环、向后引用或未知步骤。');
-        const intent = { ...step.intent };
         if (
           intent.url &&
           allowedUrls &&
@@ -445,18 +422,40 @@ export function inspectDraft(
         errors.push(`步骤 ${i + 1}：${note}`);
         feedback.push(`步骤 ${i + 1}：${note}`);
       }
+      const displaySelector = (value: string) =>
+        value.replace(/@step:s(\d+)/gu, '步骤 $1');
+      const title = displaySelector(
+        intent.name ||
+          intent.target ||
+          (intent.action === 'match_site_icons'
+            ? intent.category
+              ? `分类「${intent.category}」`
+              : '全部未设图标网站'
+            : '待补充目标'),
+      );
+      const hasDestination =
+        intent.category ||
+        [
+          'create_site',
+          'move_site',
+          'create_bookmark',
+          'move_bookmark',
+          'create_bookmark_folder',
+          'move_bookmark_folder',
+        ].includes(intent.action);
       return {
         key: step.key,
-        action: step.intent.action,
-        title: `${
-          step.intent.name ||
-          step.intent.target ||
-          (step.intent.action === 'match_site_icons'
-            ? '匹配品牌图标'
-            : '待补充目标')
-        }`,
+        action: intent.action,
+        title,
         dependsOn: step.dependsOn,
-        lines: details,
+        lines: [
+          `操作：${actionLabels[intent.action]}`,
+          `目标：${title}`,
+          ...(hasDestination
+            ? [`分类／文件夹：${displaySelector(intent.category) || '待补充'}`]
+            : []),
+          ...details,
+        ],
         ...(sitePreview ? { sitePreview } : {}),
       };
     });

@@ -45,7 +45,7 @@ function AiUsageChart({ buckets }: { buckets: AiUsageBucket[] }) {
     0,
   );
   const selected = hover ?? focus ?? recent;
-  const width = 320;
+  const width = 560;
   const height = 120;
   const step = width / buckets.length;
   const max = Math.max(1, ...buckets.map((bucket) => bucket.totalTokens));
@@ -101,7 +101,7 @@ function AiUsageChart({ buckets }: { buckets: AiUsageBucket[] }) {
             ((height - 4) * bucket.totalTokens) / max,
           );
           const x = index * step;
-          const barWidth = Math.min(26, step * 0.62);
+          const barWidth = Math.min(20, step * 0.42);
           return (
             <g
               key={bucket.start}
@@ -144,6 +144,7 @@ function AiUsageChart({ buckets }: { buckets: AiUsageBucket[] }) {
                 height={height - 2}
                 rx="2"
                 fill={selected === index ? 'var(--muted)' : 'transparent'}
+                opacity={0.45}
               />
               <rect
                 className="usage-focus"
