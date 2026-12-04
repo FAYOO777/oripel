@@ -576,8 +576,15 @@ test('Pel normalizes tool replies with content fallback and incidental intent fi
     remove: async () => {},
     subscribe: () => () => {},
   });
-  const ask = () =>
-    service.discuss('预览新增书签', new AbortController().signal, '{}');
+  const ask = (language: 'zh-CN' | 'en' = 'zh-CN') =>
+    service.discuss(
+      '预览新增书签',
+      new AbortController().signal,
+      '{}',
+      undefined,
+      undefined,
+      language,
+    );
   const call = (args: string) => ({
     function: { name: 'discuss_navigation', arguments: args },
   });
@@ -609,17 +616,95 @@ test('Pel normalizes tool replies with content fallback and incidental intent fi
     expect(answer.draft).not.toHaveProperty('extra');
     expect(parseDiscussion({ ...raw, message: '  ' }).message).toBe('');
 
+    const message = '按用途\n分组\r后续\t说明 "引号" \\ 路径 ,} ,]';
+    const almostJson = JSON.stringify({ ...raw, message })
+      .replace('\\n', '\n')
+      .replace('\\r', '\r')
+      .replace('\\t', '\t')
+      .replace(']},"options"', ',]},"options"');
+    const fence = '```';
+    globalThis.fetch = async () =>
+      reply(
+        [
+          call(
+            '  ' +
+              fence +
+              'json\n' +
+              almostJson.slice(0, -1) +
+              ',\n}\n' +
+              fence +
+              '  ',
+          ),
+        ],
+        '',
+      );
+    await expect(ask()).resolves.toMatchObject({
+      message,
+      draft: answer.draft,
+    });
+
+    globalThis.fetch = async () =>
+      reply([call('{"draft":')], '  先按用途分组。  ');
+    await expect(ask()).resolves.toMatchObject({
+      message: '先按用途分组。',
+      draft: null,
+      query: null,
+    });
     globalThis.fetch = async () =>
       reply([call(JSON.stringify({ ...raw, annotation: key }))], '');
     await expect(ask()).rejects.toThrow('结构校验');
     globalThis.fetch = async () => reply([call(JSON.stringify(raw))], key);
     await expect(ask()).rejects.toThrow('结构校验');
-    globalThis.fetch = async () => reply([call('{"draft":')], '');
+    globalThis.fetch = async () =>
+      reply([call('{"draft":"' + key)], '先按用途分组。');
     await expect(ask()).rejects.toThrow('结构校验');
+    globalThis.fetch = async () => reply([call('{"draft":')], '');
+    await expect(ask()).rejects.toThrow(
+      '模型本次返回格式异常，请重新发送重试。',
+    );
+    await expect(ask('en')).rejects.toThrow(
+      'The model returned a malformed response. Please send again.',
+    );
     globalThis.fetch = async () =>
       reply([call(JSON.stringify(raw)), call('{}')], '');
     await expect(ask()).rejects.toThrow('结构校验');
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Pel joins SSE tool fragments with and without an explicit index', async () => {
+  const { readAiCompletion } =
+    await import('../packages/core/src/ai-completion');
+  const first = {
+    index: 0,
+    function: { name: 'discuss_navigation', arguments: '{"message":' },
+  };
+  const next = { function: { arguments: '"按用途分组"}' } };
+  const body =
+    [first, next]
+      .map((fragment) =>
+        JSON.stringify({ choices: [{ delta: { tool_calls: [fragment] } }] }),
+      )
+      .map((chunk) => 'data: ' + chunk + '\n\n')
+      .join('') + 'data: [DONE]\n\n';
+  const response = new Response(body, {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+  await expect(readAiCompletion(response, 1000)).resolves.toMatchObject({
+    choices: [
+      {
+        message: {
+          tool_calls: [
+            {
+              function: {
+                name: 'discuss_navigation',
+                arguments: '{"message":"按用途分组"}',
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
 });

@@ -52,8 +52,8 @@ export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 export const AI_MODEL = 'deepseek-flash';
 
 const planningPacing = {
-  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，可按主题、分类或文件夹分组；填写 overview 时（包括分组概览），message 只写 1–2 句核心判断，不用项目符号重列其中条目。metrics 最多 3 项，只填有诊断价值的精简数字（如书签 17、长标题 4、重复 0），不填重复项、凑数项或技术限制。items.badge 只标注重复、标题过长等值得关注的异常，不给整组机械重复贴「内网」「内部」等标签。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。有 options 时省略 suggestions；没有 options 且有明确下一步时，最多给三个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
-  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with optional topic, category, or folder groups. When supplying overview, including groups, give only one or two sentences of diagnosis in message. Do not repeat its entries in a bulleted list. Use up to three concise, diagnostic counts in metrics (e.g. 17 bookmarks, 4 long titles, 0 duplicates). Skip filler, redundant counts, and technical limitations. Use items.badge only for issues worth flagging, such as duplicates or long titles. Do not repeat labels such as “Intranet” or “Internal” across a group. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When returning options, omit suggestions. Without options, offer at most three short suggestions for clear next actions. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
+  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，可按主题、分类或文件夹分组；填写 overview 时（包括分组概览），message 只写 1–2 句核心判断，不用项目符号重列其中条目。metrics 最多 3 项，只填有诊断价值的精简数字（如书签 17、长标题 4、重复 0），不填重复项、凑数项或技术限制。items.badge 只标注重复、标题过长等值得关注的异常，不给整组机械重复贴「内网」「内部」等标签。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。用 options 讨论整理方向时省略 overview.groups，仅在用户明确要求盘点、查看条目或需要展示分组明细时填写。有 options 时省略 suggestions；没有 options 且有明确下一步时，最多给三个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
+  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with optional topic, category, or folder groups. When supplying overview, including groups, give only one or two sentences of diagnosis in message. Do not repeat its entries in a bulleted list. Use up to three concise, diagnostic counts in metrics (e.g. 17 bookmarks, 4 long titles, 0 duplicates). Skip filler, redundant counts, and technical limitations. Use items.badge only for issues worth flagging, such as duplicates or long titles. Do not repeat labels such as “Intranet” or “Internal” across a group. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When discussing approaches through options, omit overview.groups unless the user asks to take inventory, see the available entries, or needs group details. When returning options, omit suggestions. Without options, offer at most three short suggestions for clear next actions. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
 } satisfies Record<AppLanguage, string>;
 
 const actions = [
@@ -450,6 +450,56 @@ export function aiLanguageInstruction(language: AppLanguage): string {
 }
 
 export class AiAuthenticationError extends Error {}
+export class AiMalformedResponseError extends Error {}
+
+function parseToolArgumentsJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const trimmed = text.trim();
+    const body =
+      trimmed.startsWith('```') && trimmed.endsWith('```')
+        ? trimmed
+            .slice(3, -3)
+            .replace(/^json\b/iu, '')
+            .trim()
+        : trimmed;
+    let cleaned = '';
+    let inString = false;
+    let escaped = false;
+    let lastToken = '';
+    for (let i = 0; i < body.length; i++) {
+      const char = body[i]!;
+      if (inString) {
+        if (!escaped && (char === '\n' || char === '\r' || char === '\t')) {
+          cleaned += JSON.stringify(char).slice(1, -1);
+          continue;
+        }
+        if (!escaped && char === '"') {
+          inString = false;
+          lastToken = char;
+        }
+        escaped = !escaped && char === '\\';
+      } else {
+        // A comma after an opening delimiter, colon or another comma is not a trailing one.
+        if (char === ',' && lastToken && !'{[:,'.includes(lastToken)) {
+          let next = i + 1;
+          while (next < body.length && /[ \t\r\n]/u.test(body[next]!)) next++;
+          if (body[next] === '}' || body[next] === ']') continue;
+        }
+        if (char === '"') inString = true;
+        if (!/[ \t\r\n]/u.test(char)) lastToken = char;
+      }
+      cleaned += char;
+    }
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      throw error;
+    }
+  }
+}
 
 export function createAiService(
   store: AiKeyStore,
@@ -765,16 +815,24 @@ ${planningPacing[language]}
       )
         throw invalid();
 
+      parsePhase = 'key_in_response';
+      const encodedKey = JSON.stringify(key).slice(1, -1);
+      if (fn.arguments.includes(key) || fn.arguments.includes(encodedKey))
+        throw invalid();
+
       parsePhase = 'tool_arguments';
-      const raw: unknown = JSON.parse(fn.arguments);
+      let raw: unknown;
+      try {
+        raw = parseToolArgumentsJson(fn.arguments);
+      } catch (error) {
+        if (!(error instanceof SyntaxError) || !planning || !content)
+          throw error;
+        return { intent: parseDiscussion({}, content), metrics };
+      }
+
       parsePhase = 'key_in_response';
       // Check the decoded payload before dropping extra fields or unused arguments.
-      const encodedKey = JSON.stringify(key).slice(1, -1);
-      if (
-        fn.arguments.includes(key) ||
-        JSON.stringify(raw).includes(encodedKey)
-      )
-        throw invalid();
+      if (JSON.stringify(raw).includes(encodedKey)) throw invalid();
 
       parsePhase = 'tool_fields';
       const intent = planning
@@ -798,6 +856,10 @@ ${planningPacing[language]}
         );
       if (planning) console.warn('[Pel] parse_failed:', parsePhase);
     }
+    if (planning && parsePhase === 'tool_arguments')
+      throw new AiMalformedResponseError(
+        translate(language, 'ai.error.malformedResponse'),
+      );
     if (planning)
       throw new Error(
         '对话响应未通过结构校验，当前草案未更新；请补充说明后重试。',

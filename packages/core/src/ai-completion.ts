@@ -63,7 +63,7 @@ export async function readAiCompletion(
           choices?: {
             finish_reason?: string | null;
             delta?: Omit<CompletionMessage, 'tool_calls'> & {
-              tool_calls?: (ToolCall & { index: number })[];
+              tool_calls?: (ToolCall & { index?: number })[];
             };
           }[];
         };
@@ -83,7 +83,8 @@ export async function readAiCompletion(
         message.content += content;
         length += reasoning.length + content.length;
         for (const fragment of delta.tool_calls ?? []) {
-          const call = tools.get(fragment.index) ?? { function: {} };
+          const index = fragment.index ?? 0;
+          const call = tools.get(index) ?? { function: {} };
           if (fragment.type) call.type = fragment.type;
           const fn = call.function!;
           if (fragment.function?.name) {
@@ -94,7 +95,7 @@ export async function readAiCompletion(
             fn.arguments = (fn.arguments ?? '') + fragment.function.arguments;
             length += fragment.function.arguments.length;
           }
-          tools.set(fragment.index, call);
+          tools.set(index, call);
         }
         if (length > maxLength) throw new Error();
         if (reasoning || thinking !== wasThinking)

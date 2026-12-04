@@ -935,6 +935,7 @@ export const zhCN = {
   'category.community': '社区',
   'ai.assistant.moreAria': '更多 Pel 选项',
   'ai.error.authentication': '认证失败，请检查 API Key。',
+  'ai.error.malformedResponse': '模型本次返回格式异常，请重新发送重试。',
   'settings.managementPreview.title': '导航岛预览',
   'settings.managementPreview.sites': '可切换分类 · 其他入口仅展示',
   'settings.managementPreview.bookmarks':
@@ -1950,6 +1951,8 @@ const en: Record<MessageKey, string> = {
   'category.community': 'Community',
   'ai.assistant.moreAria': 'More Pel options',
   'ai.error.authentication': 'Authentication failed. Check the API key.',
+  'ai.error.malformedResponse':
+    'The model returned a malformed response. Please send again.',
   'settings.managementPreview.title': 'Navigation island preview',
   'settings.managementPreview.sites':
     'Switch categories · other entries are display-only',

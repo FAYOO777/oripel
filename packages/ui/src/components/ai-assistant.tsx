@@ -102,6 +102,7 @@ import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
 import {
   AiAuthenticationError,
+  AiMalformedResponseError,
   aiNavigationVersion,
   type AiPreview,
   type AiPlan,
@@ -1464,11 +1465,10 @@ function AiAssistantView({
       );
     } catch (cause) {
       if (job.current === running) {
-        const error = localizedError(
-          cause,
-          language,
-          t('ai.assistant.failedRetry'),
-        );
+        const error =
+          cause instanceof AiMalformedResponseError
+            ? cause.message
+            : localizedError(cause, language, t('ai.assistant.failedRetry'));
         if (cause instanceof AiAuthenticationError)
           setAuthenticationError(t('ai.error.authentication'));
         updateTurns((items) =>
