@@ -115,20 +115,10 @@ export function discussionSchema() {
     },
   };
 }
-const object = (
-  v: unknown,
-  keys: string[],
-  optional: readonly string[] = [],
-) => {
-  if (
-    !v ||
-    typeof v !== 'object' ||
-    Array.isArray(v) ||
-    Object.keys(v).some((k) => !keys.includes(k)) ||
-    keys.some((k) => !optional.includes(k) && !Object.hasOwn(v, k))
-  )
+const object = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
     throw Error('对话结构不符合要求，原草案未更新。');
-  return v as Record<string, unknown>;
+  return value as Record<string, unknown>;
 };
 const string = (v: unknown) => {
   if (typeof v !== 'string' || v.length > 4000)
@@ -153,30 +143,13 @@ const parseTitle = (v: unknown): string | undefined => {
   if (hasControlChars(trimmed)) throw Error('会话标题包含无效控制字符。');
   return Array.from(trimmed).slice(0, 40).join('');
 };
-export function parseDiscussion(v: unknown): Discussion {
-  const r = object(
-    v,
-    [
-      'message',
-      'title',
-      'draft',
-      'query',
-      'overview',
-      'options',
-      'suggestions',
-    ],
-    ['title', 'draft', 'query', 'overview', 'options', 'suggestions'],
-  );
+export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
+  const r = object(v);
   const title = parseTitle(r.title);
   let draft: Draft | null = null;
   if (r.draft !== null && r.draft !== undefined) {
-    const d = object(
-      r.draft,
-      ['status', 'missing', 'unhandled', 'steps', 'settings'],
-      ['missing', 'unhandled', 'steps', 'settings'],
-    );
-    const status =
-      typeof d.status === 'string' ? d.status.trim() : String(d.status);
+    const d = object(r.draft);
+    const status = typeof d.status === 'string' ? d.status.trim() : '';
     const rawSteps = d.steps === undefined || d.steps === null ? [] : d.steps;
     if (
       !['suggestion', 'incomplete', 'needs_info', 'complete'].includes(
@@ -206,7 +179,13 @@ export function parseDiscussion(v: unknown): Discussion {
       missing: strings(d.missing),
       unhandled: strings(d.unhandled),
       steps: rawSteps.map((v, i) => {
-        const s = object(v, ['key', 'dependsOn', 'intent'], ['dependsOn']);
+        const s = object(v);
+        if (
+          Object.keys(s).some(
+            (key) => key !== 'key' && key !== 'dependsOn' && key !== 'intent',
+          )
+        )
+          throw Error('对话结构不符合要求，原草案未更新。');
         const key = typeof s.key === 'string' ? s.key.trim() : '';
         if (key !== `s${i + 1}`) throw Error('草案步骤编号无效。');
         return {
@@ -222,9 +201,22 @@ export function parseDiscussion(v: unknown): Discussion {
     r.query === null || r.query === undefined ? null : parseAiIntent(r.query);
   if (query && query.action !== 'query')
     throw Error('对话查询不能包含写入指令。');
+  const display = parseDiscussionDisplay(r);
+  const supplied = r.message == null ? '' : string(r.message);
+  const message = supplied.trim()
+    ? supplied
+    : fallbackMessage.trim().slice(0, 4000);
+  if (
+    r.message == null &&
+    !message &&
+    !draft &&
+    !query &&
+    !Object.keys(display).length
+  )
+    throw Error('对话字段无效或过长。');
   return {
-    message: string(r.message),
-    ...parseDiscussionDisplay(r),
+    message,
+    ...display,
     ...(title ? { title } : {}),
     draft,
     query,

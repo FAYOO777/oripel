@@ -51,7 +51,7 @@ export const discussionDisplaySchema = {
     }),
     3,
   ),
-  suggestions: list(shape(['label', 'prompt'], { label: text, prompt }), 4),
+  suggestions: list(shape(['label', 'prompt'], { label: text, prompt }), 3),
 };
 
 const object = (value: unknown) =>
@@ -123,7 +123,10 @@ export function mapAiOverviewText(
   };
 }
 
-export function parseQuickReplies(raw: Record<string, unknown>) {
+export function parseQuickReplies(raw: Record<string, unknown>): {
+  options?: AiDiscussionOption[];
+  suggestions?: AiSuggestion[];
+} {
   const options: AiDiscussionOption[] = entries(raw.options)
     .flatMap((item) => {
       const title = displayText(item.title);
@@ -141,17 +144,15 @@ export function parseQuickReplies(raw: Record<string, unknown>) {
         : [];
     })
     .slice(0, 3);
+  if (options.length) return { options };
   const suggestions: AiSuggestion[] = entries(raw.suggestions)
     .flatMap((item) => {
       const label = displayText(item.label);
       const prompt = requestText(item.prompt);
       return label && prompt ? [{ label, prompt }] : [];
     })
-    .slice(0, 4);
-  return {
-    ...(options.length ? { options } : {}),
-    ...(suggestions.length ? { suggestions } : {}),
-  };
+    .slice(0, 3);
+  return suggestions.length ? { suggestions } : {};
 }
 
 export function parseDiscussionDisplay(raw: Record<string, unknown>) {

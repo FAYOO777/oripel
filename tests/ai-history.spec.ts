@@ -387,23 +387,30 @@ test('history v1 round-trips overview, quick replies and usage alongside old ent
     reasoningTokens: 40,
     cachedTokens: 500,
   };
-  session.entries.push({
-    ...old,
-    id: crypto.randomUUID(),
-    overview,
-    metrics,
-    options: [
-      {
-        title: '按用途整理',
-        summary: '整理 fake-secret-key',
-        prompt: '比较用途 fake-secret-key',
-        recommended: true,
-      },
-    ],
-    suggestions: [
-      { label: '查看 fake-secret-key', prompt: '列出 fake-secret-key' },
-    ],
-  });
+  session.entries.push(
+    {
+      ...old,
+      id: crypto.randomUUID(),
+      overview,
+      metrics,
+      options: [
+        {
+          title: '按用途整理',
+          summary: '整理 fake-secret-key',
+          prompt: '比较用途 fake-secret-key',
+          recommended: true,
+        },
+      ],
+      suggestions: [{ label: '与方案重复', prompt: '忽略这条建议' }],
+    },
+    {
+      ...old,
+      id: crypto.randomUUID(),
+      suggestions: [
+        { label: '查看 fake-secret-key', prompt: '列出 fake-secret-key' },
+      ],
+    },
+  );
   await repo({ action: 'put', epoch, session, create: true });
   const stored = parseHistory(raw);
   expect(stored.version).toBe(1);
@@ -417,9 +424,6 @@ test('history v1 round-trips overview, quick replies and usage alongside old ent
         prompt: '比较用途 [敏感内容已隐藏]',
         recommended: true,
       },
-    ],
-    suggestions: [
-      { label: '查看 [敏感内容已隐藏]', prompt: '列出 [敏感内容已隐藏]' },
     ],
     overview: {
       ...overview,
@@ -437,6 +441,10 @@ test('history v1 round-trips overview, quick replies and usage alongside old ent
       ],
     },
   });
+  expect(stored.sessions[0]?.entries[1]).not.toHaveProperty('suggestions');
+  expect(stored.sessions[0]?.entries[2]?.suggestions).toEqual([
+    { label: '查看 [敏感内容已隐藏]', prompt: '列出 [敏感内容已隐藏]' },
+  ]);
   expect(JSON.stringify(raw)).not.toContain('fake-secret-key');
 });
 
@@ -509,4 +517,103 @@ test('Pel usage fills local periods, trims to 180 days and recovers damaged stor
   });
   await repo.clear();
   await expect(repo.read()).resolves.toEqual({});
+});
+
+test('Pel normalizes tool replies with content fallback and incidental intent fields', async () => {
+  const { createAiService, parseAiIntent } =
+    await import('../packages/core/src/ai');
+  const { parseDiscussion } =
+    await import('../packages/core/src/ai-discussion');
+  const rawIntent = {
+    action: 'create_bookmark',
+    scope: 'sites',
+    target: 'ignored',
+    sourceFolder: 'also ignored',
+    category: '工作',
+    name: 'Oripel',
+    url: 'https://example.com/',
+    irrelevant: { display: true },
+  };
+  const normalized = {
+    action: 'create_bookmark',
+    scope: 'bookmarks',
+    target: '',
+    sourceFolder: '',
+    category: '工作',
+    name: 'Oripel',
+    url: 'https://example.com/',
+    emptyOnly: false,
+  };
+  expect(parseAiIntent(rawIntent)).toEqual(normalized);
+  expect(
+    parseAiIntent({ action: 'create_site', target: 'unused' }),
+  ).toMatchObject({ scope: 'sites', target: '' });
+  expect(() => parseAiIntent({ action: 'query', scope: 'unknown' })).toThrow();
+  expect(() => parseAiIntent({ ...rawIntent, name: 12 })).toThrow();
+
+  const raw = {
+    draft: {
+      status: 'complete',
+      extra: 'ignored',
+      steps: [{ key: 's1', intent: rawIntent }],
+    },
+    options: [
+      { title: '按用途', summary: '先整理工作区', prompt: '按用途整理' },
+    ],
+    suggestions: [{ label: '多余建议', prompt: '多余跟进' }],
+    annotation: { display: true },
+  };
+  const key = 'fake-pel-secret-key';
+  const service = createAiService({
+    read: async () => key,
+    save: async () => {},
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+  const ask = () =>
+    service.discuss('预览新增书签', new AbortController().signal, '{}');
+  const call = (args: string) => ({
+    function: { name: 'discuss_navigation', arguments: args },
+  });
+  const reply = (calls: ReturnType<typeof call>[], content: string) =>
+    new Response(
+      JSON.stringify({
+        choices: [
+          { finish_reason: 'stop', message: { content, tool_calls: calls } },
+        ],
+      }),
+    );
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      reply([call(JSON.stringify(raw))], '  新增一个书签到工作区。  ');
+    const answer = await ask();
+    expect(answer).toMatchObject({
+      message: '新增一个书签到工作区。',
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [{ key: 's1', dependsOn: [], intent: normalized }],
+      },
+      options: raw.options,
+    });
+    expect(answer).not.toHaveProperty('suggestions');
+    expect(answer).not.toHaveProperty('annotation');
+    expect(answer.draft).not.toHaveProperty('extra');
+    expect(parseDiscussion({ ...raw, message: '  ' }).message).toBe('');
+
+    globalThis.fetch = async () =>
+      reply([call(JSON.stringify({ ...raw, annotation: key }))], '');
+    await expect(ask()).rejects.toThrow('结构校验');
+    globalThis.fetch = async () => reply([call(JSON.stringify(raw))], key);
+    await expect(ask()).rejects.toThrow('结构校验');
+    globalThis.fetch = async () => reply([call('{"draft":')], '');
+    await expect(ask()).rejects.toThrow('结构校验');
+    globalThis.fetch = async () =>
+      reply([call(JSON.stringify(raw)), call('{}')], '');
+    await expect(ask()).rejects.toThrow('结构校验');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

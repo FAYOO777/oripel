@@ -2990,26 +2990,29 @@ function AiAssistantView({
                               </>
                             )}
                           </div>
-                          {entry.metrics && (
-                            <AiReplyUsage metrics={entry.metrics} />
-                          )}
-                          {entry === historyQuickReply && entry.options && (
-                            <AiOptionCards
-                              options={entry.options}
-                              disabled={!active || busy}
-                              onSend={(prompt) => void ask(prompt)}
-                            />
-                          )}
-                          {entry === historyQuickReply && entry.suggestions && (
-                            <AiSuggestionChips
-                              suggestions={entry.suggestions}
-                              disabled={!active || busy}
-                              onSend={(prompt) => void ask(prompt)}
-                            />
-                          )}
+                          {entry === historyQuickReply &&
+                            !!entry.options?.length && (
+                              <AiOptionCards
+                                options={entry.options}
+                                disabled={!active || busy}
+                                onSend={(prompt) => void ask(prompt)}
+                              />
+                            )}
+                          {entry === historyQuickReply &&
+                            !entry.options?.length &&
+                            entry.suggestions && (
+                              <AiSuggestionChips
+                                suggestions={entry.suggestions}
+                                disabled={!active || busy}
+                                onSend={(prompt) => void ask(prompt)}
+                              />
+                            )}
                           <time className="block type-meta text-muted-foreground">
                             {new Date(entry.at).toLocaleString()}
                           </time>
+                          {entry.metrics && (
+                            <AiReplyUsage metrics={entry.metrics} />
+                          )}
                         </section>
                       );
                     })}
@@ -3845,7 +3848,7 @@ function AiAssistantView({
                           {item.overview && (
                             <AiOverviewCard overview={item.overview} />
                           )}
-                          {item.options && (
+                          {!!item.options?.length && (
                             <AiOptionCards
                               options={item.options}
                               disabled={busy || pending}
@@ -3930,10 +3933,8 @@ function AiAssistantView({
                               </AiPlanDisclosure>
                             )}
                           </div>
-                          {item.metrics && (
-                            <AiReplyUsage metrics={item.metrics} />
-                          )}
-                          {item.suggestions &&
+                          {!item.options?.length &&
+                            item.suggestions &&
                             item.id === turns.at(-1)?.id &&
                             !busy &&
                             !pending && (
@@ -3942,6 +3943,9 @@ function AiAssistantView({
                                 onSend={(prompt) => void ask(prompt)}
                               />
                             )}
+                          {item.metrics && (
+                            <AiReplyUsage metrics={item.metrics} />
+                          )}
                         </section>
                       </li>
                     );

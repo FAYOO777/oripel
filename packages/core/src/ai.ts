@@ -52,8 +52,8 @@ export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
 export const AI_MODEL = 'deepseek-flash';
 
 const planningPacing = {
-  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，最多 6 个指标，可按分类或文件夹分组；message 只写一句核心诊断。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。有明确的下一步时，可给 2–4 个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
-  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with up to six metrics and optional category or folder groups. Put a one-sentence diagnosis in message. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. For clear next actions, offer two to four short suggestions with natural follow-up requests. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
+  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，最多 6 个指标，可按分类或文件夹分组；message 只写一句核心诊断。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。有 options 时省略 suggestions；没有 options 且有明确下一步时，最多给三个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
+  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with up to six metrics and optional category or folder groups. Put a one-sentence diagnosis in message. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When returning options, omit suggestions. Without options, offer at most three short suggestions for clear next actions. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
 } satisfies Record<AppLanguage, string>;
 
 const actions = [
@@ -126,101 +126,93 @@ export const AI_SCHEMA = {
   ],
 };
 const invalid = () => new Error('AI 返回的结构不符合要求，请重新描述请求。');
+type IntentTextField = 'target' | 'category' | 'name' | 'url' | 'sourceFolder';
+
+const unusedIntentFields: Partial<
+  Record<AiIntent['action'], readonly IntentTextField[]>
+> = {
+  query: ['name', 'url'],
+  create_category: ['target', 'category', 'url'],
+  rename_category: ['category', 'url'],
+  delete_category: ['category', 'name', 'url'],
+  create_site: ['target'],
+  move_site: ['name', 'url'],
+  delete_site: ['name', 'url'],
+  match_site_icons: ['name', 'url'],
+  create_bookmark: ['target', 'sourceFolder'],
+  edit_bookmark: ['category'],
+  move_bookmark: ['name', 'url'],
+  delete_bookmark: ['category', 'name', 'url'],
+  create_bookmark_folder: ['target', 'url', 'sourceFolder'],
+  rename_bookmark_folder: ['category', 'url', 'sourceFolder'],
+  move_bookmark_folder: ['name', 'url', 'sourceFolder'],
+  delete_bookmark_folder: ['category', 'name', 'url', 'sourceFolder'],
+};
+
 export function parseAiIntent(value: unknown): AiIntent {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw invalid();
   const v = value as Record<string, unknown>;
-  if (Object.keys(v).some((k) => !Object.hasOwn(AI_SCHEMA.properties, k)))
-    throw invalid();
   const rawAction = typeof v.action === 'string' ? v.action.trim() : v.action;
+  const action = actions.find((name) => name === rawAction);
+  if (!action) throw invalid();
   const rawScope = typeof v.scope === 'string' ? v.scope.trim() : v.scope;
-  const emptyOnly =
-    v.emptyOnly === undefined || v.emptyOnly === null ? false : v.emptyOnly;
+  const scope =
+    action === 'query' || action === 'unsupported'
+      ? scopes.find((name) => name === rawScope)
+      : action.endsWith('bookmark') || action.endsWith('bookmark_folder')
+        ? 'bookmarks'
+        : action.endsWith('category')
+          ? 'categories'
+          : 'sites';
+  const emptyOnly = v.emptyOnly ?? false;
   if (
-    !actions.includes(rawAction as AiIntent['action']) ||
-    !scopes.includes(rawScope as AiIntent['scope']) ||
-    typeof emptyOnly !== 'boolean'
+    !scope ||
+    typeof emptyOnly !== 'boolean' ||
+    (action !== 'query' && emptyOnly)
   )
     throw invalid();
-  const normalized: Record<string, unknown> = {
-    action: rawAction,
-    scope: rawScope,
-    emptyOnly,
-  };
-  for (const field of ['target', 'category', 'name', 'url']) {
-    const raw = v[field] === undefined || v[field] === null ? '' : v[field];
+
+  const unused = unusedIntentFields[action];
+  const usesSourceFolder =
+    action.endsWith('bookmark') ||
+    (action === 'query' && scope === 'bookmarks');
+  function field(name: IntentTextField): string {
+    if (
+      unused?.includes(name) ||
+      (name === 'sourceFolder' &&
+        !usesSourceFolder &&
+        action !== 'query' &&
+        action !== 'unsupported')
+    )
+      return '';
+    const raw = v[name] ?? '';
     if (
       typeof raw !== 'string' ||
       raw.length >
-        (field === 'url' || (rawScope === 'bookmarks' && field !== 'name')
+        (name === 'url' || (scope === 'bookmarks' && name !== 'name')
           ? 2048
           : 200) ||
       Array.from(raw).some((char) => char.charCodeAt(0) < 32)
     )
       throw invalid();
-    normalized[field] = raw.trim();
+    return raw.trim();
   }
-  if (
-    Object.hasOwn(v, 'sourceFolder') &&
-    v.sourceFolder !== undefined &&
-    v.sourceFolder !== null
-  ) {
-    const raw = v.sourceFolder;
-    if (
-      typeof raw !== 'string' ||
-      raw.length > (rawScope === 'bookmarks' ? 2048 : 200) ||
-      Array.from(raw).some((char) => char.charCodeAt(0) < 32)
-    )
-      throw invalid();
-    normalized.sourceFolder = raw.trim();
-  }
-  const intent = normalized as unknown as AiIntent;
-  if (intent.action !== 'query' && intent.emptyOnly) throw invalid();
-  const isBookmarkAction =
-    intent.action.endsWith('bookmark') ||
-    intent.action.endsWith('bookmark_folder');
-  if (
-    intent.action !== 'query' &&
-    intent.action !== 'unsupported' &&
-    intent.scope !==
-      (isBookmarkAction
-        ? 'bookmarks'
-        : intent.action.endsWith('category')
-          ? 'categories'
-          : 'sites')
-  )
-    throw invalid();
-  const unused: Partial<Record<AiIntent['action'], (keyof AiIntent)[]>> = {
-    query: ['name', 'url'],
-    create_category: ['target', 'category', 'url'],
-    rename_category: ['category', 'url'],
-    delete_category: ['category', 'name', 'url'],
-    create_site: ['target'],
-    move_site: ['name', 'url'],
-    delete_site: ['name', 'url'],
-    match_site_icons: ['name', 'url'],
-    create_bookmark: ['target', 'sourceFolder'],
-    edit_bookmark: ['category'],
-    move_bookmark: ['name', 'url'],
-    delete_bookmark: ['category', 'name', 'url'],
-    create_bookmark_folder: ['target', 'url', 'sourceFolder'],
-    rename_bookmark_folder: ['category', 'url', 'sourceFolder'],
-    move_bookmark_folder: ['name', 'url', 'sourceFolder'],
-    delete_bookmark_folder: ['category', 'name', 'url', 'sourceFolder'],
+
+  const intent: AiIntent = {
+    action,
+    scope,
+    emptyOnly,
+    target: field('target'),
+    category: field('category'),
+    name: field('name'),
+    url: field('url'),
+    ...(v.sourceFolder != null ? { sourceFolder: field('sourceFolder') } : {}),
   };
   if (
-    unused[intent.action]?.some(
-      (field) => intent[field] !== undefined && intent[field] !== '',
-    )
+    (!usesSourceFolder && intent.sourceFolder) ||
+    (action === 'query' && scope !== 'sites' && intent.category)
   )
-    throw invalid();
-  if (
-    !intent.action.endsWith('bookmark') &&
-    !(intent.action === 'query' && intent.scope === 'bookmarks') &&
-    intent.sourceFolder
-  )
-    throw invalid();
-  if (intent.action === 'query' && intent.scope !== 'sites' && intent.category)
     throw invalid();
   return intent;
 }
@@ -717,6 +709,7 @@ ${planningPacing[language]}
         messages[response.status] ?? 'DeepSeek 服务异常，请稍后重试。',
       );
     }
+    let parsePhase = 'completion';
     try {
       const data = await readAiCompletion(
         response,
@@ -729,45 +722,66 @@ ${planningPacing[language]}
       const choices = data?.choices;
       const choice = choices?.[0];
       const calls = choice?.message?.tool_calls;
+      const content =
+        typeof choice?.message?.content === 'string'
+          ? choice.message.content.trim()
+          : '';
       reportProgress(choice?.message?.reasoning_content ?? '', false);
+
+      parsePhase = 'key_in_response';
+      if (content.includes(key)) throw invalid();
+      parsePhase = 'tool_shape';
+      if (!Array.isArray(choices) || choices.length !== 1) throw invalid();
       // Automatic tool selection can return an ordinary reply to an open question.
       if (
         thinking &&
-        choices?.length === 1 &&
         choice?.finish_reason === 'stop' &&
-        !calls?.length &&
-        typeof choice.message?.content === 'string' &&
-        choice.message.content.trim() &&
-        !choice.message.content.includes(key)
+        (calls == null || (Array.isArray(calls) && calls.length === 0)) &&
+        content
       ) {
-        return {
-          intent: parseDiscussion({ message: choice.message.content }),
-          metrics,
-        };
+        parsePhase = 'discussion_fields';
+        return { intent: parseDiscussion({ message: content }), metrics };
       }
       if (
-        !Array.isArray(choices) ||
-        choices.length !== 1 ||
-        choices[0]?.finish_reason !== 'tool_calls' ||
+        (choice?.finish_reason !== 'tool_calls' &&
+          !(planning && choice?.finish_reason === 'stop')) ||
         !Array.isArray(calls) ||
-        calls.length !== 1 ||
-        calls[0]?.type !== 'function' ||
-        calls[0].function?.name !==
+        calls.length !== 1
+      )
+        throw invalid();
+      const call = calls[0];
+      const fn = call?.function;
+      if (
+        (call?.type !== 'function' &&
+          !(planning && call?.type === undefined)) ||
+        fn?.name !==
           (planning
             ? 'discuss_navigation'
             : multi
               ? 'preview_navigation_steps'
               : 'interpret_navigation') ||
-        typeof calls[0].function.arguments !== 'string' ||
-        calls[0].function.arguments.length > (planning ? 64_000 : 12_000)
+        typeof fn.arguments !== 'string' ||
+        fn.arguments.length > (planning ? 64_000 : 12_000)
       )
         throw invalid();
+
+      parsePhase = 'tool_arguments';
+      const raw: unknown = JSON.parse(fn.arguments);
+      parsePhase = 'key_in_response';
+      // Check the decoded payload before dropping extra fields or unused arguments.
+      const encodedKey = JSON.stringify(key).slice(1, -1);
+      if (
+        fn.arguments.includes(key) ||
+        JSON.stringify(raw).includes(encodedKey)
+      )
+        throw invalid();
+
+      parsePhase = 'tool_fields';
       const intent = planning
-        ? parseDiscussion(JSON.parse(calls[0].function.arguments))
+        ? parseDiscussion(raw, content)
         : multi
-          ? parseAiMultiIntent(JSON.parse(calls[0].function.arguments))
-          : parseAiIntent(JSON.parse(calls[0].function.arguments));
-      if (JSON.stringify(intent).includes(key)) throw invalid();
+          ? parseAiMultiIntent(raw)
+          : parseAiIntent(raw);
       const model = data.model;
       const responseModel =
         typeof model === 'string' &&
@@ -782,7 +796,7 @@ ${planningPacing[language]}
           signal.aborted ? '请求已取消。' : '网络连接中断或请求超时，请重试。',
           { cause: error },
         );
-      // Malformed model output is reported without including the response body.
+      if (planning) console.warn('[Pel] parse_failed:', parsePhase);
     }
     if (planning)
       throw new Error(

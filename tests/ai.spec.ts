@@ -5498,7 +5498,7 @@ test('Pel upgrade restores the reply and readonly compact steps after saving', a
   ).not.toBeChecked();
 });
 
-test('Pel rich UI preserves the live session and continues restored quick replies', async ({
+test('Pel rich UI and usage stats preserves the live session and continues restored quick replies', async ({
   page,
 }) => {
   await fixture(page, true, false, true);
@@ -5565,7 +5565,6 @@ test('Pel rich UI preserves the live session and continues restored quick replie
     } else if (sent.length === 2) {
       await followUp;
       const argumentsText = JSON.stringify({
-        message: '可以从文档和开发工具开始。',
         suggestions: [{ label: '从文档开始', prompt: '先说说文档如何归类' }],
       });
       const chunks = [
@@ -5573,10 +5572,10 @@ test('Pel rich UI preserves the live session and continues restored quick replie
           choices: [
             {
               delta: {
+                content: '  可以从文档和开发工具开始。  ',
                 tool_calls: [
                   {
                     index: 0,
-                    type: 'function',
                     function: {
                       name: 'discuss_navigation',
                       arguments: argumentsText,
@@ -5588,7 +5587,7 @@ test('Pel rich UI preserves the live session and continues restored quick replie
           ],
         },
         {
-          choices: [{ delta: {}, finish_reason: 'tool_calls' }],
+          choices: [{ delta: {}, finish_reason: 'stop' }],
           usage: {
             prompt_tokens: 43,
             completion_tokens: 17,
@@ -5660,6 +5659,19 @@ test('Pel rich UI preserves the live session and continues restored quick replie
   );
   const option = first.getByRole('button', { name: /按用途整理/u });
   await expect(option).toContainText('推荐');
+  await expect(first.getByRole('button', { name: '查看网址' })).toHaveCount(0);
+  expect(
+    await option.evaluate((button) => {
+      const usage = button.closest('section')?.querySelector('p[title]');
+      return (
+        !!usage &&
+        Boolean(
+          button.compareDocumentPosition(usage) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      );
+    }),
+  ).toBe(true);
   const composer = page.getByLabel('管理请求', { exact: true });
   await composer.fill('我的草稿');
   const conversation = page
@@ -5688,7 +5700,22 @@ test('Pel rich UI preserves the live session and continues restored quick replie
   releaseFollowUp();
 
   const second = page.getByLabel('Pel 结果').nth(1);
+  await expect(second).toContainText('可以从文档和开发工具开始。');
   await expect(second.locator('p[title]')).toContainText('60 tokens');
+  expect(
+    await second
+      .getByRole('button', { name: '从文档开始' })
+      .evaluate((button) => {
+        const usage = button.closest('section')?.querySelector('p[title]');
+        return (
+          !!usage &&
+          Boolean(
+            button.compareDocumentPosition(usage) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        );
+      }),
+  ).toBe(true);
   await second.getByRole('button', { name: '从文档开始' }).click();
   await expect(page.getByLabel('Pel 结果').nth(2)).toContainText(
     '可以先区分产品文档和开发文档。',
@@ -5733,7 +5760,7 @@ test('Pel rich UI preserves the live session and continues restored quick replie
   await expect(boundary).toHaveCount(0);
   await expect(
     history.getByRole('button', { name: '查看两类文档' }),
-  ).toBeEnabled();
+  ).toHaveCount(0);
   await history.getByRole('button', { name: /按文档用途/u }).click();
   await expect(page.getByLabel('Pel 结果').last()).toContainText(
     '先看开发文档的例子。',
