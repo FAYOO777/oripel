@@ -10,7 +10,7 @@ A local-first browser extension that brings search, favorite sites, and browser 
 
 [简体中文](README.md) · English
 
-[v1.1.1](CHANGELOG.md#111---2026-12-03) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.2.0](CHANGELOG.md#120---2026-12-04) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -56,7 +56,7 @@ Open a new tab to start using Oripel.
 - **Personalization** includes 12 themes with light and dark modes, background patterns, wallpapers, and seven offline wordmark fonts. Preview changes live in settings.
 - **First-run welcome card** lets you get started right away or take an optional four-step tour.
 - **English and Simplified Chinese interface** lets you follow your system language or select either language. Switch languages instantly or replay the tour in **Preferences → General**.
-- **Pel** is an optional start-page assistant that uses your own DeepSeek API key to find and organize local content. It asks for your confirmation before making changes.
+- **Pel** is an optional start-page assistant that uses your own DeepSeek API key to find and organize local content, including multi-step site, category, and native bookmark cleanup, deep thinking, and local usage statistics. It asks for your confirmation before making changes.
 - **Local data and backups** require no Oripel account. Export your settings and site catalog to an `.oripelbackup` file and validate it before restoring.
 
 ## Local development

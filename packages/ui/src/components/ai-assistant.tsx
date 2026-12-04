@@ -16,6 +16,8 @@ import {
   AiIconMatchPreviewCard,
   AiSettingsPreviewCard,
   AiSitePreviewCard,
+  aiActionLabel,
+  localizedActionTitle,
 } from './ai-preview-cards';
 import {
   DropdownMenu,
@@ -537,6 +539,7 @@ function formatCardTitle(
   if (settled && /^待确认操作 · /u.test(cleaned)) {
     return cleaned.replace(/^待确认操作 · /u, '操作详情 · ');
   }
+  if (language === 'en') return localizedActionTitle(cleaned, t);
   return cleaned;
 }
 
@@ -3533,9 +3536,13 @@ function AiAssistantView({
                                                 language,
                                               )
                                             }
-                                            actionLabel={cleanAiDisplayText(
-                                              step.title,
-                                              language,
+                                            actionLabel={aiActionLabel(
+                                              step.action,
+                                              t,
+                                              cleanAiDisplayText(
+                                                step.title,
+                                                language,
+                                              ),
                                             )}
                                             hideSuggestedBadge={
                                               item.state === 'saved'

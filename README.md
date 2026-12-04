@@ -10,7 +10,7 @@
 
 简体中文 · [English](README.en.md)
 
-[v1.1.1](CHANGELOG.md#111---2026-12-03) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.2.0](CHANGELOG.md#120---2026-12-04) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -56,7 +56,7 @@ pnpm --filter @oripel/extension build:chromium     # Chrome / Edge
 - **个性化**包括 12 套支持深浅模式的主题、底纹、壁纸和 7 套离线字标，可在设置中实时预览外观。
 - **首次使用**时可从欢迎卡直接开始，也可选择 4 步导览。
 - **中英文界面**支持「跟随系统 / 简体中文 / English」，可在「使用偏好 → 通用」即时切换语言或重新查看导览。
-- **Pel** 是可选的起始页助手，使用你自己的 DeepSeek API Key 查询和整理本地内容。修改需经你确认。
+- **Pel** 是可选的起始页助手，使用你自己的 DeepSeek API Key 查询和整理本地内容；支持网站、分类与原生书签的多步确认整理、深度思考和本地用量统计。修改需经你确认。
 - **本地数据与备份**无需 Oripel 账号。设置和网站目录可导出至 `.oripelbackup`，并在恢复前预检。
 
 ## 本地开发

@@ -17,7 +17,7 @@ import type { ReactNode } from 'react';
 import { ChevronRight, Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
-import type { MessageKey } from '@oripel/core/i18n';
+import { translate, type MessageKey } from '@oripel/core/i18n';
 import type {
   AiSettingsPatch,
   AiSettingsPlan,
@@ -339,6 +339,32 @@ const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   delete_bookmark_folder: 'ai.action.delete_bookmark_folder',
 };
 
+const ACTION_TITLE_KEYS = Object.values(ACTION_LABEL_KEYS);
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function localizedActionTitle(
+  title: string,
+  t: (key: MessageKey) => string,
+): string {
+  const key = ACTION_TITLE_KEYS.find(
+    (candidate) => translate('zh-CN', candidate) === title,
+  );
+  return key ? t(key) : title;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function aiActionLabel(
+  action: string | undefined,
+  t: (key: MessageKey) => string,
+  fallback: string,
+): string {
+  const key =
+    action && Object.hasOwn(ACTION_LABEL_KEYS, action)
+      ? ACTION_LABEL_KEYS[action]
+      : undefined;
+  return key ? t(key) : fallback;
+}
+
 export function AiCompactStepRow({
   index,
   step,
@@ -364,11 +390,7 @@ export function AiCompactStepRow({
     action === 'delete_category' ||
     action === 'delete_bookmark' ||
     action === 'delete_bookmark_folder';
-  const actionKey =
-    action && Object.hasOwn(ACTION_LABEL_KEYS, action)
-      ? ACTION_LABEL_KEYS[action]
-      : undefined;
-  const actionLabel = customActionLabel || (actionKey ? t(actionKey) : title);
+  const actionLabel = customActionLabel || aiActionLabel(action, t, title);
   const renameParts =
     step.renameFrom !== undefined && step.renameTo !== undefined
       ? ([step.renameFrom, step.renameTo] as const)

@@ -1,10 +1,10 @@
 # Oripel 隐私政策 / Privacy Policy
 
-更新 / Updated: 2026-12-03
+更新 / Updated: 2026-12-04
 
 ## 中文
 
-Oripel 是替换浏览器新标签页的本地优先扩展。Oripel 无账号、云同步、自建后端、广告、统计或追踪。网站、分类、主题、壁纸、可选 DeepSeek API Key 和 Pel 会话记录保存在浏览器本地。备份可从「设置 → 数据与备份」导出，包含网站目录、设置及相关图片。备份不包含 API Key、Pel 历史或原生书签。你可以在相应的设置中删除 Key 和清除 Pel 历史，也可通过浏览器卸载扩展来清除扩展本地数据。原生书签可通过浏览器自带的工具导出或管理。
+Oripel 是替换浏览器新标签页的本地优先扩展。Oripel 无账号、云同步、自建后端、广告、统计或追踪。网站、分类、主题、壁纸、可选 DeepSeek API Key、Pel 会话记录和本地用量统计保存在浏览器本地。备份可从「设置 → 数据与备份」导出，包含网站目录、设置及相关图片。备份不包含 API Key、Pel 历史或原生书签。你可以在相应的设置中删除 Key 和清除 Pel 历史，也可通过浏览器卸载扩展来清除扩展本地数据。原生书签可通过浏览器自带的工具导出或管理。
 
 仅在使用对应功能时，浏览器直接连接以下服务：
 
@@ -16,7 +16,7 @@ Oripel 是替换浏览器新标签页的本地优先扩展。Oripel 无账号、
 
 ## English
 
-Oripel is a local-first browser extension that replaces the new tab page. Oripel has no accounts, cloud sync, developer-operated backend, ads, analytics, or tracking. Sites, categories, themes, wallpapers, an optional DeepSeek API key, and Pel history are stored locally in your browser. Settings → Data & Backup exports the site catalog, preferences, and associated images. The backup excludes the API key, Pel history, and native bookmarks. You can delete the key or clear Pel history in the corresponding settings, or uninstall the extension to remove its local data. Native bookmarks can be exported and managed with the browser’s own tools.
+Oripel is a local-first browser extension that replaces the new tab page. Oripel has no accounts, cloud sync, developer-operated backend, ads, analytics, or tracking. Sites, categories, themes, wallpapers, an optional DeepSeek API key, Pel history, and local usage statistics are stored locally in your browser. Settings → Data & Backup exports the site catalog, preferences, and associated images. The backup excludes the API key, Pel history, and native bookmarks. You can delete the key or clear Pel history in the corresponding settings, or uninstall the extension to remove its local data. Native bookmarks can be exported and managed with the browser’s own tools.
 
 Your browser connects directly to the following services when you use the relevant feature:
 

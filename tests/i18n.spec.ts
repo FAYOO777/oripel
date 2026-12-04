@@ -731,6 +731,14 @@ const testUsage=createTestAiUsage();
         schemaVersion: 2,
         onboardingCompleted: true,
         language: 'en',
+        navigation: {
+          categoryOrder: ['work'],
+          siteOrder: { work: [] },
+          catalog: {
+            categories: [{ id: 'work', name: 'Work', order: 0 }],
+            sites: [],
+          },
+        },
         greetingSettings: {
           enabled: true,
           mode: 'custom',
@@ -903,6 +911,11 @@ const testUsage=createTestAiUsage();
   await expect(second).toContainText('Recommended');
   expect(await chineseText(assistant)).toEqual([]);
 
+  await composer.fill('Add an example site');
+  await composer.press('Enter');
+  const third = page.getByLabel('Pel result').last();
+  await expect(third).toContainText('Confirm and run');
+  await expect(third).toContainText('Work');
   expect(await chineseText(assistant)).toEqual([]);
 });
 
