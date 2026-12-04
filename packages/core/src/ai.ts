@@ -153,6 +153,16 @@ export function parseAiIntent(value: unknown): AiIntent {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw invalid();
   const v = value as Record<string, unknown>;
+  // Incidental display fields are dropped, but authority-like fields are
+  // never accepted: the parser must not hide an attempt to inject IDs or code.
+  if (
+    Object.keys(v).some(
+      (key) =>
+        !Object.hasOwn(AI_SCHEMA.properties, key) &&
+        /^(?:execute|id|.*Id|.*Ids|.*Key|key|token|accessToken)$/u.test(key),
+    )
+  )
+    throw invalid();
   const rawAction = typeof v.action === 'string' ? v.action.trim() : v.action;
   const action = actions.find((name) => name === rawAction);
   if (!action) throw invalid();
@@ -178,14 +188,6 @@ export function parseAiIntent(value: unknown): AiIntent {
     action.endsWith('bookmark') ||
     (action === 'query' && scope === 'bookmarks');
   function field(name: IntentTextField): string {
-    if (
-      unused?.includes(name) ||
-      (name === 'sourceFolder' &&
-        !usesSourceFolder &&
-        action !== 'query' &&
-        action !== 'unsupported')
-    )
-      return '';
     const raw = v[name] ?? '';
     if (
       typeof raw !== 'string' ||
@@ -196,9 +198,18 @@ export function parseAiIntent(value: unknown): AiIntent {
       Array.from(raw).some((char) => char.charCodeAt(0) < 32)
     )
       throw invalid();
+    if (
+      unused?.includes(name) ||
+      (name === 'sourceFolder' &&
+        !usesSourceFolder &&
+        action !== 'query' &&
+        action !== 'unsupported')
+    )
+      return '';
     return raw.trim();
   }
 
+  if (v.sourceFolder != null && !usesSourceFolder) throw invalid();
   const intent: AiIntent = {
     action,
     scope,

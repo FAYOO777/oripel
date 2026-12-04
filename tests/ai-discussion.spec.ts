@@ -118,7 +118,8 @@ test('discussion transport sends only current task summary and uses separate rea
   globalThis.fetch = async (_url, init) => {
     calls++;
     const body = JSON.parse(String(init!.body));
-    expect(body.tool_choice.function.name).toBe('discuss_navigation');
+    expect(body.tools[0].function.name).toBe('discuss_navigation');
+    expect(body.thinking.type).toBe('enabled');
     expect(body.messages).toHaveLength(3);
     expect(body.messages[2].content).toBe('这个不要了');
     expect(JSON.stringify(body)).not.toContain('baseNavigation');
@@ -244,7 +245,8 @@ test('continued discussion restores only bounded summaries and never an executab
   expect(c.version).toBe(0);
   expect(c.restricted).toBe(true);
   expect(c.recent).toHaveLength(2);
-  expect(c.context()).toContain('不可重放');
+  expect(c.context()).toContain('仅用户界面可撤销');
+  expect(c.context()).toContain('"draft":null');
   expect(c.context()).not.toContain('历史指令10');
   expect(new TextEncoder().encode(c.context()).length).toBeLessThanOrEqual(
     8192,

@@ -496,12 +496,38 @@ function toHistoryInputs(items: Turn[]) {
   }));
 }
 
-function formatCardTitle(item: Turn): string {
+function formatCardTitle(
+  item: Turn,
+  language: 'zh-CN' | 'en',
+  t: (
+    key: import('@oripel/core/i18n').MessageKey,
+    params?: Record<string, string | number>,
+  ) => string,
+): string {
   const raw = item.result?.title ?? '';
   const cleaned = raw.replace(/^最终计划 v\d+ · /u, '');
   const settled = ['saved', 'unsaved', 'failed', 'cancelled'].includes(
     item.state,
   );
+  if (language === 'en') {
+    if (cleaned === '操作草案 · 只读') return t('ai.assistant.cardDraft');
+    if (cleaned === '组合草案 · 只读')
+      return t('ai.assistant.cardCombinedDraft');
+    if (cleaned === '设置草案 · 只读')
+      return t('ai.assistant.cardSettingsDraft');
+    const multi = /^多步骤计划 · (\d+) 项$/u.exec(cleaned);
+    if (multi)
+      return t(
+        settled
+          ? 'ai.assistant.cardOperationDetails'
+          : 'ai.assistant.cardPendingActions',
+        { count: multi[1]! },
+      );
+    if (settled && /^待确认操作 · /u.test(cleaned))
+      return t('ai.assistant.cardOperationDetails', {
+        count: cleaned.replace(/^待确认操作 · /u, '').replace(/ 项$/u, ''),
+      });
+  }
   if (/^多步骤计划 · /u.test(cleaned)) {
     return cleaned.replace(
       /^多步骤计划 · /u,
@@ -2156,7 +2182,7 @@ function AiAssistantView({
     )
       return t('ai.assistant.stalePlan');
     if (item.draftVersion && item.draftBlocked && item.state === 'ready')
-      return `只读预览：${item.draftBlocked}`;
+      return t('ai.assistant.previewBlocked', { reason: item.draftBlocked });
     if (item.draftVersion && item.state === 'ready')
       return t('ai.assistant.discussionDraft');
     if (item.result?.title === '管理讨论')
@@ -3263,7 +3289,7 @@ function AiAssistantView({
                                 : {})}
                             >
                               <h2 className="type-label text-foreground">
-                                {formatCardTitle(item)}
+                                {formatCardTitle(item, language, t)}
                               </h2>
                               {cardBadge && (
                                 <StatusBadge

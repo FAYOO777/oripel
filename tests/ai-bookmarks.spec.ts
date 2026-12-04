@@ -76,17 +76,30 @@ test('bookmark schema accepts single-link intents and rejects extra authority or
   for (const c of cases)
     expect(parseAiIntent(intent(c.patch))).toEqual(intent(c.patch));
   for (const patch of [
-    { action: 'create_bookmark_folder' },
-    { action: 'edit_bookmark', scope: 'sites' },
     { execute: true },
     { id: 'github' },
     { sourceFolder: 1 },
     { emptyOnly: true },
-    { action: 'delete_bookmark', name: 'other' },
-    { action: 'edit_bookmark', category: 'AI 工具' },
     { action: 'create_site', scope: 'sites', sourceFolder: '工作' },
   ])
     expect(() => parseAiIntent({ ...intent(), ...patch })).toThrow();
+  // Incidental model fields are normalized away instead of being executed.
+  expect(
+    parseAiIntent({ ...intent(), action: 'create_bookmark_folder' }),
+  ).toMatchObject({ action: 'create_bookmark_folder', scope: 'bookmarks' });
+  expect(
+    parseAiIntent({ ...intent(), action: 'edit_bookmark', scope: 'sites' }),
+  ).toMatchObject({ action: 'edit_bookmark', scope: 'bookmarks' });
+  expect(
+    parseAiIntent({ ...intent(), action: 'delete_bookmark', name: 'other' }),
+  ).toMatchObject({ action: 'delete_bookmark', name: '' });
+  expect(
+    parseAiIntent({
+      ...intent(),
+      action: 'edit_bookmark',
+      category: 'AI 工具',
+    }),
+  ).toMatchObject({ action: 'edit_bookmark', category: '' });
 });
 
 for (const c of cases)

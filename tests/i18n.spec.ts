@@ -523,6 +523,16 @@ test('Pel language instruction and English slash commands follow the resolved la
   expect(matchAiSlashCommands('/add', 'en')[0]?.description).not.toMatch(
     /[\u4e00-\u9fff]/u,
   );
+  for (const command of [
+    '/bookmarks',
+    '/tidy',
+    '/dedup',
+    '/import-bookmarks',
+  ]) {
+    const localized = matchAiSlashCommands(command, 'en')[0];
+    expect(localized?.command).toBe(command);
+    expect(localized?.description).not.toMatch(/[\u4e00-\u9fff]/u);
+  }
 });
 
 async function chineseText(locator: import('@playwright/test').Locator) {
@@ -689,6 +699,211 @@ test('English mode leaves no Chinese interface copy on home, board, onboarding, 
     .click();
   await expect(page.locator('[data-ai-assistant]')).toBeVisible();
   expect(await chineseText(page.locator('[data-ai-assistant]'))).toEqual([]);
+});
+
+test('English Pel v1.2 controls, usage chart, slash commands and rich cards stay free of Chinese copy', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const injection = `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
+const testAi=createAiService({read:async()=>sessionStorage.getItem('test-only-ai-key')||'',save:async()=>{},remove:async()=>{},subscribe:()=>()=>{}});
+import {createDevAiUsage as createTestAiUsage} from '/@fs/root/fff-start/apps/web/src/dev-ai-usage.ts';
+const testUsage=createTestAiUsage();
+`;
+    await route.fulfill({
+      response,
+      body:
+        injection +
+        source.replace(
+          /suggestionTransport:\s*["']same-origin["']/u,
+          (match) => `${match}, aiService:testAi, aiUsage:testUsage`,
+        ),
+    });
+  });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+    localStorage.setItem(
+      'oripel:preferences:v2',
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        language: 'en',
+        greetingSettings: {
+          enabled: true,
+          mode: 'custom',
+          customText: 'Hello.',
+        },
+      }),
+    );
+  });
+  const reply = (value: unknown) => ({
+    choices: [
+      {
+        finish_reason: 'tool_calls',
+        message: {
+          tool_calls: [
+            {
+              type: 'function',
+              function: {
+                name: 'discuss_navigation',
+                arguments: JSON.stringify(value),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const body = route.request().postDataJSON() as {
+      messages: { content: string }[];
+    };
+    const text = String(body.messages.at(-1)?.content ?? '');
+    if (text.includes('inventory'))
+      return route.fulfill({
+        json: reply({
+          message: 'You have 12 bookmarks across two folders.',
+          query: null,
+          draft: null,
+          overview: {
+            metrics: [{ label: 'Bookmarks', value: '12' }],
+            groups: [
+              {
+                title: 'Work',
+                items: [{ name: 'GitHub', url: 'https://github.com' }],
+              },
+            ],
+          },
+          suggestions: [
+            { label: 'Find duplicates', prompt: 'Find duplicate bookmarks' },
+          ],
+        }),
+      });
+    if (text.includes('options'))
+      return route.fulfill({
+        json: reply({
+          message: 'Two ways to organize the same bookmarks.',
+          query: null,
+          draft: null,
+          options: [
+            {
+              title: 'By topic',
+              summary: 'Group bookmarks by topic.',
+              prompt: 'Organize bookmarks by topic',
+              recommended: true,
+            },
+            {
+              title: 'By folder',
+              summary: 'Keep the current folder structure.',
+              prompt: 'Organize bookmarks by folder',
+            },
+          ],
+        }),
+      });
+    return route.fulfill({
+      json: reply({
+        message: 'I prepared one site addition.',
+        query: null,
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: {
+                action: 'create_site',
+                scope: 'sites',
+                target: '',
+                category: 'Work',
+                name: 'Example',
+                url: 'https://example.com',
+                emptyOnly: false,
+              },
+            },
+          ],
+        },
+      }),
+    });
+  });
+
+  await page.goto('/');
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Settings', exact: true })
+    .click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  await page
+    .getByRole('navigation', { name: 'Settings navigation' })
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
+  await expect(page.locator('#settings-page-ai')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  await expect(
+    page.getByRole('switch', { name: 'Deep thinking', exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole('switch', {
+      name: 'Share bookmark catalog with Pel',
+      exact: true,
+    }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByText('Usage statistics', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('7 days', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 month', { exact: true })).toBeVisible();
+  await expect(page.getByText('6 months', { exact: true })).toBeVisible();
+  expect(await chineseText(page.locator('body'))).toEqual([]);
+
+  await page
+    .locator('[data-mode-switch]')
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-morphing',
+    'false',
+  );
+  const assistant = page.locator('[data-ai-assistant]');
+  const composer = page.getByLabel('Manage request', { exact: true });
+  await composer.fill('/');
+  const commands = page.getByTestId('ai-slash-commands');
+  await expect(commands).toBeVisible();
+  for (const command of ['/bookmarks', '/tidy', '/dedup', '/import-bookmarks'])
+    await expect(commands).toContainText(command);
+  expect(await chineseText(assistant)).toEqual([]);
+  await composer.fill('');
+
+  await composer.fill('Show my bookmark inventory');
+  await composer.press('Enter');
+  const first = page.getByLabel('Pel result').last();
+  await expect(
+    first.getByRole('region', { name: 'Inventory overview', exact: true }),
+  ).toBeVisible();
+  await expect(
+    first.getByRole('group', { name: 'Suggested follow-ups', exact: true }),
+  ).toBeVisible();
+  expect(await chineseText(assistant)).toEqual([]);
+
+  await composer.fill('Show the options');
+  await composer.press('Enter');
+  const second = page.getByLabel('Pel result').last();
+  await expect(
+    second.getByRole('group', { name: 'Organization options', exact: true }),
+  ).toBeVisible();
+  await expect(second).toContainText('Recommended');
+  expect(await chineseText(assistant)).toEqual([]);
+
+  expect(await chineseText(assistant)).toEqual([]);
 });
 
 async function expectNoHorizontalOverflow(page: Page) {

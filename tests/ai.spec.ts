@@ -206,7 +206,7 @@ test('AI accepts one tool call only and distinguishes network/invalid responses'
     globalThis.fetch = async (_url, options) => {
       const body = JSON.parse(String(options!.body));
       expect(body.messages).toHaveLength(3);
-      expect(body.thinking.type).toBe('disabled');
+      expect(body.thinking.type).toBe('enabled');
       expect(body.tools).toHaveLength(1);
       expect(options!.credentials).toBe('omit');
       expect(options!.referrerPolicy).toBe('no-referrer');
@@ -534,7 +534,7 @@ test('AI UI persists isolated test key, hides saved value, queries locally and p
   let responseIntent = intent();
   await page.route('https://api.deepseek.com/**', (route) => {
     bodies.push(route.request().postData()!);
-    const tool = route.request().postDataJSON().tool_choice.function.name;
+    const tool = route.request().postDataJSON().tools[0].function.name;
     return route.fulfill({
       json: completion(
         tool === 'discuss_navigation'
@@ -1384,7 +1384,10 @@ test('chat cancellation keeps the next draft, ignores late results and hides rej
   await expect(page.getByLabel('Pel 结果').first()).not.toContainText('GitHub');
   await returnToSearch(page);
   await open(page);
-  await expect(page.getByLabel('用户消息')).toHaveCount(0);
+  await expect(page.getByLabel('用户消息')).toHaveCount(2);
+  await expect(
+    page.getByRole('region', { name: 'Pel 对话' }),
+  ).not.toContainText(secret);
   await expect(page.getByLabel('管理请求')).toHaveValue('');
 });
 
@@ -1415,6 +1418,7 @@ test('opening short history details keeps the latest button hidden without overf
   await ask(page, '改名 GitHub');
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   const area = page.getByRole('region', { name: 'Pel 对话', exact: true });
@@ -1740,6 +1744,7 @@ test('history restores readonly after close and refresh; sessions can be deleted
     'ready',
   );
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '历史查询 GitHub',
@@ -1819,6 +1824,7 @@ test('history failure blocks inference and retry never repeats business or model
   await expect(page.getByRole('button', { name: '确认并执行' })).toBeEnabled();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '已取消',
@@ -1879,6 +1885,7 @@ test('history keeps business success separate from history failure and restores 
   ).toBe(before);
   expect(calls).toBe(1);
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '已新建分类「追溯分类」',
@@ -1975,6 +1982,7 @@ test('context UI references only the live session, confirms edits and never revi
   await ask(page, '找到刚才那个网站');
   await expect(page.getByLabel('Pel 结果').last()).toContainText('工作台');
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '工作台',
@@ -2175,7 +2183,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   await multiUi(page, true);
   const bodies: {
     messages: { content: string }[];
-    tool_choice: { function: { name: string } };
+    tools: { function: { name: string } }[];
   }[] = [];
   await page.route('https://api.deepseek.com/**', (route) => {
     const body = route.request().postDataJSON();
@@ -2230,6 +2238,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
   );
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   await expect(history).toContainText('已取消 · 未修改数据');
@@ -2238,7 +2247,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
     .getByRole('button', { name: '详情', exact: true })
     .first()
     .click();
-  await expect(history).toContainText('步骤 3：移动网站');
+  await expect(history).toContainText('移动网站');
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toHaveCount(0);
@@ -2256,7 +2265,7 @@ test('multi UI requires explicit confirmation, preserves single-step context and
     .getByRole('button', { name: '详情', exact: true })
     .first()
     .click();
-  await expect(reloadedHistory).toContainText('步骤 3：移动网站');
+  await expect(reloadedHistory).toContainText('移动网站');
 });
 test('multi UI rejects incomplete and mixed unsupported responses without displaying partial steps or writing data', async ({
   page,
@@ -2365,7 +2374,8 @@ for (const theme of ['dark', 'light'])
     await page.route('https://api.deepseek.com/**', (route) => {
       requests++;
       const body = route.request().postDataJSON();
-      expect(body.tool_choice.function.name).toBe('discuss_navigation');
+      expect(body.tools[0].function.name).toBe('discuss_navigation');
+      expect(body.thinking.type).toBe('enabled');
       return route.fulfill({
         json: {
           choices: [
@@ -2507,7 +2517,7 @@ for (const theme of ['dark', 'light'])
       ],
     };
     await page.route('https://api.deepseek.com/**', (route) => {
-      expect(route.request().postDataJSON().tool_choice.function.name).toBe(
+      expect(route.request().postDataJSON().tools[0].function.name).toBe(
         'discuss_navigation',
       );
       const json = completion({
@@ -2588,6 +2598,7 @@ for (const theme of ['dark', 'light'])
       saved.filter((c: { name: string }) => c.name === 'Plan 确认测试'),
     ).toHaveLength(1);
     await returnToSearch(page);
+    await page.reload();
     await page
       .getByRole('button', { name: '打开资源导航', exact: true })
       .click();
@@ -2794,11 +2805,11 @@ test('chat polish folds old Plan cards without restoring execution controls', as
     page.getByRole('button', { name: '确认并执行', exact: true }),
   ).toHaveCount(0);
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史', exact: true });
-  await expect(history).toContainText(
-    '以上为历史记录 · 可以继续聊天，旧操作不可重放',
-  );
+  await expect(history).toContainText('旧草案分类');
+  await expect(history).toContainText('当前草案分类');
   await expect(page.getByLabel('管理请求', { exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: '确认并执行', exact: true }),
@@ -2919,7 +2930,7 @@ test('AI Phase 0 completes first setup and starts a conversation with the saved 
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   const calls: string[] = [];
   await page.route('https://api.deepseek.com/**', (route) => {
-    const tool = route.request().postDataJSON().tool_choice.function.name;
+    const tool = route.request().postDataJSON().tools[0].function.name;
     calls.push(tool);
     const json = completion(
       tool === 'discuss_navigation'
@@ -3084,6 +3095,7 @@ test('AI single write keeps its verified result while history persistence finish
   ).toHaveLength(1);
   await leave.click();
   await expect(leave).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
   await expect(history).toContainText('已新建分类「保存核验分类」');
@@ -3385,6 +3397,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
     PREFERENCES_KEY,
   );
   await returnToSearch(page);
+  await page.reload();
   await open(page);
   await expect(page.getByRole('region', { name: '聊天历史' })).toContainText(
     '规划一个布局核对分类',
@@ -3410,7 +3423,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
   expect(bodies).toHaveLength(2);
   expect(bodies[1]!.messages).toHaveLength(4);
   expect(JSON.stringify(bodies[1])).not.toContain('"entries"');
-  expect(JSON.stringify(bodies[1])).toContain('不可重放');
+  expect(JSON.stringify(bodies[1])).toContain('聊天无执行权限');
   expect(
     await page.evaluate((k) => localStorage.getItem(k), PREFERENCES_KEY),
   ).toBe(before);
@@ -3448,7 +3461,7 @@ test('chat sidebar continues the same history without reviving old cards or uplo
   );
 });
 
-test('AI settings shortcut handles provider authentication, warns before leaving a pending plan and preserves the draft', async ({
+test('AI settings shortcut handles provider authentication and preserves the pending plan and draft', async ({
   page,
 }) => {
   await fixture(page, true);
@@ -3489,10 +3502,10 @@ test('AI settings shortcut handles provider authentication, warns before leaving
   await expect(area).toContainText('已保存 Key');
   await openAiFromSettings(page);
   await expect(draft).toHaveValue('稍后继续');
-  await expect(confirm).toHaveCount(0);
-  await expect(
-    page.getByRole('region', { name: '聊天历史', exact: true }),
-  ).toContainText('已取消 · 未修改数据');
+  await expect(confirm).toBeEnabled();
+  await expect(page.getByLabel('Pel 结果').first()).toContainText(
+    '请核对以下计划',
+  );
   expect(await persistedNavigation(page)).toEqual(before);
 });
 
@@ -3717,7 +3730,7 @@ test('AI catalog share preference defaults off, syncs across tabs, and legacy ai
   await open(page);
   const tools: string[] = [];
   await page.route('https://api.deepseek.com/**', (route) => {
-    const name = route.request().postDataJSON().tool_choice.function.name;
+    const name = route.request().postDataJSON().tools[0].function.name;
     tools.push(name);
     const json = completion(layoutDraft(1));
     return route.fulfill({ json });
