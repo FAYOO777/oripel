@@ -259,8 +259,8 @@ export function AiCompactSiteRow({
   const { t } = useI18n();
   return (
     <div className="min-w-0 space-y-1">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {leading}
           <WebsiteIcon
             site={{ name: sitePreview.name, logo: sitePreview.logo }}
@@ -269,19 +269,19 @@ export function AiCompactSiteRow({
           <span
             className={
               dimmed
-                ? 'truncate type-label text-muted-foreground line-through'
-                : 'truncate type-label text-foreground'
+                ? 'min-w-0 truncate type-label text-muted-foreground line-through'
+                : 'min-w-0 truncate type-label text-foreground'
             }
           >
             {sitePreview.name}
           </span>
           {categoryName && (
-            <span className="min-w-0 max-w-full truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+            <span className="max-w-[min(9rem,35%)] shrink-0 truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
               {categoryName}
             </span>
           )}
           {actionLabel && actionLabel.trim() !== sitePreview.name.trim() && (
-            <span className="shrink-0 type-meta text-muted-foreground">
+            <span className="shrink-0 type-meta whitespace-nowrap text-muted-foreground">
               {actionLabel}
             </span>
           )}
@@ -295,8 +295,8 @@ export function AiCompactSiteRow({
       <div
         className={
           leading
-            ? 'flex flex-wrap items-center gap-2 pl-12 type-meta'
-            : 'flex flex-wrap items-center gap-2 pl-6 type-meta'
+            ? 'flex min-w-0 flex-wrap items-center gap-2 pl-12 type-meta'
+            : 'flex min-w-0 flex-wrap items-center gap-2 pl-6 type-meta'
         }
       >
         <a
@@ -305,8 +305,8 @@ export function AiCompactSiteRow({
           rel="noopener noreferrer"
           className={
             dimmed
-              ? 'truncate text-muted-foreground/60 underline underline-offset-2 line-through'
-              : 'truncate text-muted-foreground underline underline-offset-2 hover:text-foreground'
+              ? 'min-w-0 truncate text-muted-foreground/60 underline underline-offset-2 line-through'
+              : 'min-w-0 truncate text-muted-foreground underline underline-offset-2 hover:text-foreground'
           }
         >
           {sitePreview.url}

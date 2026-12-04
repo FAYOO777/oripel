@@ -5503,6 +5503,9 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
 }) => {
   await fixture(page, true, false, true);
   const longTitle = '开发文档与接口说明'.repeat(24);
+  const siteName = '接口指南'.repeat(29);
+  const categoryName = '技术文档'.repeat(15);
+  const siteUrl = 'https://docs.example.com/' + 'documentation-'.repeat(40);
   await page.setViewportSize({ width: 1600, height: 790 });
   await page.addInitScript(
     ({ secret, key }) => {
@@ -5652,16 +5655,16 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
                 key: 's1',
                 intent: intent({
                   action: 'create_category',
-                  name: '技术文档',
+                  name: categoryName,
                 }),
               },
               {
                 key: 's2',
                 intent: intent({
                   action: 'create_site',
-                  name: '接口指南',
-                  category: '技术文档',
-                  url: 'https://docs.example.com/',
+                  name: siteName,
+                  category: categoryName,
+                  url: siteUrl,
                 }),
               },
             ],
@@ -5948,11 +5951,11 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
 
   await ask(
     page,
-    '先看看新建技术文档分类，再把接口指南 https://docs.example.com/ 加进去的方案',
+    `先看看新建技术文档分类，再把接口指南 ${siteUrl} 加进去的方案`,
   );
   const plan = page.getByLabel('Pel 结果').last();
   const row = plan.getByRole('listitem').nth(1);
-  await expect(row.getByText('接口指南', { exact: true })).toHaveCount(1);
+  await expect(row.getByText(siteName, { exact: true })).toHaveCount(1);
   await plan.getByRole('button', { name: '解除只规划限制（不执行）' }).click();
   await expect(plan).toHaveAttribute('data-ai-state', 'pending');
   await expect(plan).not.toContainText('@step:');
@@ -5964,6 +5967,47 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   await expect(plan.getByRole('button', { name: '确认并执行' })).toBeDisabled();
   await checkboxes.first().check();
   await expect(checkboxes.nth(1)).toBeEnabled();
+  await checkboxes.nth(1).check();
+  await page.setViewportSize({ width: 420, height: 790 });
+  await expect
+    .poll(() =>
+      row.evaluate(
+        (item, { siteName, categoryName }) => {
+          const fields = [...item.querySelectorAll('span')];
+          const field = (text: string) =>
+            fields.find((element) => element.textContent === text)!;
+          const title = field(siteName);
+          const category = field(categoryName);
+          const action = field('新增网站');
+          const dependency = field('依赖：步骤 1');
+          const url = item.querySelector('a')!;
+          const centerY = (element: Element) => {
+            const { top, height } = element.getBoundingClientRect();
+            return top + height / 2;
+          };
+          return {
+            sameRow: [category, action, dependency].every(
+              (element) => Math.abs(centerY(element) - centerY(title)) < 1,
+            ),
+            titleTruncated:
+              title.scrollWidth > title.clientWidth &&
+              getComputedStyle(title).textOverflow === 'ellipsis',
+            categoryTruncated: category.scrollWidth > category.clientWidth,
+            noOverflow:
+              item.scrollWidth === item.clientWidth &&
+              url.getBoundingClientRect().right <=
+                item.getBoundingClientRect().right,
+          };
+        },
+        { siteName, categoryName },
+      ),
+    )
+    .toEqual({
+      sameRow: true,
+      titleTruncated: true,
+      categoryTruncated: true,
+      noOverflow: true,
+    });
 });
 
 test('Pel rich UI and usage stats switches chart ranges, inspects a bar, and clears usage', async ({
