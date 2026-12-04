@@ -29,12 +29,22 @@ export default defineConfig({
   zip: { zipSources: false },
   manifest: ({ browser }) => {
     const release = process.env.ORIPEL_RELEASE === '1';
+    const firefoxSelf =
+      browser === 'firefox' &&
+      !release &&
+      process.env.ORIPEL_FIREFOX_SELF === '1';
+    const version = firefoxSelf
+      ? (process.env.ORIPEL_FIREFOX_SELF_VERSION ?? pkg.version)
+      : pkg.version;
+    if (firefoxSelf && !/^\d+\.\d+\.\d+(\.\d+)?$/u.test(version)) {
+      throw new Error('ORIPEL_FIREFOX_SELF_VERSION must be X.Y.Z or X.Y.Z.N.');
+    }
     const shortSha =
       browser === 'chrome' && !release ? readShortCommit() : null;
     return {
       name: 'Oripel',
       default_locale: 'zh_CN',
-      version: pkg.version,
+      version,
       ...(browser === 'firefox' ? { incognito: 'not_allowed' as const } : {}),
       ...(browser === 'chrome' && shortSha
         ? { version_name: `${pkg.version} (${shortSha})` }
@@ -56,7 +66,15 @@ export default defineConfig({
       description: '__MSG_extDescription__',
       browser_specific_settings: {
         gecko: {
-          id: 'oripel@fayoo777.github.io',
+          id: firefoxSelf
+            ? 'oripel-self@fayoo777.github.io'
+            : 'oripel@fayoo777.github.io',
+          ...(firefoxSelf
+            ? {
+                update_url:
+                  'https://raw.githubusercontent.com/FAYOO777/oripel/main/updates/firefox-self.json',
+              }
+            : {}),
           strict_min_version: '140.0',
           data_collection_permissions: {
             required: ['searchTerms'],

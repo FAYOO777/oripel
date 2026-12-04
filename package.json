@@ -16,6 +16,7 @@
     "build": "pnpm build:web && pnpm build:extension",
     "build:web": "pnpm --filter @oripel/web build",
     "build:extension": "pnpm --filter @oripel/extension build:firefox",
+    "ext:firefox:self": "node tooling/firefox-self-sign.mjs",
     "preview": "pnpm --filter @oripel/web preview",
     "typecheck": "pnpm -r typecheck && pnpm typecheck:tools",
     "typecheck:tools": "tsc -p tsconfig.tooling.json",
