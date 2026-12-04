@@ -6,6 +6,7 @@ import {
   type AiSuggestion,
 } from './ai-discussion-display';
 import type { AiReplyMetrics } from './ai-usage';
+export { AI_OVERVIEW_MAX_METRICS } from './ai-discussion-display';
 export type {
   AiOverview,
   AiDiscussionOption,

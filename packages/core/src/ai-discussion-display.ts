@@ -1,3 +1,5 @@
+export const AI_OVERVIEW_MAX_METRICS = 3;
+
 export interface AiOverview {
   metrics: { label: string; value: string }[];
   groups?: {
@@ -34,7 +36,10 @@ const shape = (required: string[], properties: object) => ({
 
 export const discussionDisplaySchema = {
   overview: shape(['metrics'], {
-    metrics: list(shape(['label', 'value'], { label: text, value: text }), 6),
+    metrics: list(
+      shape(['label', 'value'], { label: text, value: text }),
+      AI_OVERVIEW_MAX_METRICS,
+    ),
     groups: list(
       shape(['title', 'items'], {
         title: text,
@@ -75,7 +80,7 @@ export function parseAiOverview(value: unknown): AiOverview | undefined {
       const amount = displayText(value);
       return name && amount ? [{ label: name, value: amount }] : [];
     })
-    .slice(0, 6);
+    .slice(0, AI_OVERVIEW_MAX_METRICS);
   const groups = entries(raw.groups).flatMap(({ title, items }) => {
     const name = displayText(title);
     const rows = entries(items).flatMap(({ name, url, badge }) => {

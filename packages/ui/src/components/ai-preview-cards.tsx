@@ -4,16 +4,17 @@ import {
   CollapsibleContent,
 } from './collapsible';
 import { Separator } from './separator';
-import type {
-  AiOverview,
-  AiDiscussionOption,
-  AiSuggestion,
+import {
+  AI_OVERVIEW_MAX_METRICS,
+  type AiOverview,
+  type AiDiscussionOption,
+  type AiSuggestion,
 } from '@oripel/core/ai-discussion';
 import { Button } from './button';
 import { cleanAiDisplayText } from '../lib/ai-step-display';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
 import type { ReactNode } from 'react';
-import { ChevronDown, Folder } from 'lucide-react';
+import { ChevronRight, Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import type { MessageKey } from '@oripel/core/i18n';
@@ -554,44 +555,19 @@ export function AiIconMatchPreviewCard({
 export function AiOverviewCard({ overview }: { overview: AiOverview }) {
   const { t, language } = useI18n();
   const display = (text: string) => cleanAiDisplayText(text, language);
-  function rows(items: NonNullable<AiOverview['groups']>[number]['items']) {
-    return (
-      <ul className="divide-y divide-border/50" role="list">
-        {items.map(({ name, url, badge }, index) => (
-          <li
-            key={index}
-            className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 type-body"
-          >
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {display(name)}
-            </span>
-            {url && (
-              <span
-                title={url}
-                className="min-w-0 type-meta text-muted-foreground [overflow-wrap:anywhere]"
-              >
-                {display(formatHost(url))}
-              </span>
-            )}
-            {badge && (
-              <span className="rounded-md bg-muted px-1.5 type-meta text-muted-foreground [overflow-wrap:anywhere]">
-                {display(badge)}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  const metrics = overview.metrics.slice(0, AI_OVERVIEW_MAX_METRICS);
   return (
     <section
       aria-label={t('ai.usage.overview')}
-      className="settings-group min-w-0 space-y-3 px-4 py-3"
+      className="settings-group mx-auto w-full min-w-0 max-w-2xl space-y-2 px-4 py-3"
     >
-      {overview.metrics.length > 0 && (
-        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-x-4 gap-y-2">
-          {overview.metrics.map(({ label, value }, index) => (
-            <div key={index} className="min-w-0 [overflow-wrap:anywhere]">
+      {metrics.length > 0 && (
+        <dl className="flex flex-wrap gap-x-6 gap-y-2">
+          {metrics.map(({ label, value }, index) => (
+            <div
+              key={index}
+              className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 [overflow-wrap:anywhere]"
+            >
               <dt className="type-meta text-muted-foreground">
                 {display(label)}
               </dt>
@@ -602,42 +578,59 @@ export function AiOverviewCard({ overview }: { overview: AiOverview }) {
           ))}
         </dl>
       )}
-      {overview.metrics.length > 0 && Boolean(overview.groups?.length) && (
-        <Separator />
-      )}
-      {overview.groups?.map(({ title, items }, index) => (
-        <div key={index} className="min-w-0">
-          <h3 className="mb-0.5 flex items-center gap-1.5 type-meta font-medium text-muted-foreground [overflow-wrap:anywhere]">
-            <Folder aria-hidden="true" className="size-3.5 shrink-0" />
-            {display(title)}
-          </h3>
-          {rows(items.slice(0, 4))}
-          {items.length > 4 && (
-            <Collapsible>
+      {metrics.length > 0 && Boolean(overview.groups?.length) && <Separator />}
+      {overview.groups && (
+        <div className="space-y-0.5">
+          {overview.groups.map(({ title, items }, index) => (
+            <Collapsible key={index} defaultOpen={false}>
               <CollapsibleTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="group gap-1.5 px-1.5 type-meta text-muted-foreground"
+                  className="group h-auto min-h-8 w-full justify-start py-1.5 text-start whitespace-normal motion-reduce:transition-none"
                 >
-                  <ChevronDown
+                  <ChevronRight
                     aria-hidden="true"
-                    className="group-data-[state=open]:rotate-180"
+                    className="size-3.5 text-muted-foreground group-data-[state=open]:rotate-90"
                   />
-                  <span className="group-data-[state=open]:hidden">
-                    {t('ai.usage.showMore', { count: items.length - 4 })}
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {display(title)}
                   </span>
-                  <span className="hidden group-data-[state=open]:inline">
-                    {t('ai.usage.showLess')}
+                  <span className="type-meta text-muted-foreground tabular-nums">
+                    {items.length.toLocaleString(language)}
                   </span>
                 </Button>
               </CollapsibleTrigger>
-              <CollapsibleContent>{rows(items.slice(4))}</CollapsibleContent>
+              <CollapsibleContent>
+                <ul className="space-y-0.5 py-0.5" role="list">
+                  {items.map(({ name, url, badge }, index) => (
+                    <li
+                      key={index}
+                      className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1 type-body [overflow-wrap:anywhere] hover:bg-muted/40"
+                    >
+                      <span className="min-w-0 grow">{display(name)}</span>
+                      {url && (
+                        <span
+                          title={url}
+                          className="min-w-0 type-meta text-muted-foreground"
+                        >
+                          {display(formatHost(url))}
+                        </span>
+                      )}
+                      {badge && (
+                        <span className="rounded-md bg-muted px-1.5 type-meta text-muted-foreground">
+                          {display(badge)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
             </Collapsible>
-          )}
+          ))}
         </div>
-      ))}
+      )}
     </section>
   );
 }

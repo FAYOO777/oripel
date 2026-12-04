@@ -365,7 +365,12 @@ test('history v1 round-trips overview, quick replies and usage alongside old ent
   const session = sample();
   const old = structuredClone(session.entries[0]!);
   const overview = {
-    metrics: [{ label: '书签', value: '4' }],
+    metrics: [
+      { label: '书签', value: '4' },
+      { label: '长标题', value: '1' },
+      { label: '重复', value: '0' },
+      { label: '其他书签', value: '0' },
+    ],
     groups: [
       {
         title: '工作',
@@ -427,6 +432,7 @@ test('history v1 round-trips overview, quick replies and usage alongside old ent
     ],
     overview: {
       ...overview,
+      metrics: overview.metrics.slice(0, 3),
       groups: [
         {
           title: '工作',

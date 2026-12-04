@@ -5525,7 +5525,12 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
             message: '这些网站适合按用途归类。',
             draft: null,
             overview: {
-              metrics: [{ label: '网站', value: '25' }],
+              metrics: [
+                { label: '网站', value: '26' },
+                { label: '长标题', value: '4' },
+                { label: '重复', value: '0' },
+                { label: '其他网站', value: '0' },
+              ],
               groups: [
                 {
                   title: '工作',
@@ -5540,6 +5545,10 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
                     name,
                     url: 'https://oripel.example/path',
                   })),
+                },
+                {
+                  title: '学习',
+                  items: [{ name: '课程目录' }],
                 },
               ],
             },
@@ -5641,14 +5650,29 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   await ask(page, '帮我盘点网站');
   const first = page.getByLabel('Pel 结果').first();
   const overview = first.getByRole('region', { name: '盘点概览' });
-  await expect(overview).toContainText('oripel.example');
-  await expect(overview.getByText('参考')).toBeHidden();
+  await expect(overview.locator('dt')).toHaveText(['网站', '长标题', '重复']);
+  await expect(overview.getByRole('listitem')).toHaveCount(0);
   await expect(
     overview.locator('details, dl > .rounded-full, dl > .border'),
   ).toHaveCount(0);
   await expect(overview.locator('[data-slot="separator"]')).toBeVisible();
-  const expand = overview.getByRole('button', { name: '展开其余 21 项' });
+  const expand = overview.getByRole('button', { name: '工作 25', exact: true });
+  const learning = overview.getByRole('button', {
+    name: '学习 1',
+    exact: true,
+  });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(learning).toHaveAttribute('aria-expanded', 'false');
+  await learning.click();
+  await expect(overview.getByText('课程目录')).toBeVisible();
+  await expect(overview.getByText('文档', { exact: true })).toBeHidden();
+  await learning.click();
+  await expect(overview.getByRole('listitem')).toHaveCount(0);
   await expand.press('Enter');
+  await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  await expect(overview.getByRole('listitem')).toHaveCount(25);
+  await expect(overview).toContainText('oripel.example');
+  await expect(overview.getByText('文档', { exact: true })).toBeVisible();
   await expect(overview.getByText('参考')).toBeVisible();
   await expect(first.locator('p[title]')).toContainText(
     /\d+(?:\.\d+)? 秒 · 1,240 tokens/u,
@@ -5747,9 +5771,16 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   await page.reload();
   await open(page);
   const history = page.getByRole('region', { name: '聊天历史' });
-  await expect(history.getByRole('region', { name: '盘点概览' })).toContainText(
-    'oripel.example',
-  );
+  const restoredOverview = history.getByRole('region', { name: '盘点概览' });
+  await expect(restoredOverview.locator('dt')).toHaveText([
+    '网站',
+    '长标题',
+    '重复',
+  ]);
+  await expect(restoredOverview.getByRole('listitem')).toHaveCount(0);
+  await restoredOverview.getByRole('button', { name: '工作 25' }).click();
+  await expect(restoredOverview.getByRole('listitem')).toHaveCount(25);
+  await expect(restoredOverview).toContainText('oripel.example');
   await expect(history.locator('p[title]').first()).toContainText(
     '1,240 tokens',
   );
