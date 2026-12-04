@@ -559,7 +559,7 @@ export function AiOverviewCard({ overview }: { overview: AiOverview }) {
   return (
     <section
       aria-label={t('ai.usage.overview')}
-      className="settings-group w-full min-w-0 max-w-2xl space-y-2 px-4 py-3"
+      className="settings-group w-full min-w-0 space-y-2 px-4 py-3"
     >
       {metrics.length > 0 && (
         <dl className="flex flex-wrap gap-x-6 gap-y-2">

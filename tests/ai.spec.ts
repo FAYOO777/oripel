@@ -5503,9 +5503,21 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
 }) => {
   await fixture(page, true, false, true);
   const longTitle = '开发文档与接口说明'.repeat(24);
+  await page.setViewportSize({ width: 1600, height: 790 });
   await page.addInitScript(
-    (key) => sessionStorage.setItem('test-only-ai-key', key),
-    secret,
+    ({ secret, key }) => {
+      sessionStorage.setItem('test-only-ai-key', secret);
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            onboardingCompleted: true,
+            layout: { aiSize: 'max' },
+          }),
+        );
+    },
+    { secret, key: PREFERENCES_KEY },
   );
   const sent: string[] = [];
   let releaseFollowUp!: () => void;
@@ -5681,16 +5693,50 @@ test('Pel rich UI and usage stats preserves the live session and continues resto
   const first = page.getByLabel('Pel 结果').first();
   const overview = first.getByRole('region', { name: '盘点概览' });
   await expect(overview.locator('dt')).toHaveText(['网站', '长标题', '重复']);
-  const [overviewBox, replyBox, optionBox] = await first.evaluate((result) =>
-    [
-      result.querySelector('section[aria-label="盘点概览"]'),
-      result.querySelector('p.whitespace-pre-wrap'),
-      result.querySelector('[role="group"][aria-label="整理方案"] button'),
-    ].map((element) => element!.getBoundingClientRect().toJSON()),
-  );
-  expect(replyBox.width - overviewBox.width).toBeGreaterThan(20);
-  expect(Math.abs(overviewBox.x - replyBox.x)).toBeLessThan(1);
-  expect(Math.abs(overviewBox.x - optionBox.x)).toBeLessThan(1);
+  const checkColumn = async (wide: boolean) => {
+    await expect
+      .poll(() =>
+        first.evaluate((result, wide) => {
+          const pane = result.closest('.ai-chat-pane')!;
+          const rect = (selector: string) =>
+            pane.querySelector(selector)!.getBoundingClientRect();
+          const flow = rect('[data-ai-message-flow]');
+          const viewport = result.closest(
+            '[data-slot="scroll-area-viewport"]',
+          )!;
+          const bounds = viewport.getBoundingClientRect();
+          const gutter = parseFloat(getComputedStyle(viewport).paddingLeft);
+          const cap =
+            48 *
+            parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const available = bounds.width - 2 * gutter;
+          return (
+            (wide ? available > cap + 20 : available < cap) &&
+            Math.abs(flow.width - Math.min(cap, available)) < 1 &&
+            Math.abs(flow.left + flow.right - bounds.left - bounds.right) < 1 &&
+            Math.abs(bounds.right - pane.getBoundingClientRect().right) < 1 &&
+            [
+              'section[aria-label="盘点概览"]',
+              'p.whitespace-pre-wrap',
+              '[role="group"][aria-label="整理方案"] button',
+              '.ai-composer-surface',
+            ].every((selector) => {
+              const box = rect(selector);
+              return (
+                Math.abs(box.left - flow.left) < 1 &&
+                Math.abs(box.right - flow.right) < 1
+              );
+            })
+          );
+        }, wide),
+      )
+      .toBe(true);
+  };
+  await checkColumn(true);
+  await page.setViewportSize({ width: 650, height: 790 });
+  await checkColumn(false);
+  await page.setViewportSize({ width: 1600, height: 790 });
+  await checkColumn(true);
   await expect(overview.getByRole('listitem')).toHaveCount(0);
   await expect(
     overview.locator('details, dl > .rounded-full, dl > .border'),

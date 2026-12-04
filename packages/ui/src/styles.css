@@ -2717,12 +2717,6 @@
     transition: opacity var(--motion-popup) var(--motion-ease);
   }
 }
-.ai-messages [data-radix-scroll-area-viewport] > div,
-.ai-composer > *,
-.ai-empty-suggestions {
-  max-width: 48rem;
-  margin-inline: auto;
-}
 .ai-messages:not([data-empty]) {
   container: ai-messages / size;
 }

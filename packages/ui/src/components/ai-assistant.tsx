@@ -207,6 +207,11 @@ function hasProtectedExecution(job: Job | null, turns: readonly Turn[]) {
 }
 
 const noHistory: HistoryEntry[] = [];
+const conversationColumn = 'mx-auto w-full max-w-3xl';
+const insetConversationColumn = cn(
+  conversationColumn,
+  'w-[calc(100%-2rem)] sm:w-[calc(100%-3rem)]',
+);
 
 type BadgeTone = 'pending' | 'running' | 'saved' | 'failed' | 'muted';
 
@@ -2585,7 +2590,10 @@ function AiAssistantView({
         {h.enabled && h.error && (
           <div
             role="alert"
-            className="mx-4 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive sm:mx-6 [overflow-wrap:anywhere]"
+            className={cn(
+              insetConversationColumn,
+              'mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive [overflow-wrap:anywhere]',
+            )}
           >
             <p className="flex min-w-0 items-start gap-2">
               <AlertCircle
@@ -2660,7 +2668,10 @@ function AiAssistantView({
         {confirmation && confirmation.action !== 'delete' && (
           <section
             aria-label={t('ai.assistant.confirm')}
-            className="settings-group m-4 space-y-3 p-4 type-body"
+            className={cn(
+              insetConversationColumn,
+              'settings-group my-4 space-y-3 p-4 type-body',
+            )}
           >
             <p>{t('ai.assistant.discardPlan')}</p>
             <div className="flex gap-2">
@@ -2723,7 +2734,10 @@ function AiAssistantView({
               {!hasMessages && (
                 <div
                   ref={emptyRef}
-                  className="ai-empty mx-auto flex max-w-xl flex-col items-center gap-1.5 pt-2 pb-4 text-center"
+                  className={cn(
+                    conversationColumn,
+                    'ai-empty flex flex-col items-center gap-1.5 pt-2 pb-4 text-center',
+                  )}
                 >
                   <h2 className="type-display">
                     {t('ai.assistant.emptyTitle')}
@@ -2744,7 +2758,11 @@ function AiAssistantView({
                   )}
                 </div>
               )}
-              <div ref={messageFlowRef} data-ai-message-flow="">
+              <div
+                ref={messageFlowRef}
+                data-ai-message-flow=""
+                className={conversationColumn}
+              >
                 {pastEntries.length > 0 && (
                   <div
                     role="region"
@@ -3977,7 +3995,8 @@ function AiAssistantView({
           <form
             ref={composerBoxRef}
             className={cn(
-              'ai-composer shrink-0 space-y-2 px-4 pt-2 sm:px-6',
+              insetConversationColumn,
+              'ai-composer shrink-0 space-y-2 pt-2',
               hasMessages ? 'pb-3.5' : 'pb-1.5',
             )}
             onSubmit={(event) => {
@@ -4315,7 +4334,10 @@ function AiAssistantView({
           {!hasMessages && (
             <div
               ref={emptySuggestionsRef}
-              className="ai-empty-suggestions mb-auto w-full space-y-3 px-4 pt-2 pb-6 sm:px-6"
+              className={cn(
+                insetConversationColumn,
+                'ai-empty-suggestions mb-auto space-y-3 pt-2 pb-6',
+              )}
             >
               {configured && (
                 <div className="flex flex-wrap justify-center gap-2">
