@@ -4387,7 +4387,36 @@ test('Pel auto session title summary and slash command picker', async ({
   await input.fill('/');
   const slashMenu = assistant.getByTestId('ai-slash-commands');
   await expect(slashMenu).toBeVisible();
-  await expect(slashMenu.getByRole('option')).toHaveCount(10);
+  const options = slashMenu.getByRole('option');
+  await expect(options).toHaveCount(10);
+  const slashViewport = slashMenu.locator('[data-slot="scroll-area-viewport"]');
+  const fitsChatBounds = () =>
+    slashMenu.evaluate((menu) => {
+      const pane = menu.closest('.ai-chat-pane')!;
+      const header = pane.querySelector('.ai-header')!.getBoundingClientRect();
+      const contents = pane.getBoundingClientRect();
+      const rect = menu.getBoundingClientRect();
+      return (
+        rect.top >= header.bottom &&
+        rect.bottom <= contents.bottom &&
+        rect.height <= 352
+      );
+    });
+  await expect.poll(fitsChatBounds).toBe(true);
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await input.press('ArrowUp');
+  await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+  await expect(options.last()).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => slashViewport.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  await input.press('ArrowDown');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 700, height: 480 });
+  await expect.poll(fitsChatBounds).toBe(true);
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await input.press('Escape');
   await expect(slashMenu).toBeHidden();

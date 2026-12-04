@@ -284,7 +284,7 @@ test('solid defaults, personal uploads, safe fallbacks and legacy preferences sh
 
 test('solid canvas patterns render seamlessly, auto-invert, adjust opacity without remounting, and survive wallpaper roundtrip', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
@@ -310,7 +310,35 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   await expect(homePattern).toHaveCSS('opacity', '0.12');
   expect(
     await homePattern.evaluate((el) => getComputedStyle(el).backgroundImage),
-  ).toContain('255, 255, 255');
+  ).toContain('%23ffffff');
+
+  const frame = page.locator('.home-preview-frame');
+  expect((await frame.boundingBox())!.width).toBeLessThan(
+    await previewCanvas.evaluate((node) => node.clientWidth),
+  );
+  for (const [name, id, tile] of [
+    ['网格', 'grid', '24px 24px'],
+    ['斜纹', 'diagonal', '16.9706px 16.9706px'],
+  ] as const) {
+    await page
+      .getByRole('radio', { name: `使用${name}底纹`, exact: true })
+      .click();
+    const home = page.locator(`.start-page > [data-canvas-pattern="${id}"]`);
+    const layer = previewCanvas.locator(`[data-canvas-pattern="${id}"]`);
+    await expect(layer).toHaveCSS('background-size', tile);
+    const backgroundImage = await layer.evaluate(async (node) => {
+      const css = getComputedStyle(node).backgroundImage;
+      const image = new Image();
+      image.src = css.slice(5, -2);
+      await image.decode();
+      return css;
+    });
+    expect(backgroundImage).toContain('data:image/svg+xml,');
+    await expect(home).toHaveCSS('background-image', backgroundImage);
+    await frame.screenshot({
+      path: testInfo.outputPath(`${id}-scaled-preview.png`),
+    });
+  }
 
   // Select '电路' (circuit) -> official hero-patterns SVG data URL, no remount
   await page.getByRole('radio', { name: '使用电路底纹', exact: true }).click();

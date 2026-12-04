@@ -5,8 +5,11 @@ import {
   inspectDraft,
 } from '../packages/core/src/ai-discussion';
 import { parsePreferences } from '../packages/core/src/preferences';
-import { createAiService } from '../packages/core/src/ai';
-import { getAiMultiPlan } from '../packages/core/src/ai-multi';
+import { createAiService, parseAiIntent } from '../packages/core/src/ai';
+import {
+  getAiMultiPlan,
+  previewAiStructuredSteps,
+} from '../packages/core/src/ai-multi';
 const intent = (name: string) => ({
   action: 'create_category' as const,
   scope: 'categories' as const,
@@ -97,12 +100,147 @@ test('query tool and schema cannot smuggle writes or IDs; dependency mistakes ar
   const bad = response();
   Object.assign(bad.draft.steps[0]!.intent, { targetId: 'injected' });
   expect(() => parseDiscussion(bad)).toThrow();
+  for (const key of [
+    'execute',
+    'id',
+    'siteId',
+    'siteIds',
+    'apiKey',
+    'token',
+    'accessToken',
+  ]) {
+    const raw = response(1);
+    Object.assign(raw.draft.steps[0]!, { [key]: 'injected' });
+    expect(() => parseDiscussion(raw)).toThrow();
+  }
+  expect(() =>
+    parseAiIntent({ ...intent(''), sourceFolder: 'a\u0000b' }),
+  ).toThrow();
+  expect(() =>
+    parseAiIntent({ ...intent(''), sourceFolder: 'x'.repeat(201) }),
+  ).toThrow();
   const cycle = response();
   cycle.draft.steps[0]!.dependsOn = ['s2'];
   expect(inspectDraft(cycle, data()).status).toBe('needs_info');
   const unhandled = response();
   unhandled.draft.unhandled = ['未知实质要求'];
   expect(inspectDraft(unhandled, data()).status).toBe('needs_info');
+});
+test('Pel parser normalizes incidental fields, draft status and step aliases', () => {
+  const ctx = data();
+  const catalog = ctx.navigation.catalog!;
+  catalog.categories.push({ id: 'work', name: '工作', order: 0 });
+  for (const name of ['One', 'Two', 'Three']) {
+    catalog.sites.push({
+      id: name,
+      name,
+      url: `https://${name.toLowerCase()}.example`,
+      category: 'work',
+      order: catalog.sites.length,
+      mark: '',
+      tone: 'blue',
+      logo: null,
+    });
+  }
+  const discussion = parseDiscussion({
+    draft: {
+      steps: [
+        ...catalog.sites.map((site, index) => ({
+          key: index === 0 ? 'step1' : index === 1 ? 2 : undefined,
+          description: '删除工作分类下的网站',
+          intent: {
+            action: 'delete_site',
+            target: site.name,
+            category: '工作',
+            sourceFolder: '工作',
+            emptyOnly: true,
+          },
+        })),
+        {
+          key: 's4',
+          source: '工作分类',
+          reason: '先清空网站',
+          label: '删除分类',
+          dependsOn: ['step1', 2, 's3'],
+          intent: {
+            action: 'delete_category',
+            target: '工作',
+            sourceFolder: '',
+            emptyOnly: null,
+          },
+        },
+      ],
+    },
+  });
+  expect(discussion.draft?.status).toBe('complete');
+  const steps = discussion.draft!.steps;
+  expect(steps.map((step) => step.key)).toEqual(['s1', 's2', 's3', 's4']);
+  expect(steps[0]?.intent).toMatchObject({
+    sourceFolder: '',
+    emptyOnly: false,
+  });
+  expect(steps[3]).toEqual({
+    key: 's4',
+    dependsOn: ['s1', 's2', 's3'],
+    intent: {
+      action: 'delete_category',
+      scope: 'categories',
+      target: '工作',
+      category: '',
+      name: '',
+      url: '',
+      sourceFolder: '',
+      emptyOnly: false,
+    },
+  });
+  expect(getAiMultiPlan(previewAiStructuredSteps(steps, ctx))).toBeDefined();
+  expect(catalog.sites).toHaveLength(3);
+
+  const aliases = parseDiscussion({
+    draft: {
+      status: 'CoMpLeTe',
+      steps: [
+        { key: 'step1', intent: intent('技术') },
+        {
+          key: '2',
+          dependsOn: ['step1'],
+          intent: {
+            action: 'create_site',
+            name: '例子',
+            category: '@step:step1',
+          },
+        },
+        {
+          key: 's3',
+          dependsOn: ['2'],
+          intent: { action: 'delete_site', target: '@step:2' },
+        },
+      ],
+    },
+    query: {
+      action: 'query',
+      scope: 'bookmarks',
+      category: '无关分类',
+      sourceFolder: '工作',
+    },
+  });
+  expect(aliases.draft).toMatchObject({
+    status: 'complete',
+    steps: [
+      { key: 's1' },
+      { key: 's2', dependsOn: ['s1'], intent: { category: '@step:s1' } },
+      { key: 's3', dependsOn: ['s2'], intent: { target: '@step:s2' } },
+    ],
+  });
+  expect(aliases.query).toMatchObject({ category: '', sourceFolder: '工作' });
+  expect(
+    parseDiscussion({ draft: { settings: { themeMode: 'light' } } }).draft
+      ?.status,
+  ).toBe('complete');
+  expect(
+    parseDiscussion({ draft: { steps, missing: ['范围'] } }).draft?.status,
+  ).toBe('needs_info');
+  expect(parseDiscussion({ draft: {} }).draft?.status).toBe('needs_info');
 });
 test('discussion transport sends only current task summary and uses separate read-only tool', async () => {
   const old = globalThis.fetch;

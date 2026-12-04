@@ -37,21 +37,22 @@ function normalizeToken(value: string): string {
     .replace(/[^a-z0-9]/gu, '');
 }
 
-function domainStem(url: string): string {
-  if (!url.trim()) return '';
+function domainParts(url: string): { stem: string; subdomain: string } {
   try {
     const parsed = new URL(validateWebsiteUrl(url));
     const host = parsed.hostname.toLowerCase().replace(/^www\./u, '');
     const parts = host.split('.').filter(Boolean);
-    if (parts.length < 2) return parts[0] ?? '';
     const lastTwo = `${parts.at(-2)}.${parts.at(-1)}`;
     const stemIndex =
       parts.length >= 3 && MULTI_PART_TLDS.has(lastTwo)
         ? parts.length - 3
-        : parts.length - 2;
-    return parts[stemIndex] ?? '';
+        : Math.max(0, parts.length - 2);
+    return {
+      stem: normalizeToken(parts[stemIndex] ?? ''),
+      subdomain: normalizeToken(parts[stemIndex - 1] ?? ''),
+    };
   } catch {
-    return '';
+    return { stem: '', subdomain: '' };
   }
 }
 
@@ -61,9 +62,16 @@ export function matchBrandIcon(
   index: readonly BrandIndexEntry[],
 ): WebsiteLogo | null {
   if (!index.length) return null;
-  const stem = normalizeToken(domainStem(url));
+  const { stem, subdomain } = domainParts(url);
   const normalizedName = normalizeToken(name);
-  const candidates = [normalizedName, stem].filter(
+  const candidates = [
+    normalizedName,
+    stem && subdomain ? stem + subdomain : '',
+    stem && normalizedName && !normalizedName.startsWith(stem)
+      ? stem + normalizedName
+      : '',
+    stem,
+  ].filter(
     (candidate, position, list) =>
       list.indexOf(candidate) === position &&
       (candidate.length >= 2 ||

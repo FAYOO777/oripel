@@ -8,25 +8,33 @@ import {
   wiggle,
 } from 'hero-patterns';
 
+function svgTile(size: number, markup: string, tileSize = size): CSSProperties {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${markup}</svg>`;
+  return {
+    backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+    backgroundSize: `${tileSize}px ${tileSize}px`,
+  };
+}
+
 export function canvasPatternStyle(
   pattern: Exclude<BackgroundPatternId, 'none'>,
   ink: string,
 ): CSSProperties {
   switch (pattern) {
     case 'dots':
-      return {
-        backgroundImage: `radial-gradient(${ink} 1px, transparent 1px)`,
-        backgroundSize: '18px 18px',
-      };
+      return svgTile(18, `<circle cx="9" cy="9" r="1" fill="${ink}"/>`);
     case 'grid':
-      return {
-        backgroundImage: `linear-gradient(to right, ${ink} 1px, transparent 1px), linear-gradient(to bottom, ${ink} 1px, transparent 1px)`,
-        backgroundSize: '24px 24px',
-      };
+      return svgTile(
+        24,
+        `<path d="M.5 24V0M0 .5H24" fill="none" stroke="${ink}"/>`,
+      );
     case 'diagonal':
-      return {
-        backgroundImage: `repeating-linear-gradient(-45deg, ${ink} 0, ${ink} 1px, transparent 1px, transparent 12px)`,
-      };
+      // Keep 12px perpendicular spacing between the 45° strokes.
+      return svgTile(
+        12,
+        `<path d="M-1 1 1 -1M-1 13 13 -1M11 13 13 11" fill="none" stroke="${ink}" stroke-width="${Math.SQRT1_2}"/>`,
+        12 * Math.SQRT2,
+      );
     case 'topography':
       return {
         backgroundImage: topography(ink, 1),

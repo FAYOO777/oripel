@@ -676,6 +676,8 @@ function AiAssistantView({
     : h.restored;
   const hasMessages = Boolean(turns.length || pastEntries.length);
   const composerBoxRef = useRef<HTMLFormElement>(null);
+  const composerSurfaceRef = useRef<HTMLDivElement>(null);
+  const chatContentRef = useRef<HTMLDivElement>(null);
   const composerAnimation = useRef<Animation | null>(null);
   const prevComposerState = useRef<{
     hasMessages: boolean;
@@ -2723,6 +2725,7 @@ function AiAssistantView({
           </section>
         )}
         <div
+          ref={chatContentRef}
           className={cn(
             historyContent ? 'hidden' : 'flex min-h-0 flex-1 flex-col',
             !hasMessages && 'overflow-y-auto',
@@ -4040,9 +4043,11 @@ function AiAssistantView({
             <Label htmlFor="ai-request" className="sr-only">
               {t('ai.assistant.manageRequest')}
             </Label>
-            <div className="relative">
+            <div ref={composerSurfaceRef} className="relative">
               {slashOpen && (
                 <AiSlashCommands
+                  anchorRef={composerSurfaceRef}
+                  boundsRef={chatContentRef}
                   commands={slashCommands}
                   activeIndex={safeSlashIndex}
                   onActiveIndexChange={setSlashIndex}

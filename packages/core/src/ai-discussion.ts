@@ -21,6 +21,8 @@ import {
   AI_MULTI_MAX_STEPS,
   AI_SCHEMA,
   AI_CATALOG_CONTEXT_BYTES,
+  AiResponseParseError,
+  isAiAuthorityField,
   parseAiIntent,
   previewAiIntent,
   applyAiPlan,
@@ -118,18 +120,22 @@ export function discussionSchema() {
 }
 const object = (value: unknown) => {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw Error('对话结构不符合要求，原草案未更新。');
+    throw new AiResponseParseError(
+      'discussion_object',
+      '对话结构不符合要求，原草案未更新。',
+    );
   return value as Record<string, unknown>;
 };
 const string = (v: unknown) => {
   if (typeof v !== 'string' || v.length > 4000)
-    throw Error('对话字段无效或过长。');
+    throw new AiResponseParseError('discussion_text', '对话字段无效或过长。');
   return v;
 };
-const strings = (v: unknown) => {
+const strings = (v: unknown, parse = string) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > 100) throw Error('对话列表无效或过长。');
-  return v.map((item) => string(item).trim());
+  if (!Array.isArray(v) || v.length > 100)
+    throw new AiResponseParseError('discussion_list', '对话列表无效或过长。');
+  return v.map((item) => parse(item).trim());
 };
 const hasControlChars = (value: string) =>
   Array.from(value).some((ch) => {
@@ -144,22 +150,69 @@ const parseTitle = (v: unknown): string | undefined => {
   if (hasControlChars(trimmed)) throw Error('会话标题包含无效控制字符。');
   return Array.from(trimmed).slice(0, 40).join('');
 };
+function parseDraftSteps(raw: unknown): Draft['steps'] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 100)
+    throw new AiResponseParseError('draft_steps', '草案步骤无效或过长。');
+
+  const stepKey = (value: unknown) =>
+    typeof value === 'number' && Number.isSafeInteger(value)
+      ? String(value)
+      : string(value);
+  const aliases = new Map<string, string | null>();
+  const steps = raw.map((value, index) => {
+    const step = object(value);
+    if (
+      Object.keys(step).some((key) => key !== 'key' && isAiAuthorityField(key))
+    )
+      throw new AiResponseParseError(
+        'authority_field',
+        '对话结构不符合要求，原草案未更新。',
+      );
+    const key = `s${index + 1}`;
+    const original =
+      typeof step.key === 'string' || typeof step.key === 'number'
+        ? stepKey(step.key)
+        : '';
+    if (hasControlChars(original))
+      throw new AiResponseParseError('draft_key', '草案步骤编号无效。');
+    const alias = original.trim();
+    if (alias) aliases.set(alias, aliases.has(alias) ? null : key);
+    return {
+      key,
+      dependsOn: strings(step.dependsOn, stepKey),
+      intent: parseAiIntent(step.intent),
+    };
+  });
+  const resolveKey = (key: string) => {
+    const mapped = aliases.get(key);
+    if (mapped === null)
+      throw new AiResponseParseError('draft_reference', '草案步骤引用不明确。');
+    return mapped ?? key;
+  };
+  const resolveSelector = (selector: string) =>
+    selector.startsWith('@step:')
+      ? `@step:${resolveKey(selector.slice(6).trim())}`
+      : selector;
+  return steps.map(({ key, dependsOn, intent }) => ({
+    key,
+    dependsOn: dependsOn.map(resolveKey),
+    intent: {
+      ...intent,
+      target: resolveSelector(intent.target),
+      category: resolveSelector(intent.category),
+    },
+  }));
+}
 export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
   const r = object(v);
   const title = parseTitle(r.title);
   let draft: Draft | null = null;
   if (r.draft !== null && r.draft !== undefined) {
     const d = object(r.draft);
-    const status = typeof d.status === 'string' ? d.status.trim() : '';
-    const rawSteps = d.steps === undefined || d.steps === null ? [] : d.steps;
-    if (
-      !['suggestion', 'incomplete', 'needs_info', 'complete'].includes(
-        status,
-      ) ||
-      !Array.isArray(rawSteps) ||
-      rawSteps.length > 100
-    )
-      throw Error('草案过长或状态无效，请拆分讨论；原草案未更新。');
+    const steps = parseDraftSteps(d.steps);
+    const missing = strings(d.missing);
+    const unhandled = strings(d.unhandled);
     const rawSettings = d.settings;
     const hasSettingsObject =
       rawSettings !== undefined &&
@@ -175,33 +228,35 @@ export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
         !hasSettingsObject)
         ? undefined
         : parseAiSettingsPatch(rawSettings);
+    const defaultStatus =
+      (steps.length > 0 || settings) && !missing.length && !unhandled.length
+        ? 'complete'
+        : 'needs_info';
+    const status =
+      d.status == null
+        ? defaultStatus
+        : typeof d.status === 'string'
+          ? d.status.trim().toLowerCase()
+          : '';
+    if (
+      status !== 'suggestion' &&
+      status !== 'incomplete' &&
+      status !== 'needs_info' &&
+      status !== 'complete'
+    )
+      throw new AiResponseParseError('draft_status', '草案状态无效。');
     draft = {
-      status: status as Draft['status'],
-      missing: strings(d.missing),
-      unhandled: strings(d.unhandled),
-      steps: rawSteps.map((v, i) => {
-        const s = object(v);
-        if (
-          Object.keys(s).some(
-            (key) => key !== 'key' && key !== 'dependsOn' && key !== 'intent',
-          )
-        )
-          throw Error('对话结构不符合要求，原草案未更新。');
-        const key = typeof s.key === 'string' ? s.key.trim() : '';
-        if (key !== `s${i + 1}`) throw Error('草案步骤编号无效。');
-        return {
-          key,
-          dependsOn: strings(s.dependsOn),
-          intent: parseAiIntent(s.intent),
-        };
-      }),
+      status,
+      missing,
+      unhandled,
+      steps,
       ...(settings ? { settings } : {}),
     };
   }
   const query =
     r.query === null || r.query === undefined ? null : parseAiIntent(r.query);
   if (query && query.action !== 'query')
-    throw Error('对话查询不能包含写入指令。');
+    throw new AiResponseParseError('query_write', '对话查询不能包含写入指令。');
   const display = parseDiscussionDisplay(r);
   const supplied = r.message == null ? '' : string(r.message);
   const message = supplied.trim()

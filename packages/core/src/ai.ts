@@ -125,7 +125,19 @@ export const AI_SCHEMA = {
     'emptyOnly',
   ],
 };
-const invalid = () => new Error('AI 返回的结构不符合要求，请重新描述请求。');
+export class AiResponseParseError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const invalid = (code = 'invalid_response') =>
+  new AiResponseParseError(code, 'AI 返回的结构不符合要求，请重新描述请求。');
+
+export const isAiAuthorityField = (key: string) =>
+  /^(?:execute|id|.*Id|.*Ids|.*Key|key|token|accessToken)$/u.test(key);
 type IntentTextField = 'target' | 'category' | 'name' | 'url' | 'sourceFolder';
 
 const unusedIntentFields: Partial<
@@ -151,21 +163,20 @@ const unusedIntentFields: Partial<
 
 export function parseAiIntent(value: unknown): AiIntent {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw invalid();
+    throw invalid('intent_object');
   const v = value as Record<string, unknown>;
   // Incidental display fields are dropped, but authority-like fields are
   // never accepted: the parser must not hide an attempt to inject IDs or code.
   if (
     Object.keys(v).some(
       (key) =>
-        !Object.hasOwn(AI_SCHEMA.properties, key) &&
-        /^(?:execute|id|.*Id|.*Ids|.*Key|key|token|accessToken)$/u.test(key),
+        !Object.hasOwn(AI_SCHEMA.properties, key) && isAiAuthorityField(key),
     )
   )
-    throw invalid();
+    throw invalid('authority_field');
   const rawAction = typeof v.action === 'string' ? v.action.trim() : v.action;
   const action = actions.find((name) => name === rawAction);
-  if (!action) throw invalid();
+  if (!action) throw invalid('intent_action');
   const rawScope = typeof v.scope === 'string' ? v.scope.trim() : v.scope;
   const scope =
     action === 'query' || action === 'unsupported'
@@ -175,13 +186,8 @@ export function parseAiIntent(value: unknown): AiIntent {
         : action.endsWith('category')
           ? 'categories'
           : 'sites';
-  const emptyOnly = v.emptyOnly ?? false;
-  if (
-    !scope ||
-    typeof emptyOnly !== 'boolean' ||
-    (action !== 'query' && emptyOnly)
-  )
-    throw invalid();
+  const emptyOnly = action === 'query' ? (v.emptyOnly ?? false) : false;
+  if (!scope || typeof emptyOnly !== 'boolean') throw invalid('intent_query');
 
   const unused = unusedIntentFields[action];
   const usesSourceFolder =
@@ -195,22 +201,21 @@ export function parseAiIntent(value: unknown): AiIntent {
         (name === 'url' || (scope === 'bookmarks' && name !== 'name')
           ? 2048
           : 200) ||
-      Array.from(raw).some((char) => char.charCodeAt(0) < 32)
+      Array.from(raw).some(
+        (char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f,
+      )
     )
-      throw invalid();
+      throw invalid('intent_text');
     if (
       unused?.includes(name) ||
-      (name === 'sourceFolder' &&
-        !usesSourceFolder &&
-        action !== 'query' &&
-        action !== 'unsupported')
+      (name === 'sourceFolder' && !usesSourceFolder) ||
+      (name === 'category' && action === 'query' && scope !== 'sites')
     )
       return '';
     return raw.trim();
   }
 
-  if (v.sourceFolder != null && !usesSourceFolder) throw invalid();
-  const intent: AiIntent = {
+  return {
     action,
     scope,
     emptyOnly,
@@ -220,12 +225,6 @@ export function parseAiIntent(value: unknown): AiIntent {
     url: field('url'),
     ...(v.sourceFolder != null ? { sourceFolder: field('sourceFolder') } : {}),
   };
-  if (
-    (!usesSourceFolder && intent.sourceFolder) ||
-    (action === 'query' && scope !== 'sites' && intent.category)
-  )
-    throw invalid();
-  return intent;
 }
 export interface AiMultiIntent {
   kind: 'multi_preview';
@@ -790,9 +789,10 @@ ${planningPacing[language]}
       reportProgress(choice?.message?.reasoning_content ?? '', false);
 
       parsePhase = 'key_in_response';
-      if (content.includes(key)) throw invalid();
+      if (content.includes(key)) throw invalid('credential_detected');
       parsePhase = 'tool_shape';
-      if (!Array.isArray(choices) || choices.length !== 1) throw invalid();
+      if (!Array.isArray(choices) || choices.length !== 1)
+        throw invalid('choice_count');
       // Automatic tool selection can return an ordinary reply to an open question.
       if (
         thinking &&
@@ -804,32 +804,35 @@ ${planningPacing[language]}
         return { intent: parseDiscussion({ message: content }), metrics };
       }
       if (
-        (choice?.finish_reason !== 'tool_calls' &&
-          !(planning && choice?.finish_reason === 'stop')) ||
-        !Array.isArray(calls) ||
-        calls.length !== 1
+        choice?.finish_reason !== 'tool_calls' &&
+        !(planning && choice?.finish_reason === 'stop')
       )
-        throw invalid();
+        throw invalid('finish_reason');
+      if (!Array.isArray(calls) || calls.length !== 1)
+        throw invalid('tool_call_count');
       const call = calls[0];
       const fn = call?.function;
+      if (call?.type !== 'function' && !(planning && call?.type === undefined))
+        throw invalid('tool_type');
       if (
-        (call?.type !== 'function' &&
-          !(planning && call?.type === undefined)) ||
         fn?.name !==
-          (planning
-            ? 'discuss_navigation'
-            : multi
-              ? 'preview_navigation_steps'
-              : 'interpret_navigation') ||
+        (planning
+          ? 'discuss_navigation'
+          : multi
+            ? 'preview_navigation_steps'
+            : 'interpret_navigation')
+      )
+        throw invalid('tool_name');
+      if (
         typeof fn.arguments !== 'string' ||
         fn.arguments.length > (planning ? 64_000 : 12_000)
       )
-        throw invalid();
+        throw invalid('tool_argument_shape');
 
       parsePhase = 'key_in_response';
       const encodedKey = JSON.stringify(key).slice(1, -1);
       if (fn.arguments.includes(key) || fn.arguments.includes(encodedKey))
-        throw invalid();
+        throw invalid('credential_detected');
 
       parsePhase = 'tool_arguments';
       let raw: unknown;
@@ -843,7 +846,8 @@ ${planningPacing[language]}
 
       parsePhase = 'key_in_response';
       // Check the decoded payload before dropping extra fields or unused arguments.
-      if (JSON.stringify(raw).includes(encodedKey)) throw invalid();
+      if (JSON.stringify(raw).includes(encodedKey))
+        throw invalid('credential_detected');
 
       parsePhase = 'tool_fields';
       const intent = planning
@@ -865,7 +869,15 @@ ${planningPacing[language]}
           signal.aborted ? '请求已取消。' : '网络连接中断或请求超时，请重试。',
           { cause: error },
         );
-      if (planning) console.warn('[Pel] parse_failed:', parsePhase);
+      if (planning) {
+        const reason =
+          error instanceof AiResponseParseError
+            ? error.code
+            : error instanceof SyntaxError
+              ? 'invalid_json'
+              : 'invalid_payload';
+        console.warn('[Pel] parse_failed:', parsePhase, reason);
+      }
     }
     if (planning && parsePhase === 'tool_arguments')
       throw new AiMalformedResponseError(
