@@ -1,7 +1,18 @@
 {
   "addons": {
     "oripel-self@fayoo777.github.io": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.2.0",
+          "update_link": "https://github.com/FAYOO777/oripel/releases/download/v1.2.0/oripel-self-1.2.0-firefox.xpi",
+          "update_hash": "sha256:d5b69d90488e8db2261bb7a685fa41cd1bbcda2007c73675d4b8e4b60c237a8f",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
+        }
+      ]
     }
   }
 }
