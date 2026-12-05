@@ -2,6 +2,11 @@
 
 本文件记录 Oripel 每个里程碑版本的用户可见变化。版本号遵循纯数字语义化版本（`X.Y.Z`），以适配 Chrome 与 Firefox 扩展商店要求。
 
+## [1.2.7] - 2026-12-05
+
+- **Pel 扩展至 7 家合规 OpenAI 兼容服务商**。在 DeepSeek（默认零迁移）与 OpenCode Go 基础上，新增 OpenAI、Google Gemini（官方 OpenAI 兼容端点，自动去除 `models/` 前缀）、OpenRouter、Ollama（本地免 Key，支持自定义地址/端口）与自定义 OpenAI 兼容服务（可选 Key，自动规范化 Base URL）。默认必选主机权限保持不变，运行时仅按用户所选端点的单个主机名按需申请权限，并完整兼容 `.oripelbackup` 备份与恢复（密钥仍独立保存在本地不进备份）。
+- **设置 → Pel 右侧动态配置指南卡**。宽屏下右侧固定展示随服务商实时切换的中英文 3 步配置指南、官方控制台直达链接与防踩坑提示，窄屏下自动排在主表单下方。
+
 ## [1.2.6] - 2026-12-05
 
 - **OpenCode Go 订阅专属端点与会话头**。切换至官方文档规定的 Go 订阅路径 `https://opencode.ai/inference/go/openai/v1/chat/completions` 与 `https://opencode.ai/inference/go/v1/models`，修复此前误走按量付费路径触发 HTTP 402 余额不足的问题；按官方要求在每段 Pel 活跃会话附带稳定的 `x-opencode-session: ses_...` 请求头；模型列表过滤非对话类型（`decision` / `embedding`）与免费模型，完整保留 Go 订阅全部对话模型；4xx 报错附加脱敏后的上游短原因。
