@@ -477,6 +477,186 @@ async function ask(page: Page, text: string) {
     .click();
 }
 
+test('Pel providers UI keeps separate keys and remembers and switches Go models', async ({
+  page,
+}) => {
+  test.setTimeout(55_000);
+  const goKey = 'opencode-go-test-only-key';
+  const requests: {
+    model: string;
+    stream: boolean;
+    thinking?: unknown;
+    authorization?: string | undefined;
+  }[] = [];
+  let modelRequests = 0;
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    await route.fulfill({
+      response,
+      body: source.replace(
+        /suggestionTransport:\s*["']same-origin["']/u,
+        (match) =>
+          `${match}, aiService: createDevAiService(createDevAiUsage())`,
+      ),
+    });
+  });
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem('oripel:dev-deepseek-key:v1'))
+      localStorage.setItem('oripel:dev-deepseek-key:v1', key);
+  }, secret);
+  await page.route('**/__oripel/dev-opencode-go/models', (route) => {
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().headers().authorization).toBe(`Bearer ${goKey}`);
+    modelRequests++;
+    return modelRequests === 1
+      ? route.fulfill({ status: 503, body: '{}' })
+      : route.fulfill({
+          json: {
+            data: [
+              { id: 'local-go-b' },
+              { id: 'local-go-a' },
+              { id: 'local-go-b' },
+            ],
+          },
+        });
+  });
+  await page.route('**/__oripel/dev-opencode-go', (route) => {
+    const body = route.request().postDataJSON();
+    requests.push({
+      ...body,
+      authorization: route.request().headers().authorization,
+    });
+    if (!body.stream)
+      return route.fulfill({
+        json: {
+          ...completion(intent({ scope: 'categories', target: '' })),
+          model: 'local-go-b',
+        },
+      });
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        [
+          {
+            model: 'local-go-a',
+            choices: [{ delta: { reasoning_content: '先比较资料分类。' } }],
+          },
+          {
+            choices: [
+              {
+                finish_reason: 'stop',
+                delta: { content: '建议先按用途整理。' },
+              },
+            ],
+          },
+          { choices: [], usage: { prompt_tokens: 4, completion_tokens: 9 } },
+        ]
+          .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+          .join('') + 'data: [DONE]\n\n',
+    });
+  });
+  await page.goto('/');
+  const area = await openAiSettings(page);
+  const provider = area.getByRole('combobox', { name: '服务商', exact: true });
+  const model = area.getByRole('combobox', { name: '使用模型', exact: true });
+  const choose = async (control: typeof provider, value: string) => {
+    await control.click();
+    await page.getByRole('option', { name: value, exact: true }).click();
+  };
+  await expect(provider).toHaveText('DeepSeek');
+  await expect(
+    area.getByText('DeepSeek · 已保存 Key', { exact: true }),
+  ).toBeVisible();
+  await expect(area.getByRole('switch', { name: '深度思考' })).toBeChecked();
+  await choose(model, 'deepseek-chat');
+  await choose(provider, 'OpenCode Go');
+  await expect(area.getByRole('switch', { name: '深度思考' })).toHaveCount(0);
+  await expect(model).toHaveText('deepseek-v4.1-flash');
+  await openAiFromSettings(page);
+  await expect(
+    page.getByText('请先配置 OpenCode Go API Key。', { exact: true }),
+  ).toBeVisible();
+  await openAiSettings(page);
+  await area.getByLabel('OpenCode Go API Key', { exact: true }).fill(goKey);
+  await area.getByRole('button', { name: '保存 Key', exact: true }).click();
+  await expect(
+    area.getByText('OpenCode Go · 已保存 Key', { exact: true }),
+  ).toBeVisible();
+  await expect(area.getByText(/opencode\.ai/)).toBeVisible();
+
+  const refresh = area.getByRole('button', {
+    name: '刷新模型列表',
+    exact: true,
+  });
+  await refresh.click();
+  await expect(area.getByRole('alert')).toContainText('无法获取模型列表');
+  await choose(model, 'glm-5.2');
+  await refresh.click();
+  await expect(area.getByText('已更新模型列表。')).toBeVisible();
+  await choose(model, 'local-go-b');
+  await area.getByRole('button', { name: '测试连接', exact: true }).click();
+  await expect(
+    area.getByText('本次响应模型：local-go-b', { exact: true }),
+  ).toBeVisible();
+  await area.getByRole('button', { name: '手动输入', exact: true }).click();
+  await area
+    .getByLabel('模型 ID', { exact: true })
+    .fill('custom/local-preview');
+  await area.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(model).toHaveText('custom/local-preview');
+  await choose(provider, 'DeepSeek');
+  await expect(model).toHaveText('deepseek-chat');
+  await expect(
+    area.getByText('DeepSeek · 已保存 Key', { exact: true }),
+  ).toBeVisible();
+  await choose(provider, 'OpenCode Go');
+  await expect(model).toHaveText('custom/local-preview');
+
+  await openAiFromSettings(page);
+  await page
+    .getByRole('button', {
+      name: '切换模型，当前 custom/local-preview',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('menuitemradio', { name: 'local-go-a', exact: true })
+    .click();
+  await ask(page, '给我一条整理建议');
+  const reply = page.getByLabel('Pel 结果').last();
+  await expect(reply).toContainText('建议先按用途整理。');
+  await reply.getByRole('button', { name: '思考过程' }).click();
+  await expect(reply.getByText('先比较资料分类。')).toBeVisible();
+  expect(
+    requests.map(({ model, stream, authorization }) => ({
+      model,
+      stream,
+      authorization,
+    })),
+  ).toEqual([
+    { model: 'local-go-b', stream: false, authorization: `Bearer ${goKey}` },
+    { model: 'local-go-a', stream: true, authorization: `Bearer ${goKey}` },
+  ]);
+  expect(requests.every((body) => !Object.hasOwn(body, 'thinking'))).toBe(true);
+
+  const stored = await page.evaluate(
+    (key) => ({
+      preferences: localStorage.getItem(key)!,
+      deepseek: localStorage.getItem('oripel:dev-deepseek-key:v1'),
+      go: localStorage.getItem('oripel:dev-opencode-go-key:v1'),
+    }),
+    PREFERENCES_KEY,
+  );
+  expect(stored).toMatchObject({ deepseek: secret, go: goKey });
+  expect(JSON.parse(stored.preferences)).toMatchObject({
+    aiProvider: 'opencode-go',
+    aiModels: { deepseek: 'deepseek-chat', 'opencode-go': 'local-go-a' },
+  });
+  expect(stored.preferences).not.toContain(secret);
+  expect(stored.preferences).not.toContain(goKey);
+});
+
 test('AI history sidebar starts closed and respects popup duration and reduced motion', async ({
   page,
 }) => {

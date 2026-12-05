@@ -22,6 +22,7 @@
     "./backup": "./src/backup.ts",
     "./data-activity": "./src/data-activity.ts",
     "./ai": "./src/ai.ts",
+    "./ai-providers": "./src/ai-providers.ts",
     "./ai-history": "./src/ai-history.ts",
     "./ai-usage": "./src/ai-usage.ts",
     "./ai-context": "./src/ai-context.ts",

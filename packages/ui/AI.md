@@ -2,7 +2,7 @@
 
 Pel 是 Oripel 的**起始页助手**，只围绕起始页内部空间工作（查找本地网站与已授权书签、讨论并整理网站／分类／单条书签，以及后续调整 Oripel 自身设置），不做通用闲聊、联网搜索、网页读取或自主执行。
 
-正式入口在导航岛的「Pel」，对话岛主标题为「Pel」，空会话主文案为「想整理什么？」，对话区域与键盘跳转入口分别为「Pel 对话」与「跳到 Pel 对话」。Pel 与搜索、设置共用一个持续挂载的 `PrimaryIsland` 外壳（内部模式仍为 `ai`）；不使用独立模态弹窗、独立抽屉、全页遮罩或新路由。内部采用聊天式消息、嵌入式操作卡片与固定输入区，模型服务目前支持 DeepSeek。扩展保存本地历史；关闭后保留记录，打开历史可以继续聊天，旧操作卡片始终只读。续聊仅使用最近两轮限长摘要。主题与 reduced-motion 沿用共享样式。
+正式入口在导航岛的「Pel」，对话岛主标题为「Pel」，空会话主文案为「想整理什么？」，对话区域与键盘跳转入口分别为「Pel 对话」与「跳到 Pel 对话」。Pel 与搜索、设置共用一个持续挂载的 `PrimaryIsland` 外壳（内部模式仍为 `ai`）；不使用独立模态弹窗、独立抽屉、全页遮罩或新路由。内部采用聊天式消息、嵌入式操作卡片与固定输入区，模型服务支持 DeepSeek（默认）与 OpenCode Go。扩展保存本地历史；关闭后保留记录，打开历史可以继续聊天，旧操作卡片始终只读。续聊仅使用最近两轮限长摘要。主题与 reduced-motion 沿用共享样式。
 
 ## AI 管理岛容器第一轮
 
@@ -15,7 +15,7 @@ Pel 是 Oripel 的**起始页助手**，只围绕起始页内部空间工作（�
 
 ## AI 管理岛聊天 UI 第二轮
 
-- AI 岛直接进入对话。桌面从常驻导航切换到「搜索」，窄于 768px 时「更多 AI 选项」提供「返回搜索」。Escape 仍经过相同的离开保护。尚未保存 Key 或 DeepSeek 明确返回鉴权失败时，可通过输入区的「前往 AI 设置」直达「使用偏好 → AI」。普通网络失败在消息卡片内反馈。
+- AI 岛直接进入对话。桌面从常驻导航切换到「搜索」，窄于 768px 时「更多 AI 选项」提供「返回搜索」。Escape 仍经过相同的离开保护。尚未保存当前服务商的 Key 或服务商返回鉴权失败时，可通过输入区的「前往 AI 设置」直达「使用偏好 → AI」。普通网络失败在消息卡片内反馈。
 - 当前会话按稳定条目 ID 显示用户指令、助手查询、错误和操作卡片。请求、确认和取消按条目及原计划对象定位，单任务 ref 同步锁定，终态卡片不再提供执行按钮。每次仍只发送当前指令，不附带此前消息，不增加多轮理解能力。
 - 编辑下一条草稿不取消当前计划。有待确认卡片时，发送按钮与 Enter 的动作明确为「取消待确认并发送」，旧卡片保留已取消状态，再创建新请求；不静默覆盖。请求或执行期间可以编辑草稿；单任务限制阻止发送冲突请求。
 - 卡片就地显示待确认、执行中、执行成功、执行失败、已取消及过期状态。保存失败继续显示已应用但未保存，复用显式「重试保存」，不能重新执行原计划。Key 配置及其反馈不进入消息；包含已保存 Key 的请求被原有服务拒绝后，原文替换为安全占位。
@@ -68,16 +68,15 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 
 请求固定 POST、omit credentials、no-referrer、no-store、禁止重定向、30 秒超时；不自动重试计费请求，不新增代理或后端。区分认证／访问拒绝、余额、限流、网络／超时、参数、服务和不合法响应；不展示服务端原始错误、Header 或密钥。
 
-依据 2026-10-23 核对的 DeepSeek 官方 [模型说明](https://api-docs.deepseek.com/quick_start/pricing/)、[Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/)、[Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [错误码](https://api-docs.deepseek.com/quick_start/error_codes/)。模型及接口可能调整，后续应先核对官方文档，不引入模型选择系统。
+依据 2026-10-23 核对的 DeepSeek 官方 [模型说明](https://api-docs.deepseek.com/quick_start/pricing/)、[Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/)、[Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [错误码](https://api-docs.deepseek.com/quick_start/error_codes/)。模型及接口可能调整，后续应先核对官方文档。
 
 ## Key 与扩展边界
 
-- 扩展 `src/ai.ts` 将 Key 存在独立的 `browser.storage.local['oripel:deepseek-key:v1']`；不使用 storage.sync、localStorage 或业务偏好。现有备份只读偏好及业务资源，不读取这个存储项。密钥属于浏览器本地存储，未宣称系统钥匙串级加密保护。
-- 配置框为 password，不提供显示按钮；保存后清空，不将已保存 Key 回填到界面。AIService 仅向 UI 暴露是否配置，实际 Key 只在请求适配层读取并放入官方 API 的 Authorization Header。不打印日志或遥测。
-- 存储失败有明确反馈；Key 变化通知所有打开的助手取消可取消的旧请求及待确认计划，保留本次会话中已完成的记录；正在核对的原生写入不被中断。删除后无法继续发送。
-- 只增加 `https://api.deepseek.com/*` host_permission；沿用 MV3 自身脚本 CSP，不加入远程脚本、eval 或全站权限。
-- Firefox 增加可选 `authenticationInfo` 数据传输声明，首次测试／发送时在用户动作中调用数据同意请求；不允许则不发请求，不影响导航。公共 WXT 类型尚缺此 Firefox 字段，局部交叉类型描述官方字段。机制参考 [Mozilla 文档](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)。指令不自动附加书签数据；现有可选 bookmarks 授权及写通道不变。
-- Web 仅显示开发预览，未注入正式 AiService，不能保存 Key 或发 AI 请求。自动化可注入测试专用服务和隔离测试存储，生产 Web 没有该测试代码。本地开发如需在 `vite dev` 中直测真实 DeepSeek，可通过 `pnpm dev:ai` 启用仅限 `configureServer` 的 `/__oripel/dev-deepseek` 固定转发（目标固定为官方 `AI_ENDPOINT`）与独立 `localStorage['oripel:dev-deepseek-key:v1']`（不进偏好、备份、preview 或 `build:web` 产物）。
+- 扩展使用独立的 `browser.storage.local` 密钥。DeepSeek 继续读取 `oripel:deepseek-key:v1`，OpenCode Go 使用 `oripel:opencode-go-key:v1`。偏好 v2 和备份只记录服务商及各自选中的模型。
+- 在「使用偏好 → Pel」选择服务商和模型。常用模型内置，可手动输入或刷新官方模型列表。模型列表缓存于当前界面，重复切换时仍可选用；当前模型也可从 Pel 顶栏切换。OpenCode Go 走 Chat Completions 兼容通道，仅 DeepSeek 发送专属的 thinking 开关。两者返回的流式 `reasoning_content` 均可折叠查看。
+- 当前服务商的 Key 或服务商变化会取消普通在途请求和待确认计划，保留已完成的会话记录及受保护的执行。历史记录会检查两份已保存的密钥。用量统计在既有每日总量外记录实际响应模型，响应未报告模型时记录所选模型。
+- DeepSeek 沿用已有默认域名权限。OpenCode Go 仅按需请求 `https://opencode.ai/*`。Firefox 在用户动作内一次请求数据收集同意和可选域名授权；拒绝时会显示提示。参见 [OpenCode Go](https://opencode.ai/docs/go/) 和 [Mozilla 的权限请求](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/permissions/request)。
+- Web 调试通过 `pnpm dev:ai` 启用固定上游转发，路径为 `/__oripel/dev-deepseek`、`/__oripel/dev-opencode-go` 及各自的 `/models`，密钥使用独立的 `oripel:dev-<provider>-key:v1`。生产 Web 与 Vite preview 仍是界面预览。
 
 ## 实现与验证
 

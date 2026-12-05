@@ -125,7 +125,7 @@ export const zhCN = {
     '选择 12 套主题、底纹、壁纸和字标字体，调整导航岛左右布局。也可以导出本地备份和检查备份文件。',
   'onboarding.step4.title': 'Pel 助手',
   'onboarding.step4.description':
-    'Pel 可帮你查找和整理本机网站与书签。它完全可选，填入自己的 DeepSeek API Key 即可启用，未配置时起始页照常使用。',
+    'Pel 可帮你查找和整理本机网站与书签。它完全可选，在 Pel 设置填写所选服务商的 API Key 即可启用。',
 
   'settings.section.personalization': '个性化',
   'settings.section.preferences': '使用偏好',
@@ -634,7 +634,9 @@ export const zhCN = {
   'bookmarks.manage.dragTitle': '拖动排序或移入文件夹；按 Esc 取消',
   'ai.settings.service': '服务连接',
   'ai.settings.key.loading': '正在读取本地 API Key…',
-  'ai.settings.key.configured': 'DeepSeek · 已保存 Key',
+  'ai.settings.key.configured': '{provider} · 已保存 Key',
+  'ai.settings.keyLabel': '{provider} API Key',
+  'ai.settings.provider': '服务商',
   'ai.settings.key.unconfigured': '尚未保存 Key。',
   'ai.settings.key.error': '无法读取本地 API Key，请重新打开新标签页重试。',
   'ai.settings.key.unavailable':
@@ -703,6 +705,15 @@ export const zhCN = {
   'ai.usage.clearFailed': '未能清空统计，请重试。',
   'ai.settings.modelTitle': '模型与行为',
   'ai.settings.model': '使用模型',
+  'ai.settings.refreshModels': '刷新模型列表',
+  'ai.settings.modelsRefreshed': '已更新模型列表。',
+  'ai.settings.modelRefreshFailed':
+    '无法获取模型列表，可继续从候选列表选择或手动输入模型 ID。',
+  'ai.settings.manualModel': '手动输入',
+  'ai.settings.modelId': '模型 ID',
+  'ai.settings.invalidModel': '请输入有效的模型 ID（最多 128 字符，无空格）。',
+  'ai.settings.providerReasoning':
+    '模型返回思考内容时，Pel 会自动显示思考过程。',
   'ai.settings.thinking': '深度思考',
   'ai.settings.thinkingDescription':
     '开启后，Pel 会先分析再给出回复。关闭可更快响应。',
@@ -710,7 +721,7 @@ export const zhCN = {
   'ai.settings.on': '开启',
   'ai.settings.privacyTitle': '数据与隐私',
   'ai.settings.privacyDescription':
-    'Pel 完全可选。发送请求时会直连 DeepSeek，提交你的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
+    'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交你的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
   'ai.settings.shareCatalogDescription':
     '开启后，Pel 可参考你的分类和常用网站（最多 200 个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
@@ -729,7 +740,7 @@ export const zhCN = {
   'ai.settings.clearing': '正在清空…',
   'ai.settings.confirmClear': '确认清空',
   'ai.settings.detailsSummary':
-    'Key 和会话记录保存在本机。请求会发送给 DeepSeek，修改需要你确认。',
+    'Key 和会话记录保存在本机。请求会发送给 {provider}，修改需要你确认。',
   'ai.settings.viewDetails': '查看详情',
   'ai.settings.detailsKey':
     'API Key 和历史会话只保存在本机，不会进入备份或同步。',
@@ -830,8 +841,8 @@ export const zhCN = {
   'ai.assistant.noLocks': '当前环境不支持安全执行锁。',
   'ai.assistant.failedShort': '操作失败。',
   'ai.assistant.archived': '已归档，未执行。',
-  'ai.assistant.keyChanged': 'API Key 已变化，请重新发送请求。',
-  'ai.assistant.keyChangedPlan': 'API Key 已变化，请重新生成计划。',
+  'ai.assistant.keyChanged': '连接设置已变化，请重新发送请求。',
+  'ai.assistant.keyChangedPlan': '连接设置已变化，请重新生成计划。',
   'ai.assistant.retrySaved': '修改已通过重试保存；此计划已处理，请勿重复执行。',
   'ai.assistant.stalePlan':
     '数据已变化，当前计划已过期；请继续对话生成更新后的最终计划。',
@@ -856,7 +867,8 @@ export const zhCN = {
     '执行状态：尚未执行 · 待确认。请核对目标和修改内容。',
   'ai.assistant.noChanges': '本条未执行修改。',
   'ai.assistant.queryDone': '查询完成。',
-  'ai.assistant.needKey': '请先配置 API Key。',
+  'ai.assistant.needKey': '请先配置 {provider} API Key。',
+  'ai.assistant.switchModel': '切换模型，当前 {model}',
   'ai.assistant.keyReadError': '无法读取本地 API Key，请重试。',
   'ai.assistant.historyList': '会话列表',
   'ai.assistant.newSession': '新建会话',
@@ -970,6 +982,10 @@ export const zhCN = {
   'category.community': '社区',
   'ai.assistant.moreAria': '更多 Pel 选项',
   'ai.error.authentication': '认证失败，请检查 API Key。',
+  'ai.error.providerPermission':
+    '未授予连接 {provider} 的权限。请在浏览器提示中允许后重试。',
+  'ai.error.missingKey': '请先保存 {provider} API Key。',
+  'ai.error.sensitiveInput': '请勿在管理请求中包含 API Key。',
   'ai.error.malformedResponse': '模型本次返回格式异常，请重新发送重试。',
   'settings.managementPreview.title': '导航岛预览',
   'settings.managementPreview.sites': '可切换分类 · 其他入口仅展示',
@@ -1106,7 +1122,7 @@ const en: Record<MessageKey, string> = {
     'Choose from 12 themes, textures, wallpapers, and wordmark fonts, and move the navigation island left or right. You can also export local backups and inspect backup files.',
   'onboarding.step4.title': 'Pel assistant',
   'onboarding.step4.description':
-    'Pel helps you find and organize local sites and bookmarks. It is entirely optional: add your own DeepSeek API key to enable it, and the start page keeps working without it.',
+    'Pel helps you find and organize local sites and bookmarks. To enable it, add an API key for your chosen provider in Pel settings.',
 
   'settings.section.personalization': 'Personalization',
   'settings.section.preferences': 'Preferences',
@@ -1660,7 +1676,9 @@ const en: Record<MessageKey, string> = {
     'Drag to reorder or move into a folder; press Esc to cancel',
   'ai.settings.service': 'Service connection',
   'ai.settings.key.loading': 'Reading local API key…',
-  'ai.settings.key.configured': 'DeepSeek · Key saved',
+  'ai.settings.key.configured': '{provider} · Key saved',
+  'ai.settings.keyLabel': '{provider} API Key',
+  'ai.settings.provider': 'Provider',
   'ai.settings.key.unconfigured': 'No key saved yet.',
   'ai.settings.key.error':
     'Could not read the local API key. Reopen a new tab and try again.',
@@ -1731,6 +1749,16 @@ const en: Record<MessageKey, string> = {
   'ai.usage.clearFailed': 'Couldn’t clear usage. Try again.',
   'ai.settings.modelTitle': 'Model and behavior',
   'ai.settings.model': 'Model',
+  'ai.settings.refreshModels': 'Refresh model list',
+  'ai.settings.modelsRefreshed': 'Model list updated.',
+  'ai.settings.modelRefreshFailed':
+    'Could not fetch models. Choose from the available list or enter a model ID.',
+  'ai.settings.manualModel': 'Enter manually',
+  'ai.settings.modelId': 'Model ID',
+  'ai.settings.invalidModel':
+    'Enter a valid model ID with up to 128 characters and no spaces.',
+  'ai.settings.providerReasoning':
+    'Pel shows the reasoning when the model returns it.',
   'ai.settings.thinking': 'Deep thinking',
   'ai.settings.thinkingDescription':
     'Pel takes more time to work through your request. Turn off for faster replies.',
@@ -1738,7 +1766,7 @@ const en: Record<MessageKey, string> = {
   'ai.settings.on': 'On',
   'ai.settings.privacyTitle': 'Data and privacy',
   'ai.settings.privacyDescription':
-    'Pel is entirely optional. Requests connect directly to DeepSeek and send your API key, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
+    'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',
   'ai.settings.shareCatalogDescription':
     'When enabled, Pel can reference up to 200 categories and favorite sites for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',
@@ -1757,7 +1785,7 @@ const en: Record<MessageKey, string> = {
   'ai.settings.clearing': 'Clearing…',
   'ai.settings.confirmClear': 'Clear all',
   'ai.settings.detailsSummary':
-    'Keys and conversation history stay on this device. Requests go to DeepSeek, and changes need your confirmation.',
+    'Keys and conversation history stay on this device. Requests go to {provider}, and changes need your confirmation.',
   'ai.settings.viewDetails': 'View details',
   'ai.settings.detailsKey':
     'API keys and conversation history stay on this device and are never included in backups or sync.',
@@ -1867,9 +1895,10 @@ const en: Record<MessageKey, string> = {
     'This environment does not support safe execution locks.',
   'ai.assistant.failedShort': 'Operation failed.',
   'ai.assistant.archived': 'Archived; not run.',
-  'ai.assistant.keyChanged': 'The API key changed. Send the request again.',
+  'ai.assistant.keyChanged':
+    'The connection settings changed. Send the request again.',
   'ai.assistant.keyChangedPlan':
-    'The API key changed. Generate the plan again.',
+    'The connection settings changed. Generate the plan again.',
   'ai.assistant.retrySaved':
     'Changes were saved on retry. This plan was already handled; do not run it again.',
   'ai.assistant.stalePlan':
@@ -1900,7 +1929,8 @@ const en: Record<MessageKey, string> = {
     'Status: not run · awaiting confirmation. Review the target and changes.',
   'ai.assistant.noChanges': 'No changes were made.',
   'ai.assistant.queryDone': 'Query complete.',
-  'ai.assistant.needKey': 'Configure an API key first.',
+  'ai.assistant.needKey': 'Configure your {provider} API key first.',
+  'ai.assistant.switchModel': 'Switch model, current {model}',
   'ai.assistant.keyReadError': 'Could not read the local API key. Try again.',
   'ai.assistant.historyList': 'Conversation list',
   'ai.assistant.newSession': 'New conversation',
@@ -2026,6 +2056,10 @@ const en: Record<MessageKey, string> = {
   'category.community': 'Community',
   'ai.assistant.moreAria': 'More Pel options',
   'ai.error.authentication': 'Authentication failed. Check the API key.',
+  'ai.error.providerPermission':
+    'Connection to {provider} was not authorized. Allow it in the browser prompt and try again.',
+  'ai.error.missingKey': 'Save your {provider} API key first.',
+  'ai.error.sensitiveInput': 'Keep API keys out of Pel requests.',
   'ai.error.malformedResponse':
     'The model returned a malformed response. Please send again.',
   'settings.managementPreview.title': 'Navigation island preview',

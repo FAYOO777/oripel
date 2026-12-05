@@ -57,6 +57,7 @@ export default defineConfig({
       },
       permissions: ['storage'],
       optional_permissions: ['bookmarks'],
+      optional_host_permissions: ['https://opencode.ai/*'],
       host_permissions: [
         'https://suggestqueries.google.com/*',
         'https://api.bing.com/*',

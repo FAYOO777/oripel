@@ -263,7 +263,7 @@ export function parseHistory(value: unknown): HistoryData {
 export function createHistoryRepository(historyStorage: {
   read(): Promise<unknown>;
   write(data: HistoryData): Promise<void>;
-  key(): Promise<string>;
+  key(): Promise<string | readonly string[]>;
 }) {
   let queue: Promise<unknown> = Promise.resolve();
   async function run(command: HistoryCommand): Promise<HistoryData> {
@@ -311,12 +311,19 @@ export function createHistoryRepository(historyStorage: {
       if (old && (old.owner !== s.owner || (old.archived && !s.archived)))
         throw new Error('会话已在其他标签继续，请重新读取后继续。');
       if (old && old.revision >= s.revision) return data;
-      const key = await historyStorage.key();
-      if (key && s.entries.some((e) => e.text.includes(key)))
+      const stored = await historyStorage.key();
+      const keys = (typeof stored === 'string' ? [stored] : stored).filter(
+        Boolean,
+      );
+      if (s.entries.some((e) => keys.some((key) => e.text.includes(key))))
         throw new Error('请勿在管理请求中包含 API Key。');
       // Whitelist fields above; redact local query/operation descriptions too.
-      if (key) {
-        const redact = (v: string) => v.split(key).join('[敏感内容已隐藏]');
+      if (keys.length) {
+        const redact = (v: string) =>
+          keys.reduce(
+            (text, key) => text.replaceAll(key, '[敏感内容已隐藏]'),
+            v,
+          );
         s.title = redact(s.title);
         s.entries = s.entries.map((e) => ({
           ...e,

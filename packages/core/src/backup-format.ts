@@ -12,6 +12,7 @@ import {
   validateIdentityText,
 } from './identity';
 import { CARD_RADIUS_MAX } from './preferences';
+import { isAiModelId, isAiProviderId } from './ai-providers';
 import {
   MAX_CUSTOM_SEARCH_ENGINES,
   SEARCH_ENGINES,
@@ -185,6 +186,15 @@ export function validatePreferences(
   );
   if (p.aiDefaultMode !== undefined)
     member(p.aiDefaultMode, ['plan', 'single']);
+  if (p.aiProvider !== undefined)
+    requireValue(isAiProviderId(p.aiProvider), 'Pel 服务商设置无效。');
+  if (p.aiModels !== undefined)
+    requireValue(
+      Object.entries(record(p.aiModels)).every(
+        ([id, model]) => isAiProviderId(id) && isAiModelId(model),
+      ),
+      'Pel 模型设置无效。',
+    );
   if (p.aiShareCatalog !== undefined)
     requireValue(
       typeof p.aiShareCatalog === 'boolean',

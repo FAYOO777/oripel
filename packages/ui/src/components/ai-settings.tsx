@@ -10,11 +10,20 @@ import {
   Square,
 } from 'lucide-react';
 import {
-  AI_MODEL,
+  AiPermissionError,
   type AiConnectionTestResult,
   type AiService,
 } from '@oripel/core/ai';
-import type { AiConfiguration } from '../lib/use-ai-configuration';
+import {
+  selectAiModel,
+  type AiConfiguration,
+} from '../lib/use-ai-configuration';
+import {
+  AI_PROVIDERS,
+  AI_PROVIDER_IDS,
+  isAiModelId,
+  isAiProviderId,
+} from '@oripel/core/ai-providers';
 import type { MessageKey } from '@oripel/core/i18n';
 import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
@@ -42,6 +51,13 @@ import {
 import { Input } from './input';
 import { Label } from './label';
 import { Switch } from './switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './select';
 import {
   Dialog,
   DialogClose,
@@ -85,6 +101,8 @@ export function AiSettings({
   visible: boolean;
 }) {
   const { t, language } = useI18n();
+  const { providerId } = configuration;
+  const provider = AI_PROVIDERS[providerId];
   const aiThinking = usePreferencesSelector(
     (prefs) => prefs.aiThinking !== false,
   );
@@ -121,19 +139,27 @@ export function AiSettings({
   const [scope, setScope] = useState({
     visible,
     service,
+    providerId,
     revision: configuration.revision,
   });
   if (
     scope.visible !== visible ||
     scope.service !== service ||
+    scope.providerId !== providerId ||
     scope.revision !== configuration.revision
   ) {
-    setScope({ visible, service, revision: configuration.revision });
+    setScope({
+      visible,
+      service,
+      providerId,
+      revision: configuration.revision,
+    });
     setTestResult(null);
     setTesting(false);
     if (
       !visible ||
       scope.service !== service ||
+      scope.providerId !== providerId ||
       scope.revision !== configuration.revision
     ) {
       setKey('');
@@ -149,7 +175,7 @@ export function AiSettings({
       activeTest.current?.abort();
       activeTest.current = null;
     };
-  }, [configuration.revision, visible, service]);
+  }, [configuration.revision, providerId, visible, service]);
 
   useLayoutEffect(() => {
     const request = restoreFocus.current;
@@ -198,8 +224,8 @@ export function AiSettings({
     setMutation(action);
     setKeyError('');
     try {
-      if (action === 'save') await service.saveKey(key);
-      else await service.deleteKey();
+      if (action === 'save') await service.saveKey(key, providerId);
+      else await service.deleteKey(providerId);
       setKey('');
       setReplacing(false);
       setTestResult(null);
@@ -227,7 +253,14 @@ export function AiSettings({
     setTesting(true);
     setTestResult(null);
     try {
-      const details = await service.test(controller.signal, language);
+      const details = await service.testConnection(
+        controller.signal,
+        language,
+        {
+          provider: providerId,
+          model: configuration.model,
+        },
+      );
       if (activeTest.current === controller)
         setTestResult({
           message: t('ai.settings.testSuccess'),
@@ -236,7 +269,10 @@ export function AiSettings({
     } catch (cause) {
       if (activeTest.current === controller)
         setTestResult({
-          message: localizedError(cause, language, t('ai.settings.testFailed')),
+          message:
+            cause instanceof AiPermissionError
+              ? cause.message
+              : localizedError(cause, language, t('ai.settings.testFailed')),
           failed: true,
         });
     } finally {
@@ -308,6 +344,28 @@ export function AiSettings({
           </h2>
         </div>
         <div className="settings-group" data-ai-service-card="">
+          <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
+            <Label htmlFor="ai-provider">{t('ai.settings.provider')}</Label>
+            <Select
+              value={providerId}
+              disabled={!service || Boolean(mutation)}
+              onValueChange={(aiProvider) => {
+                if (isAiProviderId(aiProvider))
+                  updatePreferences({ aiProvider });
+              }}
+            >
+              <SelectTrigger id="ai-provider" className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AI_PROVIDER_IDS.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {AI_PROVIDERS[id].name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="settings-group-row space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
@@ -317,7 +375,9 @@ export function AiSettings({
                     className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
                   />
                   <p id="ai-key-status" role="status" className="type-label">
-                    {t(keyStatusKeys[configuration.status])}
+                    {t(keyStatusKeys[configuration.status], {
+                      provider: provider.name,
+                    })}
                   </p>
                   <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
                     {statusBadgeText[configuration.status]}
@@ -476,10 +536,12 @@ export function AiSettings({
           {showForm && (
             <div className="settings-group-row space-y-3">
               <div className="space-y-2">
-                <Label htmlFor="deepseek-key">DeepSeek API Key</Label>
+                <Label htmlFor={`${providerId}-key`}>
+                  {t('ai.settings.keyLabel', { provider: provider.name })}
+                </Label>
                 <Input
                   ref={keyInput}
-                  id="deepseek-key"
+                  id={`${providerId}-key`}
                   type="password"
                   autoComplete="off"
                   spellCheck={false}
@@ -586,35 +648,38 @@ export function AiSettings({
           </h2>
         </div>
         <div className="settings-group">
-          <dl className="type-body">
-            <div className="settings-group-row flex flex-wrap items-center justify-between gap-x-4">
-              <dt className="type-label text-muted-foreground">
-                {t('ai.settings.model')}
-              </dt>
-              <dd className="rounded-md border border-border/80 bg-background/60 px-2 py-0.5 font-mono text-xs text-foreground">
-                {AI_MODEL}
-              </dd>
-            </div>
-          </dl>
-          <div className="settings-group-row flex items-start justify-between gap-4 border-t border-border">
-            <div className="min-w-0 space-y-0.5">
-              <Label htmlFor="ai-thinking">{t('ai.settings.thinking')}</Label>
-              <p
-                id="ai-thinking-description"
-                className="type-meta text-muted-foreground"
-              >
-                {t('ai.settings.thinkingDescription')}
-              </p>
-            </div>
-            <Switch
-              id="ai-thinking"
-              aria-describedby="ai-thinking-description"
-              checked={aiThinking}
-              onCheckedChange={(aiThinking) =>
-                updatePreferences({ aiThinking })
-              }
+          {visible && (
+            <AiModelSettings
+              key={`${providerId}:${configuration.revision}`}
+              configuration={configuration}
+              service={service}
             />
-          </div>
+          )}
+          {provider.supportsDeepSeekThinking ? (
+            <div className="settings-group-row flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="ai-thinking">{t('ai.settings.thinking')}</Label>
+                <p
+                  id="ai-thinking-description"
+                  className="type-meta text-muted-foreground"
+                >
+                  {t('ai.settings.thinkingDescription')}
+                </p>
+              </div>
+              <Switch
+                id="ai-thinking"
+                aria-describedby="ai-thinking-description"
+                checked={aiThinking}
+                onCheckedChange={(aiThinking) =>
+                  updatePreferences({ aiThinking })
+                }
+              />
+            </div>
+          ) : (
+            <p className="settings-group-row type-meta text-muted-foreground">
+              {t('ai.settings.providerReasoning')}
+            </p>
+          )}
         </div>
       </section>
       {usage && <AiUsageSettings service={usage} visible={visible} />}
@@ -624,7 +689,10 @@ export function AiSettings({
             {t('ai.settings.privacyTitle')}
           </h2>
           <p className="type-body text-muted-foreground">
-            {t('ai.settings.privacyDescription')}
+            {t('ai.settings.privacyDescription', {
+              provider: provider.name,
+              host: new URL(provider.chatEndpoint).hostname,
+            })}
           </p>
         </div>
         <div className="settings-group">
@@ -758,7 +826,7 @@ export function AiSettings({
             <Collapsible>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="type-body text-muted-foreground">
-                  {t('ai.settings.detailsSummary')}
+                  {t('ai.settings.detailsSummary', { provider: provider.name })}
                 </p>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm" className="group/details">
@@ -779,6 +847,170 @@ export function AiSettings({
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+function AiModelSettings({
+  configuration,
+  service,
+}: {
+  configuration: AiConfiguration;
+  service: AiService | undefined;
+}) {
+  const { t, language } = useI18n();
+  const { providerId, model, models, rememberModels } = configuration;
+  const active = useRef<AbortController | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | ''>('');
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(model);
+  const [invalid, setInvalid] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = null;
+    },
+    [],
+  );
+
+  async function refresh() {
+    if (!service || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setStatus('loading');
+    setError('');
+    try {
+      const received = await service.listModels(
+        providerId,
+        controller.signal,
+        language,
+      );
+      if (active.current !== controller) return;
+      rememberModels(providerId, received);
+      setStatus('ready');
+    } catch (cause) {
+      if (active.current !== controller) return;
+      setError(
+        cause instanceof AiPermissionError
+          ? cause.message
+          : t('ai.settings.modelRefreshFailed'),
+      );
+      setStatus('');
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }
+
+  return (
+    <div className="settings-group-row space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="ai-model" className="mr-auto">
+          {t('ai.settings.model')}
+        </Label>
+        <Select
+          value={model}
+          disabled={!service}
+          onValueChange={(value) => selectAiModel(providerId, value)}
+        >
+          <SelectTrigger id="ai-model" className="w-52 max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {models.map((value) => (
+              <SelectItem key={value} value={value}>
+                {value}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={
+            configuration.status !== 'configured' || status === 'loading'
+          }
+          onClick={() => void refresh()}
+        >
+          {status === 'loading' && (
+            <Loader2
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+          )}
+          {t('ai.settings.refreshModels')}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={!service}
+          aria-expanded={editing}
+          onClick={() => {
+            if (!editing) {
+              setDraft(model);
+              setInvalid(false);
+            }
+            setEditing(!editing);
+          }}
+        >
+          {t('ai.settings.manualModel')}
+        </Button>
+      </div>
+      {editing && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = draft.trim();
+            setInvalid(!isAiModelId(value));
+            if (isAiModelId(value)) {
+              rememberModels(providerId, [...new Set([...models, value])]);
+              selectAiModel(providerId, value);
+              setEditing(false);
+            }
+          }}
+        >
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Label htmlFor="ai-custom-model">{t('ai.settings.modelId')}</Label>
+            <Input
+              id="ai-custom-model"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={128}
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? 'ai-model-id-error' : undefined}
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setInvalid(false);
+              }}
+            />
+          </div>
+          <Button size="sm" type="submit" variant="outline">
+            {t('common.save')}
+          </Button>
+          {invalid && (
+            <p
+              id="ai-model-id-error"
+              className="w-full type-meta text-destructive"
+            >
+              {t('ai.settings.invalidModel')}
+            </p>
+          )}
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="type-meta text-destructive">
+          {error}
+        </p>
+      )}
+      {status === 'ready' && (
+        <p role="status" className="type-meta text-muted-foreground">
+          {t('ai.settings.modelsRefreshed')}
+        </p>
+      )}
     </div>
   );
 }

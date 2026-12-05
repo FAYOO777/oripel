@@ -190,6 +190,254 @@ test('consent is prepared in the gesture without sending an API request', async 
   }
 });
 
+test('Pel providers route credentials, reasoning streams, model lists and local usage', async () => {
+  const { AiPermissionError, createAiService } =
+    await import('../packages/core/src/ai');
+  const { createAiUsageRepository } =
+    await import('../packages/core/src/ai-usage');
+  const { AI_PROVIDERS } = await import('../packages/core/src/ai-providers');
+  const { DEFAULT_PREFERENCES, parsePreferences } =
+    await import('../packages/core/src/preferences');
+  const { validatePreferences } =
+    await import('../packages/core/src/backup-format');
+  const keys = {
+    deepseek: 'fixture-deepseek-token',
+    'opencode-go': 'fixture-go-token',
+  };
+  const calls: { endpoint: string; init?: RequestInit | undefined }[] = [];
+  const grants: string[] = [];
+  let allowGo = false;
+  let usage: unknown;
+  let modelListFails = false;
+  const now = () => new Date(2026, 11, 5, 12);
+  const repository = createAiUsageRepository(
+    {
+      read: async () => usage,
+      write: async (data) => {
+        usage = data;
+      },
+    },
+    now,
+  );
+  const service = createAiService(
+    {
+      authorize: async (provider = 'deepseek') => {
+        grants.push(provider);
+        return provider === 'deepseek' || allowGo;
+      },
+      read: async (provider = 'deepseek') => keys[provider],
+      save: async () => {},
+      remove: async () => {},
+      subscribe: () => () => {},
+    },
+    { usage: repository },
+  );
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const endpoint = String(url);
+    calls.push({ endpoint, init });
+    if (endpoint === AI_PROVIDERS['opencode-go'].modelsEndpoint) {
+      return modelListFails
+        ? new Response(null, { status: 503 })
+        : Response.json({
+            data: [
+              { id: 'z' },
+              {},
+              null,
+              { id: ' a ' },
+              { id: 'a' },
+              { id: '' },
+              { id: keys['opencode-go'] },
+            ],
+          });
+    }
+    if (endpoint === AI_PROVIDERS.deepseek.chatEndpoint)
+      return Response.json({
+        choices: [
+          { finish_reason: 'stop', message: { content: 'DeepSeek 回复' } },
+        ],
+      });
+    if (endpoint !== AI_PROVIDERS['opencode-go'].chatEndpoint)
+      throw new Error('Unexpected endpoint');
+    const body = JSON.parse(String(init?.body));
+    if (!body.stream)
+      return Response.json({
+        model: 'resolved-test-model',
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'interpret_navigation',
+                    arguments: JSON.stringify({
+                      action: 'query',
+                      scope: 'categories',
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    return new Response(
+      [
+        {
+          model: 'resolved-go-model',
+          choices: [{ delta: { reasoning_content: 'OpenCode 思考' } }],
+        },
+        {
+          choices: [
+            { finish_reason: 'stop', delta: { content: 'OpenCode 回复' } },
+          ],
+        },
+        { choices: [], usage: { prompt_tokens: 4, completion_tokens: 7 } },
+      ]
+        .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+        .join('') + 'data: [DONE]\n\n',
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    );
+  };
+  try {
+    const denied = new AbortController().signal;
+    service.prepareRequest?.('opencode-go', denied);
+    expect(grants).toEqual(['opencode-go']);
+    await expect(
+      service.discuss(
+        '查询',
+        denied,
+        '{}',
+        undefined,
+        undefined,
+        'en',
+        undefined,
+        { provider: 'opencode-go' },
+      ),
+    ).rejects.toBeInstanceOf(AiPermissionError);
+    expect(calls).toHaveLength(0);
+    expect(grants).toEqual(['opencode-go']);
+
+    await expect(
+      service.discuss('查询', new AbortController().signal, '{}'),
+    ).resolves.toMatchObject({ message: 'DeepSeek 回复' });
+    expect(calls[0]).toMatchObject({
+      endpoint: AI_PROVIDERS.deepseek.chatEndpoint,
+      init: { headers: { Authorization: `Bearer ${keys.deepseek}` } },
+    });
+    expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
+      model: 'deepseek-flash',
+      thinking: { type: 'enabled' },
+      stream_options: { include_usage: true },
+    });
+
+    allowGo = true;
+    await expect(service.listModels('opencode-go')).resolves.toEqual([
+      'a',
+      'z',
+    ]);
+    expect(calls[1]).toMatchObject({
+      endpoint: AI_PROVIDERS['opencode-go'].modelsEndpoint,
+      init: { headers: { Authorization: `Bearer ${keys['opencode-go']}` } },
+    });
+    expect(calls[1]?.init?.body).toBeUndefined();
+    modelListFails = true;
+    await expect(
+      service.listModels('opencode-go', undefined, 'en'),
+    ).rejects.toThrow('enter a model ID');
+    const signal = new AbortController().signal;
+    const progress: string[] = [];
+    service.prepareRequest?.('opencode-go', signal);
+    await expect(
+      service.discuss(
+        '整理建议',
+        signal,
+        '{}',
+        undefined,
+        undefined,
+        'zh-CN',
+        undefined,
+        {
+          provider: 'opencode-go',
+          model: 'glm-5.2',
+          onProgress: (text) => progress.push(text),
+        },
+      ),
+    ).resolves.toMatchObject({
+      message: 'OpenCode 回复',
+      metrics: { totalTokens: 11 },
+    });
+    expect(progress).toContain('OpenCode 思考');
+    const request = calls.at(-1)!;
+    expect(request).toMatchObject({
+      endpoint: AI_PROVIDERS['opencode-go'].chatEndpoint,
+      init: { headers: { Authorization: `Bearer ${keys['opencode-go']}` } },
+    });
+    const body = JSON.parse(String(request.init?.body));
+    expect(body).toMatchObject({
+      model: 'glm-5.2',
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+    expect(body).not.toHaveProperty('thinking');
+    await expect(
+      service.testConnection(new AbortController().signal, 'zh-CN', {
+        provider: 'opencode-go',
+        model: 'glm-5.2',
+      }),
+    ).resolves.toMatchObject({ responseModel: 'resolved-test-model' });
+    expect(JSON.parse(String(calls.at(-1)?.init?.body))).not.toHaveProperty(
+      'stream_options',
+    );
+    await expect(repository.read()).resolves.toMatchObject({
+      '2026-12-05': {
+        requests: 2,
+        models: {
+          'deepseek-flash': { requests: 1 },
+          'resolved-go-model': { requests: 1, totalTokens: 11 },
+        },
+      },
+    });
+
+    const selection = {
+      aiProvider: 'opencode-go',
+      aiModels: { deepseek: 'deepseek-chat', 'opencode-go': 'glm-5.2' },
+    };
+    expect(parsePreferences(JSON.stringify(selection))).toMatchObject(
+      selection,
+    );
+    const portable = {
+      ...DEFAULT_PREFERENCES,
+      schemaVersion: 2,
+      navigation: {
+        categoryOrder: [],
+        siteOrder: {},
+        favoritesPercent: null,
+        catalog: { categories: [], sites: [] },
+      },
+    };
+    expect(() =>
+      validatePreferences({ ...portable, ...selection }, new Set(), new Set()),
+    ).not.toThrow();
+    expect(() =>
+      validatePreferences(portable, new Set(), new Set()),
+    ).not.toThrow();
+    expect(() =>
+      validatePreferences(
+        { ...portable, aiModels: { deepseek: 'bad model ID' } },
+        new Set(),
+        new Set(),
+      ),
+    ).toThrow();
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('continued history claims a fresh revision without recovering execution authority', async () => {
   let raw: unknown;
   const repo = createHistoryRepository({

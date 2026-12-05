@@ -1,3 +1,5 @@
+import { isAiModelId } from './ai-providers';
+
 export const AI_USAGE_KEY = 'oripel:ai-usage:v1';
 
 export interface AiReplyMetrics {
@@ -7,6 +9,7 @@ export interface AiReplyMetrics {
   reasoningTokens?: number;
   cachedTokens?: number;
   totalTokens?: number;
+  model?: string;
 }
 
 export interface AiUsageTotals {
@@ -18,7 +21,8 @@ export interface AiUsageTotals {
   totalTokens: number;
 }
 
-export type AiUsageData = Record<string, AiUsageTotals>;
+type AiUsageDay = AiUsageTotals & { models?: Record<string, AiUsageTotals> };
+export type AiUsageData = Record<string, AiUsageDay>;
 export type AiUsageRange = '7d' | '30d' | '180d';
 
 export interface AiUsageService {
@@ -48,6 +52,7 @@ export function parseAiReplyMetrics(
   for (const name of metricKeys) {
     if (count(fields[name])) result[name] = fields[name];
   }
+  if (isAiModelId(fields.model)) result.model = fields.model;
   return result;
 }
 
@@ -93,6 +98,17 @@ function zeroUsage(): AiUsageTotals {
 type UsageField = keyof AiUsageTotals;
 const usageFields = Object.keys(zeroUsage()) as UsageField[];
 
+function parseTotals(value: unknown): AiUsageTotals | undefined {
+  const raw = record(value);
+  if (!raw) return;
+  const totals = zeroUsage();
+  for (const field of usageFields) {
+    if (!count(raw[field])) return;
+    totals[field] = raw[field];
+  }
+  return totals;
+}
+
 function addUsage(target: AiUsageTotals, source: Partial<AiUsageTotals>) {
   for (const field of usageFields) target[field] += source[field] ?? 0;
 }
@@ -130,13 +146,17 @@ export function parseAiUsage(value: unknown, today = new Date()): AiUsageData {
   for (const { key } of daysFrom(today, retention)) {
     if (!Object.hasOwn(raw, key)) continue;
     const bucket = record(raw[key]);
-    const parsed = zeroUsage();
-    if (!bucket) return {};
-    for (const field of usageFields) {
-      if (!count(bucket[field])) return {};
-      parsed[field] = bucket[field];
-    }
-    data[key] = parsed;
+    const parsed = parseTotals(bucket);
+    if (!parsed) return {};
+    const models = Object.entries(record(bucket?.models) ?? {}).flatMap(
+      ([model, value]) => {
+        const total = parseTotals(value);
+        return isAiModelId(model) && total ? [[model, total] as const] : [];
+      },
+    );
+    data[key] = models.length
+      ? { ...parsed, models: Object.fromEntries(models) }
+      : parsed;
   }
   return data;
 }
@@ -163,8 +183,17 @@ export function createAiUsageRepository(
         const today = now();
         const data = parseAiUsage(await usageStore.read(), today);
         const key = localDate(today);
-        const bucket = data[key] ?? zeroUsage();
-        addUsage(bucket, { ...metrics, requests: 1 });
+        const bucket: AiUsageDay = data[key] ?? zeroUsage();
+        const sample = { ...metrics, requests: 1 };
+        addUsage(bucket, sample);
+        if (metrics.model) {
+          const models = bucket.models ?? {};
+          const total = Object.hasOwn(models, metrics.model)
+            ? models[metrics.model]!
+            : zeroUsage();
+          addUsage(total, sample);
+          bucket.models = { ...models, [metrics.model]: total };
+        }
         data[key] = bucket;
         await usageStore.write(data);
       }),

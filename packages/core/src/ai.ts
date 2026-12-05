@@ -43,13 +43,22 @@ import type { NavigationPreferences, WebsiteLogo } from './navigation';
 import { SEARCH_ENGINES } from './search';
 import { translate, type AppLanguage } from './i18n';
 import { THEME_PALETTES } from './theme';
+import {
+  AI_PROVIDERS,
+  DEFAULT_AI_PROVIDER,
+  aiModelId,
+  aiProviderId,
+  isAiModelId,
+  type AiModelSelection,
+  type AiProviderId,
+} from './ai-providers';
 
 const ENGINE_NAMES_TEXT = SEARCH_ENGINES.map((item) => item.name).join('、');
 const PALETTE_NAMES_TEXT = THEME_PALETTES.map(
   (id) => THEME_PALETTE_LABELS[id],
 ).join('、');
-export const AI_ENDPOINT = 'https://api.deepseek.com/chat/completions';
-export const AI_MODEL = 'deepseek-flash';
+export const AI_ENDPOINT = AI_PROVIDERS.deepseek.chatEndpoint;
+export const AI_MODEL = AI_PROVIDERS.deepseek.defaultModel;
 
 const planningPacing = {
   'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，可按主题、分类或文件夹分组；填写 overview 时（包括分组概览），message 只写 1–2 句核心判断，不用项目符号重列其中条目。metrics 最多 3 项，只填有诊断价值的精简数字（如书签 17、长标题 4、重复 0），不填重复项、凑数项或技术限制。items.badge 只标注重复、标题过长等值得关注的异常，不给整组机械重复贴「内网」「内部」等标签。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。用 options 讨论整理方向时省略 overview.groups，仅在用户明确要求盘点、查看条目或需要展示分组明细时填写。有 options 时省略 suggestions；没有 options 且有明确下一步时，最多给三个短标签 suggestions，每项配一条自然的后续请求。没有对应内容就省略这些字段。明确修改或用户已拍板时，返回 status="complete" 的完整 draft；message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。`,
@@ -403,11 +412,11 @@ export function parseAiExecutionSteps(
   });
 }
 export interface AiKeyStore {
-  authorize?(): Promise<boolean>;
-  read(): Promise<string>;
-  save(key: string): Promise<void>;
-  remove(): Promise<void>;
-  subscribe(listener: () => void): () => void;
+  authorize?(provider?: AiProviderId): Promise<boolean>;
+  read(provider?: AiProviderId): Promise<string>;
+  save(key: string, provider?: AiProviderId): Promise<void>;
+  remove(provider?: AiProviderId): Promise<void>;
+  subscribe(listener: () => void, provider?: AiProviderId): () => void;
 }
 export interface AiRequestContext {
   target?: {
@@ -426,7 +435,7 @@ export interface AiConnectionTestResult {
   outputTokens?: number;
 }
 
-export interface AiDiscussionOptions {
+export interface AiDiscussionOptions extends AiModelSelection {
   thinking?: boolean;
   /** The latest accumulated reasoning and whether the model is still thinking. */
   onProgress?: (reasoning: string, thinking: boolean) => void;
@@ -442,14 +451,25 @@ export interface AiService {
     bookmarksContext?: string,
     options?: AiDiscussionOptions,
   ): Promise<Discussion>;
-  prepareRequest?(): void;
-  configured(): Promise<boolean>;
-  saveKey(key: string): Promise<void>;
-  deleteKey(): Promise<void>;
-  subscribe(listener: () => void): () => void;
+  prepareRequest?(provider?: AiProviderId, signal?: AbortSignal): void;
+  configured(provider?: AiProviderId): Promise<boolean>;
+  saveKey(key: string, provider?: AiProviderId): Promise<void>;
+  deleteKey(provider?: AiProviderId): Promise<void>;
+  subscribe(listener: () => void, provider?: AiProviderId): () => void;
+  listModels(
+    provider: AiProviderId,
+    signal?: AbortSignal,
+    language?: AppLanguage,
+  ): Promise<string[]>;
+  testConnection(
+    signal: AbortSignal,
+    language?: AppLanguage,
+    selection?: AiModelSelection,
+  ): Promise<AiConnectionTestResult>;
   test(
     signal: AbortSignal,
     language?: AppLanguage,
+    selection?: AiModelSelection,
   ): Promise<AiConnectionTestResult>;
 }
 export function aiLanguageInstruction(language: AppLanguage): string {
@@ -461,6 +481,8 @@ export function aiLanguageInstruction(language: AppLanguage): string {
 
 export class AiAuthenticationError extends Error {}
 export class AiMalformedResponseError extends Error {}
+export class AiPermissionError extends Error {}
+export class AiSensitiveInputError extends Error {}
 
 function parseToolArgumentsJson(text: string): unknown {
   try {
@@ -513,10 +535,65 @@ function parseToolArgumentsJson(text: string): unknown {
 
 export function createAiService(
   store: AiKeyStore,
-  options?: { endpoint?: string; usage?: Pick<AiUsageService, 'record'> },
+  options?: {
+    endpoint?: string;
+    endpoints?: Partial<
+      Record<AiProviderId, { chatEndpoint: string; modelsEndpoint: string }>
+    >;
+    usage?: Pick<AiUsageService, 'record'>;
+  },
 ): AiService {
-  const endpoint = options?.endpoint ?? AI_ENDPOINT;
-  let preparedConsent: Promise<boolean> | undefined;
+  let preparedConsent:
+    | {
+        provider: AiProviderId;
+        signal: AbortSignal | undefined;
+        allowed: Promise<boolean>;
+      }
+    | undefined;
+
+  function authorize(provider: AiProviderId): Promise<boolean> {
+    try {
+      return (
+        store.authorize?.(provider).catch(() => false) ?? Promise.resolve(true)
+      );
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+
+  async function readAuthorizedKey(
+    provider: AiProviderId,
+    signal: AbortSignal,
+    language: AppLanguage,
+    prepared = false,
+  ) {
+    signal.throwIfAborted();
+    const ticket =
+      prepared &&
+      preparedConsent?.provider === provider &&
+      (!preparedConsent.signal || preparedConsent.signal === signal)
+        ? preparedConsent
+        : undefined;
+    if (ticket) preparedConsent = undefined;
+    const allowed = await (ticket?.allowed ?? authorize(provider));
+    signal.throwIfAborted();
+    if (!allowed)
+      throw new AiPermissionError(
+        translate(language, 'ai.error.providerPermission', {
+          provider: AI_PROVIDERS[provider].name,
+        }),
+      );
+    const key = await store.read(provider);
+    signal.throwIfAborted();
+    if (!key)
+      throw new Error(
+        translate(language, 'ai.error.missingKey', {
+          provider: AI_PROVIDERS[provider].name,
+        }),
+      );
+    return key;
+  }
+
   async function request(
     text: string,
     signal: AbortSignal,
@@ -530,28 +607,23 @@ export function createAiService(
     bookmarksContext?: string,
     discussionOptions?: AiDiscussionOptions,
   ) {
-    signal.throwIfAborted();
-    if (store.authorize) {
-      let allowed = false;
-      try {
-        const consent = prepared ? preparedConsent : undefined;
-        if (prepared) preparedConsent = undefined;
-        allowed = await (consent ?? store.authorize());
-      } catch {
-        /* Report consent failure without browser internals. */
-      }
-      if (!allowed)
-        throw new Error('未允许向 DeepSeek 发送认证信息，连接已取消。');
-    }
-    const key = await store.read();
-    signal.throwIfAborted();
-    if (!key) throw new Error('请先保存 DeepSeek API Key。');
+    const providerId = aiProviderId(discussionOptions?.provider);
+    const provider = AI_PROVIDERS[providerId];
+    const endpoint =
+      options?.endpoints?.[providerId]?.chatEndpoint ??
+      (providerId === DEFAULT_AI_PROVIDER ? options?.endpoint : undefined) ??
+      provider.chatEndpoint;
+    const model = aiModelId(providerId, discussionOptions?.model);
+    const key = await readAuthorizedKey(providerId, signal, language, prepared);
     if (
       text.includes(key) ||
+      model.includes(key) ||
       (context && JSON.stringify(context).includes(key)) ||
       (settingsContext && settingsContext.includes(key))
     )
-      throw new Error('请勿在管理请求中包含 API Key。');
+      throw new AiSensitiveInputError(
+        translate(language, 'ai.error.sensitiveInput'),
+      );
     if (
       settingsContext !== undefined &&
       new TextEncoder().encode(settingsContext).length >
@@ -591,10 +663,14 @@ export function createAiService(
         throw new Error('本次澄清上下文过长，请重新描述单步请求。');
     }
     const planning = discussion !== undefined;
-    const thinking = planning && discussionOptions?.thinking !== false;
+    const thinking =
+      provider.supportsDeepSeekThinking &&
+      planning &&
+      discussionOptions?.thinking !== false;
+    const autoTool = !provider.supportsDeepSeekThinking || thinking;
     const requestSignal = AbortSignal.any([
       signal,
-      AbortSignal.timeout(thinking ? 90_000 : 30_000),
+      AbortSignal.timeout(planning && autoTool ? 90_000 : 30_000),
     ]);
     const reportProgress = (reasoning: string, stillThinking: boolean) => {
       if (!discussionOptions?.onProgress) return;
@@ -610,9 +686,16 @@ export function createAiService(
       discussionOptions.onProgress(safe, thinking && stillThinking);
     };
     if (
+      discussion?.includes(key) ||
+      catalog?.includes(key) ||
+      bookmarksContext?.includes(key)
+    )
+      throw new AiSensitiveInputError(
+        translate(language, 'ai.error.sensitiveInput'),
+      );
+    if (
       planning &&
-      (new TextEncoder().encode(discussion).length > DISCUSSION_BYTES ||
-        discussion.includes(key))
+      new TextEncoder().encode(discussion).length > DISCUSSION_BYTES
     )
       throw new Error('规划摘要过长或包含敏感内容。');
     if (
@@ -636,12 +719,14 @@ export function createAiService(
           Authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({
-          model: AI_MODEL,
-          thinking: { type: thinking ? 'enabled' : 'disabled' },
+          model,
+          ...(provider.supportsDeepSeekThinking
+            ? { thinking: { type: thinking ? 'enabled' : 'disabled' } }
+            : {}),
           stream: planning,
           ...(planning ? { stream_options: { include_usage: true } } : {}),
           max_tokens: thinking ? 16000 : planning ? 6000 : multi ? 2800 : 1200,
-          ...(thinking ? {} : { temperature: 0 }),
+          ...(autoTool ? {} : { temperature: 0 }),
           messages: [
             {
               role: 'system',
@@ -731,8 +816,8 @@ ${planningPacing[language]}
               },
             },
           ],
-          // DeepSeek thinking mode selects the declared tool automatically.
-          ...(thinking
+          // Reasoning and OpenAI-compatible providers choose from the declared tools.
+          ...(autoTool
             ? {}
             : {
                 tool_choice: {
@@ -760,13 +845,13 @@ ${planningPacing[language]}
       if (response.status === 403)
         throw new AiAuthenticationError('访问被拒绝，请检查 API 权限。');
       const messages: Record<number, string> = {
-        402: 'DeepSeek 余额不足，请检查账户额度。',
+        402: `${provider.name} 余额不足，请检查账户额度。`,
         429: '请求过于频繁或额度受限，请稍后重试。',
         400: 'API 请求参数不被接受，请检查模型配置。',
         422: 'API 请求参数不被接受，请检查模型配置。',
       };
       throw new Error(
-        messages[response.status] ?? 'DeepSeek 服务异常，请稍后重试。',
+        messages[response.status] ?? `${provider.name} 服务异常，请稍后重试。`,
       );
     }
     let parsePhase = 'completion';
@@ -777,8 +862,14 @@ ${planningPacing[language]}
         reportProgress,
       );
       const metrics = measureAiReply(performance.now() - started, data?.usage);
+      const responseModel =
+        isAiModelId(data?.model) && !data.model.includes(key)
+          ? data.model
+          : undefined;
       if (planning && options?.usage)
-        void options.usage.record(metrics).catch(() => {});
+        void options.usage
+          .record({ ...metrics, model: responseModel ?? model })
+          .catch(() => {});
       const choices = data?.choices;
       const choice = choices?.[0];
       const calls = choice?.message?.tool_calls;
@@ -795,7 +886,8 @@ ${planningPacing[language]}
         throw invalid('choice_count');
       // Automatic tool selection can return an ordinary reply to an open question.
       if (
-        thinking &&
+        planning &&
+        autoTool &&
         choice?.finish_reason === 'stop' &&
         (calls == null || (Array.isArray(calls) && calls.length === 0)) &&
         content
@@ -805,7 +897,10 @@ ${planningPacing[language]}
       }
       if (
         choice?.finish_reason !== 'tool_calls' &&
-        !(planning && choice?.finish_reason === 'stop')
+        !(
+          (planning || !provider.supportsDeepSeekThinking) &&
+          choice?.finish_reason === 'stop'
+        )
       )
         throw invalid('finish_reason');
       if (!Array.isArray(calls) || calls.length !== 1)
@@ -855,13 +950,6 @@ ${planningPacing[language]}
         : multi
           ? parseAiMultiIntent(raw)
           : parseAiIntent(raw);
-      const model = data.model;
-      const responseModel =
-        typeof model === 'string' &&
-        /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(model) &&
-        !model.includes(key)
-          ? model
-          : undefined;
       return { intent, responseModel, metrics };
     } catch (error) {
       if (error instanceof AiCompletionReadError)
@@ -893,6 +981,35 @@ ${planningPacing[language]}
       );
     throw invalid();
   }
+  async function testConnection(
+    signal: AbortSignal,
+    language: AppLanguage = 'zh-CN',
+    selection?: AiModelSelection,
+  ) {
+    const started = performance.now();
+    const { responseModel, metrics } = await request(
+      language === 'en' ? 'List all categories' : '查询所有分类',
+      signal,
+      false,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      language,
+      undefined,
+      selection,
+    );
+    const { promptTokens: inputTokens, completionTokens: outputTokens } =
+      metrics;
+    return {
+      durationMs: Math.round(performance.now() - started),
+      ...(responseModel ? { responseModel } : {}),
+      ...(inputTokens === undefined ? {} : { inputTokens }),
+      ...(outputTokens === undefined ? {} : { outputTokens }),
+    };
+  }
+
   return {
     async discuss(
       text,
@@ -921,58 +1038,70 @@ ${planningPacing[language]}
       );
       return { ...(result.intent as Discussion), metrics: result.metrics };
     },
-    prepareRequest() {
+    prepareRequest(provider = DEFAULT_AI_PROVIDER, signal) {
       // Firefox consent must originate in the user gesture, before awaiting the
       // local history write. This prepares consent only; it sends no API call.
-      try {
-        preparedConsent = store.authorize
-          ? store.authorize().catch(() => false)
-          : Promise.resolve(true);
-      } catch {
-        preparedConsent = Promise.resolve(false);
-      }
+      preparedConsent = { provider, signal, allowed: authorize(provider) };
     },
-    configured: async () => Boolean(await store.read()),
-    async saveKey(input) {
+    configured: async (provider = DEFAULT_AI_PROVIDER) =>
+      Boolean(await store.read(provider)),
+    async saveKey(input, provider = DEFAULT_AI_PROVIDER) {
       const key = input.trim();
       if (!/^[\x21-\x7e]{8,256}$/u.test(key))
         throw new Error('请输入有效的 API Key（8–256 个非空白字符）。');
       try {
-        await store.save(key);
+        await store.save(key, provider);
       } catch {
         throw new Error('API Key 保存失败，请重试。');
       }
     },
-    async deleteKey() {
+    async deleteKey(provider = DEFAULT_AI_PROVIDER) {
       try {
-        await store.remove();
+        await store.remove(provider);
       } catch {
         throw new Error('API Key 删除失败，请重试。');
       }
     },
-    subscribe: store.subscribe,
-    async test(signal, language = 'zh-CN') {
-      const started = performance.now();
-      const { responseModel, metrics } = await request(
-        language === 'en' ? 'List all categories' : '查询所有分类',
-        signal,
-        false,
-        undefined,
-        false,
-        undefined,
-        undefined,
-        undefined,
-        language,
-      );
-      const { promptTokens: inputTokens, completionTokens: outputTokens } =
-        metrics;
-      return {
-        durationMs: Math.round(performance.now() - started),
-        ...(responseModel ? { responseModel } : {}),
-        ...(inputTokens === undefined ? {} : { inputTokens }),
-        ...(outputTokens === undefined ? {} : { outputTokens }),
-      };
+    subscribe: (listener, provider = DEFAULT_AI_PROVIDER) =>
+      store.subscribe(listener, provider),
+    async listModels(
+      provider,
+      signal = new AbortController().signal,
+      language = 'zh-CN',
+    ) {
+      const key = await readAuthorizedKey(provider, signal, language);
+      try {
+        const endpoint =
+          options?.endpoints?.[provider]?.modelsEndpoint ??
+          AI_PROVIDERS[provider].modelsEndpoint;
+        const response = await fetch(endpoint, {
+          headers: { Authorization: `Bearer ${key}` },
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'error',
+          referrerPolicy: 'no-referrer',
+          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+        });
+        if (!response.ok) throw new Error();
+        const body = (await response.json()) as { data?: { id?: unknown }[] };
+        if (!Array.isArray(body?.data)) throw new Error();
+        const models = [
+          ...new Set(
+            body.data.flatMap((item) => {
+              const id = typeof item?.id === 'string' ? item.id.trim() : '';
+              return isAiModelId(id) && !id.includes(key) ? [id] : [];
+            }),
+          ),
+        ].sort();
+        if (!models.length) throw new Error();
+        return models;
+      } catch {
+        signal.throwIfAborted();
+        throw new Error(translate(language, 'ai.settings.modelRefreshFailed'));
+      }
     },
+    test: testConnection,
+    testConnection,
   };
 }
 

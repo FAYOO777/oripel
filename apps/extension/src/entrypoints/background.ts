@@ -10,6 +10,8 @@ import {
 } from '@oripel/core/ai-history';
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
+import { AI_PROVIDER_IDS } from '@oripel/core/ai-providers';
+import { aiKeyStorageKey } from '../ai-key-storage';
 
 export default defineBackground(() => {
   // Only a random installation/profile namespace is stored, never bookmark data.
@@ -21,10 +23,11 @@ export default defineBackground(() => {
       await browser.storage.local.set({ [AI_HISTORY_KEY]: data });
     },
     key: async () => {
-      const v = (await browser.storage.local.get('oripel:deepseek-key:v1'))[
-        'oripel:deepseek-key:v1'
-      ];
-      return typeof v === 'string' ? v : '';
+      const keys = AI_PROVIDER_IDS.map(aiKeyStorageKey);
+      const stored = await browser.storage.local.get(keys);
+      return keys.flatMap((key) =>
+        typeof stored[key] === 'string' ? [stored[key]] : [],
+      );
     },
   });
   browser.runtime.onMessage.addListener((message: unknown, sender) => {

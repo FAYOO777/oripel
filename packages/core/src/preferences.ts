@@ -13,6 +13,14 @@ import {
   type SearchEngineId,
 } from './search';
 import type { NavigationPreferences } from './navigation';
+import {
+  DEFAULT_AI_PROVIDER,
+  aiProviderId,
+  isAiModelId,
+  isAiProviderId,
+  type AiModels,
+  type AiProviderId,
+} from './ai-providers';
 import { parseFavoriteCatalog } from './favorite-catalog';
 import {
   parseThemeMode,
@@ -81,6 +89,8 @@ export interface Preferences {
   language: LanguagePreference;
   aiDefaultMode?: AiSessionMode;
   aiThinking?: boolean;
+  aiProvider?: AiProviderId;
+  aiModels?: AiModels;
   aiShareCatalog?: boolean;
   aiShareBookmarks?: boolean;
   identity?: IdentitySettings;
@@ -166,6 +176,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   customSearchEngines: [],
   searchOpenMode: 'current',
   aiThinking: true,
+  aiProvider: DEFAULT_AI_PROVIDER,
   aiShareCatalog: false,
   aiShareBookmarks: false,
   enabledEngineIds: ['google', 'bing', 'duckduckgo'],
@@ -207,6 +218,8 @@ export function parsePreferences(raw: string | null): Preferences {
       navigation: parseNavigationPreferences(record.navigation),
       ...parseSearchEnginePreferences(record),
       aiThinking: record.aiThinking !== false,
+      aiProvider: aiProviderId(record.aiProvider),
+      aiModels: parseAiModels(record.aiModels),
       aiShareCatalog:
         typeof record.aiShareCatalog === 'boolean'
           ? record.aiShareCatalog
@@ -238,6 +251,15 @@ export function parsePreferences(raw: string | null): Preferences {
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
+}
+
+function parseAiModels(value: unknown): AiModels {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([id, model]) => isAiProviderId(id) && isAiModelId(model),
+    ),
+  );
 }
 
 // Missing order starts with the legacy enabled list, preserving its visible order.

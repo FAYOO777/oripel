@@ -1,4 +1,5 @@
 import { aiUsageFormat } from '../lib/ai-usage-format';
+import { AI_PROVIDERS } from '@oripel/core/ai-providers';
 import type { AiReplyMetrics } from '@oripel/core/ai-usage';
 import {
   AiMessageContent,
@@ -24,6 +25,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from './dropdown-menu';
 import {
   Dialog,
@@ -91,6 +94,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   MoreHorizontal,
   Square,
@@ -105,6 +109,8 @@ import { SidebarTrigger, useSidebar } from './sidebar';
 import {
   AiAuthenticationError,
   AiMalformedResponseError,
+  AiPermissionError,
+  AiSensitiveInputError,
   aiNavigationVersion,
   type AiPreview,
   type AiPlan,
@@ -139,7 +145,10 @@ import {
   type AiSlashCommand,
 } from './ai-slash-commands';
 
-import type { AiConfiguration } from '../lib/use-ai-configuration';
+import {
+  selectAiModel,
+  type AiConfiguration,
+} from '../lib/use-ai-configuration';
 import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
 
@@ -1316,9 +1325,10 @@ function AiAssistantView({
     if (prompt !== undefined) composer.current?.focus({ preventScroll: true });
     planning.current.restrict(instruction);
     setRestriction(planning.current.restricted);
-    if (historyRef.current.enabled) service.prepareRequest?.();
+    const { providerId, model } = configuration;
     const id = ++nextId.current;
-    const thinking = readPreferences().aiThinking !== false;
+    const thinking =
+      providerId === 'deepseek' && readPreferences().aiThinking !== false;
     let reasoning = '';
     setProgress({ id, reasoning, thinking });
     const running: Job = {
@@ -1327,6 +1337,7 @@ function AiAssistantView({
       turnId: id,
       native: false,
     };
+    service.prepareRequest?.(providerId, running.controller.signal);
     changeJob(running);
     try {
       if (historyRef.current.readonly) {
@@ -1396,6 +1407,8 @@ function AiAssistantView({
         language,
         bookmarksContext?.json,
         {
+          provider: providerId,
+          model,
           thinking,
           onProgress(text, thinking) {
             if (!isJob(running)) return;
@@ -1497,7 +1510,9 @@ function AiAssistantView({
     } catch (cause) {
       if (job.current === running) {
         const error =
-          cause instanceof AiMalformedResponseError
+          cause instanceof AiMalformedResponseError ||
+          cause instanceof AiPermissionError ||
+          cause instanceof AiSensitiveInputError
             ? cause.message
             : localizedError(cause, language, t('ai.assistant.failedRetry'));
         if (cause instanceof AiAuthenticationError)
@@ -1509,7 +1524,7 @@ function AiAssistantView({
                   ...item,
                   // The service detects saved secrets without exposing them to UI.
                   text:
-                    error === '请勿在管理请求中包含 API Key。'
+                    cause instanceof AiSensitiveInputError
                       ? t('ai.assistant.sensitiveHidden')
                       : item.text,
                   state: 'failed',
@@ -2375,7 +2390,9 @@ function AiAssistantView({
   const settingsHint =
     authenticationError ||
     (configuration.status === 'unconfigured'
-      ? t('ai.assistant.needKey')
+      ? t('ai.assistant.needKey', {
+          provider: AI_PROVIDERS[configuration.providerId].name,
+        })
       : configuration.status === 'error'
         ? t('ai.assistant.keyReadError')
         : '');
@@ -2551,6 +2568,47 @@ function AiAssistantView({
           >
             Pel
           </h1>
+          {configured && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-w-0 max-w-[44%] gap-1 text-muted-foreground sm:max-w-52"
+                  aria-label={t('ai.assistant.switchModel', {
+                    model: configuration.model,
+                  })}
+                  title={configuration.model}
+                  disabled={busy}
+                >
+                  <span className="truncate">{configuration.model}</span>
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="max-h-64 max-w-[min(24rem,90vw)] overflow-y-auto"
+              >
+                <DropdownMenuRadioGroup
+                  value={configuration.model}
+                  onValueChange={(model) =>
+                    selectAiModel(configuration.providerId, model)
+                  }
+                >
+                  {configuration.models.map((model) => (
+                    <DropdownMenuRadioItem
+                      key={model}
+                      value={model}
+                      className="[overflow-wrap:anywhere]"
+                    >
+                      {model}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

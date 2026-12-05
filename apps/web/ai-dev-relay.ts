@@ -3,11 +3,20 @@ import type { ReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { AI_PROVIDER_IDS, AI_PROVIDERS } from '@oripel/core/ai-providers';
+import { devAiRoutes } from './src/dev-ai-routes';
 
-export const DEEPSEEK_DEV_RELAY_PATH = '/__oripel/dev-deepseek';
-export const DEEPSEEK_UPSTREAM_ENDPOINT =
-  'https://api.deepseek.com/chat/completions';
 const MAX_BODY_BYTES = 256 * 1024;
+const routes = new Map<string, { url: string; method: 'GET' | 'POST' }>(
+  AI_PROVIDER_IDS.flatMap((provider) => {
+    const local = devAiRoutes(provider);
+    const upstream = AI_PROVIDERS[provider];
+    return [
+      [local.chatEndpoint, { url: upstream.chatEndpoint, method: 'POST' }],
+      [local.modelsEndpoint, { url: upstream.modelsEndpoint, method: 'GET' }],
+    ] as const;
+  }),
+);
 
 async function readBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -22,25 +31,26 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-export function createDeepseekDevRelay(fetchImpl: typeof fetch = fetch) {
+export function createAiDevRelay(fetchImpl: typeof fetch = fetch) {
   return async function relay(
     req: IncomingMessage,
     res: ServerResponse,
     next: () => void,
   ) {
     const url = new URL(req.url ?? '/', 'http://local.invalid');
-    if (url.pathname !== DEEPSEEK_DEV_RELAY_PATH) return next();
+    const route = routes.get(url.pathname);
+    if (!route) return next();
     res.setHeader('Cache-Control', 'no-store');
-    if (req.method !== 'POST') {
+    if (req.method !== route.method) {
       res.statusCode = 405;
-      res.setHeader('Allow', 'POST');
+      res.setHeader('Allow', route.method);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ error: 'Method Not Allowed' }));
       return;
     }
-    let body: Buffer;
+    let body: Buffer | undefined;
     try {
-      body = await readBody(req);
+      if (route.method === 'POST') body = await readBody(req);
     } catch {
       if (!res.destroyed) {
         res.statusCode = 413;
@@ -58,16 +68,16 @@ export function createDeepseekDevRelay(fetchImpl: typeof fetch = fetch) {
         headers['Content-Type'] = req.headers['content-type'];
       if (typeof req.headers.authorization === 'string')
         headers.Authorization = req.headers.authorization;
-      const upstream = await fetchImpl(DEEPSEEK_UPSTREAM_ENDPOINT, {
-        method: 'POST',
+      const upstream = await fetchImpl(route.url, {
+        method: route.method,
         headers,
-        body: new Uint8Array(body),
+        ...(body ? { body: new Uint8Array(body) } : {}),
         cache: 'no-store',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
         signal: AbortSignal.any([
           controller.signal,
-          AbortSignal.timeout(90_000),
+          AbortSignal.timeout(route.method === 'GET' ? 15_000 : 90_000),
         ]),
       });
       if (!res.destroyed) {
@@ -98,10 +108,10 @@ export function createDeepseekDevRelay(fetchImpl: typeof fetch = fetch) {
 }
 
 // Local Vite dev only: never mounted on preview or included in production builds.
-export function deepseekDevRelay(): Plugin {
-  const relay = createDeepseekDevRelay();
+export function aiDevRelay(): Plugin {
+  const relay = createAiDevRelay();
   return {
-    name: 'oripel-dev-deepseek-relay',
+    name: 'oripel-dev-ai-relay',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         void relay(req, res, next);
