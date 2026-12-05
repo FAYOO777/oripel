@@ -1,6 +1,8 @@
 import type { AiUsageService } from '@oripel/core/ai-usage';
 import { AiUsageSettings } from './ai-usage-chart';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { motionTiming } from '../lib/motion';
+import { useReducedMotion } from '../lib/category-motion';
 import {
   AlertCircle,
   CheckCircle2,
@@ -110,6 +112,36 @@ export function AiSettings({
   const { t, language } = useI18n();
   const { providerId } = configuration;
   const provider = AI_PROVIDERS[providerId];
+  const reduceMotion = useReducedMotion();
+  const connectionRegion = useRef<HTMLDivElement>(null);
+  const modelRegion = useRef<HTMLDivElement>(null);
+  const guideRegion = useRef<HTMLDivElement>(null);
+  const previousProvider = useRef(providerId);
+  useLayoutEffect(() => {
+    const changed = previousProvider.current !== providerId;
+    previousProvider.current = providerId;
+    if (!visible || !changed || reduceMotion) return;
+    const nodes = [
+      connectionRegion.current,
+      modelRegion.current,
+      guideRegion.current,
+    ];
+    const animations = nodes.flatMap((node) =>
+      node
+        ? [
+            node.animate(
+              [
+                { opacity: 0.38, transform: 'translateY(4px)' },
+                { opacity: 1, transform: 'none' },
+              ],
+              motionTiming(node, 'provider'),
+            ),
+          ]
+        : [],
+    );
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [providerId, reduceMotion, visible]);
+
   const aiThinking = usePreferencesSelector(
     (prefs) => prefs.aiThinking !== false,
   );
@@ -387,299 +419,307 @@ export function AiSettings({
               </SelectContent>
             </Select>
           </div>
-          {usesAiBaseUrl(providerId) && (
-            <AiBaseUrlSettings
-              key={providerId}
-              provider={providerId}
-              baseUrl={baseUrl}
-              disabled={!service || busy}
-            />
-          )}
-          <div className="settings-group-row space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
-                  />
-                  <p id="ai-key-status" role="status" className="type-label">
-                    {!provider.requiresKey &&
-                    configuration.status === 'unconfigured'
-                      ? t('ai.settings.optionalKey')
-                      : t(keyStatusKeys[configuration.status], {
-                          provider: providerName,
-                        })}
-                  </p>
-                  <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
-                    {statusBadgeText[configuration.status]}
-                  </span>
-                </div>
-                {ready && (
-                  <p
-                    id="ai-test-usage"
-                    className="type-meta text-muted-foreground"
-                  >
-                    {t('ai.settings.testUsage')}
-                  </p>
-                )}
-              </div>
-              {(ready || configured) && (
-                <div className="flex flex-wrap items-center gap-2">
+          <div
+            ref={connectionRegion}
+            data-ai-provider-transition="connection"
+            className="border-t border-border"
+          >
+            {usesAiBaseUrl(providerId) && (
+              <AiBaseUrlSettings
+                key={providerId}
+                provider={providerId}
+                baseUrl={baseUrl}
+                disabled={!service || busy}
+              />
+            )}
+            <div className="settings-group-row space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
+                    />
+                    <p id="ai-key-status" role="status" className="type-label">
+                      {!provider.requiresKey &&
+                      configuration.status === 'unconfigured'
+                        ? t('ai.settings.optionalKey')
+                        : t(keyStatusKeys[configuration.status], {
+                            provider: providerName,
+                          })}
+                    </p>
+                    <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
+                      {statusBadgeText[configuration.status]}
+                    </span>
+                  </div>
                   {ready && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      ref={testButton}
-                      aria-label={t('ai.settings.test')}
-                      aria-describedby="ai-test-usage"
-                      onClick={(event) =>
-                        void testConnection(event.currentTarget)
-                      }
+                    <p
+                      id="ai-test-usage"
+                      className="type-meta text-muted-foreground"
                     >
-                      {testing && (
-                        <Loader2
-                          aria-hidden="true"
-                          className="animate-spin motion-reduce:animate-none"
-                        />
-                      )}
-                      {testing
-                        ? t('ai.settings.testing')
-                        : t('ai.settings.test')}
-                    </Button>
+                      {t('ai.settings.testUsage')}
+                    </p>
                   )}
-                  {testing && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={(event) => cancelTest(event.currentTarget)}
-                    >
-                      {t('ai.settings.cancelRequest')}
-                    </Button>
-                  )}
-                  {configured && (
-                    <>
+                </div>
+                {(ready || configured) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ready && (
                       <Button
                         size="sm"
-                        variant={replacing ? 'secondary' : 'outline'}
-                        disabled={busy || replacing}
-                        ref={replaceButton}
-                        aria-expanded={replacing}
+                        variant="outline"
+                        disabled={busy}
+                        ref={testButton}
+                        aria-label={t('ai.settings.test')}
+                        aria-describedby="ai-test-usage"
                         onClick={(event) =>
-                          changeReplacement(true, event.currentTarget)
+                          void testConnection(event.currentTarget)
                         }
                       >
-                        {t('ai.settings.changeKey')}
+                        {testing && (
+                          <Loader2
+                            aria-hidden="true"
+                            className="animate-spin motion-reduce:animate-none"
+                          />
+                        )}
+                        {testing
+                          ? t('ai.settings.testing')
+                          : t('ai.settings.test')}
                       </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            ref={moreButton}
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={t('ai.settings.more')}
-                            disabled={busy}
-                          >
-                            <MoreHorizontal />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() =>
-                              void updateKey('delete', moreButton.current)
-                            }
-                          >
-                            {t('ai.settings.deleteKey')}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </>
+                    )}
+                    {testing && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={(event) => cancelTest(event.currentTarget)}
+                      >
+                        {t('ai.settings.cancelRequest')}
+                      </Button>
+                    )}
+                    {configured && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant={replacing ? 'secondary' : 'outline'}
+                          disabled={busy || replacing}
+                          ref={replaceButton}
+                          aria-expanded={replacing}
+                          onClick={(event) =>
+                            changeReplacement(true, event.currentTarget)
+                          }
+                        >
+                          {t('ai.settings.changeKey')}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              ref={moreButton}
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={t('ai.settings.more')}
+                              disabled={busy}
+                            >
+                              <MoreHorizontal />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() =>
+                                void updateKey('delete', moreButton.current)
+                              }
+                            >
+                              {t('ai.settings.deleteKey')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+              {ready && (testing || testResult) && (
+                <div
+                  ref={testFeedback}
+                  role={testResult?.failed ? 'alert' : 'status'}
+                  className={
+                    testResult?.failed
+                      ? 'flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive'
+                      : 'flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/55 px-3.5 py-2.5 type-body text-foreground'
+                  }
+                >
+                  {testing ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+                    />
+                  ) : testResult?.failed ? (
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0"
+                    />
+                  ) : details ? (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0 text-status-success"
+                    />
+                  ) : (
+                    <Square
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0 text-muted-foreground"
+                    />
                   )}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p>
+                      {testing
+                        ? t('ai.settings.testingMessage')
+                        : testResult?.message}
+                    </p>
+                    {details && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-muted-foreground">
+                        {details.responseModel && (
+                          <span className="[overflow-wrap:anywhere]">
+                            {t('ai.settings.responseModel', {
+                              model: details.responseModel,
+                            })}
+                          </span>
+                        )}
+                        {details.durationMs !== undefined && (
+                          <span className="tabular-nums">
+                            {t('ai.settings.duration', {
+                              duration: details.durationMs,
+                            })}
+                          </span>
+                        )}
+                        {details.inputTokens !== undefined && (
+                          <span className="tabular-nums">
+                            {t('ai.settings.inputTokens', {
+                              count: details.inputTokens,
+                            })}
+                          </span>
+                        )}
+                        {details.outputTokens !== undefined && (
+                          <span className="tabular-nums">
+                            {t('ai.settings.outputTokens', {
+                              count: details.outputTokens,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
-            {ready && (testing || testResult) && (
-              <div
-                ref={testFeedback}
-                role={testResult?.failed ? 'alert' : 'status'}
-                className={
-                  testResult?.failed
-                    ? 'flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive'
-                    : 'flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/55 px-3.5 py-2.5 type-body text-foreground'
-                }
-              >
-                {testing ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="mt-1 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+            {showForm && (
+              <div className="settings-group-row space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor={`${providerId}-key`}>
+                    {t('ai.settings.keyLabel', { provider: providerName })}
+                    {!provider.requiresKey && ` · ${t('ai.settings.optional')}`}
+                  </Label>
+                  <Input
+                    ref={keyInput}
+                    id={`${providerId}-key`}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-describedby={
+                      keyError
+                        ? 'ai-key-status ai-key-feedback'
+                        : 'ai-key-status'
+                    }
+                    aria-invalid={Boolean(keyError)}
+                    value={key}
+                    maxLength={256}
+                    disabled={Boolean(mutation)}
+                    placeholder={
+                      replacing
+                        ? t('ai.settings.replaceKeyPlaceholder')
+                        : t('ai.settings.keyPlaceholder')
+                    }
+                    onChange={(event) => setKey(event.target.value)}
                   />
-                ) : testResult?.failed ? (
-                  <AlertCircle
-                    aria-hidden="true"
-                    className="mt-1 size-4 shrink-0"
-                  />
-                ) : details ? (
-                  <CheckCircle2
-                    aria-hidden="true"
-                    className="mt-1 size-4 shrink-0 text-status-success"
-                  />
-                ) : (
-                  <Square
-                    aria-hidden="true"
-                    className="mt-1 size-4 shrink-0 text-muted-foreground"
-                  />
-                )}
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <p>
-                    {testing
-                      ? t('ai.settings.testingMessage')
-                      : testResult?.message}
-                  </p>
-                  {details && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-muted-foreground">
-                      {details.responseModel && (
-                        <span className="[overflow-wrap:anywhere]">
-                          {t('ai.settings.responseModel', {
-                            model: details.responseModel,
-                          })}
-                        </span>
+                  {(mutation || keyError) && (
+                    <p
+                      id="ai-key-feedback"
+                      role={keyError ? 'alert' : 'status'}
+                      className={
+                        keyError
+                          ? 'flex items-center gap-1.5 type-body text-destructive'
+                          : 'type-meta text-muted-foreground'
+                      }
+                    >
+                      {keyError && (
+                        <AlertCircle
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        />
                       )}
-                      {details.durationMs !== undefined && (
-                        <span className="tabular-nums">
-                          {t('ai.settings.duration', {
-                            duration: details.durationMs,
-                          })}
-                        </span>
-                      )}
-                      {details.inputTokens !== undefined && (
-                        <span className="tabular-nums">
-                          {t('ai.settings.inputTokens', {
-                            count: details.inputTokens,
-                          })}
-                        </span>
-                      )}
-                      {details.outputTokens !== undefined && (
-                        <span className="tabular-nums">
-                          {t('ai.settings.outputTokens', {
-                            count: details.outputTokens,
-                          })}
-                        </span>
-                      )}
-                    </div>
+                      <span>
+                        {mutation
+                          ? mutation === 'save'
+                            ? t('ai.settings.savingKey')
+                            : t('ai.settings.deletingKey')
+                          : keyError}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={busy || !key.trim()}
+                    onClick={(event) =>
+                      void updateKey('save', event.currentTarget)
+                    }
+                  >
+                    {mutation === 'save'
+                      ? t('ai.settings.saving')
+                      : t('ai.settings.saveKey')}
+                  </Button>
+                  {replacing && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={(event) =>
+                        changeReplacement(false, event.currentTarget)
+                      }
+                    >
+                      {t('ai.settings.cancelReplace')}
+                    </Button>
                   )}
                 </div>
               </div>
             )}
-          </div>
-          {showForm && (
-            <div className="settings-group-row space-y-3">
-              <div className="space-y-2">
-                <Label htmlFor={`${providerId}-key`}>
-                  {t('ai.settings.keyLabel', { provider: providerName })}
-                  {!provider.requiresKey && ` · ${t('ai.settings.optional')}`}
-                </Label>
-                <Input
-                  ref={keyInput}
-                  id={`${providerId}-key`}
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  aria-describedby={
-                    keyError ? 'ai-key-status ai-key-feedback' : 'ai-key-status'
-                  }
-                  aria-invalid={Boolean(keyError)}
-                  value={key}
-                  maxLength={256}
-                  disabled={Boolean(mutation)}
-                  placeholder={
-                    replacing
-                      ? t('ai.settings.replaceKeyPlaceholder')
-                      : t('ai.settings.keyPlaceholder')
-                  }
-                  onChange={(event) => setKey(event.target.value)}
-                />
-                {(mutation || keyError) && (
-                  <p
-                    id="ai-key-feedback"
-                    role={keyError ? 'alert' : 'status'}
-                    className={
-                      keyError
-                        ? 'flex items-center gap-1.5 type-body text-destructive'
-                        : 'type-meta text-muted-foreground'
-                    }
-                  >
-                    {keyError && (
-                      <AlertCircle
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                      />
-                    )}
-                    <span>
-                      {mutation
-                        ? mutation === 'save'
-                          ? t('ai.settings.savingKey')
-                          : t('ai.settings.deletingKey')
-                        : keyError}
-                    </span>
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  disabled={busy || !key.trim()}
-                  onClick={(event) =>
-                    void updateKey('save', event.currentTarget)
+            {!showForm && (mutation || keyError) && (
+              <div className="settings-group-row">
+                <p
+                  id="ai-key-feedback"
+                  role={keyError ? 'alert' : 'status'}
+                  className={
+                    keyError
+                      ? 'flex items-center gap-1.5 type-body text-destructive'
+                      : 'type-body text-muted-foreground'
                   }
                 >
-                  {mutation === 'save'
-                    ? t('ai.settings.saving')
-                    : t('ai.settings.saveKey')}
-                </Button>
-                {replacing && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={(event) =>
-                      changeReplacement(false, event.currentTarget)
-                    }
-                  >
-                    {t('ai.settings.cancelReplace')}
-                  </Button>
-                )}
+                  {keyError && (
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0"
+                    />
+                  )}
+                  <span>
+                    {mutation
+                      ? mutation === 'save'
+                        ? t('ai.settings.savingKey')
+                        : t('ai.settings.deletingKey')
+                      : keyError}
+                  </span>
+                </p>
               </div>
-            </div>
-          )}
-          {!showForm && (mutation || keyError) && (
-            <div className="settings-group-row">
-              <p
-                id="ai-key-feedback"
-                role={keyError ? 'alert' : 'status'}
-                className={
-                  keyError
-                    ? 'flex items-center gap-1.5 type-body text-destructive'
-                    : 'type-body text-muted-foreground'
-                }
-              >
-                {keyError && (
-                  <AlertCircle
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0"
-                  />
-                )}
-                <span>
-                  {mutation
-                    ? mutation === 'save'
-                      ? t('ai.settings.savingKey')
-                      : t('ai.settings.deletingKey')
-                    : keyError}
-                </span>
-              </p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
       <section aria-labelledby="ai-model-title">
@@ -688,7 +728,11 @@ export function AiSettings({
             {t('ai.settings.modelTitle')}
           </h2>
         </div>
-        <div className="settings-group">
+        <div
+          ref={modelRegion}
+          data-ai-provider-transition="model"
+          className="settings-group"
+        >
           {visible && (
             <AiModelSettings
               key={JSON.stringify([
@@ -901,7 +945,11 @@ export function AiSettings({
   return (
     <div className="grid max-w-[78rem] items-start gap-8 @[56rem]:grid-cols-[minmax(0,50rem)_minmax(17rem,22rem)]">
       {form}
-      <AiProviderGuide provider={providerId} name={providerName} />
+      <AiProviderGuide
+        provider={providerId}
+        name={providerName}
+        contentRef={guideRegion}
+      />
     </div>
   );
 }
@@ -919,9 +967,11 @@ const guideLinks: Record<AiProviderId, string> = {
 function AiProviderGuide({
   provider,
   name,
+  contentRef,
 }: {
   provider: AiProviderId;
   name: string;
+  contentRef: Ref<HTMLDivElement>;
 }) {
   const { t } = useI18n();
   return (
@@ -929,31 +979,33 @@ function AiProviderGuide({
       aria-labelledby="ai-guide-title"
       className="w-full min-w-0 max-w-[50rem] @[56rem]:sticky @[56rem]:top-4"
     >
-      <div className="settings-section-head">
-        <h2 id="ai-guide-title" className="type-section-title">
-          {t('ai.guide.title', { provider: name })}
-        </h2>
-      </div>
-      <div className="settings-group">
-        <div className="settings-group-row space-y-3">
-          <p className="type-body">{t(`ai.guide.${provider}.intro`)}</p>
-          <Button asChild variant="outline" size="sm">
-            <a href={guideLinks[provider]} target="_blank" rel="noreferrer">
-              {t(`ai.guide.${provider}.link`)}
-              <ExternalLink aria-hidden="true" />
-            </a>
-          </Button>
+      <div ref={contentRef} data-ai-provider-transition="guide">
+        <div className="settings-section-head">
+          <h2 id="ai-guide-title" className="type-section-title">
+            {t('ai.guide.title', { provider: name })}
+          </h2>
         </div>
-        <div className="settings-group-row space-y-3">
-          <ol className="list-decimal space-y-2 pl-5 type-body marker:text-muted-foreground">
-            {([1, 2, 3] as const).map((step) => (
-              <li key={step}>{t(`ai.guide.${provider}.step${step}`)}</li>
-            ))}
-          </ol>
+        <div className="settings-group">
+          <div className="settings-group-row space-y-3">
+            <p className="type-body">{t(`ai.guide.${provider}.intro`)}</p>
+            <Button asChild variant="outline" size="sm">
+              <a href={guideLinks[provider]} target="_blank" rel="noreferrer">
+                {t(`ai.guide.${provider}.link`)}
+                <ExternalLink aria-hidden="true" />
+              </a>
+            </Button>
+          </div>
+          <div className="settings-group-row space-y-3">
+            <ol className="list-decimal space-y-2 pl-5 type-body marker:text-muted-foreground">
+              {([1, 2, 3] as const).map((step) => (
+                <li key={step}>{t(`ai.guide.${provider}.step${step}`)}</li>
+              ))}
+            </ol>
+          </div>
+          <p className="settings-group-row type-meta text-muted-foreground">
+            {t(`ai.guide.${provider}.tip`)}
+          </p>
         </div>
-        <p className="settings-group-row type-meta text-muted-foreground">
-          {t(`ai.guide.${provider}.tip`)}
-        </p>
       </div>
     </aside>
   );

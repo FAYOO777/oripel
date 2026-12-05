@@ -6,6 +6,7 @@ import {
   type AiSuggestion,
   type AiOverview,
 } from './ai-discussion-display';
+import { stripAiInlineImages } from './ai-image';
 import { parseAiReplyMetrics, type AiReplyMetrics } from './ai-usage';
 
 // View-only records: executable plans and navigation baselines never cross here.
@@ -36,6 +37,7 @@ export interface HistoryEntry {
   updatedAt: number;
   executionAt: number | null;
   text: string;
+  hasImage?: true;
   state: HistoryState;
   title: string;
   lines: string[];
@@ -104,7 +106,7 @@ function object(
 }
 function str(value: unknown, max = 131072): string {
   if (typeof value !== 'string' || value.length > max) return fail();
-  return value;
+  return stripAiInlineImages(value);
 }
 function number(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
@@ -173,6 +175,7 @@ export function parseHistorySession(value: unknown): HistorySession {
       ],
       [
         'message',
+        'hasImage',
         'reasoning',
         'steps',
         'overview',
@@ -193,6 +196,7 @@ export function parseHistorySession(value: unknown): HistorySession {
         'cancelled',
       ].includes(String(e.state)) ||
       typeof e.operation !== 'boolean' ||
+      (e.hasImage !== undefined && e.hasImage !== true) ||
       !Array.isArray(e.lines) ||
       e.lines.length > 500
     )
@@ -203,6 +207,7 @@ export function parseHistorySession(value: unknown): HistorySession {
       updatedAt: number(e.updatedAt),
       executionAt: e.executionAt === null ? null : number(e.executionAt),
       text: str(e.text, 1000),
+      ...(e.hasImage === true ? { hasImage: true as const } : {}),
       state: e.state as HistoryState,
       title: str(e.title),
       lines: e.lines.map((v) => str(v)),

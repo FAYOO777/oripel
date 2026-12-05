@@ -10,7 +10,8 @@ import {
 } from '@oripel/core/ai-providers';
 import { devAiRoutes } from './src/dev-ai-routes';
 
-const MAX_BODY_BYTES = 256 * 1024;
+// A locally compressed 1280px image can exceed the text-only request budget.
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const routes = new Map<string, { url: string; method: 'GET' | 'POST' }>(
   AI_PROVIDER_IDS.filter((provider) => !usesAiBaseUrl(provider)).flatMap(
     (provider) => {

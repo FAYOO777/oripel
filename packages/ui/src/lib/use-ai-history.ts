@@ -17,6 +17,7 @@ import type { AiPreview } from '@oripel/core/ai';
 type Input = {
   id: number;
   text: string;
+  hasImage?: true;
   state: HistoryState;
   result: AiPreview | null;
   message?: string;
@@ -196,6 +197,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
               ? (old?.executionAt ?? now)
               : (old?.executionAt ?? null),
           text: item.text,
+          ...(item.hasImage ? { hasImage: true } : {}),
           state: item.state,
           title: item.result?.title ?? '',
           lines: item.result

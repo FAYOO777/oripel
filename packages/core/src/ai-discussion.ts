@@ -1,3 +1,4 @@
+import { stripAiInlineImages } from './ai-image';
 import {
   discussionDisplaySchema,
   parseDiscussionDisplay,
@@ -598,20 +599,21 @@ export class PlanningConversation {
     // baseline or execution authorization is restored from history.
     for (const entry of entries) this.restrict(entry.text);
     this.recent = entries.slice(-2).map((entry) => ({
-      user: entry.text.slice(0, 600),
-      assistant: (entry.operation
-        ? [
-            `历史操作记录，状态：${entry.state}。`,
-            entry.title,
-            entry.message,
-            entry.note,
-            entry.error,
-            entry.lines.join('；'),
-          ]
-            .filter(Boolean)
-            .join(' ')
-        : (entry.message ??
-          `${entry.title}。${entry.lines.join('；')}。${entry.error}`)
+      user: stripAiInlineImages(entry.text).slice(0, 600),
+      assistant: stripAiInlineImages(
+        entry.operation
+          ? [
+              `历史操作记录，状态：${entry.state}。`,
+              entry.title,
+              entry.message,
+              entry.note,
+              entry.error,
+              entry.lines.join('；'),
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : (entry.message ??
+              `${entry.title}。${entry.lines.join('；')}。${entry.error}`),
       ).slice(0, 600),
     }));
     // Only URLs explicitly present in the retained user messages are eligible.
@@ -641,7 +643,10 @@ export class PlanningConversation {
     // Verified outcomes, never the executable plan, become the next task summary.
     this.recent = [
       ...this.recent.slice(-1),
-      { user: '上一计划的实际处理结果', assistant: summary.slice(0, 1500) },
+      {
+        user: '上一计划的实际处理结果',
+        assistant: stripAiInlineImages(summary).slice(0, 1500),
+      },
     ];
     try {
       this.context();
@@ -678,9 +683,11 @@ export class PlanningConversation {
     this.recent = [
       ...this.recent,
       {
-        user: text.slice(0, 1000),
-        assistant: r.message.slice(0, 500),
-        ...(local ? { local: local.slice(0, 10) } : {}),
+        user: stripAiInlineImages(text).slice(0, 1000),
+        assistant: stripAiInlineImages(r.message).slice(0, 500),
+        ...(local
+          ? { local: local.slice(0, 10).map(stripAiInlineImages) }
+          : {}),
       },
     ].slice(-2);
     try {

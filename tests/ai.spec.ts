@@ -6460,3 +6460,240 @@ test('Pel rich UI and usage stats switches chart ranges, inspects a bar, and cle
     ),
   ).toEqual({});
 });
+
+test('Pel vision and provider motion respect the provider swap and reduced motion', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.goto('/');
+  const settings = await openAiSettings(page);
+  const provider = settings.getByRole('combobox', {
+    name: '服务商',
+    exact: true,
+  });
+  const guideTitle = settings.getByRole('heading', { name: /配置指南$/u });
+  await expect(guideTitle).toHaveText('DeepSeek 配置指南');
+
+  async function switchProvider(name: string) {
+    await page.evaluate((name) => {
+      const heading = document.getElementById('ai-guide-title')!;
+      const observer = new MutationObserver(() => {
+        if (!heading.textContent?.includes(name)) return;
+        const durations = Array.from(
+          document.querySelectorAll('[data-ai-provider-transition]'),
+          (node) =>
+            node
+              .getAnimations()
+              .map((animation) => animation.effect!.getTiming().duration),
+        );
+        document.body.dataset.pelSwap = JSON.stringify(durations);
+        observer.disconnect();
+      });
+      delete document.body.dataset.pelSwap;
+      observer.observe(heading, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }, name);
+    await provider.click();
+    await page.getByRole('option', { name, exact: true }).click();
+    await expect(guideTitle).toHaveText(`${name} 配置指南`);
+  }
+
+  await switchProvider('OpenCode Go');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-pel-swap',
+    '[[180],[180],[180]]',
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await switchProvider('Google Gemini');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-pel-swap',
+    '[[],[],[]]',
+  );
+  await expect(
+    settings.getByRole('combobox', { name: '使用模型', exact: true }),
+  ).toHaveText('gemini-2.5-flash');
+});
+
+test('Pel vision and provider motion send one compressed image and restore only its history marker', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.addInitScript(
+    (key) => sessionStorage.setItem('test-only-ai-key', key),
+    secret,
+  );
+  const requests: { role: string; content: unknown }[][] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const { messages } = route.request().postDataJSON() as {
+      messages: (typeof requests)[number];
+    };
+    requests.push(messages);
+    if (requests.length > 1)
+      return route.fulfill({
+        json: completion({ message: '可以继续整理。', draft: null }),
+      });
+
+    const parts = messages.at(-1)?.content as { image_url?: { url: string } }[];
+    const echoedImage = parts[1]?.image_url?.url ?? '';
+    return route.fulfill({
+      json: {
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              reasoning_content: `已读图 ${echoedImage}`,
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'discuss_navigation',
+                    arguments: JSON.stringify({
+                      message: '已整理截图中的网站和配色建议。',
+                      draft: {
+                        status: 'complete',
+                        missing: [],
+                        unhandled: [],
+                        steps: [
+                          {
+                            key: 's1',
+                            dependsOn: [],
+                            intent: intent({
+                              action: 'create_category',
+                              scope: 'categories',
+                              name: '截图收藏',
+                              target: '',
+                            }),
+                          },
+                          {
+                            key: 's2',
+                            dependsOn: ['s1'],
+                            intent: intent({
+                              action: 'create_site',
+                              name: '视觉资料站',
+                              target: '',
+                              url: 'https://vision.example/',
+                              category: '截图收藏',
+                            }),
+                          },
+                        ],
+                        settings: { themeMode: 'dark' },
+                      },
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.goto('/');
+  const assistant = await open(page);
+  const field = assistant.getByLabel('管理请求', { exact: true });
+  const preview = assistant.locator('[data-ai-image-preview]');
+  const buffer = Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1600;
+      canvas.height = 800;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#27415b';
+      ctx.fillRect(0, 0, 1600, 800);
+      ctx.fillStyle = '#f8e7bf';
+      ctx.fillText('vision.example', 80, 100);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    }),
+    'base64',
+  );
+
+  await field.evaluate((node, base64) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    data.items.add(new File([bytes], 'clipboard.png', { type: 'image/png' }));
+    node.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, buffer.toString('base64'));
+  await expect(preview.getByRole('img', { name: '已附图片' })).toHaveAttribute(
+    'width',
+    '1280',
+  );
+  await expect(preview).toContainText('clipboard.png');
+  const chooser = page.waitForEvent('filechooser');
+  await assistant
+    .getByRole('button', { name: '上传图片', exact: true })
+    .click();
+  await (
+    await chooser
+  ).setFiles({ name: 'upload.png', mimeType: 'image/png', buffer });
+  await expect(preview).toContainText('upload.png');
+  await expect(preview.getByRole('img')).toHaveCount(1);
+  await preview.getByRole('button', { name: '移除图片', exact: true }).click();
+  await expect(preview).toHaveCount(0);
+
+  await assistant
+    .locator('input[type=file][accept*="image/png"]')
+    .setInputFiles({
+      name: 'send.png',
+      mimeType: 'image/png',
+      buffer,
+    });
+  await expect(preview).toContainText('send.png');
+  await expect(field).toHaveValue('');
+  await assistant
+    .getByRole('button', { name: '发送请求', exact: true })
+    .click();
+  await expect(assistant.getByRole('img', { name: '已附图片' })).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
+    '已整理截图中的网站和配色建议。',
+  );
+  await expect(
+    assistant.getByText('Pel 建议网址 · 请核对').first(),
+  ).toBeVisible();
+  expect(requests[0]?.at(-1)).toEqual({
+    role: 'user',
+    content: [
+      { type: 'text', text: expect.stringContaining('请识别这张图片') },
+      {
+        type: 'image_url',
+        image_url: {
+          url: expect.stringMatching(/^data:image\/(webp|jpeg);base64,/u),
+        },
+      },
+    ],
+  });
+
+  await ask(page, '继续聊聊这个配色');
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
+    '可以继续整理。',
+  );
+  expect(requests[1]?.at(-1)).toEqual({
+    role: 'user',
+    content: '继续聊聊这个配色',
+  });
+  expect(JSON.stringify(requests[1])).not.toContain('data:image/');
+  const readHistory = () =>
+    page.evaluate(() => localStorage.getItem('test-only-history') ?? '');
+  await expect.poll(readHistory).toContain('"hasImage":true');
+  const history = await readHistory();
+  expect(history).not.toContain('data:image/');
+  expect(history).not.toContain('upload.png');
+  await returnToSearch(page);
+  await page.reload();
+  await open(page);
+  await expect(
+    page
+      .getByRole('region', { name: '聊天历史' })
+      .getByText('已附图片', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('img', { name: '已附图片' })).toHaveCount(0);
+});

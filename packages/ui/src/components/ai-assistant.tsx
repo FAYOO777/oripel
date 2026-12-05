@@ -80,6 +80,7 @@ import {
 } from '@oripel/core/ai-multi';
 import { loadBrandIndex } from '../lib/website-logos';
 import { motionTiming } from '../lib/motion';
+import { AI_IMAGE_TYPES, AiImageError, prepareAiImage } from '../lib/ai-image';
 import {
   memo,
   useCallback,
@@ -99,6 +100,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Loader2,
+  ImagePlus,
   MoreHorizontal,
   Square,
   PanelLeft,
@@ -112,6 +114,8 @@ import { SidebarTrigger, useSidebar } from './sidebar';
 import {
   AiAuthenticationError,
   AiMalformedResponseError,
+  AiImageRequestError,
+  type AiImageAttachment,
   AiPermissionError,
   AiSensitiveInputError,
   aiNavigationVersion,
@@ -173,6 +177,7 @@ type TurnState =
 interface Turn {
   id: number;
   text: string;
+  image?: AiImageAttachment;
   result: AiPreview | null;
   message?: string;
   reasoning?: string;
@@ -496,8 +501,9 @@ function archiveTurns(items: Turn[], note: string): Turn[] {
 }
 
 function toHistoryInputs(items: Turn[]) {
-  return items.map((item) => ({
+  return items.map(({ image, ...item }) => ({
     ...item,
+    ...(image ? { hasImage: true as const } : {}),
     steps: snapshotSteps(item),
     summary:
       item.state === 'saved' &&
@@ -654,6 +660,37 @@ function AiAssistantView({
   const configured = configuration.ready;
   const [authenticationError, setAuthenticationError] = useState('');
   const [text, setText] = useState('');
+  const [image, setImage] = useState<AiImageAttachment | null>(null);
+  const [imagePreparing, setImagePreparing] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const imagePicker = useRef<HTMLInputElement>(null);
+  const imageRevision = useRef(0);
+
+  function clearImage() {
+    imageRevision.current++;
+    setImage(null);
+    setImagePreparing(false);
+    setImageError('');
+  }
+
+  async function attachImage(file: File) {
+    const revision = ++imageRevision.current;
+    setImageError('');
+    setImagePreparing(true);
+    try {
+      const prepared = await prepareAiImage(file);
+      if (imageRevision.current === revision) setImage(prepared);
+    } catch (cause) {
+      if (imageRevision.current === revision)
+        setImageError(
+          t(
+            `ai.image.${cause instanceof AiImageError ? cause.code : 'decode'}`,
+          ),
+        );
+    } finally {
+      if (imageRevision.current === revision) setImagePreparing(false);
+    }
+  }
   const [slashCommand, setSlashCommand] = useState<AiSlashCommand | null>(null);
   const [slashDismissed, setSlashDismissed] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -1318,7 +1355,10 @@ function AiAssistantView({
         (!historyRef.current.data || historyRef.current.error))
     )
       return;
+    const attachment = prompt === undefined ? image : null;
+    if (prompt === undefined && imagePreparing) return;
     const rawText = text.trim();
+    const imagePrompt = attachment ? t('ai.image.defaultPrompt') : '';
     const instruction =
       prompt ??
       (slashCommand
@@ -1326,8 +1366,10 @@ function AiAssistantView({
           ? `${slashCommand.template}${rawText}`
           : slashCommand.requiresInput === false
             ? slashCommand.template
-            : ''
-        : rawText);
+            : imagePrompt
+              ? `${slashCommand.template}${imagePrompt}`
+              : ''
+        : rawText || imagePrompt);
     if (!instruction || instruction.length > 1000) return;
     if (prompt !== undefined) composer.current?.focus({ preventScroll: true });
     planning.current.restrict(instruction);
@@ -1379,6 +1421,7 @@ function AiAssistantView({
       {
         id,
         text: instruction,
+        ...(attachment ? { image: attachment } : {}),
         result: null,
         state: 'loading',
         error: '',
@@ -1388,6 +1431,7 @@ function AiAssistantView({
     if (prompt === undefined) {
       setText('');
       setSlashCommand(null);
+      clearImage();
     }
     try {
       await historyRef.current.flush();
@@ -1419,6 +1463,7 @@ function AiAssistantView({
           baseUrl,
           sessionId: openCodeSessionRef.current,
           thinking,
+          ...(attachment ? { image: attachment } : {}),
           onProgress(text, thinking) {
             if (!isJob(running)) return;
             reasoning = text;
@@ -1520,6 +1565,7 @@ function AiAssistantView({
       if (job.current === running) {
         const error =
           cause instanceof AiMalformedResponseError ||
+          cause instanceof AiImageRequestError ||
           cause instanceof AiPermissionError ||
           cause instanceof AiSensitiveInputError
             ? cause.message
@@ -2297,6 +2343,7 @@ function AiAssistantView({
           turnsRef.current = [];
           setTurns([]);
           setText('');
+          clearImage();
           setSlashCommand(null);
         }
       });
@@ -2316,6 +2363,7 @@ function AiAssistantView({
             turnsRef.current = [];
             setTurns([]);
             setText('');
+            clearImage();
             setSlashCommand(null);
             if (root.current && root.current.clientWidth < 800)
               setSidebarOpen(false);
@@ -2333,6 +2381,7 @@ function AiAssistantView({
         turnsRef.current = [];
         setTurns([]);
         setText('');
+        clearImage();
         setSlashCommand(null);
         h.select(target);
         if (root.current && root.current.clientWidth < 800)
@@ -3001,6 +3050,15 @@ function AiAssistantView({
                           className="space-y-3 [overflow-wrap:anywhere]"
                         >
                           <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted/65 px-4 py-2.5 type-reading dark:bg-muted/45">
+                            {entry.hasImage && (
+                              <span className="mb-1 flex items-center gap-1.5 type-meta text-muted-foreground">
+                                <ImagePlus
+                                  className="size-3.5"
+                                  aria-hidden="true"
+                                />
+                                {t('ai.image.attached')}
+                              </span>
+                            )}
                             {entry.text}
                           </div>
                           {entry.reasoning && (
@@ -3958,6 +4016,15 @@ function AiAssistantView({
                           <span className="sr-only">
                             {t('ai.assistant.you')}
                           </span>
+                          {item.image && (
+                            <img
+                              src={item.image.dataUrl}
+                              width={item.image.width}
+                              height={item.image.height}
+                              alt={t('ai.image.attached')}
+                              className="mb-2 block h-auto max-h-24 w-auto max-w-full rounded-lg object-contain"
+                            />
+                          )}
                           {item.text}
                         </div>
                         <section
@@ -4113,10 +4180,71 @@ function AiAssistantView({
               event.preventDefault();
               if (!composing.current) void ask();
             }}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('Files'))
+                event.preventDefault();
+            }}
+            onDrop={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              const file = event.dataTransfer.files[0];
+              if (file && configured && !job.current) void attachImage(file);
+            }}
           >
             <Label htmlFor="ai-request" className="sr-only">
               {t('ai.assistant.manageRequest')}
             </Label>
+            <input
+              ref={imagePicker}
+              type="file"
+              hidden
+              accept={AI_IMAGE_TYPES.join(',')}
+              aria-label={t('ai.image.select')}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file && configured && !job.current) void attachImage(file);
+              }}
+            />
+            {image && (
+              <div
+                data-ai-image-preview=""
+                className="flex w-fit max-w-full items-center gap-2 rounded-lg bg-muted/65 p-1.5"
+              >
+                <img
+                  src={image.dataUrl}
+                  width={image.width}
+                  height={image.height}
+                  alt={t('ai.image.attached')}
+                  className="size-11 shrink-0 rounded-md object-contain"
+                />
+                <span className="min-w-0 truncate type-meta">
+                  {image.name || t('ai.image.attached')}
+                </span>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t('ai.image.remove')}
+                  onClick={() => {
+                    clearImage();
+                    composer.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+            {imagePreparing && (
+              <p role="status" className="px-1 type-meta text-muted-foreground">
+                {t('ai.image.preparing')}
+              </p>
+            )}
+            {imageError && (
+              <p role="alert" className="px-1 type-meta text-destructive">
+                {imageError}
+              </p>
+            )}
             <div ref={composerSurfaceRef} className="relative">
               {slashOpen && (
                 <AiSlashCommands
@@ -4185,6 +4313,14 @@ function AiAssistantView({
                           : t('ai.assistant.inputRequest')
                     }
                     onPaste={(event) => {
+                      const file = Array.from(event.clipboardData.files).find(
+                        (item) => item.type.startsWith('image/'),
+                      );
+                      if (file && configured && !job.current) {
+                        event.preventDefault();
+                        void attachImage(file);
+                        return;
+                      }
                       const field = event.currentTarget;
                       const remaining =
                         1000 -
@@ -4317,6 +4453,19 @@ function AiAssistantView({
                         {t('ai.assistant.planOnlyToggle')}
                       </span>
                     )}
+                    {configured && (
+                      <InputGroupButton
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t('ai.image.upload')}
+                        title={t('ai.image.upload')}
+                        disabled={busy}
+                        onClick={() => imagePicker.current?.click()}
+                      >
+                        <ImagePlus aria-hidden="true" className="size-4" />
+                      </InputGroupButton>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <span className="sr-only">
@@ -4377,7 +4526,9 @@ function AiAssistantView({
                         const canSend = Boolean(
                           configured &&
                           !h.error &&
-                          (text.trim() ||
+                          !imagePreparing &&
+                          (image ||
+                            text.trim() ||
                             (slashCommand &&
                               slashCommand.requiresInput === false)),
                         );

@@ -70,6 +70,10 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 
 依据 2026-10-23 核对的 DeepSeek 官方 [模型说明](https://api-docs.deepseek.com/quick_start/pricing/)、[Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/)、[Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [错误码](https://api-docs.deepseek.com/quick_start/error_codes/)。模型及接口可能调整，后续应先核对官方文档。
 
+## 单图识图
+
+输入区可粘贴、拖入或选择一张 PNG、JPEG、WebP 或 GIF。Pel 在本地压缩，发送时将图片同文字一起交给当前模型。截图里识别的网址沿用建议网址提示，网站、分类和主题调整均走原有确认流程。当前会话显示缩略图，历史仅保留已附图片标记，续聊上下文只使用文字摘要。
+
 ## Key 与扩展边界
 
 - API Key 按厂商保存在扩展 `browser.storage.local` 的 `oripel:<provider>-key:v1`。DeepSeek 沿用原键名。v2 偏好与备份记录厂商、模型和自定义接口地址。

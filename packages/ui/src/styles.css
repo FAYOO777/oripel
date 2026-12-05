@@ -184,6 +184,7 @@
   --motion-bookmark: 400ms;
   --motion-popup: 350ms;
   --motion-theme: 240ms;
+  --motion-provider: 180ms;
   --motion-blur: 2px;
   --radius: 10px;
   --radius-card: calc(var(--radius) + min(2px, var(--radius)));
