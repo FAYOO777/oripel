@@ -42,7 +42,8 @@ type Choice = { id: string; title: string; type: 'brand' | 'icon' };
 
 class FaviconError extends Error {}
 
-const styles: WebsiteIconStyle[] = ['monochrome', 'grayscale', 'original'];
+const defaultStyle: WebsiteIconStyle = 'grayscale';
+const styles: WebsiteIconStyle[] = [defaultStyle, 'monochrome', 'original'];
 
 function parseFaviconOrigin(url: string): URL | null {
   try {
@@ -82,7 +83,7 @@ export function WebsiteLogoPicker({
   const [uploadError, setUploadError] = useState('');
   const [reading, setReading] = useState(false);
   const [source, setSource] = useState<Blob | null>(null);
-  const [style, setStyle] = useState<WebsiteIconStyle>('original');
+  const [style, setStyle] = useState<WebsiteIconStyle>(defaultStyle);
   const [attempt, setAttempt] = useState(0);
   const activity = useRef<AbortController | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -148,7 +149,7 @@ export function WebsiteLogoPicker({
 
   function upload(file: File) {
     setTab('upload');
-    void prepare(() => prepareWebsiteIcon(file), 'original');
+    void prepare(() => prepareWebsiteIcon(file), defaultStyle);
   }
 
   function fetchFavicon() {
@@ -170,7 +171,7 @@ export function WebsiteLogoPicker({
       } catch {
         throw new FaviconError(t('logo.faviconFailed'));
       }
-    }, 'monochrome');
+    }, defaultStyle);
   }
 
   function renderChoice(item: Choice) {

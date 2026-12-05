@@ -917,7 +917,7 @@ test('Monochrome website logos: picker, same-origin favicon, and backup round-tr
   await showDesignSites();
   form = await editor(page, 'Figma');
   panel = await picker(page);
-  await panel.getByRole('tab', { name: '上传图片' }).click();
+  await panel.getByRole('tab', { name: '图片与原站' }).click();
   await panel
     .getByLabel('上传网站图标', { exact: true })
     .evaluate((node, payload) => {
@@ -932,15 +932,46 @@ test('Monochrome website logos: picker, same-origin favicon, and backup round-tr
         }),
       );
     }, file.buffer.toString('base64'));
-  await expect(panel.locator('img[src^="blob:"]')).toBeVisible();
+  const preview = panel.locator('img[src^="blob:"]');
+  const grayscale = panel.getByRole('radio', { name: '灰度', exact: true });
+  const monochrome = panel.getByRole('radio', { name: '单色', exact: true });
+  await expect(preview).toBeVisible();
+  await expect(grayscale).toHaveAttribute('data-state', 'on');
+  await expect(panel.getByRole('radio')).toHaveText(['灰度', '单色', '原彩']);
+
+  const pasted = await preview.getAttribute('src');
+  await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles(file);
+  await expect(preview).not.toHaveAttribute('src', pasted!);
+  await expect(grayscale).toHaveAttribute('data-state', 'on');
+
+  const uploaded = await preview.getAttribute('src');
   expect(await requests()).toEqual([]);
   await panel.getByRole('button', { name: '获取原站图标' }).click();
-  await expect(
-    panel
-      .getByRole('radio', { name: '单色', exact: true })
-      .or(panel.getByRole('button', { name: '单色', exact: true })),
-  ).toHaveAttribute('data-state', 'on');
+  await expect(preview).not.toHaveAttribute('src', uploaded!);
+  await expect(grayscale).toHaveAttribute('data-state', 'on');
   expect(await requests()).toEqual(['/favicon.ico', '/', '/logo.png']);
+  const rgb = await preview.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    return Array.from(
+      ctx.getImageData(
+        Math.floor(canvas.width / 2),
+        Math.floor(canvas.height / 2),
+        1,
+        1,
+      ).data,
+    ).slice(0, 3);
+  });
+  expect(rgb[0]).toBeGreaterThan(0);
+  expect(rgb[0]).toBeLessThan(255);
+  expect(rgb).toEqual([rgb[0], rgb[0], rgb[0]]);
+
+  await monochrome.click();
+  await expect(monochrome).toHaveAttribute('data-state', 'on');
   await page.keyboard.press('Escape');
   await form.getByRole('button', { name: '保存', exact: true }).click();
   const masked = manager(page).locator(

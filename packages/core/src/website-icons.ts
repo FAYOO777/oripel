@@ -130,7 +130,7 @@ export async function styleWebsiteIcon(
   context.drawImage(image, 0, 0);
   if (style === 'grayscale') {
     context.clearRect(0, 0, width, height);
-    context.filter = 'grayscale(85%)';
+    context.filter = 'grayscale(100%)';
     context.drawImage(image, 0, 0);
   } else {
     const pixels = context.getImageData(0, 0, width, height);
