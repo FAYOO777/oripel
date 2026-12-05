@@ -160,6 +160,66 @@ export async function styleWebsiteIcon(
         for (let i = 0; i < data.length; i += 4) data[i + 3] = alpha[i / 4]!;
         context.putImageData(pixels, 0, 0);
       }
+    } else if (corners.some((i) => data[i + 3]! < 245)) {
+      // Solid-badge favicons (transparent corners + colored badge + inner glyph):
+      // extract the high-contrast inner graphic instead of turning the badge solid.
+      const totalPixels = width * height;
+      const buckets = new Map<
+        number,
+        { count: number; r: number; g: number; b: number }
+      >();
+      let opaqueCount = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3]! < 200) continue;
+        opaqueCount++;
+        const r = data[i]!;
+        const g = data[i + 1]!;
+        const b = data[i + 2]!;
+        const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+        const bucket = buckets.get(key);
+        if (bucket) {
+          bucket.count++;
+          bucket.r += r;
+          bucket.g += g;
+          bucket.b += b;
+        } else {
+          buckets.set(key, { count: 1, r, g, b });
+        }
+      }
+      if (opaqueCount > totalPixels * 0.5 && buckets.size > 0) {
+        let dominant = { count: 0, r: 0, g: 0, b: 0 };
+        for (const bucket of buckets.values()) {
+          if (bucket.count > dominant.count) dominant = bucket;
+        }
+        const dominantRatio = dominant.count / opaqueCount;
+        const bgR = Math.round(dominant.r / dominant.count);
+        const bgG = Math.round(dominant.g / dominant.count);
+        const bgB = Math.round(dominant.b / dominant.count);
+        const dominantDistance = (i: number) =>
+          Math.max(
+            Math.abs(data[i]! - bgR),
+            Math.abs(data[i + 1]! - bgG),
+            Math.abs(data[i + 2]! - bgB),
+          );
+        let fgCount = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3]! >= 200 && dominantDistance(i) >= 60) fgCount++;
+        }
+        const fgRatio = fgCount / opaqueCount;
+        if (dominantRatio >= 0.4 && fgRatio >= 0.03 && fgRatio <= 0.45) {
+          const alpha = new Uint8ClampedArray(totalPixels);
+          for (let i = 0; i < data.length; i += 4) {
+            alpha[i / 4] =
+              data[i + 3]! *
+              Math.min(1, Math.max(0, (dominantDistance(i) - 24) / 48));
+          }
+          if (alpha.some((value) => value >= 32)) {
+            for (let i = 0; i < data.length; i += 4)
+              data[i + 3] = alpha[i / 4]!;
+            context.putImageData(pixels, 0, 0);
+          }
+        }
+      }
     }
   }
   return new Promise((resolve, reject) =>

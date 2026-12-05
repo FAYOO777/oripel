@@ -42,7 +42,8 @@ import { THEME_ENVIRONMENT } from '@oripel/core/theme';
 import { applyDocumentTheme } from '../lib/theme';
 import { compileDraft } from '@oripel/core/ai-plan';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
-import { orderedCategories } from '@oripel/core/navigation';
+import { orderedCategories, type WebsiteLogo } from '@oripel/core/navigation';
+import { useNavigationViewing } from '../lib/navigation-viewing-context';
 import {
   aiSettingsVersion,
   buildSettingsContext,
@@ -885,6 +886,13 @@ function AiAssistantView({
   );
   const hasSitePreview =
     active && turns.some((item) => item.result?.sitePreview);
+  const navigationViewing = useNavigationViewing();
+  const previewOptions = () => ({
+    brandIndex: brandIndexRef.current,
+    ...(navigationViewing?.viewing
+      ? { defaultCategoryId: navigationViewing.viewing }
+      : {}),
+  });
   const siteCategories = usePreferencesSelector(
     (prefs) =>
       hasSitePreview
@@ -963,9 +971,12 @@ function AiAssistantView({
     try {
       if (planning.current.restricted)
         throw Error('你已要求只规划。解除限制后仍需另行点击确认并执行。');
-      const result = compileDraft(draft, contextData(), planning.current.urls, {
-        brandIndex: brandIndexRef.current,
-      });
+      const result = compileDraft(
+        draft,
+        contextData(),
+        planning.current.urls,
+        previewOptions(),
+      );
       const multiPlan = getAiMultiPlan(result);
       if (
         (result.plan?.bookmark ||
@@ -1006,7 +1017,10 @@ function AiAssistantView({
       };
     }
   }
-  function changeSiteCategory(turnId: number, categoryName: string) {
+  function updateSingleSiteDraftStep(
+    turnId: number,
+    patch: Partial<Draft['steps'][number]['intent']>,
+  ) {
     const item = turnsRef.current.find((entry) => entry.id === turnId);
     if (
       !item ||
@@ -1020,16 +1034,14 @@ function AiAssistantView({
     const nextDraft: Draft = {
       ...item.draft,
       steps: item.draft.steps.map((step, index) =>
-        index === 0
-          ? { ...step, intent: { ...step.intent, category: categoryName } }
-          : step,
+        index === 0 ? { ...step, intent: { ...step.intent, ...patch } } : step,
       ),
     };
     const compiled = compileDraft(
       nextDraft,
       contextData(),
       planning.current.urls,
-      { brandIndex: brandIndexRef.current },
+      previewOptions(),
     );
     compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
     planning.current.draft = nextDraft;
@@ -1046,6 +1058,15 @@ function AiAssistantView({
           : entry,
       ),
     );
+  }
+  function changeSiteCategory(turnId: number, categoryName: string) {
+    updateSingleSiteDraftStep(turnId, { category: categoryName });
+  }
+  function changeSiteIcon(turnId: number, logo: WebsiteLogo | null) {
+    updateSingleSiteDraftStep(turnId, {
+      icon:
+        logo && (logo.type === 'brand' || logo.type === 'icon') ? logo.id : '',
+    });
   }
   function toggleIconMatchItem(
     turnId: number,
@@ -1117,7 +1138,7 @@ function AiAssistantView({
         nextDraft,
         contextData(),
         planning.current.urls,
-        { brandIndex: brandIndexRef.current },
+        previewOptions(),
       );
       compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
       planning.current.draft = nextDraft;
@@ -1215,7 +1236,7 @@ function AiAssistantView({
           nextDraft,
           contextData(),
           planning.current.urls,
-          { brandIndex: brandIndexRef.current },
+          previewOptions(),
         );
         compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
         planning.current.draft = nextDraft;
@@ -1287,7 +1308,7 @@ function AiAssistantView({
         nextDraft,
         contextData(),
         planning.current.urls,
-        { brandIndex: brandIndexRef.current },
+        previewOptions(),
       );
       compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
       planning.current.draft = nextDraft;
@@ -1477,7 +1498,7 @@ function AiAssistantView({
         response,
         contextData(),
         planning.current.urls,
-        { brandIndex: brandIndexRef.current },
+        previewOptions(),
       );
       const compiled = response.draft
         ? prepareDraft(
@@ -3823,15 +3844,25 @@ function AiAssistantView({
                                   <AiSitePreviewCard
                                     sitePreview={item.result.sitePreview}
                                     categoryName={
-                                      item.result.plan.intent.category
+                                      item.result.plan.intent.category ||
+                                      siteCategories?.find(
+                                        (c) =>
+                                          c.id ===
+                                          item.result?.plan?.categoryId,
+                                      )?.name ||
+                                      ''
                                     }
                                     categories={siteCategories ?? []}
                                     canEditCategory={
                                       canConfirmSingle && !isStale
                                     }
+                                    canEditIcon={canConfirmSingle && !isStale}
                                     hideSuggestedBadge={item.state === 'saved'}
                                     onChangeCategory={(categoryName) =>
                                       changeSiteCategory(item.id, categoryName)
+                                    }
+                                    onChangeIcon={(logo) =>
+                                      changeSiteIcon(item.id, logo)
                                     }
                                   />
                                 ) : item.result.plan &&

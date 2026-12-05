@@ -44,6 +44,17 @@ class FaviconError extends Error {}
 
 const styles: WebsiteIconStyle[] = ['monochrome', 'grayscale', 'original'];
 
+function parseFaviconOrigin(url: string): URL | null {
+  try {
+    const address = new URL(validateWebsiteUrl(url));
+    if (address.username || address.password || address.hostname.includes('*'))
+      return null;
+    return new URL(address.origin);
+  } catch {
+    return null;
+  }
+}
+
 export function WebsiteLogoPicker({
   site,
   url,
@@ -141,17 +152,8 @@ export function WebsiteLogoPicker({
   }
 
   function fetchFavicon() {
-    let origin: URL;
-    try {
-      const address = new URL(validateWebsiteUrl(url));
-      if (
-        address.username ||
-        address.password ||
-        address.hostname.includes('*')
-      )
-        throw new Error();
-      origin = new URL(address.origin);
-    } catch {
+    const origin = parseFaviconOrigin(url);
+    if (!origin) {
       setUploadError(t('logo.faviconAddress'));
       return;
     }
@@ -339,9 +341,25 @@ export function WebsiteLogoPicker({
                     </p>
                   )}
                   {index && !matches.length && (
-                    <p className="py-6 text-sm text-muted-foreground">
-                      {t('logo.noMatch')}
-                    </p>
+                    <div className="space-y-2 py-6 text-center">
+                      <p className="text-sm text-muted-foreground">
+                        {t('logo.noMatch')}
+                      </p>
+                      {parseFaviconOrigin(url) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setTab('upload');
+                            fetchFavicon();
+                          }}
+                          disabled={reading || disabled}
+                        >
+                          {t('logo.fetchFavicon')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   {matches.length > limit && (
                     <Button
@@ -421,6 +439,15 @@ export function WebsiteLogoPicker({
                 </Button>
               </TabsContent>
               <TabsContent value="upload" className="space-y-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchFavicon}
+                  disabled={reading || disabled}
+                >
+                  {t('logo.fetchFavicon')}
+                </Button>
                 <p className="text-sm text-muted-foreground">
                   {t('logo.uploadHint')}
                 </p>
@@ -435,15 +462,6 @@ export function WebsiteLogoPicker({
                     if (file) upload(file);
                   }}
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={fetchFavicon}
-                  disabled={reading || disabled}
-                >
-                  {t('logo.fetchFavicon')}
-                </Button>
                 {source && value?.type === 'file' && (
                   <div className="flex flex-wrap items-center gap-2">
                     <DraftImage

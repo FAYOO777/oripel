@@ -1,10 +1,15 @@
 import { test, expect } from '@playwright/test';
 import {
   PlanningConversation,
+  buildCatalogContext,
   parseDiscussion,
   inspectDraft,
 } from '../packages/core/src/ai-discussion';
-import { parsePreferences } from '../packages/core/src/preferences';
+import {
+  DEFAULT_PREFERENCES,
+  parsePreferences,
+} from '../packages/core/src/preferences';
+import { favoriteCatalog } from '../packages/core/src/favorite-catalog';
 import { createAiService, parseAiIntent } from '../packages/core/src/ai';
 import {
   getAiMultiPlan,
@@ -590,4 +595,85 @@ test('buildBookmarkContext caps at 250 items / 16KiB, filters separators, and in
   );
   expect(inspected.status).toBe('validated');
   expect(inspected.feedback).toEqual([]);
+});
+
+test('v1.3.0 polish: buildCatalogContext exposes icon state, inspectDraft avoids duplicate query prefix, falls back empty create_site category, and reports unknown icon fallback', () => {
+  const baseData = {
+    ...data(),
+    navigation: structuredClone(DEFAULT_PREFERENCES.navigation),
+  };
+  const catalog = favoriteCatalog(baseData.navigation);
+  catalog.sites[0] = {
+    ...catalog.sites[0]!,
+    logo: { type: 'brand', id: 'github' },
+  };
+  baseData.navigation = { ...baseData.navigation, catalog };
+  const catalogJson = JSON.parse(
+    buildCatalogContext(baseData.navigation).json,
+  ) as {
+    sites: { name: string; icon: string }[];
+  };
+  expect(
+    catalogJson.sites.find((s) => s.name === catalog.sites[0]!.name)?.icon,
+  ).toBe('brand');
+  expect(catalogJson.sites.some((s) => s.icon === 'none')).toBe(true);
+
+  const queryInspected = inspectDraft(
+    {
+      message: '已查询。',
+      query: {
+        ...intent(''),
+        action: 'query',
+        scope: 'sites',
+        target: 'GitHub',
+      },
+      draft: null,
+    },
+    baseData,
+  );
+  const queryLine = queryInspected.preview.lines.find((line) =>
+    line.startsWith('本地查询：'),
+  );
+  expect(queryLine).toBeDefined();
+  expect(queryLine).not.toContain('本地查询：本地查询：');
+
+  const fallbackInspected = inspectDraft(
+    {
+      message: '添加新站',
+      query: null,
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: {
+              ...intent('Wallhaven'),
+              action: 'create_site',
+              scope: 'sites',
+              target: '',
+              category: '',
+              url: 'https://wallhaven.cc',
+              icon: 'nonexistent-icon-slug',
+            },
+          },
+        ],
+      },
+    },
+    baseData,
+    new Set(['https://wallhaven.cc']),
+    {
+      brandIndex: [{ id: 'github', title: 'GitHub' }],
+      defaultCategoryId: baseData.navigation.catalog!.categories[0]!.id,
+    },
+  );
+  expect(fallbackInspected.status).toBe('validated');
+  expect(fallbackInspected.feedback).toEqual([
+    '步骤 1：本地图标库未收录 "nonexistent-icon-slug"，已回退为默认首字徽章',
+  ]);
+  expect(fallbackInspected.preview.lines.join('\n')).toContain(
+    `分类／文件夹：${baseData.navigation.catalog!.categories[0]!.name}`,
+  );
 });

@@ -795,6 +795,79 @@ test('Pel slash command menu does not jitter scroll on hover and scrolls on Arro
     .toBeLessThanOrEqual(6);
 });
 
+test('Pel create_site confirmation card supports empty-category fallback and inline icon change', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript((key) => {
+    sessionStorage.setItem('test-only-ai-key', key);
+  }, secret);
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion({
+        message: '已生成 Wallhaven 新增草案。',
+        query: null,
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [
+            {
+              key: 's1',
+              dependsOn: [],
+              intent: {
+                action: 'create_site',
+                scope: 'sites',
+                target: '',
+                category: '',
+                name: 'Wallhaven',
+                url: 'https://wallhaven.cc',
+                icon: 'nonexistent-slug',
+                emptyOnly: false,
+              },
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  await page.goto('/');
+  await open(page);
+  await ask(page, '帮我添加 Wallhaven https://wallhaven.cc');
+
+  const card = page.getByTestId('ai-site-preview-card');
+  await expect(card).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toBeVisible();
+  const iconButton = card.getByTestId('ai-site-preview-icon-button');
+  await iconButton.click();
+
+  const dialog = page.getByRole('dialog', {
+    name: '选择网站图标',
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('tab', { name: '通用图标', exact: true }).click();
+  await dialog
+    .getByRole('button', { name: '选择 音乐 图标', exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(page.getByText('执行成功，修改已保存。').first()).toBeVisible();
+
+  const stored = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  const created = stored.navigation.catalog.sites.find(
+    (s: { name: string }) => s.name === 'Wallhaven',
+  );
+  expect(created).toBeTruthy();
+  expect(created.logo).toEqual({ type: 'icon', id: 'music' });
+});
+
 test('AI history sidebar starts closed and respects popup duration and reduced motion', async ({
   page,
 }) => {

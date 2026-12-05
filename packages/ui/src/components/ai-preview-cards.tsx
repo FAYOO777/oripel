@@ -13,9 +13,10 @@ import {
 import { Button } from './button';
 import { cleanAiDisplayText } from '../lib/ai-step-display';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, Folder } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
+import { WEBSITE_ICON_IDS, type WebsiteLogo } from '@oripel/core/navigation';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import { translate, type MessageKey } from '@oripel/core/i18n';
 import type {
@@ -30,8 +31,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from './select';
+import { Input } from './input';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { ScrollArea } from './scroll-area';
+import { SelectionCheck } from './selection-check';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 import { WebsiteIcon } from './website-icon';
+import { loadBrandIndex } from '../lib/website-logos';
 import { useI18n } from '../lib/use-i18n';
 
 function formatHost(url: string): string {
@@ -47,21 +53,50 @@ export function AiSitePreviewCard({
   categoryName,
   categories,
   canEditCategory = false,
+  canEditIcon = false,
   hideSuggestedBadge = false,
   onChangeCategory,
+  onChangeIcon,
 }: {
   sitePreview: AiSitePreview;
   categoryName: string;
   categories?: { id: string; name: string }[] | undefined;
   canEditCategory?: boolean;
+  canEditIcon?: boolean;
   hideSuggestedBadge?: boolean;
   onChangeCategory?: (categoryName: string) => void;
+  onChangeIcon?: (logo: WebsiteLogo | null) => void;
 }) {
   const { t } = useI18n();
+  const [iconOpen, setIconOpen] = useState(false);
+  const [iconTab, setIconTab] = useState<'brand' | 'icon' | 'default'>('brand');
+  const [iconQuery, setIconQuery] = useState(sitePreview.name);
+  const [brandIndex, setBrandIndex] = useState<
+    readonly { id: string; title: string }[] | null
+  >(null);
+
+  useEffect(() => {
+    if (!iconOpen || iconTab !== 'brand' || brandIndex) return;
+    let active = true;
+    void loadBrandIndex().then((items) => {
+      if (active && items.length) setBrandIndex(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, [iconOpen, iconTab, brandIndex]);
+
   const showCategorySelect =
     Boolean(canEditCategory) &&
     Boolean(onChangeCategory) &&
     Boolean(categories && categories.length > 1);
+  const editableIcon = Boolean(canEditIcon && onChangeIcon);
+  const brandMatches =
+    brandIndex?.filter((item) =>
+      `${item.id} ${item.title}`
+        .toLowerCase()
+        .includes(iconQuery.trim().toLowerCase()),
+    ) ?? [];
 
   return (
     <div
@@ -70,12 +105,197 @@ export function AiSitePreviewCard({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45">
-            <WebsiteIcon
-              site={{ name: sitePreview.name, logo: sitePreview.logo }}
-              className="size-4 text-foreground"
-            />
-          </div>
+          {editableIcon ? (
+            <Popover
+              open={iconOpen}
+              onOpenChange={(next) => {
+                setIconOpen(next);
+                if (next) setIconQuery(sitePreview.name);
+              }}
+            >
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('logo.change')}
+                  title={t('logo.change')}
+                  data-testid="ai-site-preview-icon-button"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45 transition-colors hover:border-border hover:bg-muted/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <WebsiteIcon
+                    site={{ name: sitePreview.name, logo: sitePreview.logo }}
+                    className="size-4 text-foreground"
+                  />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-[min(22rem,calc(100vw-2rem))] p-3"
+                align="start"
+                collisionPadding={16}
+                aria-label={t('logo.choose')}
+                role="dialog"
+                onEscapeKeyDown={(event) => event.stopPropagation()}
+              >
+                <Tabs
+                  value={iconTab}
+                  onValueChange={(next) =>
+                    setIconTab(next as 'brand' | 'icon' | 'default')
+                  }
+                  className="gap-3"
+                >
+                  <TabsList className="grid h-auto w-full grid-cols-3">
+                    <TabsTrigger value="brand">
+                      {t('logo.tabLibrary')}
+                    </TabsTrigger>
+                    <TabsTrigger value="icon">
+                      {t('logo.tabGeneric')}
+                    </TabsTrigger>
+                    <TabsTrigger value="default">
+                      {t('ai.preview.defaultBadge')}
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="brand" className="space-y-2.5">
+                    <Input
+                      aria-label={t('logo.search')}
+                      placeholder={t('logo.searchPlaceholder')}
+                      value={iconQuery}
+                      onChange={(event) => setIconQuery(event.target.value)}
+                    />
+                    <ScrollArea
+                      className="h-48"
+                      viewportProps={{
+                        className: 'pr-5',
+                        role: 'region',
+                        'aria-label': t('logo.candidates'),
+                      }}
+                    >
+                      <div className="grid grid-cols-5 gap-1">
+                        {brandMatches.slice(0, 60).map((item) => {
+                          const selected =
+                            sitePreview.logo?.type === 'brand' &&
+                            sitePreview.logo.id === item.id;
+                          return (
+                            <Button
+                              key={item.id}
+                              type="button"
+                              variant="ghost"
+                              className="relative h-10 min-w-0 p-2"
+                              title={item.title}
+                              aria-label={t('logo.chooseItem', {
+                                name: item.title,
+                              })}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                onChangeIcon!({ type: 'brand', id: item.id });
+                                setIconOpen(false);
+                              }}
+                            >
+                              <WebsiteIcon
+                                site={{
+                                  name: item.title,
+                                  logo: { type: 'brand', id: item.id },
+                                }}
+                                className="size-4 text-muted-foreground"
+                              />
+                              {selected && (
+                                <SelectionCheck
+                                  tone="theme"
+                                  className="absolute right-0.5 bottom-0.5"
+                                />
+                              )}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                      {!brandIndex && (
+                        <p className="py-5 text-sm text-muted-foreground">
+                          {t('logo.loading')}
+                        </p>
+                      )}
+                      {brandIndex && !brandMatches.length && (
+                        <p className="py-5 text-sm text-muted-foreground">
+                          {t('logo.noMatch')}
+                        </p>
+                      )}
+                    </ScrollArea>
+                  </TabsContent>
+                  <TabsContent value="icon">
+                    <ScrollArea
+                      className="h-48"
+                      viewportProps={{
+                        className: 'pr-5',
+                        role: 'region',
+                        'aria-label': t('logo.tabGeneric'),
+                      }}
+                    >
+                      <div className="grid grid-cols-5 gap-1">
+                        {WEBSITE_ICON_IDS.map((id) => {
+                          const title = t(`logo.icon.${id}`);
+                          const selected =
+                            sitePreview.logo?.type === 'icon' &&
+                            sitePreview.logo.id === id;
+                          return (
+                            <Button
+                              key={id}
+                              type="button"
+                              variant="ghost"
+                              className="relative h-10 min-w-0 p-2"
+                              title={title}
+                              aria-label={t('logo.chooseItem', { name: title })}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                onChangeIcon!({ type: 'icon', id });
+                                setIconOpen(false);
+                              }}
+                            >
+                              <WebsiteIcon
+                                site={{
+                                  name: title,
+                                  logo: { type: 'icon', id },
+                                }}
+                                className="size-4 text-muted-foreground"
+                              />
+                              {selected && (
+                                <SelectionCheck
+                                  tone="theme"
+                                  className="absolute right-0.5 bottom-0.5"
+                                />
+                              )}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </ScrollArea>
+                  </TabsContent>
+                  <TabsContent value="default" className="space-y-2.5">
+                    <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/30 p-3">
+                      <WebsiteIcon
+                        site={{ name: sitePreview.name, logo: null }}
+                        className="size-5 shrink-0 text-foreground"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          onChangeIcon!(null);
+                          setIconOpen(false);
+                        }}
+                      >
+                        {t('ai.preview.defaultBadge')}
+                      </Button>
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/75 bg-muted/45">
+              <WebsiteIcon
+                site={{ name: sitePreview.name, logo: sitePreview.logo }}
+                className="size-4 text-foreground"
+              />
+            </div>
+          )}
           <div className="min-w-0">
             <p className="truncate type-label text-foreground">
               {sitePreview.name}

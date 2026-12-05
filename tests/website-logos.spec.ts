@@ -1050,3 +1050,89 @@ test('Monochrome website logos: sidebar selected pill stays distinct from animat
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(pel).toHaveCSS('transition-property', 'none');
 });
+
+test('v1.3.0 polish: brand empty state exposes fetch favicon shortcut and monochrome extracts solid-badge inner glyph without breaking line icons', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const moduleUrl = '/@fs/root/fff-start/packages/core/src/website-icons.ts';
+    const { styleWebsiteIcon } = (await import(
+      /* @vite-ignore */ moduleUrl
+    )) as typeof import('../packages/core/src/website-icons');
+    async function render(
+      draw: (ctx: CanvasRenderingContext2D, size: number) => void,
+    ) {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d')!;
+      draw(ctx, size);
+      const input = await new Promise<Blob>((resolve) =>
+        canvas.toBlob((b) => resolve(b!), 'image/png'),
+      );
+      const output = await styleWebsiteIcon(input, 'monochrome');
+      const img = await createImageBitmap(output);
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = size;
+      outCanvas.height = size;
+      const outCtx = outCanvas.getContext('2d')!;
+      outCtx.drawImage(img, 0, 0);
+      const pixels = outCtx.getImageData(0, 0, size, size).data;
+      const alphaAt = (x: number, y: number) => pixels[(y * size + x) * 4 + 3]!;
+      return {
+        cornerAlpha: alphaAt(2, 2),
+        badgeBgAlpha: alphaAt(18, 18),
+        strokeAlpha: alphaAt(18, 32),
+        centerAlpha: alphaAt(32, 32),
+      };
+    }
+
+    // 1. Solid-badge favicon (transparent corners + red circle + white inner cross)
+    const solidBadge = await render((ctx, size) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#e60026';
+      ctx.beginPath();
+      ctx.arc(32, 32, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(28, 16, 8, 32);
+      ctx.fillRect(16, 28, 32, 8);
+    });
+
+    // 2. Transparent-background line icon (low opaque ratio)
+    const lineIcon = await render((ctx, size) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, 28, 28);
+    });
+
+    return { solidBadge, lineIcon };
+  });
+
+  expect(result.solidBadge.cornerAlpha).toBe(0);
+  expect(result.solidBadge.badgeBgAlpha).toBeLessThan(32);
+  expect(result.solidBadge.centerAlpha).toBeGreaterThanOrEqual(200);
+  expect(result.lineIcon.cornerAlpha).toBe(0);
+  expect(result.lineIcon.centerAlpha).toBe(0);
+  expect(result.lineIcon.strokeAlpha).toBeGreaterThanOrEqual(200);
+
+  // Verify brand empty-state shortcut and renamed Image & Site tab in WebsiteLogoPicker
+  await management(page);
+  await manager(page)
+    .getByRole('button', { name: /^编辑网站 / })
+    .first()
+    .click();
+  const panel = await picker(page);
+  await expect(
+    panel.getByRole('tab', { name: '图片与原站', exact: true }),
+  ).toBeVisible();
+  await panel
+    .locator('#website-logo-search')
+    .fill('definitely-no-such-brand-xyz');
+  await expect(
+    panel.getByRole('button', { name: '获取原站图标', exact: true }),
+  ).toBeVisible();
+});

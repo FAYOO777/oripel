@@ -330,10 +330,11 @@ export function inspectDraft(
         data.bookmarks,
         data.ready,
       );
+      const queryTitle = q.title.replace(/^本地查询：/u, '');
       local.push(...q.lines.slice(0, 10));
       lines.push(
         [
-          `本地查询：${q.title}，共 ${q.total} 项（最多展示100项）`,
+          `本地查询：${queryTitle}，共 ${q.total} 项（最多展示100项）`,
           ...q.lines,
         ].join('\n'),
       );
@@ -449,6 +450,25 @@ export function inspectDraft(
         details.push(...p.lines);
         sitePreview = p.sitePreview;
         if (!p.plan) throw Error('此项尚无可验证的业务修改。');
+        if (
+          (intent.action === 'create_site' || intent.action === 'edit_site') &&
+          intent.icon &&
+          p.plan.logo === null
+        ) {
+          feedback.push(
+            `步骤 ${i + 1}：本地图标库未收录 "${intent.icon}"，已回退为默认首字徽章`,
+          );
+        }
+        if (
+          intent.action === 'create_site' &&
+          !intent.category &&
+          p.plan.categoryId
+        ) {
+          const fallbackCategory = nav.catalog?.categories.find(
+            (c) => c.id === p.plan?.categoryId,
+          )?.name;
+          if (fallbackCategory) intent.category = fallbackCategory;
+        }
         if (p.plan.bookmark) {
           bm = applyBookmarkCommand(
             bm,
@@ -739,12 +759,13 @@ export function buildCatalogContext(navigation: NavigationPreferences): {
       name: s.name,
       url: s.url,
       category: c.name,
+      icon: s.logo?.type && s.logo.type !== 'default' ? s.logo.type : 'none',
     })),
   );
   const encoder = new TextEncoder();
   const serialize = (
     cats: string[],
-    sites: { name: string; url: string; category: string }[],
+    sites: { name: string; url: string; category: string; icon: string }[],
     truncated: boolean,
   ) =>
     JSON.stringify({
@@ -771,7 +792,12 @@ export function buildCatalogContext(navigation: NavigationPreferences): {
       };
   }
 
-  const included: { name: string; url: string; category: string }[] = [];
+  const included: {
+    name: string;
+    url: string;
+    category: string;
+    icon: string;
+  }[] = [];
   const cap = Math.min(allSites.length, CATALOG_MAX_SITES);
   for (let i = 0; i < cap; i++) {
     const candidate = [...included, allSites[i]!];
