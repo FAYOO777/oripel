@@ -132,7 +132,7 @@ export function NavigationModeSwitch({
             >
               <SidebarMenuButton
                 asChild={!onModeChange}
-                className="justify-center px-1 hover:bg-sidebar-accent/50 data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
+                className="justify-center px-1 hover:bg-sidebar-accent/45 data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent data-[active=true]:active:bg-transparent"
                 isActive={mode === target}
                 {...(onModeChange
                   ? {

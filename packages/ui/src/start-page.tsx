@@ -1,3 +1,4 @@
+import { WebsiteIconPermission } from './lib/website-favicon';
 import type { AiUsageService } from '@oripel/core/ai-usage';
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@oripel/core/ai-history';
@@ -75,21 +76,30 @@ const NAVIGATION_BOXES =
 export function StartPage({
   bookmarkSource,
   aiHistory,
+  authorizeWebsiteIcon,
   ...props
 }: {
   bookmarkSource?: BookmarkSource;
   aiService?: AiService;
   aiUsage?: AiUsageService | undefined;
   aiHistory?: AiHistoryService;
+  authorizeWebsiteIcon?: (origin: URL) => Promise<boolean>;
   className?: string;
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
 }) {
   const history = useAiHistory(aiHistory);
-  return (
+  const content = (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
       <StartPageContent {...props} history={history} />
     </BookmarkProvider>
+  );
+  return authorizeWebsiteIcon ? (
+    <WebsiteIconPermission.Provider value={authorizeWebsiteIcon}>
+      {content}
+    </WebsiteIconPermission.Provider>
+  ) : (
+    content
   );
 }
 

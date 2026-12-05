@@ -1,5 +1,32 @@
 import {
   BookOpen,
+  Sparkles,
+  MessageSquare,
+  Users,
+  Music,
+  Mail,
+  Calendar,
+  Cpu,
+  Wifi,
+  Router,
+  Newspaper,
+  ShoppingBag,
+  GraduationCap,
+  Briefcase,
+  Star,
+  Camera,
+  Gamepad2,
+  Headphones,
+  Heart,
+  ChartNoAxesColumn,
+  Map as MapIcon,
+  Monitor,
+  Palette,
+  Bookmark,
+  Compass,
+  Lock,
+  Package,
+  type LucideIcon,
   Cloud,
   Code2,
   Database,
@@ -20,6 +47,7 @@ import {
   Triangle,
   Wrench,
 } from 'lucide-react';
+import { isWebsiteIconId, type WebsiteIconId } from '@oripel/core/navigation';
 import type { BrandIndexEntry } from '@oripel/core/brand-match';
 import { loadBrandIcon } from 'virtual:oripel-brand-loader';
 
@@ -44,9 +72,37 @@ export const genericLogos = {
   terminal: { title: '终端 / Terminal', Icon: Terminal },
   triangle: { title: '三角 / Triangle', Icon: Triangle },
   tools: { title: '工具 / Tools', Icon: Wrench },
-};
+  'book-open': { title: 'Book open', Icon: BookOpen },
+  wrench: { title: 'Wrench', Icon: Wrench },
+  sparkles: { title: 'Sparkles', Icon: Sparkles },
+  'message-square': { title: 'Messages', Icon: MessageSquare },
+  users: { title: 'People', Icon: Users },
+  music: { title: 'Music', Icon: Music },
+  mail: { title: 'Mail', Icon: Mail },
+  calendar: { title: 'Calendar', Icon: Calendar },
+  cpu: { title: 'Processor', Icon: Cpu },
+  wifi: { title: 'Wi-Fi', Icon: Wifi },
+  router: { title: 'Router', Icon: Router },
+  newspaper: { title: 'News', Icon: Newspaper },
+  'shopping-bag': { title: 'Shopping', Icon: ShoppingBag },
+  'graduation-cap': { title: 'Education', Icon: GraduationCap },
+  briefcase: { title: 'Work', Icon: Briefcase },
+  star: { title: 'Star', Icon: Star },
+  camera: { title: 'Camera', Icon: Camera },
+  'gamepad-2': { title: 'Games', Icon: Gamepad2 },
+  headphones: { title: 'Headphones', Icon: Headphones },
+  heart: { title: 'Heart', Icon: Heart },
+  'chart-no-axes-column': { title: 'Statistics', Icon: ChartNoAxesColumn },
+  map: { title: 'Map', Icon: MapIcon },
+  monitor: { title: 'Monitor', Icon: Monitor },
+  palette: { title: 'Palette', Icon: Palette },
+  bookmark: { title: 'Bookmark', Icon: Bookmark },
+  compass: { title: 'Explore', Icon: Compass },
+  lock: { title: 'Lock', Icon: Lock },
+  package: { title: 'Package', Icon: Package },
+} satisfies Record<WebsiteIconId, { title: string; Icon: LucideIcon }>;
 export function genericLogo(id: string) {
-  return genericLogos[id as keyof typeof genericLogos];
+  return isWebsiteIconId(id) ? genericLogos[id] : undefined;
 }
 const brands = new Map<string, Promise<string | null>>();
 export function brandPath(id: string): Promise<string | null> {

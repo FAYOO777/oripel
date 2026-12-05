@@ -7,12 +7,25 @@ export const WEBSITE_ICON_LIMITS = {
   side: 128,
 };
 
-export async function prepareWebsiteIcon(file: File): Promise<Blob> {
+export async function prepareWebsiteIcon(
+  file: File,
+  fromWebsite = false,
+): Promise<Blob> {
   if (!file.size || file.size > WEBSITE_ICON_LIMITS.bytes)
     throw new Error('请选择不超过 2MB 的图标图片。');
   const bytes = new Uint8Array(await file.arrayBuffer());
+  const nativeIcon =
+    fromWebsite &&
+    (file.type === 'image/svg+xml' ||
+      ((file.type === 'image/x-icon' ||
+        file.type === 'image/vnd.microsoft.icon') &&
+        bytes[0] === 0 &&
+        bytes[1] === 0 &&
+        bytes[2] === 1 &&
+        bytes[3] === 0));
   const valid =
-    file.type === 'image/png'
+    nativeIcon ||
+    (file.type === 'image/png'
       ? [137, 80, 78, 71, 13, 10, 26, 10].every(
           (byte, index) => bytes[index] === byte,
         )
@@ -20,7 +33,7 @@ export async function prepareWebsiteIcon(file: File): Promise<Blob> {
         ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
         : file.type === 'image/webp' &&
           String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
-          String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+          String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP');
   if (!valid) throw new Error('仅支持内容有效的 PNG、WebP、JPG 图片。');
   // Basic WebP containers do not carry VP8X dimensions; reject large lossless
   // or lossy frames before handing compressed data to the browser decoder.
@@ -41,7 +54,8 @@ export async function prepareWebsiteIcon(file: File): Promise<Blob> {
       throw new Error('图片不能超过 400 万像素。');
   }
   try {
-    inspectWallpaper(bytes, file.type, WEBSITE_ICON_LIMITS.pixels);
+    if (!nativeIcon)
+      inspectWallpaper(bytes, file.type, WEBSITE_ICON_LIMITS.pixels);
   } catch (error) {
     throw new Error(
       error instanceof Error
@@ -95,4 +109,63 @@ export async function saveWebsiteIcon(blob: Blob) {
 // Only for newly staged resources which never reached the preference update.
 export async function discardWebsiteIcon(id: string) {
   await db.websiteIcons.delete(id);
+}
+
+export type WebsiteIconStyle = 'monochrome' | 'grayscale' | 'original';
+
+/** Recolor an already size-limited PNG. The monochrome PNG carries the alpha
+ * mask, so the UI can apply the current theme color without reprocessing it. */
+export async function styleWebsiteIcon(
+  original: Blob,
+  style: WebsiteIconStyle,
+): Promise<Blob> {
+  if (style === 'original') return original;
+  const image = await decodeImage(original);
+  const canvas = document.createElement('canvas');
+  const { naturalWidth: width, naturalHeight: height } = image;
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('无法处理图标图片。');
+  context.drawImage(image, 0, 0);
+  if (style === 'grayscale') {
+    context.clearRect(0, 0, width, height);
+    context.filter = 'grayscale(85%)';
+    context.drawImage(image, 0, 0);
+  } else {
+    const pixels = context.getImageData(0, 0, width, height);
+    const { data } = pixels;
+    const corners = [
+      0,
+      (width - 1) * 4,
+      (height - 1) * width * 4,
+      (width * height - 1) * 4,
+    ];
+    const distance = (i: number, j: number) =>
+      Math.max(
+        Math.abs(data[i]! - data[j]!),
+        Math.abs(data[i + 1]! - data[j + 1]!),
+        Math.abs(data[i + 2]! - data[j + 2]!),
+      );
+    const background = corners.find(
+      (i) => corners.filter((j) => distance(i, j) <= 30).length >= 3,
+    );
+    if (background !== undefined && !corners.some((i) => data[i + 3]! < 245)) {
+      const alpha = new Uint8ClampedArray(width * height);
+      for (let i = 0; i < data.length; i += 4)
+        alpha[i / 4] =
+          data[i + 3]! *
+          Math.min(1, Math.max(0, (distance(i, background) - 16) / 40));
+      if (alpha.some((value) => value >= 32)) {
+        for (let i = 0; i < data.length; i += 4) data[i + 3] = alpha[i / 4]!;
+        context.putImageData(pixels, 0, 0);
+      }
+    }
+  }
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('图标处理失败。'))),
+      'image/png',
+    ),
+  );
 }

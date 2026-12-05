@@ -218,7 +218,7 @@ export function materializeAiMultiStep(
     ...(template.targetId ? { targetId: id(template.targetId) } : {}),
     ...(template.categoryId ? { categoryId: id(template.categoryId) } : {}),
     ...(template.createdId ? { createdId: crypto.randomUUID() } : {}),
-    ...(template.logo ? { logo: template.logo } : {}),
+    ...(template.logo !== undefined ? { logo: template.logo } : {}),
   };
 }
 

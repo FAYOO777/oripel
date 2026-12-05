@@ -11,6 +11,7 @@ import {
   isValidWordmarkFont,
   validateIdentityText,
 } from './identity';
+import { isWebsiteLogo, websiteLogoImageId } from './navigation';
 import { CARD_RADIUS_MAX } from './preferences';
 import {
   isAiModelId,
@@ -349,15 +350,11 @@ export function validatePreferences(
     member(s.tone, ['neutral', 'violet', 'red', 'blue']);
     if (s.icon !== undefined) text(s.icon, 10_000);
     if (s.logo !== undefined && s.logo !== null) {
-      const logo = record(s.logo);
-      member(logo.type, ['brand', 'lucide', 'upload']);
-      requireValue(
-        /^[a-z0-9_-]{1,100}$/i.test(text(logo.id)),
-        '网站 Logo ID 无效。',
-      );
+      const logo = s.logo;
+      requireValue(isWebsiteLogo(logo), '网站 Logo 无效。');
       if (logo.type === 'upload')
         requireValue(
-          logoIds.has(String(logo.id)),
+          logoIds.has(websiteLogoImageId(logo)),
           '网站引用的上传 Logo 缺失。',
         );
     }

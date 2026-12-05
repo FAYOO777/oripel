@@ -66,6 +66,7 @@ export default defineConfig({
         'http://127.0.0.1/*',
         'http://[::1]/*',
         'https://*/*',
+        'http://*/*',
       ],
       host_permissions: [
         'https://suggestqueries.google.com/*',

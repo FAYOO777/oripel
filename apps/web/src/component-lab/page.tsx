@@ -444,6 +444,7 @@ export function ComponentLab() {
                 </div>
                 <WebsiteLogoPicker
                   site={{ name: '演示网站' }}
+                  url="https://example.com"
                   value={logo}
                   onChange={setLogo}
                   disabled={false}

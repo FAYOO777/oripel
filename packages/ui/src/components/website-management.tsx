@@ -1190,7 +1190,11 @@ function EditorForm({
       let choice: WebsiteLogo | null = logo?.type === 'file' ? null : logo;
       if (logo?.type === 'file') {
         staged = await saveWebsiteIcon(logo.blob);
-        choice = { type: 'upload', id: staged };
+        choice = {
+          type: 'upload',
+          imageId: staged,
+          ...(logo.monochrome ? { monochrome: true } : {}),
+        };
       }
       if (!mounted.current) return;
       committed = onSave({
@@ -1277,6 +1281,7 @@ function EditorForm({
           <WebsiteLogoPicker
             site={{ name, ...(site?.icon ? { icon: site.icon } : {}) }}
             value={logo}
+            url={url}
             disabled={saving}
             onChange={(value) => {
               setLogo(value);

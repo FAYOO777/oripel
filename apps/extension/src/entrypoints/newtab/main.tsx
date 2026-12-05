@@ -14,6 +14,15 @@ createRoot(document.getElementById('root')!).render(
       openSearchTab={async (url) => {
         await browser.tabs.create({ url, active: true });
       }}
+      authorizeWebsiteIcon={(url) =>
+        browser.permissions.request({
+          origins: [
+            import.meta.env.BROWSER === 'firefox'
+              ? `${url.protocol}//${url.hostname}/*`
+              : `${url.origin}/*`,
+          ],
+        })
+      }
       bookmarkSource={nativeBookmarks}
       aiService={aiService}
       aiHistory={aiHistory}

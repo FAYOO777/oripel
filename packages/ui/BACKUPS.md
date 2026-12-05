@@ -90,3 +90,5 @@ JSON 限制深度 64、节点 200,000，拒绝危险属性；独立严格校验�
 ## 搜索设置兼容
 
 `customSearchEngines` 随 v2 偏好导出与恢复，含名称和网址模板。预检验证引擎的数量、ID、名称、HTTP(S) 模板及与 `engine`、`enabledEngineIds`、`engineOrder` 的引用一致性。完整顺序包含停用的内置及自定义项；缺少可选字段的旧备份仍可检查和恢复，格式版本与 schemaVersion 沿用原值。详见 [搜索文档](SEARCH.md#自定义搜索引擎)。
+
+网站的通用图标 ID、首字徽章及上传图标的单色标记随网站目录保存。原站图标与粘贴图片存入现有 `websiteIcons` PNG 资源表，兼容旧版上传图标的 `id` 引用。

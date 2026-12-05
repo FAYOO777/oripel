@@ -1,25 +1,9 @@
-import {
-  Code2,
-  Globe,
-  NotebookPen,
-  PenTool,
-  Play,
-  Triangle,
-  type LucideIcon,
-} from 'lucide-react';
+import { Globe } from 'lucide-react';
 import type { Website } from '@oripel/core/navigation';
-import { isWebsiteLogo } from '@oripel/core/navigation';
+import { isWebsiteLogo, websiteLogoImageId } from '@oripel/core/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { brandPath, genericLogo } from '../lib/website-logos';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
-
-const icons: Record<string, LucideIcon> = {
-  GitHub: Code2,
-  Notion: NotebookPen,
-  Figma: PenTool,
-  YouTube: Play,
-  Vercel: Triangle,
-};
 
 export function WebsiteIcon({
   site,
@@ -28,38 +12,83 @@ export function WebsiteIcon({
   site: Pick<Website, 'name' | 'icon' | 'logo'>;
   className?: string;
 }) {
-  const Icon = icons[site.icon ?? site.name] ?? Globe;
-  const fallback = (
-    <Icon
+  const logo = site.logo;
+  const initial =
+    site.name.match(/\p{L}/u)?.[0] ?? site.name.match(/\p{N}/u)?.[0];
+  const fallback = initial ? (
+    <Monogram
+      text={initial.toLocaleUpperCase()}
+      className={className}
+      name={site.icon ?? site.name}
+    />
+  ) : (
+    <Globe
       className={className}
       data-website-icon={site.icon ?? site.name}
       aria-hidden="true"
     />
   );
-  if (!isWebsiteLogo(site.logo)) return fallback;
-  const { type, id } = site.logo;
-  if (type === 'brand')
+  if (!isWebsiteLogo(logo) || logo.type === 'default') return fallback;
+  if (logo.type === 'monogram')
+    return <Monogram text={logo.text} className={className} />;
+  if (logo.type === 'brand')
     return (
-      <BrandLogo key={id} id={id} className={className} fallback={fallback} />
-    );
-  if (type === 'upload')
-    return (
-      <UploadedLogo
-        key={id}
-        id={id}
+      <BrandLogo
+        key={logo.id}
+        id={logo.id}
         className={className}
         fallback={fallback}
       />
     );
+  if (logo.type === 'upload') {
+    const id = websiteLogoImageId(logo);
+    return (
+      <UploadedLogo
+        key={id}
+        id={id}
+        monochrome={logo.monochrome === true}
+        className={className}
+        fallback={fallback}
+      />
+    );
+  }
+  const { id, type } = logo;
   const Generic = genericLogo(id)?.Icon;
   return Generic ? (
     <Generic
       className={className}
       aria-hidden="true"
-      data-website-logo={`lucide:${id}`}
+      data-website-logo={`${type}:${id}`}
     />
   ) : (
     fallback
+  );
+}
+
+function Monogram({
+  text,
+  className,
+  name,
+}: {
+  text: string;
+  className: string;
+  name?: string;
+}) {
+  return (
+    <span
+      className={`${className} @container inline-grid place-items-center rounded bg-current/10 font-semibold leading-none`}
+      aria-hidden="true"
+      data-website-icon={name}
+      data-website-logo="monogram"
+    >
+      <span
+        className={
+          Array.from(text).length === 1 ? 'text-[62cqi]' : 'text-[42cqi]'
+        }
+      >
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -99,15 +128,27 @@ function BrandLogo({
 
 function UploadedLogo({
   id,
+  monochrome,
   className,
   fallback,
 }: {
   id: string;
+  monochrome: boolean;
   className: string;
   fallback: ReactNode;
 }) {
   const resource = useWebsiteIcon(id);
-  return resource.url ? (
+  if (!resource.url) return fallback;
+  if (monochrome)
+    return (
+      <span
+        aria-hidden="true"
+        className={`${className} inline-block bg-current mask-contain mask-center mask-no-repeat`}
+        style={{ maskImage: `url("${resource.url}")` }}
+        data-website-logo={`upload:${id}`}
+      />
+    );
+  return (
     <img
       src={resource.url}
       alt=""
@@ -115,7 +156,5 @@ function UploadedLogo({
       className={`${className} object-contain`}
       data-website-logo={`upload:${id}`}
     />
-  ) : (
-    fallback
   );
 }

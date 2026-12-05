@@ -13,7 +13,6 @@ import {
   type AiSettingsPlan,
 } from './ai-settings';
 import {
-  matchBrandIcon,
   planWebsiteIconMatches,
   type BrandIndexEntry,
   type WebsiteIconMatchPlan,
@@ -39,7 +38,11 @@ import {
   validateWebsiteUrl,
   type WebsiteIconMatchUpdate,
 } from './favorite-catalog';
-import type { NavigationPreferences, WebsiteLogo } from './navigation';
+import {
+  isWebsiteIconId,
+  type NavigationPreferences,
+  type WebsiteLogo,
+} from './navigation';
 import { SEARCH_ENGINES } from './search';
 import { translate, type AppLanguage } from './i18n';
 import { THEME_PALETTES } from './theme';
@@ -102,6 +105,7 @@ export interface AiIntent {
   url: string;
   emptyOnly: boolean;
   sourceFolder?: string;
+  icon?: string;
 }
 export const AI_SCHEMA = {
   type: 'object',
@@ -128,6 +132,11 @@ export const AI_SCHEMA = {
     url: {
       type: 'string',
       description: '用户提供的新网址；未指定留空，禁止编造',
+    },
+    icon: {
+      type: 'string',
+      description:
+        'create_site/edit_site: Simple Icons slug (github, googlegemini) or built-in icon ID (message-square, server, terminal, book-open). Leave empty to use initials.',
     },
     emptyOnly: { type: 'boolean', description: '只查询空分类' },
   },
@@ -240,6 +249,14 @@ export function parseAiIntent(value: unknown): AiIntent {
     name: field('name'),
     url: field('url'),
     ...(v.sourceFolder != null ? { sourceFolder: field('sourceFolder') } : {}),
+    ...((action === 'create_site' || action === 'edit_site') &&
+    typeof v.icon === 'string'
+      ? {
+          icon: /^[a-z0-9_-]{1,100}$/iu.test(v.icon.trim())
+            ? v.icon.trim().toLowerCase()
+            : '',
+        }
+      : {}),
   };
 }
 export interface AiMultiIntent {
@@ -817,7 +834,7 @@ ${planningPacing[language]}
 • 缺少必要信息时聚焦需要补充的内容。仅在需要本地查找时返回只读 query。使用已共享的目录判断归类、重名与重复网址；需要书签目录才能整理时，可提示在「Pel 设置」开启「共享书签目录」并授权。保留用户原样输入的名称，不虚构网址或本地数据。
 • draft 和 query 不用则省略。首轮可加简短会话 title。更新 draft 必须完整替换并保留未取消的要求；取消整份时返回 status="suggestion" 和空 steps。步骤从 s1 连续编号，dependsOn 仅引用前序。可按唯一名称或完整路径引用前序新建分类或文件夹，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。不确定指代先问；已明确的操作交给本地核对目标。用户要求只规划时，只能通过界面解除限制。
 • 每批最多 ${AI_MULTI_MAX_STEPS} 步；超过时生成第一批完整草案并说明可继续下一批。支持本地网站与分类增删改移，原生书签和文件夹的新建、重命名、移动与删除，按主题归类、批量精简标题、按规范化网址去重及双向互导。删非空文件夹或分类时，先逐条删除内容，最后删空容器并依赖前序删除步骤。跨空间互导先创建目标分类或文件夹，再批量添加条目。书签使用用户给出或目录中已有的网址；知名网站可建议可靠的官方 HTTPS 网址，不确定则询问。无关字段留空，emptyOnly=false。
-• match_site_icons 使用本地品牌库，为未设图标的网站补充图标。匹配全部时 target 和 category 留空；按分类填 category，按网站填 target。手动选图标可前往「网站与分类 → 网站管理」。
+• 新建或编辑网站时，可在 icon 提议已知品牌或通用语义图标；无合适图标时新站使用首字徽章。match_site_icons 使用本地品牌库，为未设图标的网站补充图标。匹配全部时 target 和 category 留空；按分类填 category，按网站填 target。手动选图标可前往「网站与分类 → 网站管理」。
 • 常用设置写入 draft.settings，可与导航步骤合并。支持主题（深色、浅色、跟随系统）、主题配色（${PALETTE_NAMES_TEXT}）、背景与底纹、搜索岛和导航岛宽度、Pel 岛大小、搜索引擎（${ENGINE_NAMES_TEXT}）、打开方式、在线建议、问候语。使用工具 schema 中的枚举。用户询问自定义背景时，可引导至「主题与布局」取色或上传壁纸。联网抓取、死链检测、排序、API Key、共享目录开关、备份、恢复默认、壁纸文件与特效等不支持，简洁说明；明确请求中的不支持项放入 unhandled，返回 incomplete。`
                   : multi
                     ? `你是Oripel（Pel）只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至${AI_MULTI_MAX_STEPS}步。支持本地网站、分类与原生书签／书签文件夹的增删改移及跨空间互导（create_category、rename_category、delete_category、create_site、edit_site、move_site、delete_site、create_bookmark、edit_bookmark、move_bookmark、delete_bookmark、create_bookmark_folder、rename_bookmark_folder、move_bookmark_folder、delete_bookmark_folder）；不支持联网抓取、排序。清空并删除分类或书签文件夹时，须先逐个删除内部网站/书签再删除空分类/空文件夹并声明dependsOn前置删除步骤。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s${AI_MULTI_MAX_STEPS}编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。前序新建分类或文件夹可用唯一名称或完整路径，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。目标分类或文件夹用 category，操作对象用 target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。`
@@ -1856,7 +1873,7 @@ export function previewAiIntent(
     }
     if (i.action === 'create_site' || i.action === 'edit_site') {
       if (i.action === 'create_site' || i.name) name(120);
-      if (i.action === 'edit_site' && !i.name && !i.url)
+      if (i.action === 'edit_site' && !i.name && !i.url && i.icon === undefined)
         throw new Error('请说明要修改的网站名称或网址；移动请单独描述。');
       const normalizedUrl = i.url
         ? validateWebsiteUrl(i.url)
@@ -1872,11 +1889,17 @@ export function previewAiIntent(
         options.userUrls &&
         !includesRequestUrl(options.userUrls, normalizedUrl),
       );
+      const icon = i.icon ?? '';
+      const suggestedLogo: WebsiteLogo | null = options.brandIndex?.some(
+        (entry) => entry.id === icon,
+      )
+        ? { type: 'brand', id: icon }
+        : isWebsiteIconId(icon)
+          ? { type: 'icon', id: icon }
+          : null;
+      if (i.icon !== undefined) plan.logo = suggestedLogo;
       const matchedLogo =
-        i.action === 'create_site' && options.brandIndex
-          ? matchBrandIcon(i.name, normalizedUrl, options.brandIndex)
-          : (target?.logo ?? null);
-      if (i.action === 'create_site' && matchedLogo) plan.logo = matchedLogo;
+        i.icon === undefined ? (target?.logo ?? null) : suggestedLogo;
       sitePreview = {
         name: i.name || target!.name,
         url: normalizedUrl,
@@ -1992,11 +2015,14 @@ export function applyAiPlan(
         name: i.name || site.name,
         url: i.url || site.url,
         category: site.category,
+        ...(plan.logo !== undefined ? { logo: plan.logo } : {}),
       };
       if (
         fields.name === site.name &&
         fields.url === site.url &&
-        fields.category === site.category
+        fields.category === site.category &&
+        (plan.logo === undefined ||
+          JSON.stringify(plan.logo) === JSON.stringify(site.logo ?? null))
       )
         throw new Error('修改内容与当前值相同。');
       return editWebsite(navigation, site.id, fields);

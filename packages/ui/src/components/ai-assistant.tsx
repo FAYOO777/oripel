@@ -2541,7 +2541,7 @@ function AiAssistantView({
                   {(h.data?.sessions ?? []).map((item) => (
                     <div
                       key={item.id}
-                      className="group flex min-w-0 items-center rounded-md transition-colors hover:bg-sidebar-accent/70 data-[current=true]:bg-sidebar-accent"
+                      className="group flex min-w-0 items-center rounded-md transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-sidebar-accent/45 data-[current=true]:bg-sidebar-accent data-[current=true]:hover:bg-sidebar-accent"
                       data-current={h.selected?.id === item.id || undefined}
                     >
                       <Button
@@ -2550,7 +2550,7 @@ function AiAssistantView({
                         aria-current={
                           h.selected?.id === item.id ? 'page' : undefined
                         }
-                        className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-left text-sidebar-foreground hover:bg-transparent aria-[current=page]:bg-transparent dark:hover:bg-transparent"
+                        className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-left text-sidebar-foreground transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-transparent aria-[current=page]:bg-transparent aria-[current=page]:text-sidebar-accent-foreground dark:hover:bg-transparent"
                         title={item.title}
                         onClick={() => historyAction('select', item.id)}
                       >
@@ -4253,7 +4253,6 @@ function AiAssistantView({
                   commands={slashCommands}
                   activeIndex={safeSlashIndex}
                   revealRevision={slashRevealRevision}
-                  onActiveIndexChange={setSlashIndex}
                   onSelect={selectSlashCommand}
                   label={t('ai.slash.aria')}
                 />

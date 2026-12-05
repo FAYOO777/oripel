@@ -53,9 +53,9 @@ async function management(page: Page) {
     .click();
   await expect(row(page)).toBeVisible();
 }
-async function editor(page: Page) {
+async function editor(page: Page, name = 'GitHub') {
   await manager(page)
-    .getByRole('button', { name: '编辑网站 GitHub', exact: true })
+    .getByRole('button', { name: `编辑网站 ${name}`, exact: true })
     .click();
   return page.getByRole('dialog', { name: '编辑网站', exact: true });
 }
@@ -283,23 +283,21 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
   await management(page);
   form = await editor(page);
   panel = await picker(page);
+  await panel.getByRole('tab', { name: '通用图标', exact: true }).click();
   await panel
-    .getByRole('textbox', { name: '搜索图标', exact: true })
-    .fill('server');
-  await panel
-    .getByRole('button', { name: '选择 服务器 / Server 图标', exact: true })
+    .getByRole('button', { name: '选择 服务器 图标', exact: true })
     .click();
   await form.getByRole('button', { name: '保存', exact: true }).click();
   await expect(
     sibling.locator(
-      '[data-slot=sidebar-container] [data-website-logo="lucide:server"]',
+      '[data-slot=sidebar-container] [data-website-logo="icon:server"]',
     ),
   ).toBeVisible();
   await sibling.close();
   await page.reload();
   await management(page);
   await expect(
-    row(page).locator('[data-website-logo="lucide:server"]'),
+    row(page).locator('[data-website-logo="icon:server"]'),
   ).toBeVisible();
   form = await editor(page);
   await form.getByRole('button', { name: '恢复默认', exact: true }).click();
@@ -400,7 +398,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   await page.reload();
   await management(page);
   await expect(row(page).locator('img')).toBeVisible();
-  const previousId = (await currentSite(page)).logo.id;
+  const previousId = (await currentSite(page)).logo.imageId;
   form = await editor(page);
   panel = await picker(page);
   await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
@@ -434,7 +432,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   ).toBeVisible();
   expect((await currentSite(page)).logo).toEqual({
     type: 'upload',
-    id: previousId,
+    imageId: previousId,
   });
   expect(await assetCount(page)).toBe(before + 2);
   await page.evaluate(() =>
@@ -447,7 +445,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
     page.getByText('部分修改尚未保存，刷新页面后可能丢失。', { exact: true }),
   ).toHaveCount(0);
   expect((await currentSite(page)).logo.type).toBe('upload');
-  expect((await currentSite(page)).logo.id).not.toBe(previousId);
+  expect((await currentSite(page)).logo.imageId).not.toBe(previousId);
   // Prior persisted binary data is intentionally retained across replacements.
   expect(await assetCount(page)).toBe(before + 2);
 });
@@ -480,7 +478,7 @@ test('upload errors stay in the upload tab and a loaded library never offers ret
     buffer: Buffer.from('<svg/>'),
   });
   await expect(panel.getByRole('alert')).toContainText('PNG');
-  await panel.getByRole('tab', { name: '图标库', exact: true }).click();
+  await panel.getByRole('tab', { name: '品牌图标', exact: true }).click();
   await page.screenshot({
     path: `.output/website-logos/${browserName}-upload-error-attribution.png`,
   });
@@ -565,7 +563,7 @@ test('library load failure keeps its retry in the library tab while uploads stay
     .setInputFiles(await picture(page));
   await expect(form.locator('[aria-label="当前图标预览"] img')).toBeVisible();
   // Returning to the failed tab still shows the pending library error.
-  await panel.getByRole('tab', { name: '图标库', exact: true }).click();
+  await panel.getByRole('tab', { name: '品牌图标', exact: true }).click();
   await expect(
     panel.getByRole('alert').filter({ hasText: '本地图标库' }),
   ).toBeVisible();
@@ -832,4 +830,223 @@ test('catalog batches include underscore slugs, narrow reduced-motion picker fit
     type: 'brand',
     id: 'uniqlo_ja',
   });
+});
+
+test('Monochrome website logos: picker, same-origin favicon, and backup round-trip', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const native = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(
+        input instanceof Request ? input.url : String(input),
+        location.href,
+      );
+      if (
+        url.origin !== 'https://www.figma.com' &&
+        url.origin !== 'https://unrelated.example'
+      )
+        return native(input, init);
+      const calls = JSON.parse(
+        sessionStorage.getItem('fixture-favicon-calls') ?? '[]',
+      ) as string[];
+      calls.push(
+        url.origin === 'https://www.figma.com' ? url.pathname : 'cross-origin',
+      );
+      sessionStorage.setItem('fixture-favicon-calls', JSON.stringify(calls));
+      if (init?.credentials !== 'omit' || init.redirect !== 'error')
+        throw Error('Favicon fetch must omit credentials and reject redirects');
+      if (url.pathname === '/')
+        return new Response(
+          '<link rel="icon" href="https://unrelated.example/icon.png"><link rel="icon" href="/logo.png">',
+          { headers: { 'content-type': 'text/html' } },
+        );
+      if (url.pathname !== '/logo.png')
+        return new Response(null, { status: 404 });
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#c94e4e';
+      ctx.fillRect(16, 16, 224, 96);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve),
+      );
+      return new Response(blob, { headers: { 'content-type': 'image/png' } });
+    };
+  });
+  await page.goto('/');
+  await management(page);
+  await expect(row(page).locator('[data-website-icon=GitHub]')).toHaveText('G');
+
+  let form = await editor(page);
+  let panel = await picker(page);
+  await panel.getByRole('tab', { name: '通用图标' }).click();
+  await panel.getByRole('button', { name: '选择 服务器 图标' }).click();
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(
+    row(page).locator('[data-website-logo="icon:server"]'),
+  ).toBeVisible();
+
+  form = await editor(page, 'Notion');
+  panel = await picker(page);
+  await panel.getByRole('tab', { name: '首字徽章' }).click();
+  await panel.getByLabel('徽章文字').fill('笔记');
+  await panel.getByRole('button', { name: '使用首字徽章' }).click();
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(
+    manager(page).locator(
+      '[data-site-id="notion"] [data-website-logo="monogram"]',
+    ),
+  ).toHaveText('笔记');
+
+  const requests = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(
+          sessionStorage.getItem('fixture-favicon-calls') ?? '[]',
+        ) as string[],
+    );
+  const file = await picture(page);
+  async function showDesignSites() {
+    await manager(page).getByRole('combobox', { name: '管理分类' }).click();
+    await page.getByRole('option', { name: '设计', exact: true }).click();
+  }
+  await showDesignSites();
+  form = await editor(page, 'Figma');
+  panel = await picker(page);
+  await panel.getByRole('tab', { name: '上传图片' }).click();
+  await panel
+    .getByLabel('上传网站图标', { exact: true })
+    .evaluate((node, payload) => {
+      const data = new DataTransfer();
+      const raw = Uint8Array.from(atob(payload), (char) => char.charCodeAt(0));
+      data.items.add(new File([raw], 'paste.png', { type: 'image/png' }));
+      node.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, file.buffer.toString('base64'));
+  await expect(panel.locator('img[src^="blob:"]')).toBeVisible();
+  expect(await requests()).toEqual([]);
+  await panel.getByRole('button', { name: '获取原站图标' }).click();
+  await expect(
+    panel
+      .getByRole('radio', { name: '单色', exact: true })
+      .or(panel.getByRole('button', { name: '单色', exact: true })),
+  ).toHaveAttribute('data-state', 'on');
+  expect(await requests()).toEqual(['/favicon.ico', '/', '/logo.png']);
+  await page.keyboard.press('Escape');
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  const masked = manager(page).locator(
+    '[data-site-id="figma"] [data-website-logo^="upload:"]',
+  );
+  await expect(masked).toBeVisible();
+  await expect(masked).toHaveCSS('mask-image', /blob:/u);
+
+  const state = await page.evaluate(async (key) => {
+    const core = '/@fs/root/fff-start/packages/core/src/';
+    const { exportBackup, inspectBackup, restoreBackup } = await import(
+      core + 'backup.ts'
+    );
+    const { parsePreferences } = await import(core + 'preferences.ts');
+    const { DEFAULT_SAVE_STATUS } = await import(
+      core + 'preferences-storage.ts'
+    );
+    const readState = () => ({
+      preferences: parsePreferences(localStorage.getItem(key)),
+      status: DEFAULT_SAVE_STATUS,
+    });
+    const backup = await exportBackup(readState);
+    const old = localStorage.getItem(key)!;
+    const staged = JSON.parse(old);
+    for (const site of staged.navigation.catalog.sites) delete site.logo;
+    localStorage.setItem(key, JSON.stringify(staged));
+    const summary = await inspectBackup(backup.blob);
+    const afterInspect = JSON.parse(localStorage.getItem(key)!);
+    await restoreBackup(backup.blob, { readState });
+    const restored = JSON.parse(localStorage.getItem(key)!);
+    const { db } = await import(core + 'storage.ts');
+    const restoredIcon = await db.websiteIcons.get(
+      restored.navigation.catalog.sites.find(
+        (site: { id: string }) => site.id === 'figma',
+      ).logo.imageId,
+    );
+    const image = await createImageBitmap(restoredIcon.blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const alpha = [
+      ctx.getImageData(0, 0, 1, 1).data[3],
+      ctx.getImageData(
+        Math.floor(canvas.width / 2),
+        Math.floor(canvas.height / 2),
+        1,
+        1,
+      ).data[3],
+    ];
+    image.close();
+    const getLogos = (document: typeof restored) =>
+      Object.fromEntries(
+        document.navigation.catalog.sites
+          .filter((site: { logo?: unknown }) => site.logo)
+          .map((site: { id: string; logo: unknown }) => [site.id, site.logo]),
+      );
+    return {
+      summary,
+      inspectedLogos: getLogos(afterInspect),
+      restoredLogos: getLogos(restored),
+      alpha,
+    };
+  }, PREFERENCES_KEY);
+  expect(state.inspectedLogos).toEqual({});
+  expect(state.alpha).toEqual([0, 255]);
+  expect(state.restoredLogos).toMatchObject({
+    github: { type: 'icon', id: 'server' },
+    notion: { type: 'monogram', text: '笔记' },
+    figma: { type: 'upload', imageId: expect.any(String), monochrome: true },
+  });
+  await page.reload();
+  await management(page);
+  await showDesignSites();
+  await expect(masked).toHaveCSS('mask-image', /blob:/u);
+  expect(await requests()).toHaveLength(3);
+});
+
+test('Monochrome website logos: sidebar selected pill stays distinct from animated hover', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await enterSettings(page);
+  await section(page, '搜索设置');
+  const nav = page.getByRole('navigation', { name: '设置导航' });
+  const search = nav.getByRole('button', { name: '搜索设置', exact: true });
+  const pel = nav.getByRole('button', { name: 'Pel', exact: true });
+  const pill = nav.locator('[data-settings-nav-indicator]');
+  await expect(search).toHaveAttribute('aria-current', 'page');
+  const color = async (locator: typeof pill) =>
+    locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+  const selected = await color(pill);
+  const idle = await color(pel);
+  await pel.hover();
+  await expect.poll(() => color(pel)).not.toBe(idle);
+  await pel.evaluate(async (node) => {
+    await Promise.allSettled(
+      node.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  expect(await color(pel)).not.toBe(selected);
+  await expect(pel).toHaveCSS('transition-duration', '0.15s');
+  await search.hover();
+  expect(await color(pill)).toBe(selected);
+  await expect(search).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(pel).toHaveCSS('transition-property', 'none');
 });

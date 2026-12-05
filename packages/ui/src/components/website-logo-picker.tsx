@@ -1,8 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Website, WebsiteLogo } from '@oripel/core/navigation';
-import { isWebsiteLogo } from '@oripel/core/navigation';
-import { prepareWebsiteIcon } from '@oripel/core/website-icons';
-import { genericLogos } from '../lib/website-logos';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  isWebsiteLogo,
+  isWebsiteMonogram,
+  websiteLogoImageId,
+  WEBSITE_ICON_IDS,
+  type Website,
+  type WebsiteLogo,
+} from '@oripel/core/navigation';
+import { validateWebsiteUrl } from '@oripel/core/favorite-catalog';
+import {
+  prepareWebsiteIcon,
+  styleWebsiteIcon,
+  type WebsiteIconStyle,
+} from '@oripel/core/website-icons';
+import { loadBrandIndex } from '../lib/website-logos';
+import {
+  fetchWebsiteFavicon,
+  WebsiteIconPermission,
+} from '../lib/website-favicon';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 import { WebsiteIcon } from './website-icon';
 import { useI18n } from '../lib/use-i18n';
@@ -13,91 +34,206 @@ import { ScrollArea } from './scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
 import { SelectionCheck } from './selection-check';
+import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
-export type LogoDraft = WebsiteLogo | null | { type: 'file'; blob: Blob };
-type Choice = { id: string; title: string; type: 'brand' | 'lucide' };
+export type LogoDraft =
+  WebsiteLogo | null | { type: 'file'; blob: Blob; monochrome?: boolean };
+type Choice = { id: string; title: string; type: 'brand' | 'icon' };
+
+class FaviconError extends Error {}
+
+const styles: WebsiteIconStyle[] = ['monochrome', 'grayscale', 'original'];
 
 export function WebsiteLogoPicker({
   site,
+  url,
   value,
   onChange,
   disabled,
 }: {
   site: Pick<Website, 'name' | 'icon'>;
+  url: string;
   value: LogoDraft;
   onChange: (value: LogoDraft) => void;
   disabled: boolean;
 }) {
   const { t, language } = useI18n();
+  const authorize = useContext(WebsiteIconPermission);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('library');
   const [query, setQuery] = useState(site.name);
-  const [index, setIndex] = useState<Choice[] | null>(null);
+  const [monogram, setMonogram] = useState('');
+  const [index, setIndex] = useState<
+    readonly { id: string; title: string }[] | null
+  >(null);
   const [limit, setLimit] = useState(60);
-  const [libraryError, setLibraryError] = useState('');
+  const [libraryError, setLibraryError] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [reading, setReading] = useState(false);
+  const [source, setSource] = useState<Blob | null>(null);
+  const [style, setStyle] = useState<WebsiteIconStyle>('original');
   const [attempt, setAttempt] = useState(0);
-  const generation = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
+  const activity = useRef<AbortController | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const blob = value?.type === 'file' ? value.blob : null;
-  useEffect(
-    () => () => {
-      generation.current++;
-    },
-    [],
-  );
+
+  useEffect(() => () => activity.current?.abort(), []);
   useEffect(() => {
-    if (!open || index) return;
+    if (!open || tab !== 'library' || index) return;
     let active = true;
-    void import('virtual:oripel-brand-index').then(
-      (module) => {
-        if (!active) return;
-        setIndex([
-          ...Object.entries(genericLogos).map(([id, item]) => ({
-            id,
-            title: item.title,
-            type: 'lucide' as const,
-          })),
-          ...module.default.map((item) => ({
-            ...item,
-            type: 'brand' as const,
-          })),
-        ]);
-      },
-      () => {
-        if (active) setLibraryError(t('logo.libraryLoadFailed'));
-      },
-    );
+    void loadBrandIndex().then((items) => {
+      if (!active) return;
+      if (items.length) setIndex(items);
+      else setLibraryError(true);
+    });
     return () => {
       active = false;
     };
-  }, [open, index, attempt, t]);
+  }, [open, tab, index, attempt]);
+
+  function select(next: LogoDraft) {
+    activity.current?.abort();
+    activity.current = null;
+    setReading(false);
+    setUploadError('');
+    setSource(null);
+    onChange(next);
+  }
+
+  async function prepare(
+    load: (signal: AbortSignal) => Promise<Blob>,
+    nextStyle: WebsiteIconStyle,
+  ) {
+    activity.current?.abort();
+    const task = new AbortController();
+    activity.current = task;
+    setReading(true);
+    setUploadError('');
+    try {
+      const original = await load(task.signal);
+      task.signal.throwIfAborted();
+      const blob = await styleWebsiteIcon(original, nextStyle);
+      if (task.signal.aborted) return;
+      setSource(original);
+      setStyle(nextStyle);
+      onChange({
+        type: 'file',
+        blob,
+        ...(nextStyle === 'monochrome' ? { monochrome: true } : {}),
+      });
+    } catch (error) {
+      if (!task.signal.aborted)
+        setUploadError(
+          error instanceof FaviconError
+            ? error.message
+            : localizedError(error, language, t('logo.processFailed')),
+        );
+    } finally {
+      if (activity.current === task) {
+        activity.current = null;
+        setReading(false);
+      }
+    }
+  }
+
+  function upload(file: File) {
+    setTab('upload');
+    void prepare(() => prepareWebsiteIcon(file), 'original');
+  }
+
+  function fetchFavicon() {
+    let origin: URL;
+    try {
+      const address = new URL(validateWebsiteUrl(url));
+      if (
+        address.username ||
+        address.password ||
+        address.hostname.includes('*')
+      )
+        throw new Error();
+      origin = new URL(address.origin);
+    } catch {
+      setUploadError(t('logo.faviconAddress'));
+      return;
+    }
+    void prepare(async (signal) => {
+      // Ask directly from the button gesture, before any asynchronous fetch.
+      const granted = await authorize(origin).catch(() => false);
+      signal.throwIfAborted();
+      if (!granted) throw new FaviconError(t('logo.faviconPermission'));
+      try {
+        return await fetchWebsiteFavicon(
+          origin,
+          AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        );
+      } catch {
+        throw new FaviconError(t('logo.faviconFailed'));
+      }
+    }, 'monochrome');
+  }
+
+  function renderChoice(item: Choice) {
+    const selected =
+      (value?.type === item.type && value.id === item.id) ||
+      (item.type === 'icon' &&
+        value?.type === 'lucide' &&
+        value.id === item.id);
+    return (
+      <Button
+        key={item.id}
+        type="button"
+        variant="ghost"
+        className="website-logo-option relative h-11 min-w-0 border border-transparent p-2"
+        title={item.title}
+        aria-label={t('logo.chooseItem', { name: item.title })}
+        aria-pressed={selected}
+        onClick={() => {
+          select({ type: item.type, id: item.id });
+          setOpen(false);
+        }}
+      >
+        <WebsiteIcon
+          site={{ name: item.title, logo: { type: item.type, id: item.id } }}
+          className="size-5 text-muted-foreground"
+        />
+        {selected && (
+          <SelectionCheck
+            tone="theme"
+            className="absolute right-0.5 bottom-0.5"
+          />
+        )}
+      </Button>
+    );
+  }
+
   const term = query.trim().toLowerCase();
   const matches =
     index?.filter((item) =>
       `${item.id} ${item.title}`.toLowerCase().includes(term),
     ) ?? [];
-  function select(next: LogoDraft) {
-    generation.current++;
-    setReading(false);
-    // A new selection supersedes a failed upload attempt. The library error
-    // stays until its own retry succeeds; clearing it here while the import
-    // has failed would leave the library tab without a recovery entry.
-    setUploadError('');
-    onChange(next);
-  }
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2"
+      onPaste={(event) => {
+        const file = Array.from(event.clipboardData.files).find((item) =>
+          item.type.startsWith('image/'),
+        );
+        if (disabled || !file) return;
+        event.preventDefault();
+        setOpen(true);
+        upload(file);
+      }}
+    >
       <p className="type-label">{t('logo.label')}</p>
       <div className="flex items-center gap-3">
         <div
           className="grid size-10 shrink-0 place-items-center"
           aria-label={t('logo.currentPreview')}
         >
-          {blob ? (
-            <DraftImage blob={blob} />
+          {value?.type === 'file' ? (
+            <DraftImage
+              blob={value.blob}
+              monochrome={value.monochrome === true}
+            />
           ) : (
             <WebsiteIcon
               site={{ ...site, logo: isWebsiteLogo(value) ? value : null }}
@@ -110,7 +246,8 @@ export function WebsiteLogoPicker({
           onOpenChange={(next) => {
             setOpen(next);
             if (!next) {
-              generation.current++;
+              activity.current?.abort();
+              activity.current = null;
               setReading(false);
             }
           }}
@@ -132,17 +269,36 @@ export function WebsiteLogoPicker({
             aria-label={t('logo.choose')}
             role="dialog"
             onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              search.current?.focus();
+              if (search.current) {
+                event.preventDefault();
+                search.current.focus();
+              }
             }}
-            onEscapeKeyDown={(event) => {
-              event.stopPropagation();
-            }}
+            onEscapeKeyDown={(event) => event.stopPropagation()}
           >
-            <Tabs value={tab} onValueChange={setTab} className="gap-3">
-              <TabsList className="w-full">
+            <Tabs
+              value={tab}
+              onValueChange={(next) => {
+                setTab(next);
+                if (next === 'monogram')
+                  setMonogram(
+                    value?.type === 'monogram'
+                      ? value.text
+                      : (site.name.match(/\p{L}/u)?.[0]?.toLocaleUpperCase() ??
+                          ''),
+                  );
+              }}
+              className="gap-3"
+            >
+              <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
                 <TabsTrigger value="library">
                   {t('logo.tabLibrary')}
+                </TabsTrigger>
+                <TabsTrigger value="generic">
+                  {t('logo.tabGeneric')}
+                </TabsTrigger>
+                <TabsTrigger value="monogram">
+                  {t('logo.tabMonogram')}
                 </TabsTrigger>
                 <TabsTrigger value="upload">{t('logo.tabUpload')}</TabsTrigger>
               </TabsList>
@@ -173,43 +329,9 @@ export function WebsiteLogoPicker({
                     role="group"
                     aria-label={t('logo.localLibrary')}
                   >
-                    {matches.slice(0, limit).map((item) => {
-                      const selected =
-                        value?.type === item.type &&
-                        'id' in value &&
-                        value.id === item.id;
-                      return (
-                        <Button
-                          key={`${item.type}:${item.id}`}
-                          type="button"
-                          variant="ghost"
-                          className="website-logo-option relative h-11 min-w-0 border border-transparent p-2"
-                          title={item.title}
-                          aria-label={t('logo.chooseItem', {
-                            name: item.title,
-                          })}
-                          aria-pressed={selected}
-                          onClick={() => {
-                            select({ type: item.type, id: item.id });
-                            setOpen(false);
-                          }}
-                        >
-                          <WebsiteIcon
-                            site={{
-                              name: item.title,
-                              logo: { type: item.type, id: item.id },
-                            }}
-                            className="size-5 text-muted-foreground"
-                          />
-                          {selected && (
-                            <SelectionCheck
-                              tone="theme"
-                              className="absolute right-0.5 bottom-0.5"
-                            />
-                          )}
-                        </Button>
-                      );
-                    })}
+                    {matches
+                      .slice(0, limit)
+                      .map((item) => renderChoice({ ...item, type: 'brand' }))}
                   </div>
                   {!index && !libraryError && (
                     <p className="py-6 text-sm text-muted-foreground">
@@ -239,14 +361,14 @@ export function WebsiteLogoPicker({
                 {libraryError && (
                   <>
                     <p role="alert" className="text-sm text-destructive">
-                      {libraryError}
+                      {t('logo.libraryLoadFailed')}
                     </p>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        setLibraryError('');
+                        setLibraryError(false);
                         setAttempt((current) => current + 1);
                       }}
                     >
@@ -255,43 +377,100 @@ export function WebsiteLogoPicker({
                   </>
                 )}
               </TabsContent>
+              <TabsContent value="generic">
+                <ScrollArea
+                  className="h-64"
+                  viewportProps={{
+                    className: 'pr-5',
+                    role: 'region',
+                    'aria-label': t('logo.tabGeneric'),
+                  }}
+                >
+                  <div className="grid grid-cols-6 gap-1">
+                    {WEBSITE_ICON_IDS.map((id) =>
+                      renderChoice({
+                        id,
+                        title: t(`logo.icon.${id}`),
+                        type: 'icon',
+                      }),
+                    )}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+              <TabsContent value="monogram" className="space-y-2">
+                <label className="type-label" htmlFor="website-logo-monogram">
+                  {t('logo.monogramLabel')}
+                </label>
+                <Input
+                  id="website-logo-monogram"
+                  value={monogram}
+                  onChange={(event) => setMonogram(event.target.value)}
+                  placeholder={t('logo.monogramPlaceholder')}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!isWebsiteMonogram(monogram.trim())}
+                  onClick={() => {
+                    select({ type: 'monogram', text: monogram.trim() });
+                    setOpen(false);
+                  }}
+                >
+                  {t('logo.useMonogram')}
+                </Button>
+              </TabsContent>
               <TabsContent value="upload" className="space-y-3">
                 <p className="text-sm text-muted-foreground">
                   {t('logo.uploadHint')}
                 </p>
                 <Input
-                  ref={input}
                   type="file"
                   aria-label={t('logo.upload')}
                   accept="image/png,image/webp,image/jpeg"
                   disabled={reading || disabled}
-                  onChange={async (event) => {
+                  onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
-                    if (!file) return;
-                    const current = ++generation.current;
-                    setReading(true);
-                    setUploadError('');
-                    try {
-                      const result = await prepareWebsiteIcon(file);
-                      if (current === generation.current)
-                        select({ type: 'file', blob: result });
-                    } catch (error) {
-                      if (current === generation.current)
-                        setUploadError(
-                          error instanceof Error
-                            ? localizedError(
-                                error,
-                                language,
-                                t('logo.processFailed'),
-                              )
-                            : t('logo.processFailed'),
-                        );
-                    } finally {
-                      if (current === generation.current) setReading(false);
-                    }
+                    if (file) upload(file);
                   }}
                 />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchFavicon}
+                  disabled={reading || disabled}
+                >
+                  {t('logo.fetchFavicon')}
+                </Button>
+                {source && value?.type === 'file' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DraftImage
+                      blob={value.blob}
+                      monochrome={value.monochrome === true}
+                    />
+                    <ToggleGroup
+                      aria-label={t('logo.colorStyle')}
+                      type="single"
+                      value={style}
+                      disabled={reading}
+                      onValueChange={(next) => {
+                        const selected = styles.find(
+                          (option) => option === next,
+                        );
+                        if (selected)
+                          void prepare(async () => source, selected);
+                      }}
+                    >
+                      {styles.map((option) => (
+                        <ToggleGroupItem key={option} size="sm" value={option}>
+                          {t(`logo.style.${option}`)}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </div>
+                )}
                 {reading && (
                   <p role="status" className="text-sm text-muted-foreground">
                     {t('logo.processing')}
@@ -316,7 +495,9 @@ export function WebsiteLogoPicker({
           {t('logo.restoreDefault')}
         </Button>
       </div>
-      {value?.type === 'upload' && <StoredIconNotice id={value.id} />}
+      {value?.type === 'upload' && (
+        <StoredIconNotice id={websiteLogoImageId(value)} />
+      )}
     </div>
   );
 }
@@ -330,12 +511,22 @@ function StoredIconNotice({ id }: { id: string }) {
   ) : null;
 }
 
-function DraftImage({ blob }: { blob: Blob }) {
-  const ref = useRef<HTMLImageElement>(null);
-  useEffect(() => {
+function DraftImage({ blob, monochrome }: { blob: Blob; monochrome: boolean }) {
+  const image = useRef<HTMLImageElement>(null);
+  const mask = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
     const url = URL.createObjectURL(blob);
-    if (ref.current) ref.current.src = url;
+    if (image.current) image.current.src = url;
+    if (mask.current) mask.current.style.maskImage = `url("${url}")`;
     return () => URL.revokeObjectURL(url);
-  }, [blob]);
-  return <img ref={ref} alt="" className="size-6 object-contain" />;
+  }, [blob, monochrome]);
+  return monochrome ? (
+    <span
+      ref={mask}
+      aria-hidden="true"
+      className="inline-block size-6 bg-current text-muted-foreground mask-contain mask-center mask-no-repeat"
+    />
+  ) : (
+    <img ref={image} alt="" className="size-6 object-contain" />
+  );
 }

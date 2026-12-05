@@ -130,7 +130,6 @@ export function AiSlashCommands({
   commands,
   activeIndex,
   revealRevision = 0,
-  onActiveIndexChange,
   onSelect,
   label,
 }: {
@@ -139,7 +138,6 @@ export function AiSlashCommands({
   commands: readonly AiSlashCommand[];
   activeIndex: number;
   revealRevision?: number;
-  onActiveIndexChange: (index: number) => void;
   onSelect: (command: AiSlashCommand) => void;
   label: string;
 }) {
@@ -227,13 +225,8 @@ export function AiSlashCommands({
                 tabIndex={-1}
                 aria-selected={active}
                 data-active={active ? 'true' : undefined}
-                className={
-                  active
-                    ? 'flex w-full items-center justify-between gap-3 rounded-xl bg-accent px-3 py-2 text-left text-accent-foreground outline-none'
-                    : 'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-foreground outline-none hover:bg-accent/60'
-                }
+                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-foreground outline-none transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-accent/45 data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[active=true]:hover:bg-accent"
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => onActiveIndexChange(index)}
                 onClick={() => onSelect(item)}
               >
                 <span className="shrink-0 type-label">{item.command}</span>

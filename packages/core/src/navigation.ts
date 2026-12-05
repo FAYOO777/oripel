@@ -1,14 +1,104 @@
-export type WebsiteLogo = { type: 'brand' | 'lucide' | 'upload'; id: string };
+export const WEBSITE_ICON_IDS = [
+  'globe',
+  'code',
+  'book',
+  'cloud',
+  'database',
+  'file',
+  'folder',
+  'home',
+  'image',
+  'link',
+  'notebook',
+  'design',
+  'play',
+  'search',
+  'server',
+  'settings',
+  'shield',
+  'terminal',
+  'triangle',
+  'tools',
+  'book-open',
+  'wrench',
+  'sparkles',
+  'message-square',
+  'users',
+  'music',
+  'mail',
+  'calendar',
+  'cpu',
+  'wifi',
+  'router',
+  'newspaper',
+  'shopping-bag',
+  'graduation-cap',
+  'briefcase',
+  'star',
+  'camera',
+  'gamepad-2',
+  'headphones',
+  'heart',
+  'chart-no-axes-column',
+  'map',
+  'monitor',
+  'palette',
+  'bookmark',
+  'compass',
+  'lock',
+  'package',
+] as const;
+export type WebsiteIconId = (typeof WEBSITE_ICON_IDS)[number];
+export type UploadedWebsiteLogo = { type: 'upload'; monochrome?: boolean } & (
+  { imageId: string; id?: never } | { id: string; imageId?: never }
+);
+
+export type WebsiteLogo =
+  | { type: 'default' }
+  | { type: 'brand' | 'lucide' | 'icon'; id: string }
+  | { type: 'monogram'; text: string }
+  | UploadedWebsiteLogo;
+
+export function isWebsiteIconId(id: string): id is WebsiteIconId {
+  return (WEBSITE_ICON_IDS as readonly string[]).includes(id);
+}
+
+export function isWebsiteMonogram(text: string): boolean {
+  return /^[\p{L}\p{N}]{1,2}$/u.test(text);
+}
+
+export function websiteLogoImageId(logo: UploadedWebsiteLogo): string {
+  return logo.imageId ?? logo.id;
+}
+
+function logoId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9_-]{1,100}$/iu.test(value);
+}
 
 export function isWebsiteLogo(value: unknown): value is WebsiteLogo {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const item = value as Record<string, unknown>;
-  return (
-    typeof item.type === 'string' &&
-    ['brand', 'lucide', 'upload'].includes(item.type) &&
-    typeof item.id === 'string' &&
-    /^[a-z0-9_-]{1,100}$/i.test(item.id)
-  );
+  switch (item.type) {
+    case 'default':
+      return true;
+    case 'brand':
+    case 'lucide':
+      return logoId(item.id);
+    case 'icon':
+      return typeof item.id === 'string' && isWebsiteIconId(item.id);
+    case 'monogram':
+      return typeof item.text === 'string' && isWebsiteMonogram(item.text);
+    case 'upload':
+      return (
+        (item.monochrome === undefined ||
+          typeof item.monochrome === 'boolean') &&
+        (item.imageId !== undefined
+          ? item.id === undefined && logoId(item.imageId)
+          : logoId(item.id))
+      );
+    default:
+      return false;
+  }
 }
 
 export interface Website {

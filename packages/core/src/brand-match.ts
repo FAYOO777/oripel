@@ -70,7 +70,7 @@ export function matchBrandIcon(
     stem && normalizedName && !normalizedName.startsWith(stem)
       ? stem + normalizedName
       : '',
-    stem,
+    normalizedName.length < stem.length + 2 ? stem : '',
   ].filter(
     (candidate, position, list) =>
       list.indexOf(candidate) === position &&
@@ -116,7 +116,7 @@ export function isUnsetWebsiteLogo(
   logo: WebsiteLogo | null | undefined,
 ): boolean {
   if (!logo) return true;
-  if ((logo as { type?: unknown }).type === 'default') return true;
+  if (logo.type === 'default') return true;
   return !isWebsiteLogo(logo);
 }
 
