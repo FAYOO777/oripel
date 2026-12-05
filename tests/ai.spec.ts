@@ -480,6 +480,7 @@ async function ask(page: Page, text: string) {
 test('Pel providers UI keeps separate keys and remembers and switches Go models', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1760, height: 960 });
   test.setTimeout(55_000);
   const goKey = 'opencode-go-test-only-key';
   const requests: {
@@ -566,6 +567,74 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
     await control.click();
     await page.getByRole('option', { name: value, exact: true }).click();
   };
+  const guide = area.getByRole('complementary', { name: /配置指南/u });
+  await expect(guide.getByRole('heading')).toHaveText('DeepSeek 配置指南');
+  await expect(guide.locator('li')).toHaveCount(3);
+  const form = area.locator('[data-settings-single-column]');
+  await expect
+    .poll(async () => {
+      const [column, card] = await Promise.all([
+        form.boundingBox(),
+        guide.boundingBox(),
+      ]);
+      return Boolean(column && card && card.x >= column.x + column.width + 16);
+    })
+    .toBe(true);
+
+  await page.setViewportSize({ width: 760, height: 960 });
+  await expect
+    .poll(async () => {
+      const [column, card] = await Promise.all([
+        form.boundingBox(),
+        guide.boundingBox(),
+      ]);
+      return Boolean(
+        column &&
+        card &&
+        Math.abs(card.x - column.x) < 2 &&
+        card.y > column.y + column.height,
+      );
+    })
+    .toBe(true);
+  await page.setViewportSize({ width: 1760, height: 960 });
+
+  await choose(provider, 'Google Gemini');
+  await expect(guide.getByRole('heading')).toHaveText('Google Gemini 配置指南');
+  await expect(guide.getByRole('link')).toHaveAttribute(
+    'href',
+    'https://aistudio.google.com/apikey',
+  );
+  await choose(provider, 'Ollama');
+  await expect(guide.getByRole('heading')).toHaveText('Ollama 配置指南');
+  await expect(area.getByLabel('接口地址', { exact: true })).toHaveValue(
+    'http://localhost:11434/v1',
+  );
+  await expect(
+    area.getByRole('button', { name: '测试连接', exact: true }),
+  ).toBeEnabled();
+  await expect(
+    area.getByRole('button', { name: '刷新模型列表', exact: true }),
+  ).toBeEnabled();
+  await choose(provider, '自定义 OpenAI 兼容服务');
+  await expect(guide.getByRole('heading')).toHaveText(
+    '自定义 OpenAI 兼容服务 配置指南',
+  );
+  await area
+    .getByLabel('接口地址', { exact: true })
+    .fill('http://insecure.example/v1');
+  await area.getByLabel('接口地址', { exact: true }).blur();
+  await expect(area.getByLabel('接口地址', { exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  await area
+    .getByLabel('接口地址', { exact: true })
+    .fill('https://compatible.example/v1/models/');
+  await area.getByLabel('接口地址', { exact: true }).press('Enter');
+  await expect(area.getByLabel('接口地址', { exact: true })).toHaveValue(
+    'https://compatible.example/v1',
+  );
+  await choose(provider, 'DeepSeek');
   await expect(provider).toHaveText('DeepSeek');
   await expect(
     area.getByText('DeepSeek · 已保存 Key', { exact: true }),

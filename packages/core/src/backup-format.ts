@@ -12,7 +12,12 @@ import {
   validateIdentityText,
 } from './identity';
 import { CARD_RADIUS_MAX } from './preferences';
-import { isAiModelId, isAiProviderId } from './ai-providers';
+import {
+  isAiModelId,
+  isAiProviderId,
+  normalizeAiBaseUrl,
+  usesAiBaseUrl,
+} from './ai-providers';
 import {
   MAX_CUSTOM_SEARCH_ENGINES,
   SEARCH_ENGINES,
@@ -194,6 +199,14 @@ export function validatePreferences(
         ([id, model]) => isAiProviderId(id) && isAiModelId(model),
       ),
       'Pel 模型设置无效。',
+    );
+  if (p.aiBaseUrls !== undefined)
+    requireValue(
+      Object.entries(record(p.aiBaseUrls)).every(
+        ([id, base]) =>
+          usesAiBaseUrl(id) && normalizeAiBaseUrl(base) !== undefined,
+      ),
+      'Pel 接口地址无效。',
     );
   if (p.aiShareCatalog !== undefined)
     requireValue(

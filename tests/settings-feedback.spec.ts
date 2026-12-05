@@ -287,7 +287,7 @@ for (const [width, height] of [
   [1440, 900],
   [390, 620],
 ] as const) {
-  test(`Search and AI settings share a responsive column at ${width}px`, async ({
+  test(`Search and Pel settings fit their responsive layouts at ${width}px`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height });
@@ -349,17 +349,19 @@ for (const [width, height] of [
 
     await nav(page, 'Pel');
     const ai = await measure('Pel 设置内容');
-    expect(ai).toEqual(search);
+    expect(ai.x).toBe(search.x);
+    expect(ai.y).toBe(search.y);
+    expect(ai.overflow).toBe(0);
+    expect(ai.documentOverflow).toBe(0);
     const aiBody = page
       .getByRole('region', { name: 'Pel 设置内容' })
       .locator('[data-settings-single-column]');
-    const content = (await aiBody.locator(':scope > div').boundingBox())!;
-    expect(content.width).toBe(ai.width);
+
     const serviceCard = (await aiBody
       .locator('[data-ai-service-card]')
       .boundingBox())!;
     expect(serviceCard.x).toBe(table.x);
-    expect(serviceCard.width).toBe(table.width);
+    expect(serviceCard.width).toBe(ai.width);
     const keyInput = aiBody.getByLabel('DeepSeek API Key', { exact: true });
     await expect(keyInput).toBeVisible();
     const input = (await keyInput.boundingBox())!;

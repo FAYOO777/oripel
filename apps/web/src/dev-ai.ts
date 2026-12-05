@@ -2,6 +2,7 @@ import type { AiUsageService } from '@oripel/core/ai-usage';
 import { createAiService, type AiService } from '@oripel/core/ai';
 import {
   AI_PROVIDER_IDS,
+  usesAiBaseUrl,
   DEFAULT_AI_PROVIDER,
   type AiProviderId,
 } from '@oripel/core/ai-providers';
@@ -46,7 +47,9 @@ export function createDevAiService(usage: AiUsageService): AiService {
     },
     {
       endpoints: Object.fromEntries(
-        AI_PROVIDER_IDS.map((provider) => [provider, devAiRoutes(provider)]),
+        AI_PROVIDER_IDS.filter((provider) => !usesAiBaseUrl(provider)).map(
+          (provider) => [provider, devAiRoutes(provider)],
+        ),
       ),
       usage,
     },

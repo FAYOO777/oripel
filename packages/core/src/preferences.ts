@@ -16,6 +16,8 @@ import type { NavigationPreferences } from './navigation';
 import {
   DEFAULT_AI_PROVIDER,
   aiProviderId,
+  normalizeAiBaseUrl,
+  type AiBaseUrls,
   isAiModelId,
   isAiProviderId,
   type AiModels,
@@ -91,6 +93,7 @@ export interface Preferences {
   aiThinking?: boolean;
   aiProvider?: AiProviderId;
   aiModels?: AiModels;
+  aiBaseUrls?: AiBaseUrls;
   aiShareCatalog?: boolean;
   aiShareBookmarks?: boolean;
   identity?: IdentitySettings;
@@ -220,6 +223,7 @@ export function parsePreferences(raw: string | null): Preferences {
       aiThinking: record.aiThinking !== false,
       aiProvider: aiProviderId(record.aiProvider),
       aiModels: parseAiModels(record.aiModels),
+      aiBaseUrls: parseAiBaseUrls(record.aiBaseUrls),
       aiShareCatalog:
         typeof record.aiShareCatalog === 'boolean'
           ? record.aiShareCatalog
@@ -308,4 +312,14 @@ export function parseSearchEnginePreferences(value: {
     (enabled.length ? enabledEngineIds[0] : undefined) ??
     DEFAULT_PREFERENCES.engine;
   return { engine, enabledEngineIds, engineOrder, customSearchEngines };
+}
+
+function parseAiBaseUrls(value: unknown): AiBaseUrls {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  const urls: AiBaseUrls = {};
+  for (const provider of ['ollama', 'custom'] as const) {
+    const base = normalizeAiBaseUrl(stored[provider]);
+    if (base) urls[provider] = base;
+  }
+  return urls;
 }

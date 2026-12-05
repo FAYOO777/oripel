@@ -654,8 +654,7 @@ export const zhCN = {
   'ai.settings.status.unconfigured': '未配置',
   'ai.settings.status.error': '读取异常',
   'ai.settings.status.unavailable': '仅扩展可用',
-  'ai.settings.testUsage':
-    '测试连接可验证当前 Key 是否可用（会消耗极少量额度）。',
+  'ai.settings.testUsage': '测试连接会向当前模型发送一条简短请求。',
   'ai.settings.test': '测试连接',
   'ai.settings.testing': '测试中…',
   'ai.settings.cancelRequest': '取消请求',
@@ -719,9 +718,69 @@ export const zhCN = {
     '开启后，Pel 会先分析再给出回复。关闭可更快响应。',
   'ai.settings.off': '关闭',
   'ai.settings.on': '开启',
+  'ai.settings.customProvider': '自定义 OpenAI 兼容服务',
+  'ai.settings.baseUrl': '接口地址',
+  'ai.settings.resetBaseUrl': '恢复默认地址',
+  'ai.settings.optionalKey': 'API Key 可选',
+  'ai.settings.optional': '可选',
+  'ai.settings.chooseModel': '选择模型',
+  'ai.settings.privacyCustom': '保存接口地址后，Pel 会直连该服务。',
+  'ai.error.invalidBaseUrl':
+    '请填写 HTTPS 接口地址，或使用 HTTP 的本机回环地址。',
+  'ai.error.missingModel': '请在 Pel 设置中选择或输入模型 ID。',
+  'ai.guide.title': '{provider} 配置指南',
+  'ai.guide.deepseek.intro': 'Pel 默认的云端服务，支持深度思考。',
+  'ai.guide.deepseek.link': '打开 DeepSeek 控制台',
+  'ai.guide.deepseek.step1': '在 DeepSeek 控制台创建 API Key。',
+  'ai.guide.deepseek.step2': '将 Key 粘贴到左侧并保存。',
+  'ai.guide.deepseek.step3': '选择模型，然后测试连接。',
+  'ai.guide.deepseek.tip':
+    'API 按量计费。开启深度思考后，回复通常需要更长时间。',
+  'ai.guide.opencode-go.intro': '通过 OpenCode Go 订阅使用兼容的对话模型。',
+  'ai.guide.opencode-go.link': '打开 OpenCode Console',
+  'ai.guide.opencode-go.step1': '在 Console 创建以 oc_sk_ 开头的个人 Key。',
+  'ai.guide.opencode-go.step2': '保存 Key，刷新模型列表。',
+  'ai.guide.opencode-go.step3': '选择模型，然后测试连接。',
+  'ai.guide.opencode-go.tip':
+    '使用 DeepSeek 模型时，在 Console 的 Settings › Privacy › Regions 开启 Global。',
+  'ai.guide.openai.intro': '使用 OpenAI 项目 API 访问 GPT 等对话模型。',
+  'ai.guide.openai.link': '打开 OpenAI API 控制台',
+  'ai.guide.openai.step1': '在 OpenAI 平台创建项目 API Key。',
+  'ai.guide.openai.step2': '保存 Key，刷新模型列表。',
+  'ai.guide.openai.step3': '选择模型，然后测试连接。',
+  'ai.guide.openai.tip': 'API 额度单独结算，ChatGPT 订阅不包含 API 额度。',
+  'ai.guide.gemini.intro': '通过 Google AI Studio 的开发者 API 使用 Gemini。',
+  'ai.guide.gemini.link': '打开 Google AI Studio',
+  'ai.guide.gemini.step1': '在 Google AI Studio 为项目创建 API Key。',
+  'ai.guide.gemini.step2': '将 Key 粘贴到设置中并保存。',
+  'ai.guide.gemini.step3': '选取 Gemini 模型，然后测试连接。',
+  'ai.guide.gemini.tip':
+    '免费与付费层级的模型和限额不同。刷新失败时可直接填写模型 ID。',
+  'ai.guide.openrouter.intro': '用一把 OpenRouter Key 访问多个模型厂商。',
+  'ai.guide.openrouter.link': '打开 OpenRouter Keys',
+  'ai.guide.openrouter.step1': '生成 API Key，按需设定消费上限。',
+  'ai.guide.openrouter.step2': '保存 Key，刷新模型列表。',
+  'ai.guide.openrouter.step3': '选择模型，然后测试连接。',
+  'ai.guide.openrouter.tip':
+    '手填时保留完整的厂商/模型 ID，例如 openai/gpt-4.1-mini。',
+  'ai.guide.ollama.intro': '在本机运行模型，默认无需 API Key。',
+  'ai.guide.ollama.link': '下载 Ollama',
+  'ai.guide.ollama.step1':
+    '启动 Ollama，并运行 ollama pull qwen2.5:7b 下载模型。',
+  'ai.guide.ollama.step2': '使用默认地址，或填写本机的接口地址。',
+  'ai.guide.ollama.step3': '刷新模型列表，选择已安装的模型并测试连接。',
+  'ai.guide.ollama.tip':
+    '遇到来源限制时，将当前扩展的来源加入 OLLAMA_ORIGINS 并重启 Ollama。',
+  'ai.guide.custom.intro': '连接你选定的 OpenAI Chat Completions 兼容服务。',
+  'ai.guide.custom.link': '查看 Chat Completions 文档',
+  'ai.guide.custom.step1': '输入并保存服务提供的 API 基础地址。',
+  'ai.guide.custom.step2': '如果服务需要鉴权，保存它的 API Key。',
+  'ai.guide.custom.step3': '刷新模型列表或手填模型 ID，再测试连接。',
+  'ai.guide.custom.tip':
+    '通常填写到 /v1 即可。Pel 会自动拼接 /chat/completions 和 /models。',
   'ai.settings.privacyTitle': '数据与隐私',
   'ai.settings.privacyDescription':
-    'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交你的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
+    'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交已配置的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
   'ai.settings.shareCatalogDescription':
     '开启后，Pel 可参考你的分类和常用网站（最多 200 个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
@@ -1699,7 +1758,7 @@ const en: Record<MessageKey, string> = {
   'ai.settings.status.error': 'Read error',
   'ai.settings.status.unavailable': 'Extension only',
   'ai.settings.testUsage':
-    'The connection test verifies the key and uses a very small amount of quota.',
+    'The connection test sends one short request to the selected model.',
   'ai.settings.test': 'Test connection',
   'ai.settings.testing': 'Testing…',
   'ai.settings.cancelRequest': 'Cancel request',
@@ -1764,9 +1823,84 @@ const en: Record<MessageKey, string> = {
     'Pel takes more time to work through your request. Turn off for faster replies.',
   'ai.settings.off': 'Off',
   'ai.settings.on': 'On',
+  'ai.settings.customProvider': 'Custom OpenAI-compatible',
+  'ai.settings.baseUrl': 'Base URL',
+  'ai.settings.resetBaseUrl': 'Restore default URL',
+  'ai.settings.optionalKey': 'API key is optional',
+  'ai.settings.optional': 'Optional',
+  'ai.settings.chooseModel': 'Choose a model',
+  'ai.settings.privacyCustom':
+    'After you save a base URL, Pel connects directly to that service.',
+  'ai.error.invalidBaseUrl':
+    'Enter an HTTPS base URL or an HTTP loopback address.',
+  'ai.error.missingModel': 'Choose or enter a model ID in Pel settings.',
+  'ai.guide.title': 'Set up {provider}',
+  'ai.guide.deepseek.intro':
+    'Pel’s default cloud provider supports DeepSeek thinking mode.',
+  'ai.guide.deepseek.link': 'Open the DeepSeek console',
+  'ai.guide.deepseek.step1': 'Create an API key in the DeepSeek console.',
+  'ai.guide.deepseek.step2': 'Paste and save the key in Pel settings.',
+  'ai.guide.deepseek.step3': 'Choose a model and test the connection.',
+  'ai.guide.deepseek.tip':
+    'API usage is billed by consumption. DeepSeek thinking mode can take longer to reply.',
+  'ai.guide.opencode-go.intro':
+    'Use compatible chat models through an OpenCode Go subscription.',
+  'ai.guide.opencode-go.link': 'Open the OpenCode console',
+  'ai.guide.opencode-go.step1':
+    'Create a personal key starting with oc_sk_ in the console.',
+  'ai.guide.opencode-go.step2': 'Save the key and refresh the model list.',
+  'ai.guide.opencode-go.step3': 'Choose a model and test the connection.',
+  'ai.guide.opencode-go.tip':
+    'For DeepSeek models, enable Global in Console Settings › Privacy › Regions.',
+  'ai.guide.openai.intro':
+    'Use the OpenAI project API to access GPT and other chat models.',
+  'ai.guide.openai.link': 'Open the OpenAI API dashboard',
+  'ai.guide.openai.step1': 'Create a project API key in the OpenAI dashboard.',
+  'ai.guide.openai.step2': 'Save the key and refresh the model list.',
+  'ai.guide.openai.step3': 'Choose a model and test the connection.',
+  'ai.guide.openai.tip': 'API billing is separate from a ChatGPT subscription.',
+  'ai.guide.gemini.intro':
+    'Use Gemini through the Google AI Studio developer API.',
+  'ai.guide.gemini.link': 'Open Google AI Studio',
+  'ai.guide.gemini.step1': 'Create a project API key in Google AI Studio.',
+  'ai.guide.gemini.step2': 'Paste and save the key in Pel settings.',
+  'ai.guide.gemini.step3': 'Choose a Gemini model and test the connection.',
+  'ai.guide.gemini.tip':
+    'Model availability and limits vary by tier. If refreshing fails, enter a model ID directly.',
+  'ai.guide.openrouter.intro':
+    'Use one OpenRouter key to access models from multiple providers.',
+  'ai.guide.openrouter.link': 'Open OpenRouter Keys',
+  'ai.guide.openrouter.step1':
+    'Create an API key and set a spending limit if desired.',
+  'ai.guide.openrouter.step2': 'Save the key and refresh the model list.',
+  'ai.guide.openrouter.step3': 'Choose a model and test the connection.',
+  'ai.guide.openrouter.tip':
+    'When entering a model manually, include the full provider/model ID, such as openai/gpt-4.1-mini.',
+  'ai.guide.ollama.intro':
+    'Run models on your device. A default installation needs no API key.',
+  'ai.guide.ollama.link': 'Download Ollama',
+  'ai.guide.ollama.step1':
+    'Start Ollama and run ollama pull qwen2.5:7b to download a model.',
+  'ai.guide.ollama.step2':
+    'Keep the default URL or enter your local API base URL.',
+  'ai.guide.ollama.step3':
+    'Refresh the model list, choose an installed model, and test the connection.',
+  'ai.guide.ollama.tip':
+    'If Ollama rejects the origin, add your extension’s origin to OLLAMA_ORIGINS and restart Ollama.',
+  'ai.guide.custom.intro':
+    'Connect to an OpenAI Chat Completions-compatible server of your choice.',
+  'ai.guide.custom.link': 'View Chat Completions docs',
+  'ai.guide.custom.step1':
+    'Enter and save the base URL supplied by your service.',
+  'ai.guide.custom.step2':
+    'Save an API key if your service requires authentication.',
+  'ai.guide.custom.step3':
+    'Refresh the model list or enter a model ID, then test the connection.',
+  'ai.guide.custom.tip':
+    'The base URL usually ends in /v1. Pel appends /chat/completions and /models.',
   'ai.settings.privacyTitle': 'Data and privacy',
   'ai.settings.privacyDescription':
-    'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
+    'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key if configured, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',
   'ai.settings.shareCatalogDescription':
     'When enabled, Pel can reference up to 200 categories and favorite sites for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',

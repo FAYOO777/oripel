@@ -693,8 +693,14 @@ function SettingsContentView({
                   }}
                 >
                   <div
-                    className="w-full max-w-[50rem]"
-                    data-settings-single-column=""
+                    className={
+                      item.id === 'search'
+                        ? 'w-full max-w-[50rem]'
+                        : '@container w-full'
+                    }
+                    data-settings-single-column={
+                      item.id === 'search' ? '' : undefined
+                    }
                   >
                     {item.id === 'search' ? (
                       <SearchSettings />

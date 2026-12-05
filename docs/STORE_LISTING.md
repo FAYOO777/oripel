@@ -14,13 +14,13 @@
 
 Oripel 将浏览器新标签页变成你的个人起始页。从搜索岛输入关键词或网址，在导航岛找到常用网站，也可以展开看板浏览全部分类。授权后即可查看和整理浏览器原生书签。12 套主题支持浅色、深色或跟随系统，并可调整底纹、壁纸和导航位置。网站目录与设置可导出本地备份。首次打开可选择跟随 4 步导览。
 
-搜索设置可以关闭在线建议。该功能开启时，输入的搜索文字由浏览器直接送往所选且支持建议的引擎（Google、Bing 或 DuckDuckGo）。可选 Pel 助手用你自行提供的 DeepSeek API Key 直连 DeepSeek，帮助查找和整理起始页中的内容。启用 Pel 或测试连接可能产生 DeepSeek 账户费用。修改网站、分类或书签须先在扩展界面确认。Oripel 无账号、云同步、广告或统计追踪。
+搜索设置可以关闭在线建议。该功能开启时，输入的搜索文字由浏览器直接送往所选且支持建议的引擎（Google、Bing 或 DuckDuckGo）。可选 Pel 助手直连你选用的云端服务或本机模型，帮助查找和整理起始页内容。所选服务可能按请求计费。修改网站、分类或书签须先在扩展界面确认。Oripel 无账号、云同步、广告或统计追踪。
 
 **Full description (English)**
 
 Oripel replaces your browser’s new tab with a personal workspace. Search or open a URL, organize favorite sites into categories, and expand the sidebar to see the full board. Grant optional bookmark access to view and organize native bookmarks. Choose from 12 palettes with light, dark, and system modes, add a wallpaper or pattern, and place navigation on either side. Export your site catalog and preferences as a local backup. An optional four-step tour helps you get started.
 
-Online suggestions can be turned off. When enabled, eligible typed text goes directly to the selected supported provider (Google, Bing, or DuckDuckGo). The optional Pel assistant connects directly to DeepSeek using your own API key to help find and organize start-page items. DeepSeek may charge your account for requests. Pel requires confirmation in Oripel before changing sites, categories, or bookmarks. Oripel has no accounts, cloud sync, ads, or analytics.
+Online suggestions can be turned off. When enabled, eligible typed text goes directly to the selected supported provider (Google, Bing, or DuckDuckGo). The optional Pel assistant connects directly to your chosen cloud or local model to help find and organize start-page items. The selected service may charge for requests. Pel requires confirmation in Oripel before changing sites, categories, or bookmarks. Oripel has no accounts, cloud sync, ads, or analytics.
 
 ## Chrome Web Store
 
@@ -36,6 +36,10 @@ Online suggestions can be turned off. When enabled, eligible typed text goes dir
 | `https://api.bing.com/*`              | Bing 作为当前搜索引擎且启用在线建议时，直接获取联想词。         | Fetches completions from Bing when it is the selected engine and suggestions are enabled.                         |
 | `https://duckduckgo.com/*`            | DuckDuckGo 作为当前搜索引擎且启用在线建议时，直接获取联想词。   | Fetches completions from DuckDuckGo when it is the selected engine and suggestions are enabled.                   |
 | `https://api.deepseek.com/*`          | 用户提供 Key 并主动发送消息或测试连接时，与 DeepSeek 直接通信。 | Calls DeepSeek directly after the user provides their key and sends a message or tests the connection.            |
+
+Pel 的其他服务按需授权单一主机，包括 OpenCode Go、OpenAI、Google Gemini、OpenRouter、本地回环与用户指定的 HTTPS 主机。清单声明 HTTPS 可选通配范围，仅用于支持用户自填端点。
+
+Other Pel providers request access to one host per user action, covering OpenCode Go, OpenAI, Google Gemini, OpenRouter, loopback, or a user-configured HTTPS host. The optional HTTPS wildcard declaration allows user-specified endpoints.
 
 - 隐私 / Privacy practices。报告直接传输的搜索输入、认证资料、Pel 对话及相关上下文。提交时按表单实际类别核对用户活动、通信内容、书签或网站目录等项目。开发者无接收服务器也要披露第三方直连。扩展代码和资源随包分发，API 返回数据而非可执行远程代码。
 - 隐私政策 / Privacy policy。填写部署后的公开 HTTPS 地址。政策正文见 [PRIVACY.md](../PRIVACY.md)。发布前用未登录窗口确认地址可打开。支持页面可使用 [项目问题反馈](https://github.com/FAYOO777/oripel/issues)。

@@ -57,7 +57,16 @@ export default defineConfig({
       },
       permissions: ['storage'],
       optional_permissions: ['bookmarks'],
-      optional_host_permissions: ['https://opencode.ai/*'],
+      optional_host_permissions: [
+        'https://opencode.ai/*',
+        'https://api.openai.com/*',
+        'https://generativelanguage.googleapis.com/*',
+        'https://openrouter.ai/*',
+        'http://localhost/*',
+        'http://127.0.0.1/*',
+        'http://[::1]/*',
+        'https://*/*',
+      ],
       host_permissions: [
         'https://suggestqueries.google.com/*',
         'https://api.bing.com/*',

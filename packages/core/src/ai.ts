@@ -47,6 +47,8 @@ import {
   AI_PROVIDERS,
   DEFAULT_AI_PROVIDER,
   aiModelId,
+  aiEndpoints,
+  type AiProvider,
   aiProviderId,
   createOpenCodeSessionId,
   isAiModelId,
@@ -413,7 +415,7 @@ export function parseAiExecutionSteps(
   });
 }
 export interface AiKeyStore {
-  authorize?(provider?: AiProviderId): Promise<boolean>;
+  authorize?(provider?: AiProviderId, baseUrl?: string): Promise<boolean>;
   read(provider?: AiProviderId): Promise<string>;
   save(key: string, provider?: AiProviderId): Promise<void>;
   remove(provider?: AiProviderId): Promise<void>;
@@ -453,7 +455,11 @@ export interface AiService {
     bookmarksContext?: string,
     options?: AiDiscussionOptions,
   ): Promise<Discussion>;
-  prepareRequest?(provider?: AiProviderId, signal?: AbortSignal): void;
+  prepareRequest?(
+    provider?: AiProviderId,
+    signal?: AbortSignal,
+    baseUrl?: string,
+  ): void;
   configured(provider?: AiProviderId): Promise<boolean>;
   saveKey(key: string, provider?: AiProviderId): Promise<void>;
   deleteKey(provider?: AiProviderId): Promise<void>;
@@ -462,6 +468,7 @@ export interface AiService {
     provider: AiProviderId,
     signal?: AbortSignal,
     language?: AppLanguage,
+    baseUrl?: string,
   ): Promise<string[]>;
   testConnection(
     signal: AbortSignal,
@@ -549,14 +556,19 @@ export function createAiService(
     | {
         provider: AiProviderId;
         signal: AbortSignal | undefined;
+        baseUrl: string | undefined;
         allowed: Promise<boolean>;
       }
     | undefined;
 
-  function authorize(provider: AiProviderId): Promise<boolean> {
+  function authorize(
+    provider: AiProviderId,
+    baseUrl?: string,
+  ): Promise<boolean> {
     try {
       return (
-        store.authorize?.(provider).catch(() => false) ?? Promise.resolve(true)
+        store.authorize?.(provider, baseUrl).catch(() => false) ??
+        Promise.resolve(true)
       );
     } catch {
       return Promise.resolve(false);
@@ -568,16 +580,18 @@ export function createAiService(
     signal: AbortSignal,
     language: AppLanguage,
     prepared = false,
+    baseUrl?: string,
   ) {
     signal.throwIfAborted();
     const ticket =
       prepared &&
       preparedConsent?.provider === provider &&
+      preparedConsent.baseUrl === baseUrl &&
       (!preparedConsent.signal || preparedConsent.signal === signal)
         ? preparedConsent
         : undefined;
     if (ticket) preparedConsent = undefined;
-    const allowed = await (ticket?.allowed ?? authorize(provider));
+    const allowed = await (ticket?.allowed ?? authorize(provider, baseUrl));
     signal.throwIfAborted();
     if (!allowed)
       throw new AiPermissionError(
@@ -587,13 +601,31 @@ export function createAiService(
       );
     const key = await store.read(provider);
     signal.throwIfAborted();
-    if (!key)
+    if (!key && AI_PROVIDERS[provider].requiresKey)
       throw new Error(
         translate(language, 'ai.error.missingKey', {
           provider: AI_PROVIDERS[provider].name,
         }),
       );
     return key;
+  }
+
+  function endpointsFor(
+    provider: AiProviderId,
+    baseUrl: string | undefined,
+    language: AppLanguage,
+  ) {
+    const defaults = aiEndpoints(provider, baseUrl);
+    if (!defaults)
+      throw new Error(translate(language, 'ai.error.invalidBaseUrl'));
+    return options?.endpoints?.[provider] ?? defaults;
+  }
+
+  function providerHeaders(provider: AiProvider, key: string) {
+    return {
+      ...provider.headers,
+      ...(key ? { Authorization: `Bearer ${key}` } : {}),
+    };
   }
 
   async function request(
@@ -611,18 +643,39 @@ export function createAiService(
     connectivityTest = false,
   ) {
     const providerId = aiProviderId(discussionOptions?.provider);
-    const provider = AI_PROVIDERS[providerId];
+    const provider: AiProvider = AI_PROVIDERS[providerId];
+    const baseUrl = discussionOptions?.baseUrl;
+    const { chatEndpoint } = endpointsFor(providerId, baseUrl, language);
     const endpoint =
-      options?.endpoints?.[providerId]?.chatEndpoint ??
-      (providerId === DEFAULT_AI_PROVIDER ? options?.endpoint : undefined) ??
-      provider.chatEndpoint;
+      providerId === DEFAULT_AI_PROVIDER && !options?.endpoints?.[providerId]
+        ? (options?.endpoint ?? chatEndpoint)
+        : chatEndpoint;
     const model = aiModelId(providerId, discussionOptions?.model);
-    const key = await readAuthorizedKey(providerId, signal, language, prepared);
+    if (!model) throw new Error(translate(language, 'ai.error.missingModel'));
+    const key = await readAuthorizedKey(
+      providerId,
+      signal,
+      language,
+      prepared,
+      baseUrl,
+    );
+    const encodedKey = JSON.stringify(key).slice(1, -1);
+    const hasKey = (text?: string) => Boolean(key && text?.includes(key));
+    const hasEncodedKey = (text: string) =>
+      Boolean(key && text.includes(encodedKey));
+    const redactKey = (text: string) =>
+      key
+        ? text
+            .split(key)
+            .join('[敏感内容已隐藏]')
+            .split(encodedKey)
+            .join('[敏感内容已隐藏]')
+        : text;
     if (
-      text.includes(key) ||
-      model.includes(key) ||
-      (context && JSON.stringify(context).includes(key)) ||
-      (settingsContext && settingsContext.includes(key))
+      hasKey(text) ||
+      hasKey(model) ||
+      (context && hasKey(JSON.stringify(context))) ||
+      (settingsContext && hasKey(settingsContext))
     )
       throw new AiSensitiveInputError(
         translate(language, 'ai.error.sensitiveInput'),
@@ -677,9 +730,9 @@ export function createAiService(
     ]);
     const reportProgress = (reasoning: string, stillThinking: boolean) => {
       if (!discussionOptions?.onProgress) return;
-      let safe = reasoning.split(key).join('[敏感内容已隐藏]');
+      let safe = redactKey(reasoning);
       // A stream chunk can end in the middle of the key.
-      if (stillThinking) {
+      if (key && stillThinking) {
         for (let i = Math.min(key.length - 1, safe.length); i > 0; i--) {
           if (!safe.endsWith(key.slice(0, i))) continue;
           safe = safe.slice(0, -i);
@@ -688,11 +741,7 @@ export function createAiService(
       }
       discussionOptions.onProgress(safe, stillThinking && Boolean(safe));
     };
-    if (
-      discussion?.includes(key) ||
-      catalog?.includes(key) ||
-      bookmarksContext?.includes(key)
-    )
+    if (hasKey(discussion) || hasKey(catalog) || hasKey(bookmarksContext))
       throw new AiSensitiveInputError(
         translate(language, 'ai.error.sensitiveInput'),
       );
@@ -704,7 +753,7 @@ export function createAiService(
     if (
       catalog !== undefined &&
       (new TextEncoder().encode(catalog).length > AI_CATALOG_CONTEXT_BYTES ||
-        catalog.includes(key))
+        hasKey(catalog))
     )
       throw new Error('目录上下文过长或包含敏感内容。');
     let response: Response;
@@ -726,7 +775,7 @@ export function createAiService(
         signal: requestSignal,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
+          ...providerHeaders(provider, key),
           ...(openCodeSession ? { 'x-opencode-session': openCodeSession } : {}),
         },
         body: JSON.stringify({
@@ -736,7 +785,8 @@ export function createAiService(
             : {}),
           stream: planning,
           ...(planning ? { stream_options: { include_usage: true } } : {}),
-          max_tokens: thinking ? 16000 : planning ? 6000 : multi ? 2800 : 1200,
+          [providerId === 'openai' ? 'max_completion_tokens' : 'max_tokens']:
+            thinking ? 16000 : planning ? 6000 : multi ? 2800 : 1200,
           ...(autoTool ? {} : { temperature: 0 }),
           messages: [
             {
@@ -864,12 +914,7 @@ ${planningPacing[language]}
           error?: { message?: unknown };
         } | null;
         if (typeof body?.error?.message === 'string') {
-          const encodedKey = JSON.stringify(key).slice(1, -1);
-          const cleaned = body.error.message
-            .split(key)
-            .join('[敏感内容已隐藏]')
-            .split(encodedKey)
-            .join('[敏感内容已隐藏]')
+          const cleaned = redactKey(body.error.message)
             .replace(/\p{Cc}+/gu, ' ')
             .trim();
           if (cleaned) {
@@ -910,7 +955,7 @@ ${planningPacing[language]}
       );
       const metrics = measureAiReply(performance.now() - started, data?.usage);
       const responseModel =
-        isAiModelId(data?.model) && !data.model.includes(key)
+        isAiModelId(data?.model) && !hasKey(data.model)
           ? data.model
           : undefined;
       if (planning && options?.usage)
@@ -927,7 +972,7 @@ ${planningPacing[language]}
       reportProgress(choice?.message?.reasoning_content ?? '', false);
 
       parsePhase = 'key_in_response';
-      if (content.includes(key)) throw invalid('credential_detected');
+      if (hasKey(content)) throw invalid('credential_detected');
       parsePhase = 'tool_shape';
       if (!Array.isArray(choices) || choices.length !== 1)
         throw invalid('choice_count');
@@ -951,14 +996,13 @@ ${planningPacing[language]}
         autoTool &&
         (content || (Array.isArray(calls) && calls.length > 0))
       ) {
-        const encodedKey = JSON.stringify(key).slice(1, -1);
         if (
           Array.isArray(calls) &&
           calls.some(
             (call) =>
               typeof call?.function?.arguments === 'string' &&
-              (call.function.arguments.includes(key) ||
-                call.function.arguments.includes(encodedKey)),
+              (hasKey(call.function.arguments) ||
+                hasEncodedKey(call.function.arguments)),
           )
         )
           throw invalid('credential_detected');
@@ -1006,8 +1050,7 @@ ${planningPacing[language]}
         throw invalid('tool_argument_shape');
 
       parsePhase = 'key_in_response';
-      const encodedKey = JSON.stringify(key).slice(1, -1);
-      if (fn.arguments.includes(key) || fn.arguments.includes(encodedKey))
+      if (hasKey(fn.arguments) || hasEncodedKey(fn.arguments))
         throw invalid('credential_detected');
 
       parsePhase = 'tool_arguments';
@@ -1022,7 +1065,7 @@ ${planningPacing[language]}
 
       parsePhase = 'key_in_response';
       // Check the decoded payload before dropping extra fields or unused arguments.
-      if (JSON.stringify(raw).includes(encodedKey))
+      if (hasEncodedKey(JSON.stringify(raw)))
         throw invalid('credential_detected');
 
       parsePhase = 'tool_fields';
@@ -1120,10 +1163,16 @@ ${planningPacing[language]}
       );
       return { ...(result.intent as Discussion), metrics: result.metrics };
     },
-    prepareRequest(provider = DEFAULT_AI_PROVIDER, signal) {
+    prepareRequest(provider = DEFAULT_AI_PROVIDER, signal, baseUrl) {
       // Firefox consent must originate in the user gesture, before awaiting the
       // local history write. This prepares consent only; it sends no API call.
-      preparedConsent = { provider, signal, allowed: authorize(provider) };
+      if (!aiEndpoints(provider, baseUrl)) return;
+      preparedConsent = {
+        provider,
+        signal,
+        baseUrl,
+        allowed: authorize(provider, baseUrl),
+      };
     },
     configured: async (provider = DEFAULT_AI_PROVIDER) =>
       Boolean(await store.read(provider)),
@@ -1150,14 +1199,19 @@ ${planningPacing[language]}
       provider,
       signal = new AbortController().signal,
       language = 'zh-CN',
+      baseUrl,
     ) {
-      const key = await readAuthorizedKey(provider, signal, language);
+      const { modelsEndpoint } = endpointsFor(provider, baseUrl, language);
+      const key = await readAuthorizedKey(
+        provider,
+        signal,
+        language,
+        false,
+        baseUrl,
+      );
       try {
-        const endpoint =
-          options?.endpoints?.[provider]?.modelsEndpoint ??
-          AI_PROVIDERS[provider].modelsEndpoint;
-        const response = await fetch(endpoint, {
-          headers: { Authorization: `Bearer ${key}` },
+        const response = await fetch(modelsEndpoint, {
+          headers: providerHeaders(AI_PROVIDERS[provider], key),
           credentials: 'omit',
           cache: 'no-store',
           redirect: 'error',
@@ -1176,8 +1230,22 @@ ${planningPacing[language]}
         const models = [
           ...new Set(
             body.data.flatMap((item) => {
-              const id = typeof item?.id === 'string' ? item.id.trim() : '';
-              if (!isAiModelId(id) || id.includes(key)) return [];
+              const raw = typeof item?.id === 'string' ? item.id.trim() : '';
+              const id =
+                provider === 'gemini' ? raw.replace(/^models\//u, '') : raw;
+              if (!isAiModelId(id) || (key && id.includes(key))) return [];
+              if (
+                provider === 'openai' &&
+                /embedding|tts|whisper|dall-e|moderation|transcribe|realtime|audio|image|sora/iu.test(
+                  id,
+                )
+              )
+                return [];
+              if (
+                provider === 'gemini' &&
+                /embedding|imagen|veo|aqa|image|tts/iu.test(id)
+              )
+                return [];
               if (provider === 'opencode-go') {
                 if (typeof item.type === 'string' && item.type !== 'chat')
                   return [];

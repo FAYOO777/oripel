@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Loader2,
   MoreHorizontal,
+  ExternalLink,
   Square,
 } from 'lucide-react';
 import {
@@ -20,6 +21,12 @@ import {
 } from '../lib/use-ai-configuration';
 import {
   AI_PROVIDERS,
+  aiEndpoints,
+  normalizeAiBaseUrl,
+  usesAiBaseUrl,
+  OLLAMA_DEFAULT_BASE_URL,
+  type AiBaseUrlProvider,
+  type AiProviderId,
   AI_PROVIDER_IDS,
   isAiModelId,
   isAiProviderId,
@@ -132,6 +139,7 @@ export function AiSettings({
   const restoreFocus = useRef<FocusRequest | null>(null);
   const testFeedback = useRef<HTMLDivElement>(null);
   const configured = configuration.status === 'configured';
+  const { baseUrl, ready } = configuration;
   const showForm =
     configuration.status === 'unconfigured' || (configured && replacing);
   const busy = Boolean(mutation) || testing;
@@ -141,11 +149,13 @@ export function AiSettings({
     service,
     providerId,
     revision: configuration.revision,
+    baseUrl,
   });
   if (
     scope.visible !== visible ||
     scope.service !== service ||
     scope.providerId !== providerId ||
+    scope.baseUrl !== baseUrl ||
     scope.revision !== configuration.revision
   ) {
     setScope({
@@ -153,6 +163,7 @@ export function AiSettings({
       service,
       providerId,
       revision: configuration.revision,
+      baseUrl,
     });
     setTestResult(null);
     setTesting(false);
@@ -175,7 +186,7 @@ export function AiSettings({
       activeTest.current?.abort();
       activeTest.current = null;
     };
-  }, [configuration.revision, providerId, visible, service]);
+  }, [configuration.revision, providerId, baseUrl, visible, service]);
 
   useLayoutEffect(() => {
     const request = restoreFocus.current;
@@ -241,7 +252,7 @@ export function AiSettings({
   async function testConnection(from: HTMLButtonElement) {
     if (
       !service ||
-      !configured ||
+      !ready ||
       changingKey.current ||
       activeTest.current ||
       !visible
@@ -259,6 +270,7 @@ export function AiSettings({
         {
           provider: providerId,
           model: configuration.model,
+          baseUrl,
         },
       );
       if (activeTest.current === controller)
@@ -322,6 +334,10 @@ export function AiSettings({
   }
 
   const details = testResult?.details;
+  const providerName =
+    providerId === 'custom' ? t('ai.settings.customProvider') : provider.name;
+  const endpoint = aiEndpoints(providerId, baseUrl)?.chatEndpoint;
+  const host = endpoint ? new URL(endpoint).host : '';
   const statusDotClass =
     configuration.status === 'configured'
       ? 'bg-status-success'
@@ -335,8 +351,11 @@ export function AiSettings({
     error: t('ai.settings.status.error'),
     unavailable: t('ai.settings.status.unavailable'),
   };
-  return (
-    <div className="space-y-7">
+  const form = (
+    <div
+      className="w-full min-w-0 max-w-[50rem] space-y-7"
+      data-settings-single-column=""
+    >
       <section aria-labelledby="ai-service-title">
         <div className="settings-section-head">
           <h2 id="ai-service-title" className="type-section-title">
@@ -360,12 +379,22 @@ export function AiSettings({
               <SelectContent>
                 {AI_PROVIDER_IDS.map((id) => (
                   <SelectItem key={id} value={id}>
-                    {AI_PROVIDERS[id].name}
+                    {id === 'custom'
+                      ? t('ai.settings.customProvider')
+                      : AI_PROVIDERS[id].name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
+          {usesAiBaseUrl(providerId) && (
+            <AiBaseUrlSettings
+              key={providerId}
+              provider={providerId}
+              baseUrl={baseUrl}
+              disabled={!service || busy}
+            />
+          )}
           <div className="settings-group-row space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
@@ -375,15 +404,18 @@ export function AiSettings({
                     className={`size-2 shrink-0 rounded-full ${statusDotClass}`}
                   />
                   <p id="ai-key-status" role="status" className="type-label">
-                    {t(keyStatusKeys[configuration.status], {
-                      provider: provider.name,
-                    })}
+                    {!provider.requiresKey &&
+                    configuration.status === 'unconfigured'
+                      ? t('ai.settings.optionalKey')
+                      : t(keyStatusKeys[configuration.status], {
+                          provider: providerName,
+                        })}
                   </p>
                   <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 type-meta text-muted-foreground">
                     {statusBadgeText[configuration.status]}
                   </span>
                 </div>
-                {configured && (
+                {ready && (
                   <p
                     id="ai-test-usage"
                     className="type-meta text-muted-foreground"
@@ -392,27 +424,31 @@ export function AiSettings({
                   </p>
                 )}
               </div>
-              {configured && (
+              {(ready || configured) && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    ref={testButton}
-                    aria-label={t('ai.settings.test')}
-                    aria-describedby="ai-test-usage"
-                    onClick={(event) =>
-                      void testConnection(event.currentTarget)
-                    }
-                  >
-                    {testing && (
-                      <Loader2
-                        aria-hidden="true"
-                        className="animate-spin motion-reduce:animate-none"
-                      />
-                    )}
-                    {testing ? t('ai.settings.testing') : t('ai.settings.test')}
-                  </Button>
+                  {ready && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      ref={testButton}
+                      aria-label={t('ai.settings.test')}
+                      aria-describedby="ai-test-usage"
+                      onClick={(event) =>
+                        void testConnection(event.currentTarget)
+                      }
+                    >
+                      {testing && (
+                        <Loader2
+                          aria-hidden="true"
+                          className="animate-spin motion-reduce:animate-none"
+                        />
+                      )}
+                      {testing
+                        ? t('ai.settings.testing')
+                        : t('ai.settings.test')}
+                    </Button>
+                  )}
                   {testing && (
                     <Button
                       size="sm"
@@ -422,45 +458,49 @@ export function AiSettings({
                       {t('ai.settings.cancelRequest')}
                     </Button>
                   )}
-                  <Button
-                    size="sm"
-                    variant={replacing ? 'secondary' : 'outline'}
-                    disabled={busy || replacing}
-                    ref={replaceButton}
-                    aria-expanded={replacing}
-                    onClick={(event) =>
-                      changeReplacement(true, event.currentTarget)
-                    }
-                  >
-                    {t('ai.settings.changeKey')}
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                  {configured && (
+                    <>
                       <Button
-                        ref={moreButton}
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t('ai.settings.more')}
-                        disabled={busy}
-                      >
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() =>
-                          void updateKey('delete', moreButton.current)
+                        size="sm"
+                        variant={replacing ? 'secondary' : 'outline'}
+                        disabled={busy || replacing}
+                        ref={replaceButton}
+                        aria-expanded={replacing}
+                        onClick={(event) =>
+                          changeReplacement(true, event.currentTarget)
                         }
                       >
-                        {t('ai.settings.deleteKey')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        {t('ai.settings.changeKey')}
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            ref={moreButton}
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t('ai.settings.more')}
+                            disabled={busy}
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() =>
+                              void updateKey('delete', moreButton.current)
+                            }
+                          >
+                            {t('ai.settings.deleteKey')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  )}
                 </div>
               )}
             </div>
-            {configured && (testing || testResult) && (
+            {ready && (testing || testResult) && (
               <div
                 ref={testFeedback}
                 role={testResult?.failed ? 'alert' : 'status'}
@@ -537,7 +577,8 @@ export function AiSettings({
             <div className="settings-group-row space-y-3">
               <div className="space-y-2">
                 <Label htmlFor={`${providerId}-key`}>
-                  {t('ai.settings.keyLabel', { provider: provider.name })}
+                  {t('ai.settings.keyLabel', { provider: providerName })}
+                  {!provider.requiresKey && ` · ${t('ai.settings.optional')}`}
                 </Label>
                 <Input
                   ref={keyInput}
@@ -650,7 +691,11 @@ export function AiSettings({
         <div className="settings-group">
           {visible && (
             <AiModelSettings
-              key={`${providerId}:${configuration.revision}`}
+              key={JSON.stringify([
+                providerId,
+                baseUrl,
+                configuration.revision,
+              ])}
               configuration={configuration}
               service={service}
             />
@@ -689,10 +734,12 @@ export function AiSettings({
             {t('ai.settings.privacyTitle')}
           </h2>
           <p className="type-body text-muted-foreground">
-            {t('ai.settings.privacyDescription', {
-              provider: provider.name,
-              host: new URL(provider.chatEndpoint).hostname,
-            })}
+            {host
+              ? t('ai.settings.privacyDescription', {
+                  provider: providerName,
+                  host,
+                })
+              : t('ai.settings.privacyCustom')}
           </p>
         </div>
         <div className="settings-group">
@@ -826,7 +873,9 @@ export function AiSettings({
             <Collapsible>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="type-body text-muted-foreground">
-                  {t('ai.settings.detailsSummary', { provider: provider.name })}
+                  {t('ai.settings.detailsSummary', {
+                    provider: providerName,
+                  })}
                 </p>
                 <CollapsibleTrigger asChild>
                   <Button variant="outline" size="sm" className="group/details">
@@ -849,6 +898,155 @@ export function AiSettings({
       </section>
     </div>
   );
+  return (
+    <div className="grid max-w-[78rem] items-start gap-8 @[56rem]:grid-cols-[minmax(0,50rem)_minmax(17rem,22rem)]">
+      {form}
+      <AiProviderGuide provider={providerId} name={providerName} />
+    </div>
+  );
+}
+
+const guideLinks: Record<AiProviderId, string> = {
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  'opencode-go': 'https://opencode.ai/console',
+  openai: 'https://platform.openai.com/api-keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/keys',
+  ollama: 'https://ollama.com/download',
+  custom: 'https://platform.openai.com/docs/api-reference/chat',
+};
+
+function AiProviderGuide({
+  provider,
+  name,
+}: {
+  provider: AiProviderId;
+  name: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <aside
+      aria-labelledby="ai-guide-title"
+      className="w-full min-w-0 max-w-[50rem] @[56rem]:sticky @[56rem]:top-4"
+    >
+      <div className="settings-section-head">
+        <h2 id="ai-guide-title" className="type-section-title">
+          {t('ai.guide.title', { provider: name })}
+        </h2>
+      </div>
+      <div className="settings-group">
+        <div className="settings-group-row space-y-3">
+          <p className="type-body">{t(`ai.guide.${provider}.intro`)}</p>
+          <Button asChild variant="outline" size="sm">
+            <a href={guideLinks[provider]} target="_blank" rel="noreferrer">
+              {t(`ai.guide.${provider}.link`)}
+              <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        </div>
+        <div className="settings-group-row space-y-3">
+          <ol className="list-decimal space-y-2 pl-5 type-body marker:text-muted-foreground">
+            {([1, 2, 3] as const).map((step) => (
+              <li key={step}>{t(`ai.guide.${provider}.step${step}`)}</li>
+            ))}
+          </ol>
+        </div>
+        <p className="settings-group-row type-meta text-muted-foreground">
+          {t(`ai.guide.${provider}.tip`)}
+        </p>
+      </div>
+    </aside>
+  );
+}
+
+function AiBaseUrlSettings({
+  provider,
+  baseUrl,
+  disabled,
+}: {
+  provider: AiBaseUrlProvider;
+  baseUrl: string | undefined;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const current =
+    baseUrl ?? (provider === 'ollama' ? OLLAMA_DEFAULT_BASE_URL : '');
+  const [draft, setDraft] = useState(current);
+  const [lastSaved, setLastSaved] = useState(current);
+  const [checked, setChecked] = useState(false);
+  if (current !== lastSaved) {
+    setLastSaved(current);
+    setDraft(current);
+    setChecked(false);
+  }
+  const normalized = normalizeAiBaseUrl(draft);
+  const invalid = checked && !normalized;
+  function save(value?: string) {
+    updatePreferences((prefs) => ({
+      aiBaseUrls: { ...prefs.aiBaseUrls, [provider]: value },
+    }));
+    setDraft(value ?? OLLAMA_DEFAULT_BASE_URL);
+    setChecked(false);
+  }
+  return (
+    <form
+      className="settings-group-row space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setChecked(true);
+        if (normalized) save(normalized);
+      }}
+    >
+      <Label htmlFor="ai-base-url">{t('ai.settings.baseUrl')}</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id="ai-base-url"
+          className="min-w-44 flex-1"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={
+            provider === 'ollama'
+              ? OLLAMA_DEFAULT_BASE_URL
+              : 'https://api.example.com/v1'
+          }
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? 'ai-base-url-error' : undefined}
+          disabled={disabled}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => setChecked(draft !== '')}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          type="submit"
+          disabled={disabled || draft === current}
+        >
+          {t('common.save')}
+        </Button>
+        {provider === 'ollama' && (
+          <Button
+            size="sm"
+            variant="ghost"
+            type="button"
+            disabled={
+              disabled ||
+              (draft === OLLAMA_DEFAULT_BASE_URL && baseUrl === undefined)
+            }
+            onClick={() => save()}
+          >
+            {t('ai.settings.resetBaseUrl')}
+          </Button>
+        )}
+      </div>
+      {invalid && (
+        <p id="ai-base-url-error" className="type-meta text-destructive">
+          {t('ai.error.invalidBaseUrl')}
+        </p>
+      )}
+    </form>
+  );
 }
 
 function AiModelSettings({
@@ -859,7 +1057,8 @@ function AiModelSettings({
   service: AiService | undefined;
 }) {
   const { t, language } = useI18n();
-  const { providerId, model, models, rememberModels } = configuration;
+  const { providerId, model, models, rememberModels, baseUrl, canConnect } =
+    configuration;
   const active = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | ''>('');
   const [error, setError] = useState('');
@@ -885,6 +1084,7 @@ function AiModelSettings({
         providerId,
         controller.signal,
         language,
+        baseUrl,
       );
       if (active.current !== controller) return;
       rememberModels(providerId, received);
@@ -914,7 +1114,7 @@ function AiModelSettings({
           onValueChange={(value) => selectAiModel(providerId, value)}
         >
           <SelectTrigger id="ai-model" className="w-52 max-w-full">
-            <SelectValue />
+            <SelectValue placeholder={t('ai.settings.chooseModel')} />
           </SelectTrigger>
           <SelectContent>
             {models.map((value) => (
@@ -928,9 +1128,7 @@ function AiModelSettings({
           type="button"
           size="sm"
           variant="outline"
-          disabled={
-            configuration.status !== 'configured' || status === 'loading'
-          }
+          disabled={!canConnect || status === 'loading'}
           onClick={() => void refresh()}
         >
           {status === 'loading' && (

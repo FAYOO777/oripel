@@ -2,7 +2,7 @@
 
 Pel 是 Oripel 的**起始页助手**，只围绕起始页内部空间工作（查找本地网站与已授权书签、讨论并整理网站／分类／单条书签，以及后续调整 Oripel 自身设置），不做通用闲聊、联网搜索、网页读取或自主执行。
 
-正式入口在导航岛的「Pel」，对话岛主标题为「Pel」，空会话主文案为「想整理什么？」，对话区域与键盘跳转入口分别为「Pel 对话」与「跳到 Pel 对话」。Pel 与搜索、设置共用一个持续挂载的 `PrimaryIsland` 外壳（内部模式仍为 `ai`）；不使用独立模态弹窗、独立抽屉、全页遮罩或新路由。内部采用聊天式消息、嵌入式操作卡片与固定输入区，模型服务支持 DeepSeek（默认）与 OpenCode Go。扩展保存本地历史；关闭后保留记录，打开历史可以继续聊天，旧操作卡片始终只读。续聊仅使用最近两轮限长摘要。主题与 reduced-motion 沿用共享样式。
+正式入口在导航岛的「Pel」，对话岛主标题为「Pel」，空会话主文案为「想整理什么？」，对话区域与键盘跳转入口分别为「Pel 对话」与「跳到 Pel 对话」。Pel 与搜索、设置共用一个持续挂载的 `PrimaryIsland` 外壳（内部模式仍为 `ai`）；不使用独立模态弹窗、独立抽屉、全页遮罩或新路由。内部采用聊天式消息、嵌入式操作卡片与固定输入区，模型服务支持 DeepSeek（默认）、OpenCode Go、OpenAI、Google Gemini、OpenRouter、Ollama 与自定义 OpenAI 兼容服务。扩展保存本地历史；关闭后保留记录，打开历史可以继续聊天，旧操作卡片始终只读。续聊仅使用最近两轮限长摘要。主题与 reduced-motion 沿用共享样式。
 
 ## AI 管理岛容器第一轮
 
@@ -72,11 +72,12 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 
 ## Key 与扩展边界
 
-- 扩展使用独立的 `browser.storage.local` 密钥。DeepSeek 继续读取 `oripel:deepseek-key:v1`，OpenCode Go 使用 `oripel:opencode-go-key:v1`。偏好 v2 和备份只记录服务商及各自选中的模型。
-- 在「使用偏好 → Pel」选择服务商和模型。常用模型内置，可手动输入或刷新官方模型列表。模型列表缓存于当前界面，重复切换时仍可选用；当前模型也可从 Pel 顶栏切换。OpenCode Go 走 Chat Completions 兼容通道，仅 DeepSeek 发送专属的 thinking 开关。两者返回的流式 `reasoning_content` 均可折叠查看。
-- 当前服务商的 Key 或服务商变化会取消普通在途请求和待确认计划，保留已完成的会话记录及受保护的执行。历史记录会检查两份已保存的密钥。用量统计在既有每日总量外记录实际响应模型，响应未报告模型时记录所选模型。
-- DeepSeek 沿用已有默认域名权限。OpenCode Go 仅按需请求 `https://opencode.ai/*`。Firefox 在用户动作内一次请求数据收集同意和可选域名授权；拒绝时会显示提示。参见 [OpenCode Go](https://opencode.ai/docs/go/) 和 [Mozilla 的权限请求](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/permissions/request)。
-- Web 调试通过 `pnpm dev:ai` 启用固定上游转发，路径为 `/__oripel/dev-deepseek`、`/__oripel/dev-opencode-go` 及各自的 `/models`，密钥使用独立的 `oripel:dev-<provider>-key:v1`。生产 Web 与 Vite preview 仍是界面预览。
+- API Key 按厂商保存在扩展 `browser.storage.local` 的 `oripel:<provider>-key:v1`。DeepSeek 沿用原键名。v2 偏好与备份记录厂商、模型和自定义接口地址。
+- 「使用偏好 → Pel」提供各厂商的配置指南，支持内置模型、刷新列表与手动输入。Pel 顶栏可切换当前厂商的模型。仅 DeepSeek 发送专属 thinking 开关，各家兼容响应的 `reasoning_content` 均可折叠查看。
+- Ollama 与自定义兼容服务可不填 Key。接口地址允许 HTTPS 或 HTTP 回环地址。Vite 开发预览代理预设端点，可配置的端点由浏览器直接访问。
+- DeepSeek 沿用默认域名权限。其他服务在用户操作时只申请所选端点的单域名权限。Firefox 在同一次操作内合并申请数据收集同意和单主机权限，权限模式按浏览器规则省略端口。参见 [Mozilla 权限请求](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/permissions/request) 与 [匹配模式](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Match_patterns)。
+- 切换厂商、端点或更新当前 Key 时，取消普通在途请求和待确认计划，保留已完成的会话与受保护的执行。历史记录检查各厂商已保存的密钥。用量按实际响应模型归集，未报告模型时记录所选模型。
+- Web 调试通过 `pnpm dev:ai` 启用，预设云端服务使用 `/__oripel/dev-<provider>` 及其 `/models` 转发路径，开发密钥用独立的 `oripel:dev-<provider>-key:v1` 保存。生产 Web 与 Vite preview 仍是界面预览。
 
 ## 实现与验证
 

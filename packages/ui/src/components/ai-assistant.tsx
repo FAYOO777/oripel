@@ -651,7 +651,7 @@ function AiAssistantView({
       historyAnchor.current = null;
     }
   }, [visibleCount]);
-  const configured = configuration.status === 'configured';
+  const configured = configuration.ready;
   const [authenticationError, setAuthenticationError] = useState('');
   const [text, setText] = useState('');
   const [slashCommand, setSlashCommand] = useState<AiSlashCommand | null>(null);
@@ -1332,7 +1332,7 @@ function AiAssistantView({
     if (prompt !== undefined) composer.current?.focus({ preventScroll: true });
     planning.current.restrict(instruction);
     setRestriction(planning.current.restricted);
-    const { providerId, model } = configuration;
+    const { providerId, model, baseUrl } = configuration;
     const id = ++nextId.current;
     const thinking =
       providerId === 'deepseek' && readPreferences().aiThinking !== false;
@@ -1344,7 +1344,7 @@ function AiAssistantView({
       turnId: id,
       native: false,
     };
-    service.prepareRequest?.(providerId, running.controller.signal);
+    service.prepareRequest?.(providerId, running.controller.signal, baseUrl);
     changeJob(running);
     try {
       if (historyRef.current.readonly) {
@@ -1416,6 +1416,7 @@ function AiAssistantView({
         {
           provider: providerId,
           model,
+          baseUrl,
           sessionId: openCodeSessionRef.current,
           thinking,
           onProgress(text, thinking) {
@@ -2400,13 +2401,17 @@ function AiAssistantView({
 
   const settingsHint =
     authenticationError ||
-    (configuration.status === 'unconfigured'
-      ? t('ai.assistant.needKey', {
-          provider: AI_PROVIDERS[configuration.providerId].name,
-        })
-      : configuration.status === 'error'
-        ? t('ai.assistant.keyReadError')
-        : '');
+    (configuration.providerId === 'custom' && !configuration.baseUrl
+      ? t('ai.error.invalidBaseUrl')
+      : configuration.providerId === 'custom' && !configuration.model
+        ? t('ai.error.missingModel')
+        : configuration.status === 'unconfigured' && !configured
+          ? t('ai.assistant.needKey', {
+              provider: AI_PROVIDERS[configuration.providerId].name,
+            })
+          : configuration.status === 'error'
+            ? t('ai.assistant.keyReadError')
+            : '');
   return (
     <section
       ref={root}

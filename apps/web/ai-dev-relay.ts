@@ -3,19 +3,25 @@ import type { ReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { AI_PROVIDER_IDS, AI_PROVIDERS } from '@oripel/core/ai-providers';
+import {
+  AI_PROVIDER_IDS,
+  AI_PROVIDERS,
+  usesAiBaseUrl,
+} from '@oripel/core/ai-providers';
 import { devAiRoutes } from './src/dev-ai-routes';
 
 const MAX_BODY_BYTES = 256 * 1024;
 const routes = new Map<string, { url: string; method: 'GET' | 'POST' }>(
-  AI_PROVIDER_IDS.flatMap((provider) => {
-    const local = devAiRoutes(provider);
-    const upstream = AI_PROVIDERS[provider];
-    return [
-      [local.chatEndpoint, { url: upstream.chatEndpoint, method: 'POST' }],
-      [local.modelsEndpoint, { url: upstream.modelsEndpoint, method: 'GET' }],
-    ] as const;
-  }),
+  AI_PROVIDER_IDS.filter((provider) => !usesAiBaseUrl(provider)).flatMap(
+    (provider) => {
+      const local = devAiRoutes(provider);
+      const upstream = AI_PROVIDERS[provider];
+      return [
+        [local.chatEndpoint, { url: upstream.chatEndpoint, method: 'POST' }],
+        [local.modelsEndpoint, { url: upstream.modelsEndpoint, method: 'GET' }],
+      ] as const;
+    },
+  ),
 );
 
 async function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -70,6 +76,10 @@ export function createAiDevRelay(fetchImpl: typeof fetch = fetch) {
         headers.Authorization = req.headers.authorization;
       if (typeof req.headers['x-opencode-session'] === 'string')
         headers['x-opencode-session'] = req.headers['x-opencode-session'];
+      for (const header of ['http-referer', 'x-title']) {
+        const value = req.headers[header];
+        if (typeof value === 'string') headers[header] = value;
+      }
       const upstream = await fetchImpl(route.url, {
         method: route.method,
         headers,

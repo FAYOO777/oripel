@@ -226,7 +226,8 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
         grants.push(provider);
         return provider === 'deepseek' || allowGo;
       },
-      read: async (provider = 'deepseek') => keys[provider],
+      read: async (provider = 'deepseek') =>
+        keys[provider as keyof typeof keys] ?? '',
       save: async () => {},
       remove: async () => {},
       subscribe: () => () => {},
@@ -1017,4 +1018,204 @@ test('Pel joins SSE tool fragments with and without an explicit index', async ()
       },
     ],
   });
+});
+
+test('Pel providers validate custom origins and normalize compatible model lists', async () => {
+  const { createAiService } = await import('../packages/core/src/ai');
+  const { AI_PROVIDERS, aiHostPermission, normalizeAiBaseUrl } =
+    await import('../packages/core/src/ai-providers');
+  const { DEFAULT_PREFERENCES, parsePreferences } =
+    await import('../packages/core/src/preferences');
+  const { validatePreferences } =
+    await import('../packages/core/src/backup-format');
+  for (const value of [
+    'javascript:alert(1)',
+    'file:///tmp/api',
+    'http://example.com/v1',
+    'https://*/v1',
+    'https://*.example.com/v1',
+    'https://user:credential@example.com/v1',
+    'https://example.com/v1?key=credential',
+  ]) {
+    expect(normalizeAiBaseUrl(value)).toBeUndefined();
+    expect(aiHostPermission('custom', value)).toBeUndefined();
+  }
+  const baseUrl = 'https://compatible.example:8443/v1/chat/completions///';
+  expect(normalizeAiBaseUrl(baseUrl)).toBe(
+    'https://compatible.example:8443/v1',
+  );
+  expect(normalizeAiBaseUrl('http://[::1]:11434/v1/models')).toBe(
+    'http://[::1]:11434/v1',
+  );
+  expect(aiHostPermission('custom', baseUrl, true)).toBe(
+    'https://compatible.example/*',
+  );
+  expect(aiHostPermission('ollama')).toBe('http://localhost:11434/*');
+  expect(aiHostPermission('deepseek')).toBeUndefined();
+  const preferences = parsePreferences(
+    JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      aiProvider: 'custom',
+      aiModels: { custom: 'test-chat' },
+      aiBaseUrls: { custom: baseUrl },
+    }),
+  );
+  expect(preferences.aiBaseUrls).toEqual({
+    custom: normalizeAiBaseUrl(baseUrl),
+  });
+  const portable = {
+    ...preferences,
+    schemaVersion: 2,
+    navigation: {
+      categoryOrder: [],
+      siteOrder: {},
+      favoritesPercent: null,
+      catalog: { categories: [], sites: [] },
+    },
+  };
+  expect(() =>
+    validatePreferences(portable, new Set(), new Set()),
+  ).not.toThrow();
+  expect(() =>
+    validatePreferences(
+      {
+        ...portable,
+        aiBaseUrls: { custom: 'https://*' },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow('Pel 接口地址无效');
+
+  const permissions: (string | undefined)[] = [];
+  const requests: { url: string; headers: Headers }[] = [];
+  let customKey = '';
+  const service = createAiService({
+    authorize: async (provider = 'deepseek', base) => {
+      permissions.push(aiHostPermission(provider, base));
+      return true;
+    },
+    read: async (provider = 'deepseek') =>
+      provider === 'custom'
+        ? customKey
+        : provider === 'ollama'
+          ? ''
+          : 'mock-provider-key',
+    save: async (key) => {
+      customKey = key;
+    },
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    requests.push({ url, headers: new Headers(init?.headers) });
+    if (url === AI_PROVIDERS.openai.modelsEndpoint) {
+      return Response.json({
+        data: [
+          { id: 'gpt-4o' },
+          { id: 'text-embedding-3-small' },
+          { id: 'gpt-image-1' },
+          { id: 'whisper-1' },
+          { id: 'gpt-4o-realtime' },
+        ],
+      });
+    }
+    if (url === AI_PROVIDERS.gemini.modelsEndpoint) {
+      return Response.json({
+        data: [
+          { id: 'models/gemini-2.5-flash' },
+          { id: 'gemini-2.5-flash' },
+          { id: 'models/text-embedding-004' },
+          { id: 'models/veo-2.0' },
+          { id: 'models/imagen-4.0' },
+          { id: 'models/aqa' },
+        ],
+      });
+    }
+    if (url.endsWith('/models'))
+      return Response.json({ data: [{ id: 'test-chat' }] });
+    return Response.json({
+      model: 'test-chat',
+      choices: [
+        {
+          finish_reason: 'stop',
+          message: { content: 'Hello from the fixture.' },
+        },
+      ],
+    });
+  };
+  try {
+    await expect(service.listModels('openai')).resolves.toEqual(['gpt-4o']);
+    await expect(service.listModels('gemini')).resolves.toEqual([
+      'gemini-2.5-flash',
+    ]);
+    const signal = new AbortController().signal;
+    await service.testConnection(signal, 'en', { provider: 'openrouter' });
+    expect(requests.at(-1)?.url).toBe(AI_PROVIDERS.openrouter.chatEndpoint);
+    expect(requests.at(-1)?.headers.get('http-referer')).toBe(
+      'https://github.com/FAYOO777/oripel',
+    );
+    expect(requests.at(-1)?.headers.get('x-title')).toBe('Oripel');
+    await expect(service.listModels('ollama')).resolves.toEqual(['test-chat']);
+    await expect(
+      service.testConnection(signal, 'en', { provider: 'ollama' }),
+    ).resolves.toMatchObject({ responseModel: 'test-chat' });
+    await expect(
+      service.discuss(
+        'Hello',
+        signal,
+        '[]',
+        undefined,
+        undefined,
+        'en',
+        undefined,
+        { provider: 'ollama' },
+      ),
+    ).resolves.toMatchObject({ message: 'Hello from the fixture.' });
+    expect(requests.at(-1)?.url).toBe(AI_PROVIDERS.ollama.chatEndpoint);
+    expect(requests.at(-1)?.headers.has('authorization')).toBe(false);
+    await expect(
+      service.listModels('custom', signal, 'en', 'https://*'),
+    ).rejects.toThrow('HTTPS base URL');
+    await expect(
+      service.testConnection(signal, 'en', { provider: 'custom', baseUrl }),
+    ).rejects.toThrow('model ID');
+    await expect(
+      service.listModels('custom', signal, 'en', baseUrl),
+    ).resolves.toEqual(['test-chat']);
+    expect(requests.at(-1)?.url).toBe(
+      'https://compatible.example:8443/v1/models',
+    );
+    expect(requests.at(-1)?.headers.has('authorization')).toBe(false);
+    await service.saveKey('custom-mock-key', 'custom');
+    service.prepareRequest?.('custom', signal, baseUrl);
+    expect(permissions.at(-1)).toBe('https://compatible.example:8443/*');
+    const preparedCount = permissions.length;
+    await service.discuss(
+      'Hello',
+      signal,
+      '[]',
+      undefined,
+      undefined,
+      'en',
+      undefined,
+      {
+        provider: 'custom',
+        baseUrl,
+        model: 'test-chat',
+      },
+    );
+    expect(permissions).toHaveLength(preparedCount);
+    expect(requests.at(-1)?.url).toBe(
+      'https://compatible.example:8443/v1/chat/completions',
+    );
+    expect(requests.at(-1)?.headers.get('authorization')).toBe(
+      'Bearer custom-mock-key',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

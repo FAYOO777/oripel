@@ -3,6 +3,8 @@ import type { AiService } from '@oripel/core/ai';
 import {
   AI_PROVIDERS,
   aiModelId,
+  aiEndpoints,
+  usesAiBaseUrl,
   aiProviderId,
   isAiModelId,
   type AiProviderId,
@@ -25,6 +27,9 @@ interface KeyConfiguration {
 }
 
 export interface AiConfiguration extends KeyConfiguration {
+  baseUrl: string | undefined;
+  canConnect: boolean;
+  ready: boolean;
   model: string;
   models: readonly string[];
   rememberModels(provider: AiProviderId, models: readonly string[]): void;
@@ -41,23 +46,31 @@ export function useAiConfiguration(
     const provider = aiProviderId(aiProvider);
     return aiModelId(provider, aiModels?.[provider]);
   });
+  const baseUrl = usePreferencesSelector(({ aiProvider, aiBaseUrls }) => {
+    const provider = aiProviderId(aiProvider);
+    return usesAiBaseUrl(provider) ? aiBaseUrls?.[provider] : undefined;
+  });
   const [configuration, setConfiguration] = useState<KeyConfiguration>({
     status: service ? 'loading' : 'unavailable',
     revision: 0,
     providerId,
   });
-  const previousProvider = useRef(providerId);
+  const scope = JSON.stringify([providerId, baseUrl]);
+  const previousScope = useRef(scope);
   const [cached, setCached] = useState<
-    Partial<Record<AiProviderId, readonly string[]>>
+    Partial<Record<string, readonly string[]>>
   >({});
   const rememberModels = useCallback(
     (provider: AiProviderId, models: readonly string[]) =>
-      setCached((current) => ({ ...current, [provider]: models })),
-    [],
+      setCached((current) => ({
+        ...current,
+        [JSON.stringify([provider, baseUrl])]: models,
+      })),
+    [baseUrl],
   );
   useEffect(() => {
-    if (previousProvider.current !== providerId) {
-      previousProvider.current = providerId;
+    if (previousScope.current !== scope) {
+      previousScope.current = scope;
       onKeyChange();
     }
     if (!service) {
@@ -76,7 +89,7 @@ export function useAiConfiguration(
         onKeyChange();
         setCached((current) => {
           const next = { ...current };
-          delete next[providerId];
+          delete next[scope];
           return next;
         });
       }
@@ -100,25 +113,40 @@ export function useAiConfiguration(
       mounted = false;
       stop();
     };
-  }, [service, onKeyChange, providerId]);
-  return useMemo<AiConfiguration>(
-    () => ({
+  }, [service, onKeyChange, providerId, scope]);
+  return useMemo<AiConfiguration>(() => {
+    const status = !service
+      ? 'unavailable'
+      : configuration.providerId === providerId
+        ? configuration.status
+        : 'loading';
+    const provider = AI_PROVIDERS[providerId];
+    const canConnect = Boolean(
+      aiEndpoints(providerId, baseUrl) &&
+      (status === 'configured' ||
+        (!provider.requiresKey && status === 'unconfigured')),
+    );
+    return {
       ...configuration,
       providerId,
-      status: !service
-        ? 'unavailable'
-        : configuration.providerId === providerId
-          ? configuration.status
-          : 'loading',
+      status,
+      baseUrl,
+      canConnect,
+      ready: canConnect && Boolean(model),
       model,
       models: [
-        ...new Set([
-          ...(cached[providerId] ?? AI_PROVIDERS[providerId].fallbackModels),
-          model,
-        ]),
-      ],
+        ...new Set([...(cached[scope] ?? provider.fallbackModels), model]),
+      ].filter(Boolean),
       rememberModels,
-    }),
-    [configuration, providerId, service, model, cached, rememberModels],
-  );
+    };
+  }, [
+    configuration,
+    providerId,
+    service,
+    baseUrl,
+    model,
+    cached,
+    scope,
+    rememberModels,
+  ]);
 }
