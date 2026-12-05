@@ -487,6 +487,7 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
     stream: boolean;
     thinking?: unknown;
     authorization?: string | undefined;
+    session?: string | undefined;
   }[] = [];
   let modelRequests = 0;
   await page.route('**/src/main.tsx*', async (route) => {
@@ -526,6 +527,7 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
     requests.push({
       ...body,
       authorization: route.request().headers().authorization,
+      session: route.request().headers()['x-opencode-session'],
     });
     if (!body.stream)
       return route.fulfill({
@@ -591,7 +593,7 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
   });
   await refresh.click();
   await expect(area.getByRole('alert')).toContainText('无法获取模型列表');
-  await choose(model, 'glm-5.3');
+  await choose(model, 'glm-5.4');
   await refresh.click();
   await expect(area.getByText('已更新模型列表。')).toBeVisible();
   await choose(model, 'local-go-b');
@@ -639,6 +641,9 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
     { model: 'local-go-a', stream: true, authorization: `Bearer ${goKey}` },
   ]);
   expect(requests.every((body) => !Object.hasOwn(body, 'thinking'))).toBe(true);
+  expect(
+    requests.every((req) => /^ses_[A-Za-z0-9]{32}$/.test(req.session ?? '')),
+  ).toBe(true);
 
   const stored = await page.evaluate(
     (key) => ({

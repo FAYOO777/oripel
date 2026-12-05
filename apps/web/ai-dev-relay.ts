@@ -68,6 +68,8 @@ export function createAiDevRelay(fetchImpl: typeof fetch = fetch) {
         headers['Content-Type'] = req.headers['content-type'];
       if (typeof req.headers.authorization === 'string')
         headers.Authorization = req.headers.authorization;
+      if (typeof req.headers['x-opencode-session'] === 'string')
+        headers['x-opencode-session'] = req.headers['x-opencode-session'];
       const upstream = await fetchImpl(route.url, {
         method: route.method,
         headers,

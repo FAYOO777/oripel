@@ -209,6 +209,7 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
   let allowGo = false;
   let usage: unknown;
   let modelListFails = false;
+  let chatErrorStatus = 0;
   const now = () => new Date(2026, 11, 5, 12);
   const repository = createAiUsageRepository(
     {
@@ -243,17 +244,30 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
             data: [
               {
                 id: 'z',
+                type: 'chat',
                 api: { 'chat-completions': {} },
                 cost: { text: { input: { price: 0.5 } } },
               },
-              { id: 'only-responses', api: { responses: {} } },
+              {
+                id: 'claude-haiku-5-5',
+                type: 'chat',
+                api: { messages: {} },
+                cost: { text: { input: { price: 1 } } },
+              },
+              {
+                id: 'gpt-6-luna',
+                type: 'chat',
+                api: { responses: {} },
+              },
+              { id: 'go-decision', type: 'decision' },
+              { id: 'go-embed', type: 'embedding' },
               {
                 id: 'zero-cost',
-                api: { 'chat-completions': {} },
+                type: 'chat',
                 cost: { text: { input: { price: 0 } } },
               },
-              { id: 'gpt-5-free', api: { 'chat-completions': {} } },
-              { id: 'big-pickle', api: { 'chat-completions': {} } },
+              { id: 'gpt-5-free', type: 'chat' },
+              { id: 'big-pickle', type: 'chat' },
               {},
               null,
               { id: ' a ' },
@@ -271,6 +285,15 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
       });
     if (endpoint !== AI_PROVIDERS['opencode-go'].chatEndpoint)
       throw new Error('Unexpected endpoint');
+    if (chatErrorStatus)
+      return Response.json(
+        {
+          error: {
+            message: `Workspace privacy must be enabled; key ${keys['opencode-go']}\nline2 ${'x'.repeat(180)}`,
+          },
+        },
+        { status: chatErrorStatus },
+      );
     const body = JSON.parse(String(init?.body));
     if (!body.stream)
       return Response.json({
@@ -340,6 +363,8 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     allowGo = true;
     await expect(service.listModels('opencode-go')).resolves.toEqual([
       'a',
+      'claude-haiku-5-5',
+      'gpt-6-luna',
       'z',
     ]);
     expect(calls[1]).toMatchObject({
@@ -365,7 +390,8 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
         undefined,
         {
           provider: 'opencode-go',
-          model: 'glm-5.3',
+          model: 'glm-5.4',
+          sessionId: 'ses_customsession1234567890',
           onProgress: (text, thinking) => progress.push({ text, thinking }),
         },
       ),
@@ -377,11 +403,16 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     const request = calls.at(-1)!;
     expect(request).toMatchObject({
       endpoint: AI_PROVIDERS['opencode-go'].chatEndpoint,
-      init: { headers: { Authorization: `Bearer ${keys['opencode-go']}` } },
+      init: {
+        headers: {
+          Authorization: `Bearer ${keys['opencode-go']}`,
+          'x-opencode-session': 'ses_customsession1234567890',
+        },
+      },
     });
     const body = JSON.parse(String(request.init?.body));
     expect(body).toMatchObject({
-      model: 'glm-5.3',
+      model: 'glm-5.4',
       stream: true,
       stream_options: { include_usage: true },
     });
@@ -389,16 +420,41 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     await expect(
       service.testConnection(new AbortController().signal, 'zh-CN', {
         provider: 'opencode-go',
-        model: 'glm-5.3',
+        model: 'glm-5.4',
       }),
     ).resolves.toMatchObject({
       responseModel: 'resolved-test-model',
       inputTokens: 2,
       outputTokens: 3,
     });
+    expect(
+      (calls.at(-1)?.init?.headers as Record<string, string>)[
+        'x-opencode-session'
+      ],
+    ).toMatch(/^ses_[A-Za-z0-9]{32}$/);
     expect(JSON.parse(String(calls.at(-1)?.init?.body))).not.toHaveProperty(
       'stream_options',
     );
+    chatErrorStatus = 403;
+    let caughtError: unknown;
+    try {
+      await service.testConnection(new AbortController().signal, 'zh-CN', {
+        provider: 'opencode-go',
+        model: 'glm-5.4',
+      });
+    } catch (error) {
+      caughtError = error;
+    }
+    expect(caughtError).toBeInstanceOf(Error);
+    const errorMessage = (caughtError as Error).message;
+    expect(errorMessage).toContain('访问被拒绝');
+    expect(errorMessage).toContain(
+      'Workspace privacy must be enabled; key [敏感内容已隐藏] line2',
+    );
+    expect(errorMessage).not.toContain(keys['opencode-go']);
+    expect(errorMessage).not.toContain('\n');
+    expect(errorMessage).toContain('…');
+    chatErrorStatus = 0;
     await expect(repository.read()).resolves.toMatchObject({
       '2026-12-05': {
         requests: 2,

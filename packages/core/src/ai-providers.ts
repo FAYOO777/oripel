@@ -20,21 +20,26 @@ export const AI_PROVIDERS = {
   },
   'opencode-go': {
     name: 'OpenCode Go',
-    chatEndpoint: 'https://opencode.ai/inference/openai/v1/chat/completions',
-    modelsEndpoint: 'https://opencode.ai/inference/v1/models',
+    chatEndpoint: 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+    modelsEndpoint: 'https://opencode.ai/inference/go/v1/models',
     defaultModel: 'deepseek-v4.1-flash',
     fallbackModels: [
       'deepseek-v4.1-flash',
       'deepseek-v4-pro',
-      'kimi-k3',
       'kimi-k3.1-pro',
-      'glm-5.3',
+      'kimi-k3',
+      'glm-5.4',
       'glm-5.3-flash',
-      'minimax-m3',
-      'minimax-m2.7',
-      'minimax-m2.5',
+      'qwen4-max',
       'qwen3.8-max',
-      'mistral-large-4',
+      'minimax-m4',
+      'minimax-m3',
+      'mimo-v2.6-pro',
+      'mimo-v2.6-flash',
+      'gpt-6-luna',
+      'claude-haiku-5-5',
+      'gemini-4-argon',
+      'grok-4.7',
     ],
     supportsDeepSeekThinking: false,
     optionalHostPermission: 'https://opencode.ai/*',
@@ -70,4 +75,8 @@ export function aiProviderId(value: unknown): AiProviderId {
 
 export function aiModelId(provider: AiProviderId, value: unknown): string {
   return isAiModelId(value) ? value : AI_PROVIDERS[provider].defaultModel;
+}
+
+export function createOpenCodeSessionId(): string {
+  return `ses_${crypto.randomUUID().replaceAll('-', '')}`;
 }

@@ -48,6 +48,7 @@ import {
   DEFAULT_AI_PROVIDER,
   aiModelId,
   aiProviderId,
+  createOpenCodeSessionId,
   isAiModelId,
   type AiModelSelection,
   type AiProviderId,
@@ -436,6 +437,7 @@ export interface AiConnectionTestResult {
 }
 
 export interface AiDiscussionOptions extends AiModelSelection {
+  sessionId?: string;
   thinking?: boolean;
   /** The latest accumulated reasoning and whether the model is still thinking. */
   onProgress?: (reasoning: string, thinking: boolean) => void;
@@ -708,6 +710,13 @@ export function createAiService(
     let response: Response;
     let started: number;
     try {
+      const openCodeSession =
+        providerId === 'opencode-go'
+          ? typeof discussionOptions?.sessionId === 'string' &&
+            /^ses_[A-Za-z0-9_-]{8,64}$/u.test(discussionOptions.sessionId)
+            ? discussionOptions.sessionId
+            : createOpenCodeSessionId()
+          : undefined;
       const init: RequestInit = {
         method: 'POST',
         credentials: 'omit',
@@ -718,6 +727,7 @@ export function createAiService(
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${key}`,
+          ...(openCodeSession ? { 'x-opencode-session': openCodeSession } : {}),
         },
         body: JSON.stringify({
           model,
@@ -843,16 +853,52 @@ ${planningPacing[language]}
     if (!response.ok) {
       if (response.status === 401)
         throw new AiAuthenticationError('认证失败，请检查 API Key。');
+      let reason = '';
+      if (
+        response.status === 400 ||
+        response.status === 402 ||
+        response.status === 403 ||
+        response.status === 429
+      ) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: { message?: unknown };
+        } | null;
+        if (typeof body?.error?.message === 'string') {
+          const encodedKey = JSON.stringify(key).slice(1, -1);
+          const cleaned = body.error.message
+            .split(key)
+            .join('[敏感内容已隐藏]')
+            .split(encodedKey)
+            .join('[敏感内容已隐藏]')
+            .replace(/\p{Cc}+/gu, ' ')
+            .trim();
+          if (cleaned) {
+            reason =
+              cleaned.length > 160
+                ? `${cleaned.slice(0, 160).trimEnd()}…`
+                : cleaned;
+          }
+        }
+      }
+      const suffix = reason ? `（${reason}）` : '';
       if (response.status === 403)
-        throw new AiAuthenticationError('访问被拒绝，请检查 API 权限。');
+        throw new AiAuthenticationError(
+          `访问被拒绝，请检查 API 权限。${suffix}`,
+        );
       const messages: Record<number, string> = {
         402: `${provider.name} 余额不足，请检查账户额度。`,
         429: '请求过于频繁或额度受限，请稍后重试。',
         400: 'API 请求参数不被接受，请检查模型配置。',
         422: 'API 请求参数不被接受，请检查模型配置。',
       };
+      const base =
+        messages[response.status] ?? `${provider.name} 服务异常，请稍后重试。`;
       throw new Error(
-        messages[response.status] ?? `${provider.name} 服务异常，请稍后重试。`,
+        response.status === 400 ||
+          response.status === 402 ||
+          response.status === 429
+          ? `${base}${suffix}`
+          : base,
       );
     }
     let parsePhase = 'completion';
@@ -1122,7 +1168,7 @@ ${planningPacing[language]}
         const body = (await response.json()) as {
           data?: {
             id?: unknown;
-            api?: unknown;
+            type?: unknown;
             cost?: { text?: { input?: { price?: unknown } } };
           }[];
         };
@@ -1133,12 +1179,7 @@ ${planningPacing[language]}
               const id = typeof item?.id === 'string' ? item.id.trim() : '';
               if (!isAiModelId(id) || id.includes(key)) return [];
               if (provider === 'opencode-go') {
-                if (
-                  item.api &&
-                  typeof item.api === 'object' &&
-                  !Array.isArray(item.api) &&
-                  !Object.hasOwn(item.api, 'chat-completions')
-                )
+                if (typeof item.type === 'string' && item.type !== 'chat')
                   return [];
                 if (
                   id.endsWith('-free') ||

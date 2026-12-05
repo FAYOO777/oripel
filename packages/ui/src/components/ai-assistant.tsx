@@ -1,5 +1,8 @@
 import { aiUsageFormat } from '../lib/ai-usage-format';
-import { AI_PROVIDERS } from '@oripel/core/ai-providers';
+import {
+  AI_PROVIDERS,
+  createOpenCodeSessionId,
+} from '@oripel/core/ai-providers';
 import type { AiReplyMetrics } from '@oripel/core/ai-usage';
 import {
   AiMessageContent,
@@ -676,6 +679,7 @@ function AiAssistantView({
     });
   }
   const [turns, setTurns] = useState<Turn[]>([]);
+  const openCodeSessionRef = useRef(createOpenCodeSessionId());
   const [progress, setProgress] = useState<{
     id: number;
     reasoning: string;
@@ -751,6 +755,8 @@ function AiAssistantView({
     const nextSessionId = h.selected?.id ?? null;
     const prev = prevSessionView.current;
     prevSessionView.current = { sessionId: nextSessionId, hasMessages };
+    if (prev.sessionId !== nextSessionId)
+      openCodeSessionRef.current = createOpenCodeSessionId();
     const reducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)',
     ).matches;
@@ -1410,6 +1416,7 @@ function AiAssistantView({
         {
           provider: providerId,
           model,
+          sessionId: openCodeSessionRef.current,
           thinking,
           onProgress(text, thinking) {
             if (!isJob(running)) return;
@@ -2284,6 +2291,7 @@ function AiAssistantView({
     if (action === 'delete') {
       void h.remove(id!).then((removed) => {
         if (removed) {
+          openCodeSessionRef.current = createOpenCodeSessionId();
           sessionTitle.current = undefined;
           turnsRef.current = [];
           setTurns([]);
@@ -2302,6 +2310,7 @@ function AiAssistantView({
         .flush()
         .then(() => {
           if (h.start()) {
+            openCodeSessionRef.current = createOpenCodeSessionId();
             sessionTitle.current = undefined;
             turnsRef.current = [];
             setTurns([]);
@@ -2318,6 +2327,7 @@ function AiAssistantView({
     } else {
       const target = h.data?.sessions.find((item) => item.id === id);
       if (target) {
+        openCodeSessionRef.current = createOpenCodeSessionId();
         sessionTitle.current = undefined;
         turnsRef.current = [];
         setTurns([]);
