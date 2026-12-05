@@ -10,7 +10,7 @@ A local-first browser extension that brings search, favorite sites, and browser 
 
 [简体中文](README.md) · English
 
-[v1.2.0](CHANGELOG.md#120---2026-12-04) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.3.2](CHANGELOG.md#132---2026-12-06) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -27,7 +27,7 @@ A local-first browser extension that brings search, favorite sites, and browser 
 | Store                                                                                                               | Status    |
 | ------------------------------------------------------------------------------------------------------------------- | --------- |
 | [Chrome Web Store](https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio)                | Available |
-| Firefox Add-ons                                                                                                     | In review |
+| [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/oripel/)                                                 | Available |
 | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk) | Available |
 
 ### Build from source and load locally

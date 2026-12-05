@@ -10,7 +10,7 @@
 
 简体中文 · [English](README.en.md)
 
-[v1.2.0](CHANGELOG.md#120---2026-12-04) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+[v1.3.2](CHANGELOG.md#132---2026-12-06) · [MIT License](LICENSE) · Chrome / Firefox / Edge
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
@@ -27,7 +27,7 @@
 | 商店                                                                                                                | 状态   |
 | ------------------------------------------------------------------------------------------------------------------- | ------ |
 | [Chrome Web Store](https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio)                | 已上架 |
-| Firefox Add-ons                                                                                                     | 审核中 |
+| [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/oripel/)                                                 | 已上架 |
 | [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk) | 已上架 |
 
 ### 从源码构建与本地加载
