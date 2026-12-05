@@ -224,8 +224,10 @@ for (const viewport of [
       page.getByRole('tab', { name: '网站管理', exact: true }),
     ).toHaveAttribute('data-state', 'active');
     await expect(
-      page.getByRole('combobox', { name: '管理分类', exact: true }),
-    ).toContainText('设计');
+      page
+        .getByRole('tablist', { name: '管理分类', exact: true })
+        .getByRole('tab', { name: '设计', exact: true }),
+    ).toHaveAttribute('aria-selected', 'true');
     expect(await sitePreview.locator('a[href]').count()).toBe(0);
     await sitePreview.getByText('示例网站', { exact: true }).click();
     expect(context.pages().length).toBe(1);

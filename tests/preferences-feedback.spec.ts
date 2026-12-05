@@ -478,8 +478,10 @@ test('management failures use the shared notice without a stale saved message an
   await expect(page.getByText('已保存。', { exact: true })).toHaveCount(0);
   expect((await stored(page)).navigation.catalog).toBeUndefined();
   await page.getByRole('tab', { name: '网站管理', exact: true }).click();
-  await page.getByRole('combobox', { name: '管理分类', exact: true }).click();
-  await page.getByRole('option', { name: '工作', exact: true }).click();
+  await page
+    .getByRole('tablist', { name: '管理分类', exact: true })
+    .getByRole('tab', { name: '工作', exact: true })
+    .click();
   await page
     .getByRole('button', { name: '编辑网站 GitHub', exact: true })
     .click();

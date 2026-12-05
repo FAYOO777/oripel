@@ -911,8 +911,10 @@ test('Monochrome website logos: picker, same-origin favicon, and backup round-tr
     );
   const file = await picture(page);
   async function showDesignSites() {
-    await manager(page).getByRole('combobox', { name: '管理分类' }).click();
-    await page.getByRole('option', { name: '设计', exact: true }).click();
+    await manager(page)
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '设计', exact: true })
+      .click();
   }
   await showDesignSites();
   form = await editor(page, 'Figma');

@@ -46,6 +46,13 @@ async function manager(page: Page) {
     .click();
 }
 async function choose(page: Page, label: string, value: string) {
+  if (label === '管理分类') {
+    await page
+      .getByRole('tablist', { name: label, exact: true })
+      .getByRole('tab', { name: value, exact: true })
+      .click();
+    return;
+  }
   await page.getByRole('combobox', { name: label, exact: true }).click();
   await page.getByRole('option', { name: value, exact: true }).click();
 }
@@ -540,7 +547,7 @@ test('top secondary navigation moves one capsule, fades content and keeps the is
   await page.getByRole('tab', { name: '网站管理', exact: true }).click();
   expect(await primaryIsland(page).boundingBox()).toEqual(frame);
   await expect(
-    page.getByRole('combobox', { name: '管理分类', exact: true }),
+    page.getByRole('tablist', { name: '管理分类', exact: true }),
   ).toBeVisible();
 });
 
@@ -960,8 +967,7 @@ test('website management local icon matcher skips existing logos, previews match
   });
 
   // Category where all sites already have logos shows lightweight notice without dialog
-  await page.getByRole('combobox', { name: '管理分类' }).click();
-  await page.getByRole('option', { name: '已设', exact: true }).click();
+  await choose(page, '管理分类', '已设');
   await exactButton(page, '匹配图标').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(

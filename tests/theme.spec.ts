@@ -409,12 +409,14 @@ test('light mode covers native input, suggestions, Select portals and dialogs wi
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.getByRole('tab', { name: '网站管理', exact: true }).click();
-  await page.getByRole('combobox', { name: '管理分类', exact: true }).click();
+  await page.getByRole('button', { name: '新增网站', exact: true }).click();
+  await page.getByRole('combobox', { name: '所属分类', exact: true }).click();
   const select = page.locator('[data-slot=select-content]');
   await expect(select).toHaveCSS('background-color', 'oklch(1 0 0)');
   await expect(select).toHaveCSS('color', 'oklch(0.145 0 0)');
   await page.keyboard.press('Escape');
   await expect(select).toBeHidden();
+  await page.keyboard.press('Escape');
   await returnHome(page);
   await page.locator('input[name=q]').fill('react');
   await expect(page.locator('.search-suggestions')).toHaveCSS('opacity', '1');

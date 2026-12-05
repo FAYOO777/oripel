@@ -527,8 +527,10 @@ test('browser migration keeps home, management and local search on the same cata
     '保留空分类',
   );
   await page.getByRole('tab', { name: '网站管理', exact: true }).click();
-  await page.getByRole('combobox', { name: '管理分类', exact: true }).click();
-  await page.getByRole('option', { name: '工作项目', exact: true }).click();
+  await page
+    .getByRole('tablist', { name: '管理分类', exact: true })
+    .getByRole('tab', { name: '工作项目', exact: true })
+    .click();
   await expect(
     page.getByRole('list', { name: '网站列表' }).getByRole('link'),
   ).toHaveText(['团队仓库', '个人项目']);

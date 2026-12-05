@@ -520,8 +520,10 @@ test('preview categories, folder linkage and partition scrolling keep working ar
   const frame = await sitesIsland.boundingBox();
   await sitesIsland.getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
-    page.getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('工作');
+    page
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   const list = sitesIsland.locator(
     '[role=tabpanel][data-axis=y][data-state=active]',
   );

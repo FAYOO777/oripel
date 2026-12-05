@@ -83,6 +83,8 @@ import {
   SelectItem,
 } from './select';
 import { SettingsTabs } from './settings-tabs';
+import { CategoryTabs } from './category-tabs';
+import { Tabs } from './tabs';
 import { WebsiteIcon } from './website-icon';
 import { ScrollArea } from './scroll-area';
 import { WebsiteLogoPicker, type LogoDraft } from './website-logo-picker';
@@ -555,12 +557,19 @@ export function WebsiteManagement({
                   </div>
                   {categories.length ? (
                     <>
-                      <CategorySelect
-                        label={t('sites.manageCategory')}
+                      <Tabs
                         value={category}
-                        categories={categories}
-                        onChange={setViewing}
-                      />
+                        onValueChange={setViewing}
+                        className="w-full min-w-0"
+                      >
+                        <CategoryTabs
+                          categories={categories}
+                          value={category}
+                          onSelect={setViewing}
+                          ariaLabel={t('sites.manageCategory')}
+                          className="mx-0 max-w-full"
+                        />
+                      </Tabs>
                       {!categoryPage && batchToolbar}
                     </>
                   ) : null}

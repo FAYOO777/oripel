@@ -194,8 +194,10 @@ test('category handles reorder shared data, preserve selection and cancel interr
     .press('Enter');
   await page.mouse.up();
   await expect(
-    manager(page).getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('工作');
+    manager(page)
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   expect((await saved(page)).navigation.categoryOrder).toEqual(committed);
   await manager(page)
     .getByRole('tab', { name: '分类管理', exact: true })

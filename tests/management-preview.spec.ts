@@ -30,9 +30,9 @@ const previewSettingsIcon = (page: Page) =>
 const manager = (page: Page) => page.locator('.website-management');
 async function choose(page: Page, name: string) {
   await manager(page)
-    .getByRole('combobox', { name: '管理分类', exact: true })
+    .getByRole('tablist', { name: '管理分类', exact: true })
+    .getByRole('tab', { name, exact: true })
     .click();
-  await page.getByRole('option', { name, exact: true }).click();
 }
 async function selectPage(page: Page, name: string) {
   await page
@@ -141,8 +141,10 @@ test('management uses a persistent real island, bidirectional selection and safe
   await expect(preview(page).getByText('Figma', { exact: true })).toBeVisible();
   await preview(page).getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
-    manager(page).getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('工作');
+    manager(page)
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(
     preview(page).getByText('GitHub', { exact: true }),
   ).toBeVisible();
@@ -154,8 +156,10 @@ test('management uses a persistent real island, bidirectional selection and safe
     manager(page).getByRole('tab', { name: '网站管理', exact: true }),
   ).toHaveAttribute('data-state', 'active');
   await expect(
-    manager(page).getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('设计');
+    manager(page)
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '设计', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   await choose(page, '工作');
   const websitesScroll = manager(page).getByRole('region', {
     name: '网站管理内容',

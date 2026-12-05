@@ -220,8 +220,10 @@ test('management keeps the same island, category, folders and scroll without inv
   const original = await island.elementHandle();
   await island.getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
-    page.getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('工作');
+    page
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   const sites = island.locator('[role=tabpanel][data-state=active]');
   const folders = island.locator('[aria-label="书签文件夹"]');
   await sites.evaluate((n) => {
@@ -256,8 +258,10 @@ test('management keeps the same island, category, folders and scroll without inv
   ).toHaveAttribute('data-state', 'active');
   await island.getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
-    page.getByRole('combobox', { name: '管理分类', exact: true }),
-  ).toHaveText('工作');
+    page
+      .getByRole('tablist', { name: '管理分类', exact: true })
+      .getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(
     island.locator('[data-bookmark-content=workspace]'),
   ).toHaveAttribute('data-open', 'true');
