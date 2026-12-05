@@ -173,6 +173,12 @@ export const zhCN = {
   'settings.general.onboardingDescription':
     '回到起始页，重看搜索、导航、设置与 Pel 的简短导览。',
   'settings.general.replayOnboarding': '重新查看引导',
+  'settings.general.aboutTitle': '关于',
+  'settings.general.aboutDescription':
+    'Oripel 是一款本地优先的浏览器新标签页扩展。',
+  'settings.general.aboutRepository': '开源仓库',
+  'settings.general.aboutIssues': '问题反馈',
+  'settings.general.aboutLicense': 'MIT 开源许可',
   'theme.section.aria': '界面主题',
   'theme.section.title': '主题',
   'theme.modeAria': '主题模式',
@@ -280,10 +286,9 @@ export const zhCN = {
   'data.fullBackupDescription':
     '导出 .oripelbackup 文件，包含全部设置、网站与已上传图片。',
   'data.exportBackup': '导出完整备份',
-  'data.inspectTitle': '检查备份文件',
-  'data.inspectDescription':
-    '检查备份文件是否完整并查看内容摘要，不会改动当前数据。',
-  'data.inspect': '检查备份文件',
+  'data.inspectTitle': '检查或恢复备份',
+  'data.inspectDescription': '先检查备份文件并查看摘要，确认后即可恢复。',
+  'data.inspect': '选择文件',
   'data.chooseFile': '选择备份文件',
   'data.bookmarksExcluded': '浏览器原生书签不包含在备份中。',
   'data.checking': '正在检查备份文件…',
@@ -293,6 +298,16 @@ export const zhCN = {
   'data.failed': '文件处理失败，请重试。',
   'data.inspectPassed': '备份检查通过',
   'data.inspectDescriptionDetail': '仅完成文件验证，尚未恢复任何数据。',
+  'data.restoreScope':
+    '恢复将覆盖本地网站、分类、偏好设置、壁纸与上传图标。浏览器原生书签及 Pel 密钥、历史和用量统计会保留。',
+  'data.restore': '恢复此备份',
+  'data.restoring': '正在恢复备份…',
+  'data.restored': '备份已恢复。',
+  'data.restoreBusy':
+    '当前页面或其他标签页仍在写入或有未保存的修改，请稍后重试。',
+  'data.restoreDatabaseError': '无法写入图片与兼容设置，恢复未完成。',
+  'data.restorePreferencesError': '无法读取或写入偏好，恢复未完成。',
+  'data.restoreRollbackError': '偏好写入失败，且无法还原之前的图片数据。',
   'data.exportedAt': '导出时间',
   'data.backupVersion': '备份版本',
   'data.categories': '分类',
@@ -1126,6 +1141,12 @@ const en: Record<MessageKey, string> = {
   'settings.general.onboardingDescription':
     'Return to the start page and replay the short tour of search, navigation, settings, and Pel.',
   'settings.general.replayOnboarding': 'Replay onboarding',
+  'settings.general.aboutTitle': 'About',
+  'settings.general.aboutDescription':
+    'Oripel is a local-first browser extension for your new tab.',
+  'settings.general.aboutRepository': 'Source repository',
+  'settings.general.aboutIssues': 'Report an issue',
+  'settings.general.aboutLicense': 'MIT license',
   'theme.section.aria': 'Interface theme',
   'theme.section.title': 'Theme',
   'theme.modeAria': 'Theme mode',
@@ -1243,10 +1264,10 @@ const en: Record<MessageKey, string> = {
   'data.fullBackupDescription':
     'Export an .oripelbackup file with all settings, sites, and uploaded images.',
   'data.exportBackup': 'Export full backup',
-  'data.inspectTitle': 'Inspect backup',
+  'data.inspectTitle': 'Inspect or restore a backup',
   'data.inspectDescription':
-    'Verify a backup file and review its summary without changing current data.',
-  'data.inspect': 'Inspect backup',
+    'Verify the backup and review its summary before choosing whether to restore.',
+  'data.inspect': 'Choose file',
   'data.chooseFile': 'Choose backup file',
   'data.bookmarksExcluded':
     'Native browser bookmarks are not included in backups.',
@@ -1258,6 +1279,19 @@ const en: Record<MessageKey, string> = {
   'data.inspectPassed': 'Backup check passed',
   'data.inspectDescriptionDetail':
     'Only file verification is complete. No data has been restored.',
+  'data.restoreScope':
+    'Restoring replaces local sites, categories, preferences, wallpapers, and uploaded icons. Native browser bookmarks and your Pel key, history, and usage statistics are kept.',
+  'data.restore': 'Restore this backup',
+  'data.restoring': 'Restoring backup…',
+  'data.restored': 'Backup restored.',
+  'data.restoreBusy':
+    'This tab or another tab is saving or has unsaved changes. Try again in a moment.',
+  'data.restoreDatabaseError':
+    'Images and compatibility settings could not be saved. Restore did not complete.',
+  'data.restorePreferencesError':
+    'Preferences could not be read or saved. Restore did not complete.',
+  'data.restoreRollbackError':
+    'Preferences could not be saved, and the previous image data could not be restored.',
   'data.exportedAt': 'Exported',
   'data.backupVersion': 'Backup version',
   'data.categories': 'Categories',

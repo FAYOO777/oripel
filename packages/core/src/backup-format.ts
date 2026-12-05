@@ -353,6 +353,7 @@ export function validateSettings(value: unknown) {
       typeof item.value === 'string',
       '兼容 settings 的值必须为文字。',
     );
+  return items;
 }
 export function validateManifest(value: unknown): BackupManifest {
   const m = record(value);

@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, FileCheck2 } from 'lucide-react';
 import {
+  BackupRestoreError,
   exportBackup,
   inspectBackup,
+  restoreBackup,
   type BackupSummary,
 } from '@oripel/core/backup';
-import { readPreferenceBackupState } from '../lib/use-preferences';
+import {
+  readPreferenceBackupState,
+  refreshPreferences,
+} from '../lib/use-preferences';
 import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
 import { Button } from './button';
@@ -25,18 +30,38 @@ function capacity(bytes: number, language: string) {
   const amount = bytes / (unit === 'KiB' ? 1024 : 1024 * 1024);
   return `${amount.toLocaleString(language, { maximumFractionDigits: 2 })} ${unit}`;
 }
+
+type BackupJob =
+  { type: 'exporting' } | { type: 'checking' | 'restoring'; file: File };
+
+const restoreErrors = {
+  busy: 'data.restoreBusy',
+  database: 'data.restoreDatabaseError',
+  preferences: 'data.restorePreferencesError',
+  rollback: 'data.restoreRollbackError',
+} as const;
+
 export function DataManagement() {
   const { t, language } = useI18n();
   const input = useRef<HTMLInputElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const job = useRef<AbortController | null>(null);
   const download = useRef<{
     url: string;
     timer: ReturnType<typeof setTimeout>;
   } | null>(null);
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState<BackupJob['type'] | null>(null);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [summary, setSummary] = useState<BackupSummary | null>(null);
+  const [result, setResult] = useState<{ bytes: number } | 'restored' | null>(
+    null,
+  );
+  const [checked, setChecked] = useState<{
+    file: File;
+    summary: BackupSummary;
+  } | null>(null);
+  const summary = checked?.summary;
+  const restoring = busy === 'restoring';
   useEffect(
     () => () => {
       job.current?.abort();
@@ -48,17 +73,29 @@ export function DataManagement() {
     [],
   );
 
-  async function run(file?: File) {
+  async function run(operation: BackupJob) {
     if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
-    setBusy(file ? t('data.checking') : t('data.exporting'));
+    setBusy(operation.type);
     setError('');
-    setMessage('');
+    setResult(null);
     try {
-      if (file) {
-        const result = await inspectBackup(file, controller.signal);
-        if (!controller.signal.aborted) setSummary(result);
+      if (operation.type === 'checking') {
+        const { file } = operation;
+        const summary = await inspectBackup(file, controller.signal);
+        if (!controller.signal.aborted) setChecked({ file, summary });
+      } else if (operation.type === 'restoring') {
+        await restoreBackup(
+          operation.file,
+          { readState: readPreferenceBackupState },
+          controller.signal,
+        );
+        refreshPreferences();
+        if (!controller.signal.aborted) {
+          setChecked(null);
+          setResult('restored');
+        }
       } else {
         const result = await exportBackup(
           readPreferenceBackupState,
@@ -84,18 +121,31 @@ export function DataManagement() {
             download.current = null;
           }, 60_000),
         };
-        setMessage(
-          t('data.exported', { size: capacity(result.blob.size, language) }),
-        );
+        setResult({ bytes: result.blob.size });
       }
     } catch (cause) {
       if (!controller.signal.aborted)
-        setError(localizedError(cause, language, t('data.failed')));
+        setError(
+          localizedError(
+            cause,
+            language,
+            t(
+              cause instanceof BackupRestoreError
+                ? restoreErrors[cause.code]
+                : 'data.failed',
+            ),
+          ),
+        );
     } finally {
-      if (!controller.signal.aborted) setBusy('');
+      if (!controller.signal.aborted) setBusy(null);
       if (job.current === controller) job.current = null;
     }
   }
+  function closeSummary() {
+    setChecked(null);
+    setError('');
+  }
+
   return (
     <ScrollArea
       className="min-h-0 flex-1"
@@ -125,7 +175,11 @@ export function DataManagement() {
                 {t('data.fullBackupDescription')}
               </p>
             </div>
-            <Button size="sm" disabled={!!busy} onClick={() => void run()}>
+            <Button
+              size="sm"
+              disabled={!!busy}
+              onClick={() => void run({ type: 'exporting' })}
+            >
               <Download />
               {t('data.exportBackup')}
             </Button>
@@ -138,6 +192,7 @@ export function DataManagement() {
               </p>
             </div>
             <Button
+              ref={chooseButton}
               size="sm"
               variant="outline"
               disabled={!!busy}
@@ -156,7 +211,7 @@ export function DataManagement() {
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
-                if (file) void run(file);
+                if (file) void run({ type: 'checking', file });
               }}
             />
           </div>
@@ -169,21 +224,37 @@ export function DataManagement() {
           aria-live="polite"
           className="text-sm leading-6 text-muted-foreground"
         >
-          {busy || message}
+          {busy && !restoring
+            ? t(busy === 'checking' ? 'data.checking' : 'data.exporting')
+            : result === 'restored'
+              ? t('data.restored')
+              : result &&
+                t('data.exported', { size: capacity(result.bytes, language) })}
         </p>
-        {error && (
+        {error && !checked && (
           <p role="alert" className="text-sm leading-6 text-destructive">
             {error}
           </p>
         )}
       </section>
       <Dialog
-        open={!!summary}
+        open={!!checked}
         onOpenChange={(open) => {
-          if (!open) setSummary(null);
+          if (!open && !job.current) closeSummary();
         }}
       >
-        <DialogContent className="flex max-h-[85dvh] flex-col">
+        <DialogContent
+          className="flex max-h-[85dvh] flex-col"
+          showCloseButton={false}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            closeButton.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            chooseButton.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('data.inspectPassed')}</DialogTitle>
             <DialogDescription>
@@ -237,17 +308,49 @@ export function DataManagement() {
                   </div>
                 ))}
               </dl>
-              <div className="mt-6 space-y-2 text-sm leading-6 text-muted-foreground">
-                {summary.warnings.map((warning) => (
-                  <p key={warning}>
-                    {language === 'en' ? t('data.legacyWarning') : warning}
-                  </p>
-                ))}
-              </div>
+              {summary.warnings.length > 0 && (
+                <div className="mt-4 space-y-2 text-sm text-muted-foreground">
+                  {summary.warnings.map((warning) => (
+                    <p key={warning}>
+                      {language === 'en' ? t('data.legacyWarning') : warning}
+                    </p>
+                  ))}
+                </div>
+              )}
             </ScrollArea>
           )}
+          <p className="type-meta text-muted-foreground">
+            {t('data.restoreScope')}
+          </p>
+          {restoring && (
+            <p role="status" className="type-meta text-muted-foreground">
+              {t('data.restoring')}
+            </p>
+          )}
+          {checked && error && (
+            <p role="alert" className="type-meta text-destructive">
+              {error}
+            </p>
+          )}
           <DialogFooter>
-            <Button onClick={() => setSummary(null)}>{t('data.close')}</Button>
+            <Button
+              ref={closeButton}
+              variant="outline"
+              disabled={restoring}
+              onClick={closeSummary}
+            >
+              {t('data.close')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={restoring}
+              onClick={() => {
+                if (checked)
+                  void run({ type: 'restoring', file: checked.file });
+              }}
+            >
+              {t('data.restore')}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

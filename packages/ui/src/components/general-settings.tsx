@@ -1,7 +1,24 @@
+import { version } from '../../package.json';
 import { useI18n } from '../lib/use-i18n';
 import { Button } from './button';
 import { LanguagePicker } from './language-picker';
 import { ScrollArea } from './scroll-area';
+
+type ManifestRuntime = {
+  runtime?: { getManifest?: () => { version_name?: string; version: string } };
+};
+
+function installedVersion() {
+  const { chrome, browser } = globalThis as typeof globalThis & {
+    chrome?: ManifestRuntime;
+    browser?: ManifestRuntime;
+  };
+  const manifest =
+    chrome?.runtime?.getManifest?.() ?? browser?.runtime?.getManifest?.();
+  return manifest?.version_name || manifest?.version || version;
+}
+
+const repository = 'https://github.com/FAYOO777/oripel';
 
 export function GeneralSettings({
   onReplayOnboarding,
@@ -39,6 +56,45 @@ export function GeneralSettings({
               <Button size="sm" variant="outline" onClick={onReplayOnboarding}>
                 {t('settings.general.replayOnboarding')}
               </Button>
+            </div>
+          </div>
+        </section>
+        <section aria-labelledby="general-about-title">
+          <div className="settings-section-head">
+            <h2 id="general-about-title" className="type-section-title">
+              {t('settings.general.aboutTitle')}
+            </h2>
+          </div>
+          <div className="settings-group">
+            <div className="settings-group-row space-y-2">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <p className="type-label">Oripel</p>
+                <span className="type-meta text-muted-foreground">
+                  v{installedVersion()}
+                </span>
+              </div>
+              <p className="type-body text-muted-foreground">
+                {t('settings.general.aboutDescription')}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Button asChild size="sm" variant="link" className="h-auto p-0">
+                  <a href={repository} target="_blank" rel="noreferrer">
+                    {t('settings.general.aboutRepository')}
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="link" className="h-auto p-0">
+                  <a
+                    href={`${repository}/issues`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('settings.general.aboutIssues')}
+                  </a>
+                </Button>
+                <span className="type-meta text-muted-foreground">
+                  {t('settings.general.aboutLicense')}
+                </span>
+              </div>
             </div>
           </div>
         </section>

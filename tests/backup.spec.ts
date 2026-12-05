@@ -636,13 +636,51 @@ test('readonly export materializes defaults, retains old DB schema and refuses p
   expect(result.unsaved).toContain('尚未完整保存');
 });
 
-test('UI export and preflight show summary only; failed checks and closing never restore', async ({
+test('About and backup UI restore preferences and images after read-only preflight', async ({
   page,
+  context,
 }) => {
   await fixture(page);
-  const backup = await exportFixture(page);
+  await page.evaluate(async () => {
+    const path = '/@fs/root/fff-start/packages/core/src/storage.ts';
+    const { db } = await import(path);
+    const favicon: Record<string, string> = {};
+    for (const size of [16, 32, 48]) {
+      const image = document.createElement('canvas');
+      image.width = image.height = size;
+      image.getContext('2d')!.fillRect(0, 0, size, size);
+      const blob = await new Promise<Blob>((done) =>
+        image.toBlob((value) => done(value!)),
+      );
+      const id = `favicon-${size}`;
+      await db.websiteIcons.add({ id, blob });
+      favicon[size] = id;
+    }
+    const key = 'oripel:preferences:v2';
+    const preferences = JSON.parse(localStorage.getItem(key)!);
+    preferences.identity = { tabTitle: '备份中的主页', wordmark: '', favicon };
+    localStorage.setItem(key, JSON.stringify(preferences));
+  });
   await page.goto('/');
   await enterSettings(page);
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  const about = page.getByRole('region', { name: '关于', exact: true });
+  const { version } = JSON.parse(
+    await readFile('packages/ui/package.json', 'utf8'),
+  );
+  await expect(about).toContainText(`v${version}`);
+  await expect(about).toContainText('MIT');
+  const repository = about.getByRole('link', { name: '开源仓库' });
+  await expect(repository).toHaveAttribute(
+    'href',
+    'https://github.com/FAYOO777/oripel',
+  );
+  await expect(repository).toHaveAttribute('target', '_blank');
+  await expect(repository).toHaveAttribute('rel', 'noreferrer');
+  await expect(about.getByRole('link', { name: '问题反馈' })).toHaveAttribute(
+    'href',
+    'https://github.com/FAYOO777/oripel/issues',
+  );
   await page.getByRole('button', { name: '数据与备份', exact: true }).click();
   const exportButton = page.getByRole('button', {
     name: '导出完整备份',
@@ -656,44 +694,276 @@ test('UI export and preflight show summary only; failed checks and closing never
       page.evaluate(() => localStorage.getItem('oripel:greeting:daily')),
     )
     .not.toBeNull();
-  const before = await fingerprint(page);
-  const downloaded = page.waitForEvent('download');
-  await exportButton.click();
-  const download = await downloaded;
-  await download.saveAs('.output/backup/ui-export.oripelbackup');
-  expect(
-    (await readFile('.output/backup/ui-export.oripelbackup')).length,
-  ).toBeGreaterThan(500);
+  const original = await fingerprint(page);
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 12_000 }),
+    exportButton.click(),
+  ]);
+  const backup = await readFile((await download.path())!);
+  expect(backup.length).toBeGreaterThan(500);
   await expect(exportButton).toBeEnabled();
-  await page.screenshot({ path: '.output/backup/data-management.png' });
-  await page.getByLabel('选择备份文件').setInputFiles({
+
+  await page.evaluate(async () => {
+    const mock = {
+      calls: [] as string[],
+      bookmarks: [{ id: 'kept-bookmark', title: '浏览器书签' }],
+      storage: {
+        'oripel:deepseek-key:v1': 'fixture-key',
+        'oripel:ai-history:v1': { sessions: ['kept-session'] },
+        'oripel:ai-usage:v1': { requests: 2 },
+      },
+    };
+    Object.assign(window, { restoreFixture: mock });
+    const intercept = {
+      get: (_target: object, key: string) => () => mock.calls.push(key),
+    };
+    Object.assign(globalThis, {
+      chrome: {
+        runtime: {
+          getManifest: () => ({
+            version: '1.2.1',
+            version_name: '1.2.1 (fixture)',
+          }),
+        },
+        bookmarks: new Proxy({}, intercept),
+        storage: { local: new Proxy({}, intercept) },
+      },
+    });
+    localStorage.setItem('oripel:dev-deepseek-key:v1', 'local-fixture-key');
+    const key = 'oripel:preferences:v2';
+    const preferences = JSON.parse(localStorage.getItem(key)!);
+    preferences.themeMode = 'light';
+    preferences.engine = 'google';
+    preferences.futureFeature = { intact: false };
+    preferences.currentOnly = true;
+    preferences.identity.tabTitle = '当前主页';
+    preferences.navigation.openFolderIds = ['native:current-profile:456'];
+    preferences.navigation.catalog.categories[0].name = '已修改分类';
+    preferences.navigation.catalog.sites[0].name = '已修改网站';
+    localStorage.setItem(key, JSON.stringify(preferences));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+
+    const path = '/@fs/root/fff-start/packages/core/src/storage.ts';
+    const { db } = await import(path);
+    await db.transaction(
+      'rw',
+      [db.wallpapers, db.wallpaperImages, db.websiteIcons, db.settings],
+      async () => {
+        await db.wallpapers.clear();
+        await db.wallpaperImages.clear();
+        await db.websiteIcons.delete('logo-a');
+        await db.settings.put({ key: 'greeting', value: '当前兼容设置' });
+      },
+    );
+  });
+
+  const peer = await context.newPage();
+  await peer.goto('/');
+  await expect(peer).toHaveTitle('当前主页');
+  await expect(peer.locator('html')).not.toHaveClass(/\bdark\b/);
+  const peerIcon = peer.locator('link[rel="icon"][sizes="16x16"]');
+  await expect(peerIcon).toHaveAttribute('href', /^blob:/);
+  const previousIcon = (await peerIcon.getAttribute('href'))!;
+  await expect(
+    peer.getByRole('link', { name: '已修改网站', exact: true }),
+  ).toBeVisible();
+  const before = await fingerprint(page);
+  const selected = {
     name: 'sample.oripelbackup',
     mimeType: 'application/zip',
-    buffer: Buffer.from(backup.bytes),
-  });
+    buffer: backup,
+  };
+  const picker = page.getByLabel('选择备份文件');
+  await picker.setInputFiles(selected);
   const dialog = page.getByRole('dialog', { name: '备份检查通过' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('尚未恢复任何数据');
   await expect(dialog).toContainText('2 个');
-  expect(await dialog.getByRole('button', { name: /恢复|导入/ }).count()).toBe(
-    0,
-  );
-  await expect(dialog).toHaveCSS('opacity', '1');
-  await dialog.evaluate(async (node) => {
-    await Promise.all(
-      node
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => {})),
-    );
-  });
-  await page.screenshot({ path: '.output/backup/preflight-summary.png' });
+  expect(await fingerprint(page)).toEqual(before);
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByLabel('选择备份文件').setInputFiles({
+  await picker.setInputFiles({
     name: 'bad.oripelbackup',
     mimeType: 'application/zip',
     buffer: Buffer.from('broken'),
   });
   await expect(page.getByRole('alert')).toContainText('无效');
+  expect(await fingerprint(page)).toEqual(before);
+
+  await picker.setInputFiles(selected);
+  await dialog.getByRole('button', { name: '恢复此备份', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('status').filter({ hasText: '备份已恢复' }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle('备份中的主页');
+  await expect(peer).toHaveTitle('备份中的主页');
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await expect(peer.locator('html')).toHaveClass(/\bdark\b/);
+  await expect(
+    peer.locator('.start-page > [data-home-wallpaper]'),
+  ).toBeVisible();
+  const restoredSite = peer.getByRole('link', { name: '资料 A', exact: true });
+  await expect(
+    restoredSite.locator('[data-website-logo="upload:logo-a"]'),
+  ).toBeVisible();
+  await expect(peerIcon).not.toHaveAttribute('href', previousIcon);
+  await expect(peerIcon).toHaveAttribute('href', /^blob:/);
+  await expect
+    .poll(() =>
+      peer.evaluate(
+        async (url) =>
+          fetch(url).then(
+            () => false,
+            () => true,
+          ),
+        previousIcon,
+      ),
+    )
+    .toBe(true);
+
+  const restored = await fingerprint(page);
+  for (const table of [
+    'wallpapers',
+    'wallpaperImages',
+    'websiteIcons',
+    'settings',
+  ])
+    expect(restored[table]).toEqual(original[table]);
+  const local = restored.local as Record<string, string>;
+  const preferences = JSON.parse(local['oripel:preferences:v2']!);
+  expect(preferences).toMatchObject({
+    engine: 'bing',
+    futureFeature: { intact: true },
+    navigation: {
+      openFolderIds: ['native:current-profile:456'],
+      catalog: {
+        categories: [{ name: '资料' }, { name: '空分类' }],
+        sites: [
+          { name: '资料 A', futureSite: { intact: true } },
+          { name: '资料 B' },
+        ],
+      },
+    },
+  });
+  expect(preferences).not.toHaveProperty('currentOnly');
+  expect(local['oripel:preferences:v1']).toBe('untouched historical backup');
+  expect(local['oripel:dev-deepseek-key:v1']).toBe('local-fixture-key');
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'restoreFixture')),
+  ).toEqual({
+    calls: [],
+    bookmarks: [{ id: 'kept-bookmark', title: '浏览器书签' }],
+    storage: {
+      'oripel:deepseek-key:v1': 'fixture-key',
+      'oripel:ai-history:v1': { sessions: ['kept-session'] },
+      'oripel:ai-usage:v1': { requests: 2 },
+    },
+  });
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await expect(about).toContainText('v1.2.1 (fixture)');
+  await page.locator('[data-language-option="en"]').click();
+  await expect(
+    page.getByRole('region', { name: 'About', exact: true }),
+  ).toContainText('MIT license');
+});
+
+test('restore rejects invalid archives and busy peers and rolls back on preference write failure', async ({
+  page,
+  context,
+}) => {
+  await fixture(page);
+  const backup = await exportFixture(page);
+  await page.evaluate(async () => {
+    const path = '/@fs/root/fff-start/packages/core/src/storage.ts';
+    const { db } = await import(path);
+    await db.websiteIcons.delete('logo-a');
+    await db.settings.put({ key: 'greeting', value: 'keep this setting' });
+  });
+  const before = await fingerprint(page);
+  const peer = await context.newPage();
+  await peer.route('**/__backup_fixture__', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<title>Busy peer</title>',
+    }),
+  );
+  await peer.goto('/__backup_fixture__');
+  await peer.evaluate(async () => {
+    const path = '/@fs/root/fff-start/packages/core/src/data-activity.ts';
+    const { beginDataWrite } = await import(path);
+    beginDataWrite();
+  });
+
+  async function attempt(kind: 'invalid' | 'busy' | 'quota') {
+    return page.evaluate(
+      async ({ bytes, kind }) => {
+        const path = '/@fs/root/fff-start/packages/core/src/';
+        const { restoreBackup } = await import(path + 'backup.ts');
+        const { DEFAULT_PREFERENCES } = await import(path + 'preferences.ts');
+        const { DEFAULT_SAVE_STATUS } = await import(
+          path + 'preferences-storage.ts'
+        );
+        let file = new Blob([new Uint8Array(bytes)]);
+        if (kind === 'invalid') {
+          const { openZip, packZip, jsonBlob } = await import(
+            path + 'backup-zip.ts'
+          );
+          const archive = await openZip(file);
+          const manifest = await archive.read(
+            'manifest.json',
+            'application/json',
+          );
+          file = await packZip(
+            new Map([
+              [
+                'manifest.json',
+                jsonBlob({
+                  ...JSON.parse(await manifest.text()),
+                  formatVersion: 99,
+                }),
+              ],
+              [
+                'preferences.json',
+                await archive.read('preferences.json', 'application/json'),
+              ],
+              [
+                'settings.json',
+                await archive.read('settings.json', 'application/json'),
+              ],
+            ]),
+          );
+        }
+        const write = Storage.prototype.setItem;
+        if (kind === 'quota') {
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'oripel:preferences:v2')
+              throw new DOMException('fixture quota', 'QuotaExceededError');
+            return write.call(this, key, value);
+          };
+        }
+        try {
+          await restoreBackup(file, {
+            readState: () => ({
+              preferences: DEFAULT_PREFERENCES,
+              status: DEFAULT_SAVE_STATUS,
+            }),
+          });
+          return 'ACCEPTED';
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        } finally {
+          Storage.prototype.setItem = write;
+        }
+      },
+      { bytes: backup.bytes, kind },
+    );
+  }
+
+  expect(await attempt('invalid')).toContain('不支持的备份格式或版本');
+  expect(await attempt('busy')).toContain('其他标签页');
+  expect(await fingerprint(page)).toEqual(before);
+  await peer.close();
+  expect(await attempt('quota')).toContain('已还原原有图片与设置');
   expect(await fingerprint(page)).toEqual(before);
 });
 

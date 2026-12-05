@@ -30,12 +30,12 @@ registerBackupGuard(() => store.peek().status.state !== 'saved');
 export const readPreferenceBackupState = store.peek;
 const listeners = new Set<() => void>();
 
-function emit() {
+export function refreshPreferences() {
   listeners.forEach((listener) => listener());
 }
 
 function onStorage(event: StorageEvent) {
-  if (event.key === PREFERENCES_KEY || event.key === null) emit();
+  if (event.key === PREFERENCES_KEY || event.key === null) refreshPreferences();
 }
 
 function subscribe(listener: () => void) {
@@ -54,7 +54,7 @@ export function updatePreferences(
   const finish = beginDataWrite();
   try {
     const persisted = store.update(patch);
-    emit();
+    refreshPreferences();
     return persisted;
   } finally {
     finish();
@@ -142,7 +142,7 @@ function retryPreferences() {
   const finish = beginDataWrite();
   try {
     const persisted = store.retry();
-    emit();
+    refreshPreferences();
     return persisted;
   } finally {
     finish();

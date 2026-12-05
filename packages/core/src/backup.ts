@@ -1,8 +1,13 @@
 import { FAVICON_SIZES, parseIdentitySettings } from './identity';
 import { favoriteCatalog } from './favorite-catalog';
-import { PREFERENCES_KEY, type Preferences } from './preferences';
+import {
+  LEGACY_PREFERENCES_KEY,
+  PREFERENCES_KEY,
+  type Preferences,
+} from './preferences';
 import type { PreferenceSaveStatus } from './preferences-storage';
-import { assertDataIdle, dataRevision } from './data-activity';
+import { assertDataIdle, beginDataWrite, dataRevision } from './data-activity';
+import { db } from './storage';
 import { decodeImage, inspectWallpaper } from './wallpapers';
 import { aborted, digest, jsonBlob, openZip, packZip } from './backup-zip';
 import corePackage from '../package.json';
@@ -274,18 +279,24 @@ async function validateContents(
   manifest: BackupManifest,
   files: Map<string, Blob>,
   signal?: AbortSignal,
-): Promise<BackupSummary> {
+): Promise<{
+  preferences: RecordValue;
+  settings: RecordValue[];
+  summary: BackupSummary;
+}> {
   const preferencesBlob = files.get('preferences.json')!,
     settingsBlob = files.get('settings.json')!;
-  const preferences = safeJson(
-    new Uint8Array(await preferencesBlob.arrayBuffer()),
+  const preferences = record(
+    safeJson(new Uint8Array(await preferencesBlob.arrayBuffer())),
   );
   const counts = validatePreferences(
     preferences,
     new Set(manifest.wallpapers.map((w) => w.id)),
     new Set(manifest.logos.map((l) => l.id)),
   );
-  validateSettings(safeJson(new Uint8Array(await settingsBlob.arrayBuffer())));
+  const settings = validateSettings(
+    safeJson(new Uint8Array(await settingsBlob.arrayBuffer())),
+  );
   const decoded = new Map<string, { width: number; height: number }>();
   for (const w of manifest.wallpapers) {
     for (const role of ['original', 'thumbnail'] as const) {
@@ -310,7 +321,7 @@ async function validateContents(
         await imageSize(files.get(l.image.path)!, 'logo', signal),
       );
   }
-  const favicon = parseIdentitySettings(record(preferences).identity).favicon;
+  const favicon = parseIdentitySettings(preferences.identity).favicon;
   if (favicon)
     for (const size of FAVICON_SIZES) {
       const logo = manifest.logos.find((logo) => logo.id === favicon[size])!;
@@ -324,23 +335,21 @@ async function validateContents(
     .filter((f) => f.path.startsWith('assets/'))
     .reduce((sum, f) => sum + f.size, 0);
   return {
-    createdAt: manifest.createdAt,
-    formatVersion: 1,
-    ...counts,
-    wallpapers: manifest.wallpapers.length,
-    wallpaperBytes: manifest.wallpapers.reduce(
-      (sum, w) => sum + w.original.size + w.thumbnail.size,
-      0,
-    ),
-    logos: manifest.logos.length,
-    logoBytes: manifest.logos.reduce((sum, l) => sum + l.image.size, 0),
-    resourceBytes,
-    warnings: [
-      ...counts.warnings,
-      '浏览器原生书签及其展开标识不包含在备份中。',
-      '本次仅完成文件检查，未恢复或修改任何数据。',
-      '跨浏览器迁移使用相同文件格式；当前版本尚不提供恢复。',
-    ],
+    preferences,
+    settings,
+    summary: {
+      createdAt: manifest.createdAt,
+      formatVersion: 1,
+      ...counts,
+      wallpapers: manifest.wallpapers.length,
+      wallpaperBytes: manifest.wallpapers.reduce(
+        (sum, w) => sum + w.original.size + w.thumbnail.size,
+        0,
+      ),
+      logos: manifest.logos.length,
+      logoBytes: manifest.logos.reduce((sum, l) => sum + l.image.size, 0),
+      resourceBytes,
+    },
   };
 }
 
@@ -406,8 +415,8 @@ async function assemble(
       expanded <= BACKUP_LIMITS.expandedBytes,
     '备份资源总量超限。',
   );
-  const summary = await validateContents(manifest, files, signal);
-  return { manifest, files, summary };
+  const { summary } = await validateContents(manifest, files, signal);
+  return { files, summary };
 }
 
 /** Reads only. Refuses pending memory edits and checks the complete snapshot twice. */
@@ -458,6 +467,10 @@ export async function inspectBackup(
   file: Blob,
   signal?: AbortSignal,
 ): Promise<BackupSummary> {
+  return (await readBackup(file, signal)).summary;
+}
+
+async function readBackup(file: Blob, signal?: AbortSignal) {
   const archive = await openZip(file, signal);
   const manifestBlob = await archive.read('manifest.json', 'application/json');
   const manifest = validateManifest(
@@ -484,5 +497,195 @@ export async function inspectBackup(
     );
     files.set(name, blob);
   }
-  return validateContents(manifest, files, signal);
+  const contents = await validateContents(manifest, files, signal);
+  return { ...contents, manifest, files };
+}
+
+export class BackupRestoreError extends Error {
+  constructor(
+    readonly code: 'busy' | 'database' | 'preferences' | 'rollback',
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
+
+function restoreBusy() {
+  return new BackupRestoreError(
+    'busy',
+    '当前页面或其他标签页仍有未保存或正在写入的数据，请稍后重试。',
+  );
+}
+
+function currentPreferenceRecord() {
+  return (
+    localStorage.getItem(PREFERENCES_KEY) ??
+    localStorage.getItem(LEGACY_PREFERENCES_KEY)
+  );
+}
+
+function restorePreferenceRecord(
+  preferences: RecordValue,
+  currentRaw: string | null,
+) {
+  const current = currentRaw === null ? {} : record(JSON.parse(currentRaw));
+  const currentNav =
+    current.navigation == null ? {} : record(current.navigation);
+  return JSON.stringify({
+    ...preferences,
+    ...(Object.hasOwn(current, 'bookmarkProfileScope')
+      ? { bookmarkProfileScope: current.bookmarkProfileScope }
+      : {}),
+    navigation: {
+      ...record(preferences.navigation),
+      ...(Object.hasOwn(currentNav, 'openFolderIds')
+        ? { openFolderIds: currentNav.openFolderIds }
+        : {}),
+    },
+  });
+}
+
+async function replaceTables(tables: Tables) {
+  for (const name of tableNames) {
+    const table = db.table<RecordValue>(name);
+    await table.clear();
+    await table.bulkAdd(tables[name]);
+  }
+}
+
+/** Overwrite only the portable data after validating the entire archive. */
+export async function restoreBackup(
+  file: Blob,
+  options: { readState: ReadState },
+  signal?: AbortSignal,
+): Promise<void> {
+  const { manifest, files, preferences, settings } = await readBackup(
+    file,
+    signal,
+  );
+  const tables: Tables = {
+    settings,
+    wallpapers: [],
+    wallpaperImages: [],
+    websiteIcons: manifest.logos.map(({ image, ...metadata }) => ({
+      ...metadata,
+      blob: files.get(image.path)!,
+    })),
+  };
+  for (const { original, thumbnail, ...metadata } of manifest.wallpapers) {
+    tables.wallpapers.push({
+      ...metadata,
+      thumbnail: files.get(thumbnail.path)!,
+    });
+    tables.wallpaperImages.push({
+      id: metadata.id,
+      blob: files.get(original.path)!,
+    });
+  }
+
+  async function restore() {
+    aborted(signal);
+    await assertDataIdle().catch(() => {
+      throw restoreBusy();
+    });
+    aborted(signal);
+    if (options.readState().status.state !== 'saved') throw restoreBusy();
+    const finish = beginDataWrite();
+    try {
+      let currentRaw: string | null;
+      let restoredRaw: string;
+      try {
+        currentRaw = currentPreferenceRecord();
+        restoredRaw = restorePreferenceRecord(preferences, currentRaw);
+      } catch (cause) {
+        throw new BackupRestoreError(
+          'preferences',
+          '无法读取当前偏好，恢复未开始。',
+          { cause },
+        );
+      }
+      const revision = dataRevision();
+      const checkUnchanged = () => {
+        if (
+          revision !== dataRevision() ||
+          currentPreferenceRecord() !== currentRaw ||
+          options.readState().status.state !== 'saved'
+        )
+          throw restoreBusy();
+      };
+      let previous: Tables;
+      try {
+        const database = (await db.open()).backendDB();
+        requireValue(
+          database.version === db.verno * 10 &&
+            database.objectStoreNames.length === tableNames.length &&
+            tableNames.every((name) =>
+              database.objectStoreNames.contains(name),
+            ),
+          '图片数据库版本不兼容。',
+        );
+        previous = await db.transaction('rw', tableNames, async () => {
+          checkUnchanged();
+          const rows = await Promise.all(
+            tableNames.map(
+              async (name) =>
+                [name, await db.table<RecordValue>(name).toArray()] as const,
+            ),
+          );
+          aborted(signal);
+          await replaceTables(tables);
+          checkUnchanged();
+          aborted(signal);
+          return Object.fromEntries(rows) as Tables;
+        });
+      } catch (cause) {
+        aborted(signal);
+        if (cause instanceof BackupRestoreError) throw cause;
+        throw new BackupRestoreError(
+          'database',
+          '无法覆盖图片和兼容设置，恢复未完成。',
+          { cause },
+        );
+      }
+      // The image transaction has committed. Finish the preference switch or
+      // restore the previous rows even if the initiating screen has unmounted.
+      try {
+        checkUnchanged();
+        localStorage.setItem(PREFERENCES_KEY, restoredRaw);
+      } catch (cause) {
+        try {
+          await db.transaction('rw', tableNames, () => replaceTables(previous));
+        } catch (rollbackError) {
+          throw new BackupRestoreError(
+            'rollback',
+            '偏好写入失败，且无法还原之前的图片数据。',
+            { cause: rollbackError },
+          );
+        }
+        if (cause instanceof BackupRestoreError) throw cause;
+        throw new BackupRestoreError(
+          'preferences',
+          '无法写入偏好，已还原原有图片与设置。',
+          { cause },
+        );
+      }
+    } finally {
+      finish();
+    }
+  }
+
+  // Web Locks serialize competing restores when available. The same activity
+  // probe and change checks also work in the HTTP development preview.
+  const locks = navigator.locks;
+  if (locks)
+    return locks.request(
+      'oripel:backup-restore',
+      { ifAvailable: true },
+      (lock) => {
+        if (!lock) throw restoreBusy();
+        return restore();
+      },
+    );
+  return restore();
 }
