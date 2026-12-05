@@ -654,6 +654,7 @@ function AiAssistantView({
   const [slashCommand, setSlashCommand] = useState<AiSlashCommand | null>(null);
   const [slashDismissed, setSlashDismissed] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
+  const [slashRevealRevision, setSlashRevealRevision] = useState(0);
   const slashCommands =
     configured && service && !slashCommand && !slashDismissed
       ? matchAiSlashCommands(text, language)
@@ -4108,6 +4109,7 @@ function AiAssistantView({
                   boundsRef={chatContentRef}
                   commands={slashCommands}
                   activeIndex={safeSlashIndex}
+                  revealRevision={slashRevealRevision}
                   onActiveIndexChange={setSlashIndex}
                   onSelect={selectSlashCommand}
                   label={t('ai.slash.aria')}
@@ -4209,6 +4211,7 @@ function AiAssistantView({
                             (currentIndex) =>
                               (currentIndex + 1) % slashCommands.length,
                           );
+                          setSlashRevealRevision((current) => current + 1);
                           return;
                         }
                         if (event.key === 'ArrowUp') {
@@ -4218,6 +4221,7 @@ function AiAssistantView({
                               (currentIndex - 1 + slashCommands.length) %
                               slashCommands.length,
                           );
+                          setSlashRevealRevision((current) => current + 1);
                           return;
                         }
                         if (

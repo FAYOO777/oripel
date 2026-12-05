@@ -591,7 +591,7 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
   });
   await refresh.click();
   await expect(area.getByRole('alert')).toContainText('无法获取模型列表');
-  await choose(model, 'glm-5.2');
+  await choose(model, 'glm-5.3');
   await refresh.click();
   await expect(area.getByText('已更新模型列表。')).toBeVisible();
   await choose(model, 'local-go-b');
@@ -655,6 +655,70 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
   });
   expect(stored.preferences).not.toContain(secret);
   expect(stored.preferences).not.toContain(goKey);
+});
+
+test('Pel slash command menu does not jitter scroll on hover and scrolls on ArrowDown/ArrowUp', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await fixture(page);
+  await page.addInitScript((key) => {
+    sessionStorage.setItem('test-only-ai-key', key);
+  }, secret);
+  await page.goto('/');
+  await open(page);
+  const composer = page.getByLabel('管理请求', { exact: true });
+  await composer.fill('/');
+  const listbox = page.getByTestId('ai-slash-commands');
+  await expect(listbox).toBeVisible();
+  const viewport = listbox.locator('[data-slot="scroll-area-viewport"]');
+  await expect
+    .poll(() => viewport.evaluate((el) => el.scrollHeight > el.clientHeight))
+    .toBe(true);
+  const initialTop = await viewport.evaluate((el) => el.scrollTop);
+  expect(initialTop).toBe(0);
+
+  // Hovering a visible option must not trigger scrollTop changes.
+  await page.locator('#ai-slash-option-2').hover();
+  await expect(page.locator('#ai-slash-option-2')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  expect(await viewport.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // Move pointer outside the menu before keyboard navigation so scrolling doesn't slide another item under a stationary cursor.
+  await page.mouse.move(10, 10);
+
+  // Keyboard navigation must scroll overflowing options into view inside ScrollArea.
+  for (let i = 0; i < 7; i++) await composer.press('ArrowDown');
+  await expect(page.locator('#ai-slash-option-9')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  await expect
+    .poll(() => viewport.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  const scrolledTop = await viewport.evaluate((el) => el.scrollTop);
+
+  // Hovering another visible option while scrolled must not change scrollTop.
+  await page.locator('#ai-slash-option-7').hover();
+  await expect(page.locator('#ai-slash-option-7')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  expect(await viewport.evaluate((el) => el.scrollTop)).toBe(scrolledTop);
+
+  await page.mouse.move(10, 10);
+
+  // Wrapping back to top via ArrowDown scrolls back to top cleanly.
+  for (let i = 0; i < 3; i++) await composer.press('ArrowDown');
+  await expect(page.locator('#ai-slash-option-0')).toHaveAttribute(
+    'data-active',
+    'true',
+  );
+  await expect
+    .poll(() => viewport.evaluate((el) => el.scrollTop))
+    .toBeLessThanOrEqual(6);
 });
 
 test('AI history sidebar starts closed and respects popup duration and reduced motion', async ({

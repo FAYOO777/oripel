@@ -129,6 +129,7 @@ export function AiSlashCommands({
   boundsRef,
   commands,
   activeIndex,
+  revealRevision = 0,
   onActiveIndexChange,
   onSelect,
   label,
@@ -137,12 +138,14 @@ export function AiSlashCommands({
   boundsRef: RefObject<HTMLDivElement | null>;
   commands: readonly AiSlashCommand[];
   activeIndex: number;
+  revealRevision?: number;
   onActiveIndexChange: (index: number) => void;
   onSelect: (command: AiSlashCommand) => void;
   label: string;
 }) {
   const safeIndex = Math.min(Math.max(activeIndex, 0), commands.length - 1);
   const activeOptionRef = useRef<HTMLButtonElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState({ below: false, height: maxMenuHeight });
 
   useLayoutEffect(() => {
@@ -180,52 +183,68 @@ export function AiSlashCommands({
   }, [anchorRef, boundsRef]);
 
   useLayoutEffect(() => {
-    activeOptionRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [safeIndex, layout.below, layout.height]);
+    if (!revealRevision) return;
+    const viewport = viewportRef.current;
+    const option = activeOptionRef.current;
+    if (!viewport || !option) return;
+    const viewportRect = viewport.getBoundingClientRect();
+    const optionRect = option.getBoundingClientRect();
+    const top = optionRect.top - viewportRect.top + viewport.scrollTop;
+    const bottom = top + optionRect.height;
+    if (top < viewport.scrollTop) {
+      viewport.scrollTop = top;
+    } else if (bottom > viewport.scrollTop + viewport.clientHeight) {
+      viewport.scrollTop = bottom - viewport.clientHeight;
+    }
+  }, [revealRevision]);
 
   if (!commands.length) return null;
   return (
-    <ScrollArea
+    <div
       role="listbox"
       aria-label={label}
       data-testid="ai-slash-commands"
-      className={`absolute inset-x-0 z-20 rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg ${layout.below ? 'top-full mt-2' : 'bottom-full mb-2'}`}
-      viewportProps={{
-        tabIndex: -1,
-        style: { maxHeight: Math.max(0, layout.height - 2) },
-        className: '[&>div]:!block [&>div]:w-full [&>div]:min-w-0',
-      }}
+      className={`absolute inset-x-0 z-20 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg ${layout.below ? 'top-full mt-2' : 'bottom-full mb-2'}`}
     >
-      <div className="py-1.5 ps-1.5 pe-[18px]">
-        {commands.map((item, index) => {
-          const active = index === safeIndex;
-          return (
-            <button
-              ref={active ? activeOptionRef : undefined}
-              key={item.command}
-              id={`ai-slash-option-${index}`}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={active}
-              data-active={active ? 'true' : undefined}
-              className={
-                active
-                  ? 'flex w-full items-center justify-between gap-3 rounded-xl bg-accent px-3 py-2 text-left text-accent-foreground outline-none'
-                  : 'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-foreground outline-none hover:bg-accent/60'
-              }
-              onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => onActiveIndexChange(index)}
-              onClick={() => onSelect(item)}
-            >
-              <span className="shrink-0 type-label">{item.command}</span>
-              <span className="min-w-0 truncate type-meta text-muted-foreground">
-                {item.description}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </ScrollArea>
+      <ScrollArea
+        viewportProps={{
+          ref: viewportRef,
+          tabIndex: -1,
+          style: { maxHeight: Math.max(0, layout.height - 2) },
+          className: '[&>div]:!block [&>div]:w-full [&>div]:min-w-0',
+        }}
+      >
+        <div className="py-1.5 ps-1.5 pe-[18px]">
+          {commands.map((item, index) => {
+            const active = index === safeIndex;
+            return (
+              <button
+                ref={active ? activeOptionRef : undefined}
+                key={item.command}
+                id={`ai-slash-option-${index}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={active}
+                data-active={active ? 'true' : undefined}
+                className={
+                  active
+                    ? 'flex w-full items-center justify-between gap-3 rounded-xl bg-accent px-3 py-2 text-left text-accent-foreground outline-none'
+                    : 'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-foreground outline-none hover:bg-accent/60'
+                }
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => onActiveIndexChange(index)}
+                onClick={() => onSelect(item)}
+              >
+                <span className="shrink-0 type-label">{item.command}</span>
+                <span className="min-w-0 truncate type-meta text-muted-foreground">
+                  {item.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollArea>
+    </div>
   );
 }

@@ -241,7 +241,19 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
         ? new Response(null, { status: 503 })
         : Response.json({
             data: [
-              { id: 'z' },
+              {
+                id: 'z',
+                api: { 'chat-completions': {} },
+                cost: { text: { input: { price: 0.5 } } },
+              },
+              { id: 'only-responses', api: { responses: {} } },
+              {
+                id: 'zero-cost',
+                api: { 'chat-completions': {} },
+                cost: { text: { input: { price: 0 } } },
+              },
+              { id: 'gpt-5-free', api: { 'chat-completions': {} } },
+              { id: 'big-pickle', api: { 'chat-completions': {} } },
               {},
               null,
               { id: ' a ' },
@@ -263,22 +275,12 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     if (!body.stream)
       return Response.json({
         model: 'resolved-test-model',
+        usage: { prompt_tokens: 2, completion_tokens: 3 },
         choices: [
           {
             finish_reason: 'stop',
             message: {
-              tool_calls: [
-                {
-                  type: 'function',
-                  function: {
-                    name: 'interpret_navigation',
-                    arguments: JSON.stringify({
-                      action: 'query',
-                      scope: 'categories',
-                    }),
-                  },
-                },
-              ],
+              content: 'OK',
             },
           },
         ],
@@ -350,7 +352,7 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
       service.listModels('opencode-go', undefined, 'en'),
     ).rejects.toThrow('enter a model ID');
     const signal = new AbortController().signal;
-    const progress: string[] = [];
+    const progress: { text: string; thinking: boolean }[] = [];
     service.prepareRequest?.('opencode-go', signal);
     await expect(
       service.discuss(
@@ -363,15 +365,15 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
         undefined,
         {
           provider: 'opencode-go',
-          model: 'glm-5.2',
-          onProgress: (text) => progress.push(text),
+          model: 'glm-5.3',
+          onProgress: (text, thinking) => progress.push({ text, thinking }),
         },
       ),
     ).resolves.toMatchObject({
       message: 'OpenCode 回复',
       metrics: { totalTokens: 11 },
     });
-    expect(progress).toContain('OpenCode 思考');
+    expect(progress).toContainEqual({ text: 'OpenCode 思考', thinking: true });
     const request = calls.at(-1)!;
     expect(request).toMatchObject({
       endpoint: AI_PROVIDERS['opencode-go'].chatEndpoint,
@@ -379,7 +381,7 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     });
     const body = JSON.parse(String(request.init?.body));
     expect(body).toMatchObject({
-      model: 'glm-5.2',
+      model: 'glm-5.3',
       stream: true,
       stream_options: { include_usage: true },
     });
@@ -387,9 +389,13 @@ test('Pel providers route credentials, reasoning streams, model lists and local 
     await expect(
       service.testConnection(new AbortController().signal, 'zh-CN', {
         provider: 'opencode-go',
-        model: 'glm-5.2',
+        model: 'glm-5.3',
       }),
-    ).resolves.toMatchObject({ responseModel: 'resolved-test-model' });
+    ).resolves.toMatchObject({
+      responseModel: 'resolved-test-model',
+      inputTokens: 2,
+      outputTokens: 3,
+    });
     expect(JSON.parse(String(calls.at(-1)?.init?.body))).not.toHaveProperty(
       'stream_options',
     );

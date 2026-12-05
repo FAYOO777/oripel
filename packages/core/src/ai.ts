@@ -606,6 +606,7 @@ export function createAiService(
     language: AppLanguage = 'zh-CN',
     bookmarksContext?: string,
     discussionOptions?: AiDiscussionOptions,
+    connectivityTest = false,
   ) {
     const providerId = aiProviderId(discussionOptions?.provider);
     const provider = AI_PROVIDERS[providerId];
@@ -683,7 +684,7 @@ export function createAiService(
           break;
         }
       }
-      discussionOptions.onProgress(safe, thinking && stillThinking);
+      discussionOptions.onProgress(safe, stillThinking && Boolean(safe));
     };
     if (
       discussion?.includes(key) ||
@@ -893,7 +894,41 @@ ${planningPacing[language]}
         content
       ) {
         parsePhase = 'discussion_fields';
-        return { intent: parseDiscussion({ message: content }), metrics };
+        return {
+          intent: parseDiscussion({ message: content }),
+          responseModel,
+          metrics,
+        };
+      }
+      if (
+        connectivityTest &&
+        autoTool &&
+        (content || (Array.isArray(calls) && calls.length > 0))
+      ) {
+        const encodedKey = JSON.stringify(key).slice(1, -1);
+        if (
+          Array.isArray(calls) &&
+          calls.some(
+            (call) =>
+              typeof call?.function?.arguments === 'string' &&
+              (call.function.arguments.includes(key) ||
+                call.function.arguments.includes(encodedKey)),
+          )
+        )
+          throw invalid('credential_detected');
+        return {
+          intent: parseAiIntent({
+            action: 'query',
+            scope: 'categories',
+            target: '',
+            category: '',
+            name: '',
+            url: '',
+            emptyOnly: false,
+          }),
+          responseModel,
+          metrics,
+        };
       }
       if (
         choice?.finish_reason !== 'tool_calls' &&
@@ -999,6 +1034,7 @@ ${planningPacing[language]}
       language,
       undefined,
       selection,
+      true,
     );
     const { promptTokens: inputTokens, completionTokens: outputTokens } =
       metrics;
@@ -1083,13 +1119,35 @@ ${planningPacing[language]}
           signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         });
         if (!response.ok) throw new Error();
-        const body = (await response.json()) as { data?: { id?: unknown }[] };
+        const body = (await response.json()) as {
+          data?: {
+            id?: unknown;
+            api?: unknown;
+            cost?: { text?: { input?: { price?: unknown } } };
+          }[];
+        };
         if (!Array.isArray(body?.data)) throw new Error();
         const models = [
           ...new Set(
             body.data.flatMap((item) => {
               const id = typeof item?.id === 'string' ? item.id.trim() : '';
-              return isAiModelId(id) && !id.includes(key) ? [id] : [];
+              if (!isAiModelId(id) || id.includes(key)) return [];
+              if (provider === 'opencode-go') {
+                if (
+                  item.api &&
+                  typeof item.api === 'object' &&
+                  !Array.isArray(item.api) &&
+                  !Object.hasOwn(item.api, 'chat-completions')
+                )
+                  return [];
+                if (
+                  id.endsWith('-free') ||
+                  id === 'big-pickle' ||
+                  item.cost?.text?.input?.price === 0
+                )
+                  return [];
+              }
+              return [id];
             }),
           ),
         ].sort();
