@@ -51,6 +51,16 @@
               "strict_min_version": "140.0"
             }
           }
+        },
+        {
+          "version": "1.2.5",
+          "update_link": "https://github.com/FAYOO777/oripel/releases/download/v1.2.5/oripel-self-1.2.5-firefox.xpi",
+          "update_hash": "sha256:d937861d68962b8a3093bdd97d0fd03e8312b2f1655f1bedc1881bca009fc9d4",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "140.0"
+            }
+          }
         }
       ]
     }
