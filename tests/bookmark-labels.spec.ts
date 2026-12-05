@@ -241,9 +241,10 @@ test('shared previews, manager controls and keyboard disclosure keep their behav
     exact: true,
   });
   await expect(manager).toBeVisible();
-  const preview = page
-    .locator('[data-settings-page="bookmarks"]')
-    .getByRole('complementary', { name: '导航岛预览', exact: true });
+  const preview = page.getByRole('complementary', {
+    name: '导航岛预览',
+    exact: true,
+  });
   await expect(preview).toBeVisible();
   await settle(page);
   const managedPreview = await geometry(preview, 7);

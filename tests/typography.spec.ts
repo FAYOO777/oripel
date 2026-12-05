@@ -52,7 +52,7 @@ test('local variable fonts share weights across home, settings and live preview'
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
   const site = page.locator(
-    '.navigation-home a[href="https://github.com/"] > span',
+    '.navigation-home .navigation-favorites-layer[data-active="true"] a[href="https://github.com/"] > span:last-child',
   );
   await expect(site).toBeVisible();
   await expect(
@@ -81,7 +81,8 @@ test('local variable fonts share weights across home, settings and live preview'
   const { root } = await cdp.send('DOM.getDocument');
   const { nodeId } = await cdp.send('DOM.querySelector', {
     nodeId: root.nodeId,
-    selector: '.navigation-home a[href="https://github.com/"] > span',
+    selector:
+      '.navigation-home .navigation-favorites-layer[data-active="true"] a[href="https://github.com/"] > span:last-child',
   });
   const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
   expect(
@@ -131,9 +132,6 @@ test('local variable fonts share weights across home, settings and live preview'
       '600',
     );
     await expect(
-      page.getByText('选择界面配色，立即生效。', { exact: true }),
-    ).toHaveCSS('font-weight', '400');
-    await expect(
       page
         .getByRole('radiogroup', { name: '主题模式' })
         .getByRole('radio', { name: '深色', exact: true }),
@@ -158,7 +156,7 @@ test('local variable fonts share weights across home, settings and live preview'
   await page.setViewportSize({ width: 1280, height: 800 });
   expect((await geometry()).rootOverflow).toBe(false);
   const controls = await page
-    .locator('.settings-appearance-controls')
+    .getByRole('region', { name: '主题设置内容', exact: true })
     .evaluate((node) => ({
       width: node.clientWidth,
       scrollWidth: node.scrollWidth,
@@ -339,10 +337,10 @@ for (const themeMode of ['dark', 'light'] as const) {
       '600',
     );
     const keyStatus = page.locator('#ai-key-status');
-    await role(keyStatus, 14, 22, '400');
+    await role(keyStatus, 14, 20, '500');
     // Root-font scaling is checked as relative sizing, never claimed as browser zoom.
     await page.addStyleTag({ content: 'html { font-size: 20px; }' });
-    await role(keyStatus, 17.5, 27.5, '400');
+    await role(keyStatus, 17.5, 25, '500');
   });
 }
 

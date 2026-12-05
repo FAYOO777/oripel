@@ -47,10 +47,13 @@ test('empty storage shows welcome; Direct Start commits immediately and restores
   await expect(search(page)).toBeFocused();
   const categories = page.getByRole('tablist', { name: '常用网站分类' });
   await expect(categories.getByRole('tab')).toHaveText(['工作']);
-  const sites = page.getByRole('tabpanel', { name: '工作' }).getByRole('link');
+  const siteLinks = page
+    .getByRole('tabpanel', { name: '工作' })
+    .getByRole('link');
+  const sites = siteLinks.locator('> span:last-child');
   await expect(sites).toHaveText(['GitHub', 'Notion', 'YouTube']);
   expect(
-    await sites.evaluateAll((links) =>
+    await siteLinks.evaluateAll((links) =>
       links.map((link) => link.getAttribute('href')),
     ),
   ).toEqual([
@@ -257,7 +260,7 @@ for (const side of ['left', 'right'] as const) {
     await page.keyboard.press('ArrowRight');
     await verifyStep(page, 4, 'Pel 助手');
     await expect(spotlight(page)).toContainText('完全可选');
-    await expect(spotlight(page)).toContainText('DeepSeek API Key');
+    await expect(spotlight(page)).toContainText('所选服务商的 API Key');
     await spotlight(page).getByRole('button', { name: '开始使用' }).click();
     await expect(search(page)).toBeFocused();
     expect((await persisted(page)).onboardingCompleted).toBe(true);

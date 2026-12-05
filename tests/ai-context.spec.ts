@@ -269,7 +269,7 @@ test('model context is a bounded whitelist and secrets cannot enter it', async (
         new AbortController().signal,
         JSON.stringify({ target: 'fake-test-secret' }),
       ),
-    ).rejects.toThrow('敏感内容');
+    ).rejects.toThrow('请勿在管理请求中包含 API Key。');
     await expect(
       service.discuss(
         '补充',

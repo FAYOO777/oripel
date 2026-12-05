@@ -534,6 +534,7 @@ test('only nonempty categories appear; a reload and new page select the first vi
       await page
         .getByRole('tabpanel', { name: '工作', exact: true })
         .getByRole('link')
+        .locator('> span:last-child')
         .allTextContents()
     ).slice(0, 3),
   ).toEqual(['Vercel', 'GitHub', 'Notion']);
@@ -594,6 +595,7 @@ test('drag reorders and saves categories without changing the viewed category or
     await page
       .getByRole('tabpanel', { name: '工作', exact: true })
       .getByRole('link')
+      .locator('> span:last-child')
       .allTextContents(),
   ).toEqual(['GitHub', 'Notion', 'Vercel']);
   const next = await context.newPage();
@@ -1248,7 +1250,10 @@ test('navigation updates preserve engine/background preferences and respect stab
   });
   await page.getByRole('tab', { name: '工作', exact: true }).click();
   await expect(
-    page.getByRole('tabpanel', { name: '工作', exact: true }).getByRole('link'),
+    page
+      .getByRole('tabpanel', { name: '工作', exact: true })
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['Vercel', 'GitHub', 'Notion']);
 });
 

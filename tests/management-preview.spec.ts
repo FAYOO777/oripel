@@ -271,7 +271,8 @@ test('management uses a persistent real island, bidirectional selection and safe
     preview(page)
       .getByRole('tabpanel', { name: '工作', exact: true })
       .locator('[data-slot=sidebar-menu-button]')
-      .first(),
+      .first()
+      .locator('> span:last-child'),
   ).toHaveText('Notion');
 
   await selectPage(page, '主题与布局');
@@ -294,7 +295,8 @@ test('management uses a persistent real island, bidirectional selection and safe
     page
       .getByRole('tabpanel', { name: '工作', exact: true })
       .getByRole('link')
-      .first(),
+      .first()
+      .locator('> span:last-child'),
   ).toHaveText('Notion');
   await expect(
     page.getByRole('tab', { name: '待整理分类 1', exact: true }),

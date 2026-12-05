@@ -206,7 +206,7 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
   await page.goto('/');
   await management(page);
   const original = await currentSite(page);
-  expect(requests.some((url) => url.includes('fff-brand-index'))).toBe(false);
+  expect(requests.some((url) => /oripel-brand-[a-z]-/.test(url))).toBe(false);
   const preview = page.locator('.management-navigation-island');
   await preview.evaluate((node) => {
     node.dataset.testInstance = 'stable';
@@ -269,16 +269,20 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
   await expect(preview).toHaveAttribute('data-test-instance', 'stable');
   await returnHome(page);
   await expect(
-    page.locator(
-      '[data-slot=sidebar-container] [data-website-logo="brand:github"]',
-    ),
+    page
+      .locator(
+        '[data-slot=sidebar-container] [data-website-logo="brand:github"]',
+      )
+      .filter({ visible: true }),
   ).toBeVisible();
   const sibling = await context.newPage();
   await sibling.goto('/');
   await expect(
-    sibling.locator(
-      '[data-slot=sidebar-container] [data-website-logo="brand:github"]',
-    ),
+    sibling
+      .locator(
+        '[data-slot=sidebar-container] [data-website-logo="brand:github"]',
+      )
+      .filter({ visible: true }),
   ).toBeVisible();
   await management(page);
   form = await editor(page);
@@ -289,9 +293,11 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
     .click();
   await form.getByRole('button', { name: '保存', exact: true }).click();
   await expect(
-    sibling.locator(
-      '[data-slot=sidebar-container] [data-website-logo="icon:server"]',
-    ),
+    sibling
+      .locator(
+        '[data-slot=sidebar-container] [data-website-logo="icon:server"]',
+      )
+      .filter({ visible: true }),
   ).toBeVisible();
   await sibling.close();
   await page.reload();
@@ -306,8 +312,8 @@ test('local library is lazy, draft-only, keyboard accessible and synchronized ac
   expect((await currentSite(page)).logo).toBeNull();
   const origin = new URL(page.url()).origin;
   expect(requests.filter((url) => new URL(url).origin !== origin)).toEqual([]);
-  expect(requests.some((url) => /fff-brand-g/.test(url))).toBe(true);
-  expect(requests.some((url) => /fff-brand-z/.test(url))).toBe(false);
+  expect(requests.some((url) => /oripel-brand-g/.test(url))).toBe(true);
+  expect(requests.some((url) => /oripel-brand-z/.test(url))).toBe(false);
 });
 
 test('uploads normalize locally, cancellation leaves no assets and write failures preserve a retryable choice', async ({
@@ -320,7 +326,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   const before = await assetCount(page);
   let form = await editor(page);
   let panel = await picker(page);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   const file = await picture(page);
   await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles({
     name: 'bad.svg',
@@ -341,7 +347,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   expect(await assetCount(page)).toBe(before);
   form = await editor(page);
   panel = await picker(page);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles(file);
   await expect(form.locator('[aria-label="当前图标预览"] img')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -386,9 +392,9 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
     page.locator('.home-preview-navigation [data-website-logo^="upload:"]'),
   ).toBeVisible();
   await returnHome(page);
-  const homeImage = page.locator(
-    '[data-slot=sidebar-container] [data-website-logo^="upload:"]',
-  );
+  const homeImage = page
+    .locator('[data-slot=sidebar-container] [data-website-logo^="upload:"]')
+    .filter({ visible: true });
   await expect(homeImage).toBeVisible();
   expect((await homeImage.boundingBox())!.width).toBe(16);
   await management(page);
@@ -401,7 +407,7 @@ test('uploads normalize locally, cancellation leaves no assets and write failure
   const previousId = (await currentSite(page)).logo.imageId;
   form = await editor(page);
   panel = await picker(page);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles(file);
   // The old saved image is already visible; wait for the replacement draft to decode.
   await expect(form.locator('[data-website-logo^="upload:"]')).toHaveCount(0);
@@ -471,7 +477,7 @@ test('upload errors stay in the upload tab and a loaded library never offers ret
   });
   await expect(github).toBeVisible();
   await expect(panel.getByRole('alert')).toHaveCount(0);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles({
     name: 'bad.svg',
     mimeType: 'image/svg+xml',
@@ -487,7 +493,7 @@ test('upload errors stay in the upload tab and a loaded library never offers ret
   await expect(
     panel.getByRole('button', { name: '重试加载', exact: true }),
   ).toHaveCount(0);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('PNG');
   await panel
     .getByLabel('上传网站图标', { exact: true })
@@ -521,7 +527,7 @@ test('library load failure keeps its retry in the library tab while uploads stay
     const text = message.text();
     const url = message.location()?.url ?? '';
     const entry = url ? `${url} — ${text}` : text;
-    (text.includes('fff-brand-index') || url.includes('fff-brand-index')
+    (text.includes('oripel-brand-index') || url.includes('oripel-brand-index')
       ? injectedConsoleErrors
       : otherConsoleErrors
     ).push(entry);
@@ -530,12 +536,12 @@ test('library load failure keeps its retry in the library tab while uploads stay
     const entry = `${request.url()} — ${
       request.failure()?.errorText ?? 'unknown'
     }`;
-    (request.url().includes('fff-brand-index')
+    (request.url().includes('oripel-brand-index')
       ? injectedFailedRequests
       : otherFailedRequests
     ).push(entry);
   });
-  await page.route('**/*fff-brand-index*', (route) => route.abort());
+  await page.route('**/*oripel-brand-index*', (route) => route.abort());
   await page.goto('/');
   await management(page);
   const before = await assetCount(page);
@@ -553,7 +559,7 @@ test('library load failure keeps its retry in the library tab while uploads stay
     path: `.output/website-logos/${browserName}-library-failure.png`,
   });
   // The library failure must not block the independent local upload flow.
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   await page.screenshot({
     path: `.output/website-logos/${browserName}-library-failure-upload.png`,
   });
@@ -689,7 +695,7 @@ test('binary database upgrade preserves wallpaper data; oversized and cancelled 
   expect(migrated.bytes).toBe(file.buffer.length);
   const form = await editor(page);
   const panel = await picker(page);
-  await panel.getByRole('tab', { name: '上传图片', exact: true }).click();
+  await panel.getByRole('tab', { name: '图片与原站', exact: true }).click();
   const input = panel.getByLabel('上传网站图标', { exact: true });
   await input.setInputFiles({
     name: 'too-big.png',
@@ -816,7 +822,7 @@ test('catalog batches include underscore slugs, narrow reduced-motion picker fit
   for (const type of ['image/jpeg', 'image/webp']) {
     form = await editor(page);
     const upload = await picker(page);
-    await upload.getByRole('tab', { name: '上传图片', exact: true }).click();
+    await upload.getByRole('tab', { name: '图片与原站', exact: true }).click();
     await upload
       .getByLabel('上传网站图标', { exact: true })
       .setInputFiles(await picture(page, type));

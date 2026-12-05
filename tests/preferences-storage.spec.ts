@@ -105,6 +105,11 @@ test('v1 migration copies all custom collections and preferences without rewriti
     themeMode: 'dark',
     themePalette: 'default',
     aiShareCatalog: false,
+    aiShareBookmarks: false,
+    aiThinking: true,
+    aiProvider: 'deepseek',
+    aiModels: {},
+    aiBaseUrls: {},
     identity: {
       favicon: null,
       tabTitle: '',
@@ -120,6 +125,7 @@ test('v1 migration copies all custom collections and preferences without rewriti
       ),
     ],
     searchOpenMode: 'current',
+    customSearchEngines: [],
     layout: {
       navigationWidth: 'standard',
       searchWidth: 'standard',
@@ -505,7 +511,8 @@ test('browser migration keeps home, management and local search on the same cata
   await expect(
     page
       .getByRole('tabpanel', { name: '工作项目', exact: true })
-      .getByRole('link'),
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['团队仓库', '个人项目']);
   await expect(
     page.getByRole('tab', { name: '保留空分类', exact: true }),

@@ -630,7 +630,7 @@ test('readonly export materializes defaults, retains old DB schema and refuses p
       unsaved,
     };
   });
-  expect(result.categories).toBeGreaterThan(2);
+  expect(result.categories).toBe(1);
   expect(result.sites).toBeGreaterThan(2);
   expect(result.busy).toContain('正在写入');
   expect(result.unsaved).toContain('尚未完整保存');

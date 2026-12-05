@@ -235,7 +235,7 @@ test('online suggestions and catalog CRUD share the same pending status and surv
   expect(store.getSaveStatus().state).toBe('saved');
   expect(
     JSON.parse(records.get(PREFERENCES_KEY)!).navigation.catalog.categories,
-  ).toContainEqual({ id: 'unsaved', name: '暂存分类', order: 10 });
+  ).toContainEqual({ id: 'unsaved', name: '暂存分类', order: 1 });
 });
 
 test('protected future or damaged data cannot be falsely acknowledged by retry', () => {

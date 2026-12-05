@@ -157,7 +157,10 @@ test('populated category deletion is blocked until websites are moved, without l
     page.getByRole('tab', { name: '设计', exact: true }),
   ).toHaveAttribute('aria-selected', 'true');
   await expect(
-    page.getByRole('tabpanel', { name: '设计', exact: true }).getByRole('link'),
+    page
+      .getByRole('tabpanel', { name: '设计', exact: true })
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['Figma', 'GitHub', 'Notion', 'Vercel']);
 });
 
@@ -391,11 +394,17 @@ test('website pointer sorting and accessible keyboard sorting persist and update
   await returnHome(page);
   expect(await divider.boundingBox()).toEqual(before);
   await expect(
-    page.getByRole('tabpanel', { name: '工作', exact: true }).getByRole('link'),
+    page
+      .getByRole('tabpanel', { name: '工作', exact: true })
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['Vercel', 'Notion', 'GitHub']);
   await page.reload();
   await expect(
-    page.getByRole('tabpanel', { name: '工作', exact: true }).getByRole('link'),
+    page
+      .getByRole('tabpanel', { name: '工作', exact: true })
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['Vercel', 'Notion', 'GitHub']);
 });
 
@@ -437,7 +446,10 @@ test('catalog updates synchronize across tabs and do not overwrite engine, backg
   ).toBeVisible();
   await next.getByRole('tab', { name: '项目', exact: true }).click();
   await expect(
-    next.getByRole('tabpanel', { name: '项目', exact: true }).getByRole('link'),
+    next
+      .getByRole('tabpanel', { name: '项目', exact: true })
+      .getByRole('link')
+      .locator('> span:last-child'),
   ).toHaveText(['Vercel', 'GitHub', 'Notion']);
   await page.getByRole('tab', { name: '网站管理', exact: true }).click();
   await choose(page, '管理分类', '项目');

@@ -1175,19 +1175,19 @@ test('AI projections reuse catalog operations, reject expired or invalid targets
         applyAiPlan({ ...plan, targetId: 'missing' }, before),
       ).toThrow('失效');
   }
-  expect(() =>
-    previewAiIntent(
-      intent({
-        action: 'create_site',
-        target: '',
-        name: 'Missing category',
-        url: 'https://example.com',
-      }),
-      navigation,
-      [],
-      true,
-    ),
-  ).toThrow('分类');
+  const fallback = previewAiIntent(
+    intent({
+      action: 'create_site',
+      target: '',
+      name: 'Missing category',
+      url: 'https://example.com',
+    }),
+    navigation,
+    [],
+    true,
+  );
+  expect(fallback.plan?.categoryId).toBe('dev');
+  expect(fallback.plan?.intent.category).toBe('开发工具');
   expect(() =>
     previewAiIntent(
       intent({
@@ -4347,6 +4347,7 @@ test('Pel Stage 1: catalog privacy toggle, gentle guidance, protocol-less URLs, 
               name: 'Org Repo',
               category: '工作',
               url: 'github.com/org/repo',
+              icon: 'github',
             }),
           ),
         ),
@@ -4361,6 +4362,7 @@ test('Pel Stage 1: catalog privacy toggle, gentle guidance, protocol-less URLs, 
             name: 'DeepSeek',
             category: '工作',
             url: 'https://chat.deepseek.com',
+            icon: 'deepseek',
           }),
         ),
       ),
@@ -6687,13 +6689,13 @@ test('Pel vision and provider motion send one compressed image and restore only 
     const data = new DataTransfer();
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     data.items.add(new File([bytes], 'clipboard.png', { type: 'image/png' }));
-    node.dispatchEvent(
-      new ClipboardEvent('paste', {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
+    const event = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+    });
+    // Firefox ignores ClipboardEventInit.clipboardData; define the payload explicitly.
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    node.dispatchEvent(event);
   }, buffer.toString('base64'));
   await expect(preview.getByRole('img', { name: '已附图片' })).toHaveAttribute(
     'width',
