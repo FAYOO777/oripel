@@ -20,6 +20,7 @@ import {
 import { Bookmark, Check, Globe, Search, X } from 'lucide-react';
 import {
   SEARCH_ENGINES,
+  findSearchEngine,
   getSearchSuggestions,
   getSearchUrl,
   resolveDestination,
@@ -77,10 +78,11 @@ export function SearchBox({
 }) {
   const { t, language } = useI18n();
   const bookmarks = useBookmarks();
-  const { sites, searchOpenMode } = usePreferencesSelector(
-    ({ navigation, searchOpenMode }) => ({
+  const { sites, searchOpenMode, customSearchEngines } = usePreferencesSelector(
+    ({ navigation, searchOpenMode, customSearchEngines }) => ({
       sites: favoriteCatalog(navigation).sites,
       searchOpenMode,
+      customSearchEngines,
     }),
     equalPreferenceValues,
   );
@@ -142,11 +144,11 @@ export function SearchBox({
       : id === 'favorites'
         ? t('search.group.favorites')
         : t('search.group.bookmarks');
-  const enabledEngines = enabledEngineIds.flatMap((id) =>
-    SEARCH_ENGINES.filter((engine) => engine.id === id),
+  const enabledEngines = enabledEngineIds.flatMap(
+    (id) => findSearchEngine(id, customSearchEngines) ?? [],
   );
   const engine =
-    SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
+    findSearchEngine(engineId, customSearchEngines) ?? SEARCH_ENGINES[0];
   const engineName = engineDisplayName(engine, language);
 
   useEffect(() => {
@@ -303,7 +305,7 @@ export function SearchBox({
 
   function resultHref(item: SearchSuggestion) {
     return item.kind === 'search'
-      ? getSearchUrl(item.value, engineId)
+      ? getSearchUrl(item.value, engineId, customSearchEngines)
       : item.value;
   }
 
@@ -329,7 +331,11 @@ export function SearchBox({
     modifiers?: SearchModifiers,
   ) {
     event?.preventDefault();
-    const destination = resolveDestination(query, engineId);
+    const destination = resolveDestination(
+      query,
+      engineId,
+      customSearchEngines,
+    );
     if (destination) navigate(destination, modifiers);
   }
 
@@ -615,7 +621,7 @@ export function SearchBox({
                           engineId={option.id}
                           className="size-5 shrink-0 text-muted-foreground"
                         />
-                        <span className="flex-1">
+                        <span className="min-w-0 flex-1 truncate">
                           {engineDisplayName(option, language)}
                         </span>
                         {option.id === engineId && (

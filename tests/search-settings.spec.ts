@@ -5,13 +5,23 @@ import {
   DEFAULT_PREFERENCES,
 } from '../packages/core/src/preferences';
 import { validatePreferences } from '../packages/core/src/backup-format';
+import { createPreferencesStore } from '../packages/core/src/preferences-storage';
+import {
+  applyAiSettingsPlan,
+  buildSettingsContext,
+  previewAiSettingsPlan,
+} from '../packages/core/src/ai-settings';
 import { getSearchUrl, SEARCH_ENGINES } from '../packages/core/src/search';
 import {
   fetchOnlineSuggestions,
   supportsOnlineSuggestions,
 } from '../packages/core/src/online-suggestions';
 import { enterSettings, returnHome } from './settings-helpers';
-import { useBookmarkFixture } from './navigation-fixture';
+import {
+  compactNavigation,
+  useBookmarkFixture,
+  useNavigationFixture,
+} from './navigation-fixture';
 
 const input = (page: Page) =>
   page.getByRole('combobox', { name: '搜索或输入网址' });
@@ -103,9 +113,15 @@ test('legacy search preferences and future fields survive; backup validates opti
   expect(() =>
     validatePreferences(portable, new Set(), new Set()),
   ).not.toThrow();
-  const { engineOrder: _order, searchOpenMode: _mode, ...legacy } = portable;
+  const {
+    engineOrder: _order,
+    searchOpenMode: _mode,
+    customSearchEngines: _custom,
+    ...legacy
+  } = portable;
   void _order;
   void _mode;
+  void _custom;
   expect(() => validatePreferences(legacy, new Set(), new Set())).not.toThrow();
   expect(() =>
     validatePreferences(
@@ -121,6 +137,296 @@ test('legacy search preferences and future fields survive; backup validates opti
       new Set(),
     ),
   ).toThrow();
+});
+
+test('custom engine preferences keep valid references across backup and Pel settings', () => {
+  const custom = {
+    id: 'custom:docs',
+    name: '技术文档',
+    urlTemplate: 'https://docs.example/search?q=%s',
+  } as const;
+  const parsed = parsePreferences(
+    JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      customSearchEngines: [
+        custom,
+        { ...custom, id: 'custom:bad', urlTemplate: 'javascript:%s' },
+      ],
+      engine: custom.id,
+      enabledEngineIds: [custom.id, 'google', 'custom:missing'],
+      engineOrder: [custom.id, 'google', 'custom:missing', 'custom:bad'],
+    }),
+  );
+  expect(parsed.customSearchEngines).toEqual([custom]);
+  expect(parsed.engine).toBe(custom.id);
+  expect(parsed.enabledEngineIds).toEqual([custom.id, 'google']);
+  expect(parsed.engineOrder).not.toContain('custom:missing');
+  expect(
+    parsePreferences(JSON.stringify({ ...parsed, customSearchEngines: [] }))
+      .engine,
+  ).toBe('google');
+  expect(buildSettingsContext(parsed)).toContain('"engine":"custom"');
+  expect(buildSettingsContext(parsed)).not.toContain('docs.example');
+  expect(
+    applyAiSettingsPlan(
+      previewAiSettingsPlan({ themeMode: 'light' }, parsed).plan,
+      parsed,
+    ).engine,
+  ).toBe(custom.id);
+  const { plan } = previewAiSettingsPlan({ engine: 'bing' }, parsed);
+  expect(plan.items[0]?.from).toBe(custom.name);
+  expect(applyAiSettingsPlan(plan, parsed)).toMatchObject({
+    customSearchEngines: [custom],
+    engine: 'bing',
+    enabledEngineIds: [custom.id, 'google', 'bing'],
+  });
+
+  let stored = JSON.stringify({
+    ...parsed,
+    engine: 'google',
+    schemaVersion: 2,
+  });
+  let blocked = true;
+  const store = createPreferencesStore(() => ({
+    getItem: () => stored,
+    setItem: (_key, raw) => {
+      if (blocked)
+        throw new DOMException('fixture quota', 'QuotaExceededError');
+      stored = raw;
+    },
+  }));
+  expect(store.update({ engine: custom.id })).toBe(false);
+  expect(store.getSnapshot().engine).toBe(custom.id);
+  stored = JSON.stringify({
+    ...parsed,
+    schemaVersion: 2,
+    engine: 'google',
+    enabledEngineIds: ['google'],
+    customSearchEngines: [],
+  });
+  expect(store.getSnapshot().engine).toBe('google');
+  blocked = false;
+  expect(store.retry()).toBe(true);
+  expect(JSON.parse(stored).engineOrder).not.toContain(custom.id);
+
+  const { openFolderIds, ...navigation } = parsed.navigation;
+  void openFolderIds;
+  const portable = {
+    ...parsed,
+    schemaVersion: 2,
+    navigation: { ...navigation, catalog: { categories: [], sites: [] } },
+  };
+  expect(() =>
+    validatePreferences(portable, new Set(), new Set()),
+  ).not.toThrow();
+  for (const patch of [
+    { customSearchEngines: [custom, custom] },
+    {
+      customSearchEngines: [{ ...custom, urlTemplate: 'https://%s.example/' }],
+    },
+    {
+      customSearchEngines: [
+        { ...custom, urlTemplate: 'https://docs.example/' },
+      ],
+    },
+    {
+      customSearchEngines: Array.from({ length: 31 }, (_, index) => ({
+        ...custom,
+        id: `custom:${index}`,
+      })),
+    },
+    { engineOrder: SEARCH_ENGINES.map(({ id }) => id) },
+  ]) {
+    expect(() =>
+      validatePreferences({ ...portable, ...patch }, new Set(), new Set()),
+    ).toThrow();
+  }
+});
+
+test('custom engine editor, navigation spacing and local-only search', async ({
+  page,
+  context,
+}) => {
+  await useNavigationFixture(page, {
+    categories: compactNavigation.categories,
+    sites: [
+      ...compactNavigation.sites,
+      {
+        id: 'react-local',
+        name: 'React local',
+        url: 'https://local.example/react',
+        category: 'work',
+        order: 10,
+        mark: 'R',
+        tone: 'neutral',
+      },
+    ],
+  });
+  const requests: string[] = [];
+  await context.route('**/__fff/suggestions/**', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: ['React', ['React online']] });
+  });
+  await context.route('https://docs.example/**', (route) =>
+    route.fulfill({
+      body: '<title>Docs search</title>',
+      contentType: 'text/html',
+    }),
+  );
+  await seed(page, {
+    engine: 'bing',
+    enabledEngineIds: ['bing'],
+    onlineSuggestions: true,
+  });
+
+  const nav = page.locator('.resource-layout [data-slot="sidebar-container"]');
+  const narrow = nav.locator('[data-narrow-layer][data-active="true"]');
+  const pill = narrow.locator('[data-category-indicator]');
+  const first = narrow.getByRole('link').first();
+  const title = narrow
+    .getByRole('tab', { selected: true })
+    .locator('[data-nav-title]');
+  await first.hover();
+  const row = (await first.boundingBox())!;
+  const titleY = (await title.boundingBox())!.y;
+  const pillBottom = (await pill.boundingBox())!;
+  expect(row.y - pillBottom.y - pillBottom.height).toBeGreaterThanOrEqual(6);
+  expect(row.y - pillBottom.y - pillBottom.height).toBeLessThanOrEqual(10);
+  await nav.getByRole('button', { name: '展开导航', exact: true }).click();
+  const wide = nav.locator(
+    '[data-board-layer][data-active="true"] [data-navigation-column][data-selected="true"]',
+  );
+  await expect
+    .poll(async () =>
+      Math.abs(
+        ((await wide.getByRole('link').first().boundingBox())?.y ?? 0) - row.y,
+      ),
+    )
+    .toBeLessThan(1);
+  await expect
+    .poll(async () =>
+      Math.abs(
+        ((await wide.locator('h2 [data-nav-title]').boundingBox())?.y ?? 0) -
+          titleY,
+      ),
+    )
+    .toBeLessThan(1);
+  await nav.getByRole('button', { name: '收起导航', exact: true }).click();
+  await expect
+    .poll(async () => Math.abs(((await first.boundingBox())?.y ?? 0) - row.y))
+    .toBeLessThan(1);
+
+  await searchSettings(page);
+  const add = page.getByRole('button', { name: '新增自定义引擎', exact: true });
+  await add.click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByLabel('名称', { exact: true });
+  const template = dialog.getByLabel('搜索网址模板', { exact: true });
+  const save = dialog.getByRole('button', { name: '保存', exact: true });
+  await name.fill('技术文档');
+  await template.fill('javascript:%s');
+  await save.click();
+  await expect(template).toHaveAttribute('aria-invalid', 'true');
+  await template.fill('https://docs.example/?q=%s');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const customId = (await read(page)).customSearchEngines[0].id;
+  expect(customId).toMatch(/^custom:/);
+  expect((await read(page)).enabledEngineIds).toEqual(['bing', customId]);
+  await page
+    .getByRole('button', { name: '编辑 技术文档', exact: true })
+    .click();
+  await expect(template).toHaveValue('https://docs.example/?q=%s');
+  await name.fill('团队文档');
+  await template.fill('https://docs.example/lookup?term=%s&copy=%s');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const switchCustom = page.getByRole('switch', {
+    name: '启用 团队文档',
+    exact: true,
+  });
+  await switchCustom.click();
+  await page.getByRole('button', { name: /^更多搜索引擎/ }).click();
+  await expect(switchCustom).not.toBeChecked();
+  await expect
+    .poll(() =>
+      page
+        .locator('#more-search-engines')
+        .evaluate(
+          (list) => list.clientHeight >= list.querySelector('ul')!.clientHeight,
+        ),
+    )
+    .toBe(true);
+  await switchCustom.scrollIntoViewIfNeeded();
+  await switchCustom.click();
+  await expect(switchCustom).toBeChecked();
+  const handle = page.getByRole('button', {
+    name: '调整 团队文档 顺序',
+    exact: true,
+  });
+  const builtin = page.getByRole('button', {
+    name: '调整 Bing 顺序',
+    exact: true,
+  });
+  await expect(handle).toBeVisible();
+  const customHandle = (await handle.boundingBox())!;
+  const builtinHandle = (await builtin.boundingBox())!;
+  const x = customHandle.x + customHandle.width / 2;
+  await page.mouse.move(x, customHandle.y + customHandle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, builtinHandle.y, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await read(page)).enabledEngineIds)
+    .toEqual([customId, 'bing']);
+  await handle.press('ArrowDown');
+  expect((await read(page)).enabledEngineIds).toEqual(['bing', customId]);
+  await handle.press('ArrowUp');
+  expect((await read(page)).enabledEngineIds).toEqual([customId, 'bing']);
+
+  const defaultEngine = page.getByRole('combobox', {
+    name: '默认搜索引擎',
+    exact: true,
+  });
+  await defaultEngine.click();
+  await page.getByRole('option', { name: '团队文档', exact: true }).click();
+  await returnHome(page);
+  const enginePicker = page.getByRole('button', {
+    name: '切换搜索引擎，当前 团队文档',
+    exact: true,
+  });
+  await enginePicker.click();
+  const option = page.getByRole('option', { name: '团队文档', exact: true });
+  await expect(
+    option.locator('svg[data-slot="search-engine-icon"]'),
+  ).toBeVisible();
+  await option.click();
+  await page.clock.install();
+  await input(page).fill('React');
+  await expect(page.getByRole('option', { name: /React local/ })).toBeVisible();
+  await expect(
+    page.getByRole('option', { name: /React react.dev/ }),
+  ).toBeVisible();
+  await page.clock.fastForward(550);
+  expect(requests).toEqual([]);
+  await input(page).fill('词 & more');
+  await input(page).press('Enter');
+  await expect(page).toHaveURL(
+    'https://docs.example/lookup?term=%E8%AF%8D%20%26%20more&copy=%E8%AF%8D%20%26%20more',
+  );
+  await page.goBack();
+  await searchSettings(page);
+  await page.getByRole('switch', { name: '启用 Bing', exact: true }).click();
+  await page
+    .getByRole('button', { name: '删除 团队文档', exact: true })
+    .click();
+  await expect(defaultEngine).toHaveText('Google');
+  expect(await read(page)).toMatchObject({
+    engine: 'google',
+    enabledEngineIds: ['google'],
+    customSearchEngines: [],
+  });
+  expect((await read(page)).engineOrder).not.toContain(customId);
 });
 
 test('engine default, enabled constraints, disabled slots, home choice, refresh and cross-tab sync', async ({

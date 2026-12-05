@@ -88,7 +88,87 @@ export const SEARCH_ENGINES = [
   },
 ] as const;
 
-export type SearchEngineId = (typeof SEARCH_ENGINES)[number]['id'];
+type BuiltinSearchEngine = (typeof SEARCH_ENGINES)[number];
+export type BuiltinSearchEngineId = BuiltinSearchEngine['id'];
+export type CustomSearchEngineId = `custom:${string}`;
+export type SearchEngineId = BuiltinSearchEngineId | CustomSearchEngineId;
+
+export interface CustomSearchEngine {
+  id: CustomSearchEngineId;
+  name: string;
+  urlTemplate: string;
+}
+
+export const MAX_CUSTOM_SEARCH_ENGINES = 30;
+export const MAX_SEARCH_ENGINE_NAME_LENGTH = 40;
+export const MAX_SEARCH_URL_TEMPLATE_LENGTH = 2048;
+
+export function isCustomSearchEngineId(
+  id: unknown,
+): id is CustomSearchEngineId {
+  return typeof id === 'string' && /^custom:[a-zA-Z\d_-]{1,80}$/u.test(id);
+}
+
+export function isSearchEngineName(name: string): boolean {
+  let length = 0;
+  for (const character of name) {
+    if (++length > MAX_SEARCH_ENGINE_NAME_LENGTH || /\p{Cc}/u.test(character))
+      return false;
+  }
+  return Boolean(name.trim());
+}
+
+export function isSearchUrlTemplate(template: string): boolean {
+  if (
+    template.length > MAX_SEARCH_URL_TEMPLATE_LENGTH ||
+    !template.includes('%s') ||
+    !/^https?:\/\/[^/?#]/iu.test(template) ||
+    /[\s\\\p{Cc}]/u.test(template)
+  )
+    return false;
+  try {
+    const url = new URL(template);
+    // A search term may vary the path, query, or fragment of a fixed host.
+    return Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export function isCustomSearchEngine(
+  value: unknown,
+): value is CustomSearchEngine {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { id, name, urlTemplate } = value as Record<string, unknown>;
+  return (
+    isCustomSearchEngineId(id) &&
+    typeof name === 'string' &&
+    isSearchEngineName(name) &&
+    typeof urlTemplate === 'string' &&
+    isSearchUrlTemplate(urlTemplate)
+  );
+}
+
+export function parseCustomSearchEngines(value: unknown): CustomSearchEngine[] {
+  if (!Array.isArray(value)) return [];
+  const engines = new Map<CustomSearchEngineId, CustomSearchEngine>();
+  for (const item of value) {
+    if (isCustomSearchEngine(item) && !engines.has(item.id)) {
+      engines.set(item.id, item);
+      if (engines.size === MAX_CUSTOM_SEARCH_ENGINES) break;
+    }
+  }
+  return [...engines.values()];
+}
+
+export function findSearchEngine(
+  id: unknown,
+  custom: readonly CustomSearchEngine[] = [],
+): BuiltinSearchEngine | CustomSearchEngine | undefined {
+  return isCustomSearchEngineId(id)
+    ? custom.find((engine) => engine.id === id)
+    : SEARCH_ENGINES.find((engine) => engine.id === id);
+}
 
 // Recognize explicit web URLs and bare hostnames, while keeping phrases as searches.
 const hostnamePattern =
@@ -97,6 +177,7 @@ const hostnamePattern =
 export function resolveDestination(
   input: string,
   engineId: SearchEngineId,
+  customEngines?: readonly CustomSearchEngine[],
 ): string | null {
   const query = input.trim();
   if (!query) return null;
@@ -120,12 +201,27 @@ export function resolveDestination(
     }
   }
 
-  return getSearchUrl(query, engineId);
+  return getSearchUrl(query, engineId, customEngines);
 }
 
-export function getSearchUrl(query: string, engineId: SearchEngineId): string {
+export function getSearchUrl(
+  query: string,
+  engineId: SearchEngineId,
+  customEngines?: readonly CustomSearchEngine[],
+): string {
+  const selected = findSearchEngine(engineId, customEngines);
+  if (
+    selected &&
+    'urlTemplate' in selected &&
+    isSearchUrlTemplate(selected.urlTemplate)
+  ) {
+    const encoded = encodeURIComponent(
+      query.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'),
+    );
+    return selected.urlTemplate.replaceAll('%s', encoded);
+  }
   const engine =
-    SEARCH_ENGINES.find(({ id }) => id === engineId) ?? SEARCH_ENGINES[0];
+    selected && 'endpoint' in selected ? selected : SEARCH_ENGINES[0];
   const url = new URL(engine.endpoint);
   url.searchParams.set(engine.param ?? 'q', query);
   return url.href;

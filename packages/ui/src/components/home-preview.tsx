@@ -311,7 +311,7 @@ function HomePreviewView({
                         gridTemplateRows: `minmax(120px, ${percent}fr) 1px minmax(140px, ${100 - percent}fr)`,
                       }}
                     >
-                      <div className="flex min-h-0 min-w-0 flex-col gap-1 pt-2">
+                      <div className="flex min-h-0 min-w-0 flex-col gap-2 pt-2">
                         {categories.length > 0 && (
                           <TabsList
                             ref={categoriesRef}
@@ -334,7 +334,7 @@ function HomePreviewView({
                         )}
                         <div
                           ref={sitesRef}
-                          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2"
+                          className="nav-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2"
                           data-axis="y"
                           data-preview-sites=""
                         >

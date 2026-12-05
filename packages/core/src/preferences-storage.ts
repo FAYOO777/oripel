@@ -4,6 +4,7 @@ import {
   PREFERENCES_KEY,
   PREFERENCES_SCHEMA_VERSION,
   parsePreferences,
+  parseSearchEnginePreferences,
   type Preferences,
 } from './preferences';
 
@@ -162,11 +163,20 @@ export function createPreferencesStore(accessStorage: StorageAccess) {
 
   function withPending(base: Preferences): Preferences {
     if (!hasPending()) return base;
-    return {
+    const next = {
       ...base,
       ...pending,
       navigation: { ...base.navigation, ...pendingNavigation },
     };
+    // Another tab may remove a custom engine while this tab has an unsaved
+    // default or ordering change referring to it.
+    if (
+      ['customSearchEngines', 'engine', 'engineOrder', 'enabledEngineIds'].some(
+        (key) => Object.hasOwn(pending, key),
+      )
+    )
+      return { ...next, ...parseSearchEnginePreferences(next) };
+    return next;
   }
 
   function rememberChanges(

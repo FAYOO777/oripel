@@ -25,7 +25,12 @@ import {
   type Preferences,
   type WidthPreset,
 } from './preferences';
-import { SEARCH_ENGINES, type SearchEngineId } from './search';
+import {
+  SEARCH_ENGINES,
+  findSearchEngine,
+  isCustomSearchEngineId,
+  type BuiltinSearchEngineId,
+} from './search';
 import { THEME_PALETTES, type ThemeMode, type ThemePalette } from './theme';
 
 export type SolidPresetId = (typeof SOLID_BACKGROUNDS)[number]['id'] | 'follow';
@@ -38,7 +43,7 @@ export interface AiSettingsPatch {
   searchWidth?: WidthPreset;
   navigationWidth?: WidthPreset;
   aiSize?: AiIslandSize;
-  engine?: SearchEngineId;
+  engine?: BuiltinSearchEngineId;
   searchOpenMode?: 'current' | 'new-tab';
   onlineSuggestions?: boolean;
   greetingEnabled?: boolean;
@@ -91,9 +96,7 @@ const BACKGROUND_IDS = [
   'follow',
   ...SOLID_BACKGROUNDS.map((item) => item.id),
 ] as readonly SolidPresetId[];
-const ENGINE_IDS = SEARCH_ENGINES.map(
-  (item) => item.id,
-) as readonly SearchEngineId[];
+const ENGINE_IDS = SEARCH_ENGINES.map((item) => item.id);
 const SEARCH_OPEN_MODES = ['current', 'new-tab'] as const;
 const GREETING_MODES = ['daily', 'custom'] as const;
 // eslint-disable-next-line no-control-regex
@@ -110,7 +113,12 @@ export const AI_SETTINGS_SCHEMA = {
     searchWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     navigationWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     aiSize: { type: 'string', enum: [...AI_SIZE_PRESETS] },
-    engine: { type: 'string', enum: [...ENGINE_IDS] },
+    engine: {
+      type: 'string',
+      enum: [...ENGINE_IDS],
+      description:
+        '仅在用户明确要求改为某个内置引擎时填写。当前状态中的 custom 代表自定义引擎，其他设置变更应省略 engine。',
+    },
     searchOpenMode: { type: 'string', enum: [...SEARCH_OPEN_MODES] },
     onlineSuggestions: { type: 'boolean' },
     greetingEnabled: { type: 'boolean' },
@@ -358,10 +366,6 @@ function currentBackgroundState(preferences: Preferences): {
     : { id: bg.color, label: bg.color, swatch: bg.color };
 }
 
-function engineLabel(id: SearchEngineId): string {
-  return SEARCH_ENGINES.find((item) => item.id === id)?.name ?? id;
-}
-
 function boolLabel(value: boolean): string {
   return value ? '开启' : '关闭';
 }
@@ -379,7 +383,9 @@ export function buildSettingsContext(preferences: Preferences): string {
     searchWidth: layout.searchWidth,
     navigationWidth: layout.navigationWidth,
     aiSize: layout.aiSize,
-    engine: preferences.engine,
+    engine: isCustomSearchEngineId(preferences.engine)
+      ? 'custom'
+      : preferences.engine,
     searchOpenMode: preferences.searchOpenMode ?? 'current',
     onlineSuggestions: preferences.onlineSuggestions,
     greetingEnabled: greeting.enabled,
@@ -404,6 +410,9 @@ export function aiSettingsVersion(preferences: Preferences): string {
     engine: preferences.engine,
     enabledEngineIds: preferences.enabledEngineIds,
     engineOrder: preferences.engineOrder ?? [],
+    customSearchEngines:
+      preferences.customSearchEngines?.map(({ id, name }) => ({ id, name })) ??
+      [],
     searchOpenMode: preferences.searchOpenMode ?? 'current',
     onlineSuggestions: preferences.onlineSuggestions,
     greetingSettings: greeting,
@@ -556,8 +565,10 @@ export function previewAiSettingsPlan(
   }
   if (patch.engine !== undefined && patch.engine !== preferences.engine) {
     const willEnable = !preferences.enabledEngineIds.includes(patch.engine);
-    const from = engineLabel(preferences.engine);
-    const to = engineLabel(patch.engine);
+    const from =
+      findSearchEngine(preferences.engine, preferences.customSearchEngines)
+        ?.name ?? preferences.engine;
+    const to = findSearchEngine(patch.engine)?.name ?? patch.engine;
     push(
       {
         key: 'engine',
@@ -728,7 +739,11 @@ export function applyAiSettingsPlan(
     next.engine = patch.engine;
     if (!preferences.enabledEngineIds.includes(patch.engine)) {
       const merged = [...preferences.enabledEngineIds, patch.engine];
-      const order = parseEngineOrder(preferences.engineOrder, merged);
+      const order = parseEngineOrder(
+        preferences.engineOrder,
+        merged,
+        preferences.customSearchEngines,
+      );
       next.engineOrder = order;
       next.enabledEngineIds = order.filter((id) => merged.includes(id));
     }

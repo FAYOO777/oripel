@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   canRequestSuggestions,
   fetchOnlineSuggestions,
+  supportsOnlineSuggestions,
   type SuggestionTransport,
 } from '@oripel/core/online-suggestions';
 import type { SearchEngineId } from '@oripel/core/search';
@@ -15,6 +16,7 @@ export function useOnlineSuggestions(
   active: boolean,
   transport: SuggestionTransport,
 ) {
+  enabled = enabled && supportsOnlineSuggestions(engine);
   const key = `${engine}:${query.trim()}`;
   const [result, setResult] = useState<{
     enabled: boolean;

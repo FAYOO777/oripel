@@ -12,7 +12,11 @@ import {
   validateIdentityText,
 } from './identity';
 import { CARD_RADIUS_MAX } from './preferences';
-import { SEARCH_ENGINES } from './search';
+import {
+  MAX_CUSTOM_SEARCH_ENGINES,
+  SEARCH_ENGINES,
+  isCustomSearchEngine,
+} from './search';
 import { THEME_PALETTES } from './theme';
 
 export const BACKUP_LIMITS = {
@@ -161,11 +165,22 @@ export function validatePreferences(
   member(p.sidebarMode, ['pinned', 'hover', 'collapsed']);
   member(p.background, ['lake', 'ink', 'slate', 'pine']);
   requireValue(typeof p.onlineSuggestions === 'boolean', '在线建议设置无效。');
+  const custom =
+    p.customSearchEngines === undefined ? [] : array(p.customSearchEngines);
+  requireValue(
+    custom.length <= MAX_CUSTOM_SEARCH_ENGINES &&
+      custom.every(isCustomSearchEngine),
+    '自定义搜索引擎设置无效。',
+  );
+  const registered = unique([
+    ...SEARCH_ENGINES.map(({ id }) => id),
+    ...custom.map(({ id }) => id),
+  ]);
   const engines = unique(array(p.enabledEngineIds).map((v) => text(v)));
   requireValue(
     engines.length &&
-      engines.every((id) => SEARCH_ENGINES.some((e) => e.id === id)) &&
-      engines.includes(String(p.engine)),
+      engines.every((id) => registered.includes(id)) &&
+      engines.includes(text(p.engine)),
     '搜索引擎设置无效。',
   );
   if (p.aiDefaultMode !== undefined)
@@ -180,8 +195,8 @@ export function validatePreferences(
   if (p.engineOrder !== undefined) {
     const order = unique(array(p.engineOrder).map((v) => text(v)));
     requireValue(
-      order.length === SEARCH_ENGINES.length &&
-        SEARCH_ENGINES.every(({ id }) => order.includes(id)),
+      order.length === registered.length &&
+        registered.every((id) => order.includes(id)),
       '搜索引擎顺序无效。',
     );
   }

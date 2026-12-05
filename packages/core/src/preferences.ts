@@ -5,7 +5,13 @@ import {
   parseLanguagePreference,
   type LanguagePreference,
 } from './i18n';
-import { SEARCH_ENGINES, type SearchEngineId } from './search';
+import {
+  SEARCH_ENGINES,
+  findSearchEngine,
+  parseCustomSearchEngines,
+  type CustomSearchEngine,
+  type SearchEngineId,
+} from './search';
 import type { NavigationPreferences } from './navigation';
 import { parseFavoriteCatalog } from './favorite-catalog';
 import {
@@ -88,6 +94,7 @@ export interface Preferences {
   enabledEngineIds: SearchEngineId[];
   onlineSuggestions: boolean;
   engineOrder?: SearchEngineId[];
+  customSearchEngines?: CustomSearchEngine[];
   searchOpenMode?: 'current' | 'new-tab';
   navigation: NavigationPreferences;
   greetingSettings?: GreetingSettings;
@@ -156,6 +163,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   engine: 'google',
   onlineSuggestions: true,
   engineOrder: SEARCH_ENGINES.map(({ id }) => id),
+  customSearchEngines: [],
   searchOpenMode: 'current',
   aiThinking: true,
   aiShareCatalog: false,
@@ -177,16 +185,6 @@ export function parsePreferences(raw: string | null): Preferences {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return { ...DEFAULT_PREFERENCES };
     const record = value as Record<string, unknown>;
-    const ids = Array.isArray(record.enabledEngineIds)
-      ? [...new Set(record.enabledEngineIds)].filter(
-          (id): id is SearchEngineId =>
-            SEARCH_ENGINES.some((engine) => engine.id === id),
-        )
-      : [];
-    const enabledEngineIds = ids.length
-      ? ids
-      : [...DEFAULT_PREFERENCES.enabledEngineIds];
-    const engineOrder = parseEngineOrder(record.engineOrder, enabledEngineIds);
     return {
       ...record,
       // A stored record predating the tour belongs to a returning user.
@@ -207,10 +205,7 @@ export function parsePreferences(raw: string | null): Preferences {
       themeMode: parseThemeMode(record.themeMode),
       themePalette: parseThemePalette(record.themePalette),
       navigation: parseNavigationPreferences(record.navigation),
-      enabledEngineIds: engineOrder.filter((id) =>
-        enabledEngineIds.includes(id),
-      ),
-      engineOrder,
+      ...parseSearchEnginePreferences(record),
       aiThinking: record.aiThinking !== false,
       aiShareCatalog:
         typeof record.aiShareCatalog === 'boolean'
@@ -236,9 +231,6 @@ export function parsePreferences(raw: string | null): Preferences {
       )
         ? (record.background as BackgroundId)
         : DEFAULT_PREFERENCES.background,
-      engine: enabledEngineIds.includes(record.engine as SearchEngineId)
-        ? (record.engine as SearchEngineId)
-        : enabledEngineIds[0]!,
       ...(Object.hasOwn(record, 'greetingSettings')
         ? { greetingSettings: parseGreetingSettings(record.greetingSettings) }
         : {}),
@@ -252,7 +244,8 @@ export function parsePreferences(raw: string | null): Preferences {
 // Disabled engines keep their own slot across toggles.
 export function parseEngineOrder(
   value: unknown,
-  enabled: SearchEngineId[],
+  enabled: readonly SearchEngineId[],
+  custom: readonly CustomSearchEngine[] = [],
 ): SearchEngineId[] {
   const candidates = Array.isArray(value) ? value : enabled;
   return [
@@ -260,8 +253,37 @@ export function parseEngineOrder(
       ...candidates,
       ...enabled,
       ...SEARCH_ENGINES.map(({ id }) => id),
+      ...custom.map(({ id }) => id),
     ]),
-  ].filter((id): id is SearchEngineId =>
-    SEARCH_ENGINES.some((engine) => engine.id === id),
+  ].flatMap((id) => findSearchEngine(id, custom)?.id ?? []);
+}
+
+export function parseSearchEnginePreferences(value: {
+  customSearchEngines?: unknown;
+  enabledEngineIds?: unknown;
+  engineOrder?: unknown;
+  engine?: unknown;
+}) {
+  const customSearchEngines = parseCustomSearchEngines(
+    value.customSearchEngines,
   );
+  const enabled = Array.isArray(value.enabledEngineIds)
+    ? value.enabledEngineIds.flatMap(
+        (id) => findSearchEngine(id, customSearchEngines)?.id ?? [],
+      )
+    : [];
+  const available = enabled.length
+    ? enabled
+    : DEFAULT_PREFERENCES.enabledEngineIds;
+  const engineOrder = parseEngineOrder(
+    value.engineOrder,
+    available,
+    customSearchEngines,
+  );
+  const enabledEngineIds = engineOrder.filter((id) => available.includes(id));
+  const engine =
+    enabledEngineIds.find((id) => id === value.engine) ??
+    (enabled.length ? enabledEngineIds[0] : undefined) ??
+    DEFAULT_PREFERENCES.engine;
+  return { engine, enabledEngineIds, engineOrder, customSearchEngines };
 }

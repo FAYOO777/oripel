@@ -636,7 +636,7 @@ test('readonly export materializes defaults, retains old DB schema and refuses p
   expect(result.unsaved).toContain('尚未完整保存');
 });
 
-test('About and backup UI restore preferences and images after read-only preflight', async ({
+test('About and backup UI restore custom engines, preferences and images after read-only preflight', async ({
   page,
   context,
 }) => {
@@ -659,6 +659,16 @@ test('About and backup UI restore preferences and images after read-only preflig
     const key = 'oripel:preferences:v2';
     const preferences = JSON.parse(localStorage.getItem(key)!);
     preferences.identity = { tabTitle: '备份中的主页', wordmark: '', favicon };
+    preferences.customSearchEngines = [
+      {
+        id: 'custom:docs',
+        name: '文档搜索',
+        urlTemplate: 'https://docs.example/?q=%s',
+      },
+    ];
+    preferences.engine = 'custom:docs';
+    preferences.enabledEngineIds.unshift('custom:docs');
+    preferences.engineOrder.unshift('custom:docs');
     localStorage.setItem(key, JSON.stringify(preferences));
   });
   await page.goto('/');
@@ -734,6 +744,13 @@ test('About and backup UI restore preferences and images after read-only preflig
     const preferences = JSON.parse(localStorage.getItem(key)!);
     preferences.themeMode = 'light';
     preferences.engine = 'google';
+    preferences.customSearchEngines = [];
+    preferences.enabledEngineIds = preferences.enabledEngineIds.filter(
+      (id: string) => id !== 'custom:docs',
+    );
+    preferences.engineOrder = preferences.engineOrder.filter(
+      (id: string) => id !== 'custom:docs',
+    );
     preferences.futureFeature = { intact: false };
     preferences.currentOnly = true;
     preferences.identity.tabTitle = '当前主页';
@@ -797,6 +814,12 @@ test('About and backup UI restore preferences and images after read-only preflig
   ).toBeVisible();
   await expect(page).toHaveTitle('备份中的主页');
   await expect(peer).toHaveTitle('备份中的主页');
+  await expect(
+    peer.getByRole('button', {
+      name: '切换搜索引擎，当前 文档搜索',
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await expect(peer.locator('html')).toHaveClass(/\bdark\b/);
   await expect(
@@ -832,7 +855,15 @@ test('About and backup UI restore preferences and images after read-only preflig
   const local = restored.local as Record<string, string>;
   const preferences = JSON.parse(local['oripel:preferences:v2']!);
   expect(preferences).toMatchObject({
-    engine: 'bing',
+    engine: 'custom:docs',
+    customSearchEngines: [
+      {
+        id: 'custom:docs',
+        name: '文档搜索',
+        urlTemplate: 'https://docs.example/?q=%s',
+      },
+    ],
+    enabledEngineIds: ['custom:docs', 'bing', 'google'],
     futureFeature: { intact: true },
     navigation: {
       openFolderIds: ['native:current-profile:456'],
@@ -845,6 +876,7 @@ test('About and backup UI restore preferences and images after read-only preflig
       },
     },
   });
+  expect(preferences.engineOrder[0]).toBe('custom:docs');
   expect(preferences).not.toHaveProperty('currentOnly');
   expect(local['oripel:preferences:v1']).toBe('untouched historical backup');
   expect(local['oripel:dev-deepseek-key:v1']).toBe('local-fixture-key');

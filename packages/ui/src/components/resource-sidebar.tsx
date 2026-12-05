@@ -444,7 +444,7 @@ const BoardColumn = memo(function BoardColumn({
   const savedScroll = useRef(0);
   return (
     <section
-      className="flex w-40 shrink-0 flex-col"
+      className="flex w-40 shrink-0 flex-col gap-2"
       aria-label={name}
       data-navigation-column={id}
       data-selected={selected ? 'true' : undefined}
@@ -771,7 +771,7 @@ function ResourceNavigation({
                   layer is skipped for layout/paint and removed from the a11y tree;
                   this keeps expand/collapse from rebuilding hundreds of rows. */}
               <div
-                className="navigation-favorites-layer flex flex-col pt-2"
+                className="navigation-favorites-layer flex flex-col gap-2 pt-2"
                 data-narrow-layer=""
                 data-active={!isBoard}
                 aria-hidden={isBoard || undefined}

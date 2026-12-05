@@ -89,4 +89,4 @@ JSON 限制深度 64、节点 200,000，拒绝危险属性；独立严格校验�
 
 ## 搜索设置兼容
 
-`engine`、`enabledEngineIds` 与 `onlineSuggestions` 沿用原字段；新增可选 `engineOrder`（包含停用项的完整三引擎顺序）和 `searchOpenMode`（`current`／`new-tab`），均进入既有偏好导出文档，不变更格式或 schemaVersion。缺字段旧备份仍可预检；显式存在时严格校验顺序完整性、唯一性与打开方式枚举，不用运行时容错解析器修复备份。专项覆盖新字段的完整导出、只读预检及零写入，具体偏好恢复规则见 [搜索文档](SEARCH.md#搜索设置首轮2026-11-14)。
+`customSearchEngines` 随 v2 偏好导出与恢复，含名称和网址模板。预检验证引擎的数量、ID、名称、HTTP(S) 模板及与 `engine`、`enabledEngineIds`、`engineOrder` 的引用一致性。完整顺序包含停用的内置及自定义项；缺少可选字段的旧备份仍可检查和恢复，格式版本与 schemaVersion 沿用原值。详见 [搜索文档](SEARCH.md#自定义搜索引擎)。

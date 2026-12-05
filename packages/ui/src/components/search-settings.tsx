@@ -1,14 +1,28 @@
 import {
   useCallback,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type RefObject,
 } from 'react';
-import { ChevronDown, GripVertical } from 'lucide-react';
+import { ChevronDown, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
-import { parseEngineOrder } from '@oripel/core/preferences';
-import { SEARCH_ENGINES, type SearchEngineId } from '@oripel/core/search';
+import {
+  parseEngineOrder,
+  parseSearchEnginePreferences,
+} from '@oripel/core/preferences';
+import {
+  findSearchEngine,
+  isSearchEngineName,
+  isSearchUrlTemplate,
+  MAX_CUSTOM_SEARCH_ENGINES,
+  MAX_SEARCH_ENGINE_NAME_LENGTH,
+  MAX_SEARCH_URL_TEMPLATE_LENGTH,
+  type CustomSearchEngine,
+  type SearchEngineId,
+} from '@oripel/core/search';
+import type { MessageKey } from '@oripel/core/i18n';
 import { useReducedMotion } from '../lib/category-motion';
 import {
   usePreferencesSelector,
@@ -19,6 +33,15 @@ import { cn } from '../lib/utils';
 import { useI18n } from '../lib/use-i18n';
 import { engineDisplayName } from '../lib/engine-display';
 import { Button } from './button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './dialog';
+import { Input } from './input';
 import { Label } from './label';
 import { Switch } from './switch';
 import {
@@ -39,21 +62,29 @@ export function SearchSettings() {
       engine,
       engineOrder,
       enabledEngineIds,
+      customSearchEngines,
       searchOpenMode,
       onlineSuggestions,
     }) => ({
       engine,
       engineOrder,
       enabledEngineIds,
+      customSearchEngines,
       searchOpenMode,
       onlineSuggestions,
     }),
     equalPreferenceValues,
   );
   const [moreOpen, setMoreOpen] = useState(false);
+  const [editor, setEditor] = useState<CustomSearchEngine | 'new' | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const atLimit =
+    (preferences.customSearchEngines?.length ?? 0) >= MAX_CUSTOM_SEARCH_ENGINES;
   const order = parseEngineOrder(
     preferences.engineOrder,
     preferences.enabledEngineIds,
+    preferences.customSearchEngines,
   );
   const enabledOrder = order.filter((id) =>
     preferences.enabledEngineIds.includes(id),
@@ -67,6 +98,7 @@ export function SearchSettings() {
       const currentOrder = parseEngineOrder(
         current.engineOrder,
         current.enabledEngineIds,
+        current.customSearchEngines,
       );
       const valid = nextEnabled.filter((id) =>
         current.enabledEngineIds.includes(id),
@@ -91,7 +123,9 @@ export function SearchSettings() {
       const keys = parseEngineOrder(
         current.engineOrder,
         current.enabledEngineIds,
+        current.customSearchEngines,
       );
+      if (!keys.includes(id)) return {};
       const currentEnabled = keys.filter((key) =>
         current.enabledEngineIds.includes(key),
       );
@@ -106,13 +140,91 @@ export function SearchSettings() {
     });
   }
 
+  function saveCustom(
+    fields: Pick<CustomSearchEngine, 'name' | 'urlTemplate'>,
+  ): MessageKey | undefined {
+    let error: MessageKey | undefined;
+    update((current) => {
+      const engines = current.customSearchEngines ?? [];
+      if (editor === 'new') {
+        if (engines.length >= MAX_CUSTOM_SEARCH_ENGINES) {
+          error = 'search.settings.customLimit';
+          return {};
+        }
+        const random = Array.from(
+          crypto.getRandomValues(new Uint8Array(16)),
+          (byte) => byte.toString(16).padStart(2, '0'),
+        ).join('');
+        const engine: CustomSearchEngine = {
+          ...fields,
+          id: `custom:${random}`,
+        };
+        return parseSearchEnginePreferences({
+          ...current,
+          customSearchEngines: [...engines, engine],
+          enabledEngineIds: [...current.enabledEngineIds, engine.id],
+        });
+      }
+      if (!editor || !engines.some(({ id }) => id === editor.id)) {
+        error = 'search.settings.customMissing';
+        return {};
+      }
+      return {
+        customSearchEngines: engines.map((engine) =>
+          engine.id === editor.id ? { ...engine, ...fields } : engine,
+        ),
+      };
+    });
+    if (!error) setEditor(null);
+    return error;
+  }
+
+  const actions: CustomEngineActions = {
+    edit(engine, button) {
+      opener.current = button;
+      setEditor(engine);
+    },
+    remove(engine) {
+      update((current) => {
+        const enabled = current.enabledEngineIds.filter(
+          (id) => id !== engine.id,
+        );
+        return parseSearchEnginePreferences({
+          ...current,
+          customSearchEngines: current.customSearchEngines?.filter(
+            ({ id }) => id !== engine.id,
+          ),
+          enabledEngineIds: enabled.length ? enabled : ['google'],
+        });
+      });
+      addButton.current?.focus({ preventScroll: true });
+    },
+  };
+
   return (
     <div className="space-y-7" data-search-settings-content="">
       <section aria-label={t('search.settings.engineSection')}>
         <div className="settings-section-head">
-          <h2 className="type-section-title">
-            {t('search.settings.engineTitle')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="type-section-title">
+              {t('search.settings.engineTitle')}
+            </h2>
+            <Button
+              ref={addButton}
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={atLimit}
+              title={atLimit ? t('search.settings.customLimit') : undefined}
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setEditor('new');
+              }}
+            >
+              <Plus />
+              {t('search.settings.customAdd')}
+            </Button>
+          </div>
         </div>
         <div className="space-y-3">
           <div className="settings-group">
@@ -142,7 +254,10 @@ export function SearchSettings() {
                 <SelectContent>
                   {enabledOrder.map((id) => (
                     <SelectItem key={id} value={id}>
-                      {SEARCH_ENGINES.find((engine) => engine.id === id)!.name}
+                      {engineDisplayName(
+                        findSearchEngine(id, preferences.customSearchEngines)!,
+                        language,
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -159,9 +274,11 @@ export function SearchSettings() {
               </div>
               <EnabledEngineOrder
                 ids={enabledOrder}
+                customEngines={preferences.customSearchEngines ?? []}
                 defaultEngine={preferences.engine}
                 onOrder={commitEnabledOrder}
                 onToggle={toggleEngine}
+                actions={actions}
               />
             </div>
           </div>
@@ -200,8 +317,9 @@ export function SearchSettings() {
                 <div className="min-h-0 overflow-hidden">
                   <ul className="divide-y divide-border border-t border-border">
                     {disabledOrder.map((id) => {
-                      const engine = SEARCH_ENGINES.find(
-                        (item) => item.id === id,
+                      const engine = findSearchEngine(
+                        id,
+                        preferences.customSearchEngines,
                       )!;
                       const name = engineDisplayName(engine, language);
                       return (
@@ -219,15 +337,21 @@ export function SearchSettings() {
                               {name}
                             </span>
                           </div>
-                          <Switch
-                            aria-label={t('search.settings.enable', {
-                              name: name,
-                            })}
-                            checked={false}
-                            onCheckedChange={(checked) =>
-                              toggleEngine(id, checked)
-                            }
-                          />
+                          <div className="flex shrink-0 items-center gap-1">
+                            {'urlTemplate' in engine && (
+                              <EngineActions
+                                engine={engine}
+                                actions={actions}
+                              />
+                            )}
+                            <Switch
+                              aria-label={t('search.settings.enable', { name })}
+                              checked={false}
+                              onCheckedChange={(checked) =>
+                                toggleEngine(id, checked)
+                              }
+                            />
+                          </div>
                         </li>
                       );
                     })}
@@ -310,20 +434,216 @@ export function SearchSettings() {
           </section>
         </div>
       </div>
+      {editor && (
+        <CustomEngineDialog
+          key={editor === 'new' ? 'new' : editor.id}
+          engine={editor === 'new' ? undefined : editor}
+          onSave={saveCustom}
+          onClose={() => setEditor(null)}
+          onRestoreFocus={() => {
+            const target = opener.current;
+            (target?.isConnected ? target : addButton.current)?.focus({
+              preventScroll: true,
+            });
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+type CustomEngineActions = {
+  edit: (engine: CustomSearchEngine, button: HTMLButtonElement) => void;
+  remove: (engine: CustomSearchEngine) => void;
+};
+
+function EngineActions({
+  engine,
+  actions,
+}: {
+  engine: CustomSearchEngine;
+  actions: CustomEngineActions;
+}) {
+  const { t } = useI18n();
+  const edit = t('search.settings.customEditNamed', { name: engine.name });
+  const remove = t('search.settings.customDeleteNamed', { name: engine.name });
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={edit}
+        title={edit}
+        onClick={(event) => actions.edit(engine, event.currentTarget)}
+      >
+        <Pencil />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={remove}
+        title={remove}
+        onClick={() => actions.remove(engine)}
+      >
+        <Trash2 />
+      </Button>
+    </>
+  );
+}
+
+function CustomEngineDialog({
+  engine,
+  onSave,
+  onClose,
+  onRestoreFocus,
+}: {
+  engine: CustomSearchEngine | undefined;
+  onSave: (
+    fields: Pick<CustomSearchEngine, 'name' | 'urlTemplate'>,
+  ) => MessageKey | undefined;
+  onClose: () => void;
+  onRestoreFocus: () => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [name, setName] = useState(engine?.name ?? '');
+  const [urlTemplate, setUrlTemplate] = useState(engine?.urlTemplate ?? '');
+  const [nameTouched, setNameTouched] = useState(false);
+  const [urlTouched, setUrlTouched] = useState(false);
+  const [saveError, setSaveError] = useState<MessageKey>();
+  const nameValid = isSearchEngineName(name.trim());
+  const urlValid = isSearchUrlTemplate(urlTemplate.trim());
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {t(
+              engine
+                ? 'search.settings.customEdit'
+                : 'search.settings.customAdd',
+            )}
+          </DialogTitle>
+          <DialogDescription>
+            {t('search.settings.customDescription')}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            setNameTouched(true);
+            setUrlTouched(true);
+            if (!nameValid || !urlValid) {
+              event.currentTarget
+                .querySelector<HTMLInputElement>(
+                  nameValid ? '[name="urlTemplate"]' : '[name="name"]',
+                )
+                ?.focus();
+              return;
+            }
+            setSaveError(
+              onSave({ name: name.trim(), urlTemplate: urlTemplate.trim() }),
+            );
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-name`}>
+              {t('search.settings.customName')}
+            </Label>
+            <Input
+              id={`${id}-name`}
+              name="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onBlur={() => setNameTouched(true)}
+              aria-invalid={(nameTouched && !nameValid) || undefined}
+              aria-describedby={
+                nameTouched && !nameValid ? `${id}-name-error` : undefined
+              }
+              placeholder={t('search.settings.customNameExample')}
+            />
+            {nameTouched && !nameValid && (
+              <p id={`${id}-name-error`} className="type-meta text-destructive">
+                {t('search.settings.customNameInvalid', {
+                  count: MAX_SEARCH_ENGINE_NAME_LENGTH,
+                })}
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-url`}>
+              {t('search.settings.customUrl')}
+            </Label>
+            <Input
+              id={`${id}-url`}
+              name="urlTemplate"
+              type="text"
+              inputMode="url"
+              dir="ltr"
+              spellCheck={false}
+              value={urlTemplate}
+              onChange={(event) => setUrlTemplate(event.target.value)}
+              onBlur={() => setUrlTouched(true)}
+              aria-invalid={(urlTouched && !urlValid) || undefined}
+              aria-describedby={
+                urlTouched && !urlValid ? `${id}-url-error` : undefined
+              }
+              placeholder="https://example.com/search?q=%s"
+            />
+            {urlTouched && !urlValid && (
+              <p id={`${id}-url-error`} className="type-meta text-destructive">
+                {t('search.settings.customUrlInvalid', {
+                  count: MAX_SEARCH_URL_TEMPLATE_LENGTH,
+                })}
+              </p>
+            )}
+          </div>
+          {saveError && (
+            <p role="alert" className="type-meta text-destructive">
+              {t(saveError)}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit">{t('common.save')}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function EnabledEngineOrder({
   ids: sourceIds,
+  customEngines,
   defaultEngine,
   onOrder,
   onToggle,
+  actions,
 }: {
   ids: SearchEngineId[];
+  customEngines: readonly CustomSearchEngine[];
   defaultEngine: SearchEngineId;
   onOrder: (ids: SearchEngineId[]) => void;
   onToggle: (id: SearchEngineId, checked: boolean) => void;
+  actions: CustomEngineActions;
 }) {
   const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
@@ -360,7 +680,7 @@ function EnabledEngineOrder({
         {ids.map((id, index) => (
           <EnabledEngineRow
             key={id}
-            id={id}
+            engine={findSearchEngine(id, customEngines)!}
             index={index}
             list={listRef}
             selected={defaultEngine === id}
@@ -374,6 +694,7 @@ function EnabledEngineOrder({
               onOrder(next);
             }}
             onToggle={onToggle}
+            actions={actions}
           />
         ))}
       </Reorder.Group>
@@ -382,7 +703,7 @@ function EnabledEngineOrder({
 }
 
 function EnabledEngineRow({
-  id,
+  engine,
   index,
   list,
   selected,
@@ -390,8 +711,9 @@ function EnabledEngineRow({
   onCancel,
   onMove,
   onToggle,
+  actions,
 }: {
-  id: SearchEngineId;
+  engine: NonNullable<ReturnType<typeof findSearchEngine>>;
   index: number;
   list: RefObject<HTMLDivElement | null>;
   selected: boolean;
@@ -399,9 +721,10 @@ function EnabledEngineRow({
   onCancel: () => void;
   onMove: (direction: number) => void;
   onToggle: (id: SearchEngineId, checked: boolean) => void;
+  actions: CustomEngineActions;
 }) {
   const { t, language } = useI18n();
-  const engine = SEARCH_ENGINES.find((item) => item.id === id)!;
+  const { id } = engine;
   const name = engineDisplayName(engine, language);
   const drag = useDragControls();
   const reduce = useReducedMotion();
@@ -494,7 +817,10 @@ function EnabledEngineRow({
           {name}
         </span>
       </div>
-      <div className="pr-1">
+      <div className="flex shrink-0 items-center gap-1 pr-1">
+        {'urlTemplate' in engine && (
+          <EngineActions engine={engine} actions={actions} />
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <span
