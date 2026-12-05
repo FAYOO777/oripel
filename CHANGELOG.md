@@ -2,6 +2,11 @@
 
 本文件记录 Oripel 每个里程碑版本的用户可见变化。版本号遵循纯数字语义化版本（`X.Y.Z`），以适配 Chrome 与 Firefox 扩展商店要求。
 
+## [1.2.5] - 2026-12-05
+
+- **OpenCode Go 官方 Console V1 推理端点修复**。切换至 `https://opencode.ai/inference/openai/v1/chat/completions` 与 `https://opencode.ai/inference/v1/models`，拉取模型时自动过滤仅限 OpenCode 客户端的免费模型与非 `chat-completions` 协议模型，并同步更新内置回退列表；修复非 DeepSeek 推理模型的流式思考状态透传与 `autoTool` 连通性测试。
+- **Pel `/` 快捷指令弹窗去抖动**。移除 `scrollIntoView` 与外层 `ScrollArea` 的 `absolute` 冲突，仅在键盘上下键切换时按弹窗自身 viewport 局部滚动，彻底消除鼠标悬停触发的高频上下抖动与重影。
+
 ## [1.2.4] - 2026-12-05
 
 - **Pel 多厂商底座与 OpenCode Go 接入**。新增可扩展 Provider 抽象，默认保留 DeepSeek 零迁移（原密钥、默认模型与思考开关均不变），新增 **OpenCode Go** OpenAI 兼容通道（`https://opencode.ai/zen/go/v1`），按厂商独立隔离保存本地 API Key；扩展仅在 `optional_host_permissions` 按需申请 `https://opencode.ai/*`，不扩大默认权限。
