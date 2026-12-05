@@ -2,6 +2,10 @@
 
 本文件记录 Oripel 每个里程碑版本的用户可见变化。版本号遵循纯数字语义化版本（`X.Y.Z`），以适配 Chrome 与 Firefox 扩展商店要求。
 
+## [1.2.6] - 2026-12-05
+
+- **OpenCode Go 订阅专属端点与会话头**。切换至官方文档规定的 Go 订阅路径 `https://opencode.ai/inference/go/openai/v1/chat/completions` 与 `https://opencode.ai/inference/go/v1/models`，修复此前误走按量付费路径触发 HTTP 402 余额不足的问题；按官方要求在每段 Pel 活跃会话附带稳定的 `x-opencode-session: ses_...` 请求头；模型列表过滤非对话类型（`decision` / `embedding`）与免费模型，完整保留 Go 订阅全部对话模型；4xx 报错附加脱敏后的上游短原因。
+
 ## [1.2.5] - 2026-12-05
 
 - **OpenCode Go 官方 Console V1 推理端点修复**。切换至 `https://opencode.ai/inference/openai/v1/chat/completions` 与 `https://opencode.ai/inference/v1/models`，拉取模型时自动过滤仅限 OpenCode 客户端的免费模型与非 `chat-completions` 协议模型，并同步更新内置回退列表；修复非 DeepSeek 推理模型的流式思考状态透传与 `autoTool` 连通性测试。
