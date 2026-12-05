@@ -2650,7 +2650,7 @@ function AiAssistantView({
           <h1
             id={titleId}
             tabIndex={-1}
-            className="min-w-0 flex-1 truncate whitespace-nowrap type-label text-muted-foreground outline-none"
+            className="min-w-fit flex-1 truncate whitespace-nowrap type-label text-muted-foreground outline-none"
           >
             Pel
           </h1>
@@ -4284,6 +4284,7 @@ function AiAssistantView({
                   commands={slashCommands}
                   activeIndex={safeSlashIndex}
                   revealRevision={slashRevealRevision}
+                  onActiveIndexChange={setSlashIndex}
                   onSelect={selectSlashCommand}
                   label={t('ai.slash.aria')}
                 />

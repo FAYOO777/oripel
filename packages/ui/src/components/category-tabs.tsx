@@ -256,17 +256,6 @@ export function CategoryTabs({
       data-axis="x"
       tabIndex={-1}
       aria-label={ariaLabel ?? t('nav.categoriesAria')}
-      onWheel={(event) => {
-        const list = ref.current;
-        if (
-          !list ||
-          event.ctrlKey ||
-          list.scrollWidth <= list.clientWidth + 1 ||
-          Math.abs(event.deltaY) <= Math.abs(event.deltaX)
-        )
-          return;
-        list.scrollLeft += event.deltaY;
-      }}
       onFocus={(event) => {
         // During a drag, keep focus on the strip instead of scrolling to the active tab.
         if (drag.current?.started && event.target === event.currentTarget)
