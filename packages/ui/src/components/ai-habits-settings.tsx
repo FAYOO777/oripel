@@ -113,18 +113,18 @@ export function AiHabitsSettings({ focusRequest }: { focusRequest: number }) {
   }
 
   return (
-    <SettingsMarginRow note={<p>{t('ai.habits.marginNote')}</p>}>
-      <section aria-labelledby="ai-habits-title">
-        <div className="settings-section-head">
-          <h2
-            ref={heading}
-            tabIndex={-1}
-            id="ai-habits-title"
-            className="type-section-title"
-          >
-            {t('ai.habits.title')}
-          </h2>
-        </div>
+    <section aria-labelledby="ai-habits-title">
+      <div className="settings-section-head">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          id="ai-habits-title"
+          className="type-section-title"
+        >
+          {t('ai.habits.title')}
+        </h2>
+      </div>
+      <SettingsMarginRow note={<p>{t('ai.habits.marginNote')}</p>}>
         <div className="settings-group">
           <div className="settings-group-row flex items-center justify-between gap-4">
             <Label htmlFor="ai-auto-learn-habits">{t('ai.habits.auto')}</Label>
@@ -195,7 +195,7 @@ export function AiHabitsSettings({ focusRequest }: { focusRequest: number }) {
             )}
           </div>
         </div>
-      </section>
-    </SettingsMarginRow>
+      </SettingsMarginRow>
+    </section>
   );
 }

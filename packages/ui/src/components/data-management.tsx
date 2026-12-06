@@ -15,6 +15,7 @@ import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
 import { Button } from './button';
 import { ScrollArea } from './scroll-area';
+import { SettingsMarginRow } from './settings-margin-note';
 import {
   Dialog,
   DialogContent,
@@ -157,55 +158,57 @@ export function DataManagement() {
             {t('data.title')}
           </h2>
         </div>
-        <div className="settings-group">
-          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="type-label">{t('data.fullBackup')}</p>
-              <p className="type-meta text-muted-foreground">
-                {t('data.fullBackupDescription')}
-              </p>
+        <SettingsMarginRow note={<p>{t('data.marginNote')}</p>}>
+          <div className="settings-group">
+            <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="type-label">{t('data.fullBackup')}</p>
+                <p className="type-meta text-muted-foreground">
+                  {t('data.fullBackupDescription')}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                disabled={!!busy}
+                onClick={() => void run({ type: 'exporting' })}
+              >
+                <Download />
+                {t('data.exportBackup')}
+              </Button>
             </div>
-            <Button
-              size="sm"
-              disabled={!!busy}
-              onClick={() => void run({ type: 'exporting' })}
-            >
-              <Download />
-              {t('data.exportBackup')}
-            </Button>
-          </div>
-          <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="type-label">{t('data.inspectTitle')}</p>
-              <p className="type-meta text-muted-foreground">
-                {t('data.inspectDescription')}
-              </p>
+            <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="type-label">{t('data.inspectTitle')}</p>
+                <p className="type-meta text-muted-foreground">
+                  {t('data.inspectDescription')}
+                </p>
+              </div>
+              <Button
+                ref={chooseButton}
+                size="sm"
+                variant="outline"
+                disabled={!!busy}
+                onClick={() => input.current?.click()}
+              >
+                <FileCheck2 />
+                {t('data.inspect')}
+              </Button>
+              <input
+                ref={input}
+                type="file"
+                accept=".oripelbackup,application/zip"
+                className="hidden"
+                aria-label={t('data.chooseFile')}
+                disabled={!!busy}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void run({ type: 'checking', file });
+                }}
+              />
             </div>
-            <Button
-              ref={chooseButton}
-              size="sm"
-              variant="outline"
-              disabled={!!busy}
-              onClick={() => input.current?.click()}
-            >
-              <FileCheck2 />
-              {t('data.inspect')}
-            </Button>
-            <input
-              ref={input}
-              type="file"
-              accept=".oripelbackup,application/zip"
-              className="hidden"
-              aria-label={t('data.chooseFile')}
-              disabled={!!busy}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file) void run({ type: 'checking', file });
-              }}
-            />
           </div>
-        </div>
+        </SettingsMarginRow>
         <p
           role="status"
           aria-live="polite"

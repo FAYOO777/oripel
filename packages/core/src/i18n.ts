@@ -853,8 +853,9 @@ export const zhCN = {
   'ai.settings.privacyTitle': '数据与隐私',
   'data.marginNote':
     '完整备份包含本地网站、分类、偏好设置和已保存的图片资源。Pel API Key 和浏览器原生书签不包含在内。',
-  'search.settings.marginNote':
-    '自定义引擎的搜索网址用 %s 代表关键词。在线建议仅适用于支持联想词的内置引擎。',
+  'search.settings.marginNote': '自定义引擎的搜索网址用 %s 代表关键词。',
+  'search.settings.behaviorMarginNote':
+    '在线建议仅适用于支持联想词的内置引擎。',
   'ai.settings.privacyMarginNote':
     '已保存的习惯会随对话发给所选服务商，用于调整回复。',
   'ai.habits.title': '习惯与偏好',
@@ -2086,7 +2087,9 @@ const en: Record<MessageKey, string> = {
   'data.marginNote':
     'A full backup includes local sites, categories, preferences, and saved images. Pel API keys and native browser bookmarks are excluded.',
   'search.settings.marginNote':
-    'Use %s in a custom engine’s search URL for the query. Online suggestions are available for supported built-in engines.',
+    'Use %s in a custom engine’s search URL for the query.',
+  'search.settings.behaviorMarginNote':
+    'Online suggestions apply only to supported built-in engines.',
   'ai.settings.privacyMarginNote':
     'Saved habits are sent to the selected provider with your messages to help tailor replies.',
   'ai.habits.title': 'Habits and preferences',

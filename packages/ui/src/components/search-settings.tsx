@@ -227,143 +227,154 @@ export function SearchSettings() {
             </Button>
           </div>
         </div>
-        <div className="space-y-3">
-          <div className="settings-group">
-            <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
-              <Label htmlFor="default-search-engine">
-                {t('search.settings.defaultEngine')}
-              </Label>
-              <Select
-                value={preferences.engine}
-                onValueChange={(id) =>
-                  update((current) =>
-                    current.enabledEngineIds.includes(
-                      id as typeof current.engine,
-                    )
-                      ? { engine: id as typeof current.engine }
-                      : {},
-                  )
-                }
-              >
-                <SelectTrigger
-                  id="default-search-engine"
-                  className="w-40"
-                  aria-describedby="engine-help"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {enabledOrder.map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {engineDisplayName(
-                        findSearchEngine(id, preferences.customSearchEngines)!,
-                        language,
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="border-t border-border">
-              <div className="flex items-center justify-between px-4 pt-3 pb-1">
-                <p className="type-meta text-muted-foreground">
-                  {t('search.settings.enabled')}
-                </p>
-                <p id="engine-help" className="type-meta text-muted-foreground">
-                  {t('search.settings.reorderHint')}
-                </p>
-              </div>
-              <EnabledEngineOrder
-                ids={enabledOrder}
-                customEngines={preferences.customSearchEngines ?? []}
-                defaultEngine={preferences.engine}
-                onOrder={commitEnabledOrder}
-                onToggle={toggleEngine}
-                actions={actions}
-              />
-            </div>
-          </div>
-
-          {disabledOrder.length > 0 && (
+        <SettingsMarginRow note={<p>{t('search.settings.marginNote')}</p>}>
+          <div className="space-y-3">
             <div className="settings-group">
-              <button
-                type="button"
-                aria-expanded={moreOpen}
-                aria-controls="more-search-engines"
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50"
-                onClick={() => setMoreOpen((open) => !open)}
-              >
-                <span className="type-label text-foreground">
-                  {t('search.settings.more', {
-                    count: disabledOrder.length,
-                  })}
-                </span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className={cn(
-                    'size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
-                    moreOpen && 'rotate-180',
-                  )}
+              <div className="settings-group-row flex flex-wrap items-center justify-between gap-3">
+                <Label htmlFor="default-search-engine">
+                  {t('search.settings.defaultEngine')}
+                </Label>
+                <Select
+                  value={preferences.engine}
+                  onValueChange={(id) =>
+                    update((current) =>
+                      current.enabledEngineIds.includes(
+                        id as typeof current.engine,
+                      )
+                        ? { engine: id as typeof current.engine }
+                        : {},
+                    )
+                  }
+                >
+                  <SelectTrigger
+                    id="default-search-engine"
+                    className="w-40"
+                    aria-describedby="engine-help"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {enabledOrder.map((id) => (
+                      <SelectItem key={id} value={id}>
+                        {engineDisplayName(
+                          findSearchEngine(
+                            id,
+                            preferences.customSearchEngines,
+                          )!,
+                          language,
+                        )}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="border-t border-border">
+                <div className="flex items-center justify-between px-4 pt-3 pb-1">
+                  <p className="type-meta text-muted-foreground">
+                    {t('search.settings.enabled')}
+                  </p>
+                  <p
+                    id="engine-help"
+                    className="type-meta text-muted-foreground"
+                  >
+                    {t('search.settings.reorderHint')}
+                  </p>
+                </div>
+                <EnabledEngineOrder
+                  ids={enabledOrder}
+                  customEngines={preferences.customSearchEngines ?? []}
+                  defaultEngine={preferences.engine}
+                  onOrder={commitEnabledOrder}
+                  onToggle={toggleEngine}
+                  actions={actions}
                 />
-              </button>
-              <div
-                id="more-search-engines"
-                aria-hidden={!moreOpen || undefined}
-                inert={!moreOpen || undefined}
-                className={cn(
-                  'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-                  moreOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-                )}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <ul className="divide-y divide-border border-t border-border">
-                    {disabledOrder.map((id) => {
-                      const engine = findSearchEngine(
-                        id,
-                        preferences.customSearchEngines,
-                      )!;
-                      const name = engineDisplayName(engine, language);
-                      return (
-                        <li
-                          key={id}
-                          data-engine-id={id}
-                          className="flex items-center justify-between gap-3 px-4 py-2.5"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <SearchEngineIcon
-                              engineId={id}
-                              className="size-4 shrink-0 text-muted-foreground"
-                            />
-                            <span className="truncate type-label" title={name}>
-                              {name}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {'urlTemplate' in engine && (
-                              <EngineActions
-                                engine={engine}
-                                actions={actions}
-                              />
-                            )}
-                            <Switch
-                              aria-label={t('search.settings.enable', {
-                                name,
-                              })}
-                              checked={false}
-                              onCheckedChange={(checked) =>
-                                toggleEngine(id, checked)
-                              }
-                            />
-                          </div>
-                        </li>
-                      );
+              </div>
+            </div>
+
+            {disabledOrder.length > 0 && (
+              <div className="settings-group">
+                <button
+                  type="button"
+                  aria-expanded={moreOpen}
+                  aria-controls="more-search-engines"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50"
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  <span className="type-label text-foreground">
+                    {t('search.settings.more', {
+                      count: disabledOrder.length,
                     })}
-                  </ul>
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      'size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+                      moreOpen && 'rotate-180',
+                    )}
+                  />
+                </button>
+                <div
+                  id="more-search-engines"
+                  aria-hidden={!moreOpen || undefined}
+                  inert={!moreOpen || undefined}
+                  className={cn(
+                    'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
+                    moreOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <ul className="divide-y divide-border border-t border-border">
+                      {disabledOrder.map((id) => {
+                        const engine = findSearchEngine(
+                          id,
+                          preferences.customSearchEngines,
+                        )!;
+                        const name = engineDisplayName(engine, language);
+                        return (
+                          <li
+                            key={id}
+                            data-engine-id={id}
+                            className="flex items-center justify-between gap-3 px-4 py-2.5"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <SearchEngineIcon
+                                engineId={id}
+                                className="size-4 shrink-0 text-muted-foreground"
+                              />
+                              <span
+                                className="truncate type-label"
+                                title={name}
+                              >
+                                {name}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {'urlTemplate' in engine && (
+                                <EngineActions
+                                  engine={engine}
+                                  actions={actions}
+                                />
+                              )}
+                              <Switch
+                                aria-label={t('search.settings.enable', {
+                                  name,
+                                })}
+                                checked={false}
+                                onCheckedChange={(checked) =>
+                                  toggleEngine(id, checked)
+                                }
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </SettingsMarginRow>
       </section>
     ),
     behavior: (
@@ -373,71 +384,75 @@ export function SearchSettings() {
             {t('search.settings.behaviorTitle')}
           </h2>
         </div>
-        <div className="settings-group">
-          <section
-            aria-label={t('search.settings.openModeAria')}
-            className="settings-group-row space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 space-y-0.5">
-                <h3 className="type-label">
-                  {t('search.settings.openModeTitle')}
-                </h3>
+        <SettingsMarginRow
+          note={<p>{t('search.settings.behaviorMarginNote')}</p>}
+        >
+          <div className="settings-group">
+            <section
+              aria-label={t('search.settings.openModeAria')}
+              className="settings-group-row space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0 space-y-0.5">
+                  <h3 className="type-label">
+                    {t('search.settings.openModeTitle')}
+                  </h3>
+                  <p className="type-meta text-muted-foreground">
+                    {t('search.settings.openModeDescription')}
+                  </p>
+                </div>
+                <div className="w-full max-w-[14rem] shrink-0">
+                  <ToggleGroup
+                    type="single"
+                    value={preferences.searchOpenMode ?? 'current'}
+                    aria-label={t('search.settings.openModeAria')}
+                    className="appearance-segments"
+                    onValueChange={(value) => {
+                      if (value === 'current' || value === 'new-tab')
+                        update({ searchOpenMode: value });
+                    }}
+                  >
+                    <ToggleGroupItem value="current">
+                      {t('search.settings.currentTab')}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="new-tab">
+                      {t('search.settings.newTab')}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+              </div>
+              {preferences.searchOpenMode === 'new-tab' && (
                 <p className="type-meta text-muted-foreground">
-                  {t('search.settings.openModeDescription')}
+                  {t('search.settings.newTabHint')}
+                </p>
+              )}
+            </section>
+            <section
+              className="settings-group-row flex items-center justify-between gap-6"
+              aria-label={t('search.settings.onlineAria')}
+            >
+              <div className="space-y-0.5">
+                <Label htmlFor="online-suggestions">
+                  {t('search.settings.online')}
+                </Label>
+                <p
+                  id="online-suggestions-description"
+                  className="type-meta text-muted-foreground"
+                >
+                  {t('search.settings.onlineDescription')}
                 </p>
               </div>
-              <div className="w-full max-w-[14rem] shrink-0">
-                <ToggleGroup
-                  type="single"
-                  value={preferences.searchOpenMode ?? 'current'}
-                  aria-label={t('search.settings.openModeAria')}
-                  className="appearance-segments"
-                  onValueChange={(value) => {
-                    if (value === 'current' || value === 'new-tab')
-                      update({ searchOpenMode: value });
-                  }}
-                >
-                  <ToggleGroupItem value="current">
-                    {t('search.settings.currentTab')}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="new-tab">
-                    {t('search.settings.newTab')}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </div>
-            </div>
-            {preferences.searchOpenMode === 'new-tab' && (
-              <p className="type-meta text-muted-foreground">
-                {t('search.settings.newTabHint')}
-              </p>
-            )}
-          </section>
-          <section
-            className="settings-group-row flex items-center justify-between gap-6"
-            aria-label={t('search.settings.onlineAria')}
-          >
-            <div className="space-y-0.5">
-              <Label htmlFor="online-suggestions">
-                {t('search.settings.online')}
-              </Label>
-              <p
-                id="online-suggestions-description"
-                className="type-meta text-muted-foreground"
-              >
-                {t('search.settings.onlineDescription')}
-              </p>
-            </div>
-            <Switch
-              id="online-suggestions"
-              aria-describedby="online-suggestions-description"
-              checked={preferences.onlineSuggestions}
-              onCheckedChange={(onlineSuggestions) =>
-                update({ onlineSuggestions })
-              }
-            />
-          </section>
-        </div>
+              <Switch
+                id="online-suggestions"
+                aria-describedby="online-suggestions-description"
+                checked={preferences.onlineSuggestions}
+                onCheckedChange={(onlineSuggestions) =>
+                  update({ onlineSuggestions })
+                }
+              />
+            </section>
+          </div>
+        </SettingsMarginRow>
       </div>
     ),
   };
@@ -446,10 +461,8 @@ export function SearchSettings() {
       className="settings-margin-layout space-y-7"
       data-search-settings-content=""
     >
-      <SettingsMarginRow note={<p>{t('search.settings.marginNote')}</p>}>
-        {sections.engines}
-      </SettingsMarginRow>
-      <SettingsMarginRow>{sections.behavior}</SettingsMarginRow>
+      {sections.engines}
+      {sections.behavior}
       {editor && (
         <CustomEngineDialog
           key={editor === 'new' ? 'new' : editor.id}

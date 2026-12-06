@@ -1769,6 +1769,9 @@
   width: 100%;
   max-width: 78rem;
 }
+.settings-margin-layout .settings-section-head {
+  max-width: 50rem;
+}
 .settings-margin-row {
   display: grid;
   grid-template-columns: minmax(0, 50rem);
@@ -1779,15 +1782,16 @@
   max-width: 34rem;
   border-inline-start: 1px solid var(--border);
   padding-inline-start: 12px;
+  padding-block: 2px;
   overflow-wrap: anywhere;
 }
 @container settings-notes (min-width: 56rem) {
   .settings-margin-row {
     grid-template-columns: minmax(0, 50rem) minmax(12rem, 20rem);
-    column-gap: 32px;
+    column-gap: 24px;
   }
   .settings-margin-note {
-    margin-block-start: 3px;
+    margin-block-start: 2px;
   }
 }
 .management-toolbar {

@@ -77,17 +77,15 @@ export function GeneralSettings({
             </div>
           </section>
         </SettingsMarginRow>
-        <SettingsMarginRow note={<p>{t('data.marginNote')}</p>}>
-          <Suspense
-            fallback={
-              <p className="type-meta text-muted-foreground">
-                {t('settings.loading.data')}
-              </p>
-            }
-          >
-            <DataManagement />
-          </Suspense>
-        </SettingsMarginRow>
+        <Suspense
+          fallback={
+            <p className="type-meta text-muted-foreground">
+              {t('settings.loading.data')}
+            </p>
+          }
+        >
+          <DataManagement />
+        </Suspense>
         <SettingsMarginRow>
           <section aria-labelledby="general-about-title">
             <div className="settings-section-head">
