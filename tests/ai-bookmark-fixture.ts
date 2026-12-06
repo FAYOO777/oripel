@@ -133,8 +133,9 @@ export function aiBookmarkFixture() {
         before('move', id);
         if (!noop) {
           const node = detach(id);
-          node.parentId = destination.parentId!;
-          const children = find(node.parentId).children!;
+          const parentId = destination.parentId ?? node.parentId!;
+          node.parentId = parentId;
+          const children = find(parentId).children!;
           children.splice(destination.index ?? children.length, 0, node);
           emit();
         }

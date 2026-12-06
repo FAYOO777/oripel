@@ -280,3 +280,58 @@ window.workspaceTest = fixture;
   await expect(sidebar.locator('[data-folder="bar"]')).toBeVisible();
   await expect(guide).toBeHidden();
 });
+
+test('Bookmark drag and sort preserve the management tree and restore row focus', async ({
+  page,
+}) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body:
+        `import { aiBookmarkFixture } from '/@fs/root/fff-start/tests/ai-bookmark-fixture.ts';\n` +
+        (await response.text()).replace(
+          /suggestionTransport:\s*["']same-origin["']/u,
+          (match) => `${match}, bookmarkSource: aiBookmarkFixture().source`,
+        ),
+    });
+  });
+  await page.goto('/');
+  await enterSettings(page);
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name: '书签', exact: true })
+    .click();
+  const tree = page.getByRole('list', { name: '书签管理树' });
+  await tree.getByRole('button', { name: '书签工具栏', exact: true }).click();
+  await tree.getByRole('button', { name: '工作', exact: true }).click();
+  const work = tree.locator('[data-folder="work"]');
+  const rows = work.locator('[data-bookmark-id]');
+  const order = () =>
+    rows.evaluateAll((items) =>
+      items.map((item) => item.getAttribute('data-bookmark-id')),
+    );
+  await expect.poll(order).toEqual(['github', 'audit', 'empty-title']);
+  const drag = work.getByRole('button', { name: '拖动 保持不变' });
+  const target = work.locator('[data-bookmark-drop="github"]');
+  await drag.scrollIntoViewIfNeeded();
+  const from = (await drag.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 5, { steps: 12 });
+  await expect(target).toHaveAttribute('data-drop-edge', 'before');
+  await page.mouse.up();
+  await expect(tree).toBeVisible();
+  await expect.poll(order).toEqual(['audit', 'github', 'empty-title']);
+  await expect(drag).toBeFocused();
+
+  const down = work.getByRole('button', { name: '下移 保持不变' });
+  await down.click();
+  await expect.poll(order).toEqual(['github', 'audit', 'empty-title']);
+  await expect(tree).toBeVisible();
+  await expect(down).toBeFocused();
+  expect(errors).toEqual([]);
+});

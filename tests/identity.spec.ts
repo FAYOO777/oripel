@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from './app-test';
 import {
   DEFAULT_PREFERENCES,
@@ -481,16 +482,85 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
   page,
   context,
 }, info) => {
+  // Exercise the actual extension's head in the isolated Vite preview.
+  const extensionHtml = await readFile(
+    'apps/extension/src/entrypoints/newtab/index.html',
+    'utf8',
+  );
+  const extensionIcons = extensionHtml
+    .match(/<link rel="icon"[^>]*>/gu)!
+    .join('\n');
+  await context.route(/http:\/\/127\.0\.0\.1:\d+\/$/u, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: (await response.text()).replace(
+        /<link rel="icon"[^>]*>/u,
+        extensionIcons,
+      ),
+    });
+  });
+  await context.route('**/icon-*.png', (route) =>
+    route.fulfill({
+      path:
+        'apps/extension/public/' +
+        new URL(route.request().url()).pathname.slice(1),
+      contentType: 'image/png',
+    }),
+  );
+  await context.addInitScript(() => {
+    document.addEventListener(
+      'readystatechange',
+      function rememberInitialIcons() {
+        if (document.readyState !== 'interactive') return;
+        document.removeEventListener('readystatechange', rememberInitialIcons);
+        for (const link of document.head.querySelectorAll('link[rel="icon"]'))
+          link.setAttribute('data-parsed-icon', '');
+      },
+    );
+  });
+  const sizes = [16, 32, 48] as const;
+  const icons = (tab: Page) => tab.locator('head link[rel="icon"]');
+  async function expectDefaults(tab: Page) {
+    await expect(icons(tab)).toHaveCount(3);
+    for (const [index, size] of sizes.entries()) {
+      const link = icons(tab).nth(index);
+      await expect(link).toHaveAttribute('type', 'image/png');
+      await expect(link).toHaveAttribute('sizes', `${size}x${size}`);
+      await expect(link).toHaveAttribute(
+        'href',
+        new RegExp(`/icon-${size}\\.png$`),
+      );
+    }
+  }
+  async function expectCustom(tab: Page) {
+    await expect(icons(tab)).toHaveCount(3);
+    for (const [index, size] of sizes.entries()) {
+      await expect(icons(tab).nth(index)).toHaveAttribute(
+        'sizes',
+        `${size}x${size}`,
+      );
+      await expect(icons(tab).nth(index)).toHaveAttribute('href', /^blob:/u);
+    }
+  }
   await seed(page);
   await open(page);
+  await expectDefaults(page);
+  await expect(page.locator('head link[data-parsed-icon]')).toHaveCount(3);
+  await expect(
+    controls(page)
+      .getByRole('region', { name: '浏览器标签页示意' })
+      .getByRole('img', { name: '32px 图标', exact: true })
+      .first(),
+  ).toHaveAttribute('src', /\/icon-32\.png$/u);
   const data = await fixtures(page);
   await upload(page, data.png, 'picture.png', 'image/png');
   await expect(controls(page).getByRole('alert')).toHaveCount(0);
   const original = (await read(page)).identity.favicon;
-  await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
+  await expectCustom(page);
   const other = await context.newPage();
   await other.goto('/');
-  await expect(other.locator('head link[rel=icon]')).toHaveCount(3);
+  await expectCustom(other);
   for (const [content, name, mime, message] of [
     [
       svg.replace('<defs>', '<image href="https://example.org/a.png"/><defs>'),
@@ -553,9 +623,9 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
     [0, 255, 0, 255],
     [0, 0, 255, 255],
   ]);
-  await expect(other.locator('head link[rel=icon]')).toHaveCount(3);
+  await expectCustom(other);
   await page.reload();
-  await expect(page.locator('head link[rel=icon]')).toHaveCount(3);
+  await expectCustom(page);
   await open(page);
   const backup = await page.evaluate(async () => {
     const core = '/@fs/root/fff-start/packages/core/src/';
@@ -590,15 +660,23 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
     .locator('section[aria-label="标签页图标"]')
     .getByRole('button', { name: '恢复图标' })
     .click();
-  for (const tab of [page, other]) {
-    await expect(tab.locator('head link[rel=icon]')).toHaveCount(1);
-    await expect(tab.locator('head link[rel=icon]')).not.toHaveAttribute(
-      'href',
-      /^blob:/,
-    );
-  }
+  for (const tab of [page, other]) await expectDefaults(tab);
   await page.reload();
-  await expect(page.locator('head link[rel=icon]')).toHaveCount(1);
+  await expectDefaults(page);
+
+  await page.evaluate(async (bytes) => {
+    const core = '/@fs/root/fff-start/packages/core/src/';
+    const ui = '/@fs/root/fff-start/packages/ui/src/lib/';
+    const { restoreBackup } = await import(core + 'backup.ts');
+    const { readPreferenceBackupState, refreshPreferences } = await import(
+      ui + 'use-preferences.ts'
+    );
+    await restoreBackup(new Blob([new Uint8Array(bytes)]), {
+      readState: readPreferenceBackupState,
+    });
+    refreshPreferences();
+  }, backup.bytes);
+  for (const tab of [page, other]) await expectCustom(tab);
 });
 
 test('superseded upload and restore cannot publish late frames; save failure retains retryable resources', async ({

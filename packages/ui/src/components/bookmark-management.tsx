@@ -145,7 +145,7 @@ export function BookmarkManagement({
     const row = heading.current
       ?.closest('.bookmark-management')
       ?.querySelector<HTMLElement>(
-        `[aria-label={t('bookmarks.manage.tree')}] [data-bookmark-id="${CSS.escape(id)}"], [aria-label={t('bookmarks.manage.tree')}] [data-folder="${CSS.escape(id)}"]`,
+        `[data-bookmark-tree] [data-bookmark-id="${CSS.escape(id)}"], [data-bookmark-tree] [data-folder="${CSS.escape(id)}"]`,
       );
     if (!row) return;
     if (
@@ -379,6 +379,7 @@ export function BookmarkManagement({
                   {({ renderRow, dragging }) => (
                     <SidebarMenu
                       aria-label={t('bookmarks.manage.tree')}
+                      data-bookmark-tree=""
                       data-bookmark-dragging={dragging}
                     >
                       <BookmarkTreeItems
