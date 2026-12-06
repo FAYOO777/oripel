@@ -23,7 +23,7 @@ Oripel 是一个低噪、低阻力的浏览器起始页。
 - **Pel 助手，轻松整理起始页**
   支持接入主流云端模型或本机模型。通过文字或截图，就能帮你添加网站、整理与重命名书签，或调整起始页外观。
 - **简单、纯粹、无打扰**
-  无需注册账号，无广告与追踪；支持导出与一键恢复备份，换设备也能完整保留你的起始页。
+  无需注册账号，无广告与追踪。
 
 说明：在线搜索建议可在设置中关闭，开启时会向所选搜索引擎发送输入内容；Pel 默认关闭，接入外部模型可能由对应服务商计费。
 
@@ -40,7 +40,7 @@ Oripel is a low-noise, low-friction start page for your browser.
 - **Pel, your start-page assistant**
   Connect cloud or local models to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot.
 - **Simple and unobtrusive**
-  No accounts, ads, or tracking. Export and restore a backup anytime to take your setup with you.
+  No accounts, ads, or tracking.
 
 Note: Online search suggestions can be turned off in Settings; when enabled, typed queries are sent to the selected engine. Pel is off by default, and third-party model providers may charge for usage.
 

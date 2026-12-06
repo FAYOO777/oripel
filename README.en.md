@@ -54,7 +54,7 @@ Open a new tab to start using Oripel.
 - **Fluid transitions, fewer layers**: Switching between the Search, Settings, and Pel islands—or expanding the Navigation island—morphs smoothly on the same canvas without stacking extra popups or pages.
 - **Make it yours**: 12 curated palettes with light and dark modes, plus patterns, wallpapers, seven offline wordmark fonts, and left/right layouts with live preview.
 - **Pel assistant**: Connect cloud models or local Ollama to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot. Off by default.
-- **Simple and unobtrusive**: English and Simplified Chinese UI, no accounts, ads, or tracking. Export your setup to `.oripelbackup` and restore it in one click anytime.
+- **Simple and unobtrusive**: English and Simplified Chinese UI, no accounts, ads, or tracking.
 
 ## Local development
 
