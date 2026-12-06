@@ -151,7 +151,9 @@ test.describe('system preference follows the browser language', () => {
         page.getByRole('dialog', { name: 'Welcome to Oripel' }),
       ).toBeVisible();
       await expect(
-        englishWelcome.getByText('A local-first, quiet browser start page.'),
+        englishWelcome.getByText(
+          'A low-noise, low-friction browser start page.',
+        ),
       ).toBeVisible();
       await expect(input(page)).toHaveAttribute(
         'placeholder',
@@ -220,7 +222,7 @@ test.describe('system preference follows the browser language', () => {
         page.getByRole('dialog', { name: '欢迎使用 Oripel' }),
       ).toBeVisible();
       await expect(
-        chineseWelcome.getByText('本地优先、安静克制的浏览器起始页。'),
+        chineseWelcome.getByText('低噪、低阻力的浏览器起始页。'),
       ).toBeVisible();
       await expect(input(page)).toHaveAttribute(
         'placeholder',

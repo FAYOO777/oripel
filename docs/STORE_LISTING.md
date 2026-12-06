@@ -6,21 +6,43 @@
 
 **名称 / Name** — Oripel
 
-**简短简介（中文）** — 本地优先的浏览器新标签页，集中管理搜索、常用网站、浏览器书签与外观。
+**简短简介（中文）** — 低噪、低阻力的浏览器起始页，收纳搜索、网站与书签，搭配助手 Pel。
 
-**Short description (English)** — A local-first new tab for search, favorite sites, native bookmarks, and a workspace you can make your own.
+**Short description (English)** — A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.
 
 **详细简介（中文）**
 
-Oripel 将浏览器新标签页变成你的个人起始页。从搜索岛输入关键词或网址，在导航岛找到常用网站，也可以展开看板浏览全部分类。授权后即可查看和整理浏览器原生书签。12 套主题支持浅色、深色或跟随系统，并可调整底纹、壁纸和导航位置。网站目录与设置可导出本地备份。首次打开可选择跟随 4 步导览。
+Oripel 是一个低噪、低阻力的浏览器起始页。
 
-搜索设置可以关闭在线建议。该功能开启时，输入的搜索文字由浏览器直接送往所选且支持建议的引擎（Google、Bing 或 DuckDuckGo）。可选 Pel 助手直连你选用的云端服务或本机模型，帮助查找和整理起始页内容。所选服务可能按请求计费。修改网站、分类或书签须先在扩展界面确认。Oripel 无账号、云同步、广告或统计追踪。
+- **回到信息本身，给页面降噪**
+  很多新标签页会摆满小组件或仿桌面图标卡片，各有各的好看，但看久了难免觉得有点吵。Oripel 想把注意力还给信息本身：日常只保留搜索、常用网站与书签，需要总览时再展开半屏看板；也可以启用独立的 Oripel 书签空间，按自己的方式归类。
+- **平滑切换，减少层级与窗口**
+  界面围绕「导航岛」与中央的「搜索岛」展开。切到设置岛、唤出 Pel 岛，或展开导航看板，都在同一片画布上顺滑过渡，既有连贯的视觉感受，也减少了多余的跳转与弹窗层级。
+- **随心定制，多种风格**
+  12 套配色支持深浅切换，可自由搭配底纹、壁纸、字标字体与左右布局，调整时实时预览。
+- **Pel 助手，轻松整理起始页**
+  支持接入主流云端模型或本机模型。通过文字或截图，就能帮你添加网站、整理与重命名书签，或调整起始页外观。
+- **简单、纯粹、无打扰**
+  无需注册账号，无广告与追踪；支持导出与一键恢复备份，换设备也能完整保留你的起始页。
+
+说明：在线搜索建议可在设置中关闭，开启时会向所选搜索引擎发送输入内容；Pel 默认关闭，接入外部模型可能由对应服务商计费。
 
 **Full description (English)**
 
-Oripel replaces your browser’s new tab with a personal workspace. Search or open a URL, organize favorite sites into categories, and expand the sidebar to see the full board. Grant optional bookmark access to view and organize native bookmarks. Choose from 12 palettes with light, dark, and system modes, add a wallpaper or pattern, and place navigation on either side. Export your site catalog and preferences as a local backup. An optional four-step tour helps you get started.
+Oripel is a low-noise, low-friction start page for your browser.
 
-Online suggestions can be turned off. When enabled, eligible typed text goes directly to the selected supported provider (Google, Bing, or DuckDuckGo). The optional Pel assistant connects directly to your chosen cloud or local model to help find and organize start-page items. The selected service may charge for requests. Pel requires confirmation in Oripel before changing sites, categories, or bookmarks. Oripel has no accounts, cloud sync, ads, or analytics.
+- **Back to the signal, less noise**
+  Many new tab extensions fill the screen with widgets or app-style icon grids. They have their appeal, but over time they can feel a bit loud. Oripel brings the focus back to the information itself: keep daily search, favorite sites, and bookmarks clear and calm, expand the half-screen board when you want the full view, or use a dedicated Oripel bookmark workspace to organize folders your way.
+- **Fluid transitions, fewer layers**
+  Everything lives on one canvas around the navigation island and search island. Switching between Search, Settings, and Pel—or expanding the board—morphs smoothly in place, keeping the visual flow intact without stacking extra popups or pages.
+- **Make it yours**
+  12 palettes with light and dark modes, plus patterns, wallpapers, wordmark fonts, and left/right layouts with live preview.
+- **Pel, your start-page assistant**
+  Connect cloud or local models to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot.
+- **Simple and unobtrusive**
+  No accounts, ads, or tracking. Export and restore a backup anytime to take your setup with you.
+
+Note: Online search suggestions can be turned off in Settings; when enabled, typed queries are sent to the selected engine. Pel is off by default, and third-party model providers may charge for usage.
 
 ## Chrome Web Store
 

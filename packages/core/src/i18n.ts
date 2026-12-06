@@ -101,7 +101,7 @@ export const zhCN = {
   'theme.palette.one': '深空',
 
   'onboarding.welcomeTitle': '欢迎使用',
-  'onboarding.welcomeDescription': '本地优先、安静克制的浏览器起始页。',
+  'onboarding.welcomeDescription': '低噪、低阻力的浏览器起始页。',
   'onboarding.continue': '继续',
   'onboarding.lookTitle': '选择你的外观',
   'onboarding.lookDescription': '随时可在设置中更改',
@@ -122,10 +122,10 @@ export const zhCN = {
     '在这里收纳常用网站分类和浏览器原生书签。点击导航岛顶部的展开按钮，即可打开半屏全分类看板。',
   'onboarding.step3.title': '外观与设置',
   'onboarding.step3.description':
-    '选择 12 套主题、底纹、壁纸和字标字体，调整导航岛左右布局。也可以导出本地备份和检查备份文件。',
+    '12 套配色、底纹、壁纸与左右布局均可实时预览；也支持导出与一键恢复备份。',
   'onboarding.step4.title': 'Pel 助手',
   'onboarding.step4.description':
-    'Pel 可帮你查找和整理本机网站与书签。它完全可选，在 Pel 设置填写所选服务商的 API Key 即可启用。',
+    '你的起始页助手。接入云端或本机模型后，可用对话或截图帮你添加网站、整理书签与调整外观。',
 
   'settings.section.personalization': '个性化',
   'settings.section.preferences': '使用偏好',
@@ -175,7 +175,7 @@ export const zhCN = {
   'settings.general.replayOnboarding': '重新查看引导',
   'settings.general.aboutTitle': '关于',
   'settings.general.aboutDescription':
-    'Oripel 是一款本地优先的浏览器新标签页扩展。',
+    '低噪、低阻力的浏览器起始页，收纳搜索、网站与书签，搭配助手 Pel。',
   'settings.general.aboutRepository': '开源仓库',
   'settings.general.aboutIssues': '问题反馈',
   'settings.general.aboutLicense': 'MIT 开源许可',
@@ -1248,7 +1248,8 @@ const en: Record<MessageKey, string> = {
   'theme.palette.one': 'One Dark',
 
   'onboarding.welcomeTitle': 'Welcome to',
-  'onboarding.welcomeDescription': 'A local-first, quiet browser start page.',
+  'onboarding.welcomeDescription':
+    'A low-noise, low-friction browser start page.',
   'onboarding.continue': 'Continue',
   'onboarding.lookTitle': 'Choose your look',
   'onboarding.lookDescription': 'You can change this anytime in Settings',
@@ -1269,10 +1270,10 @@ const en: Record<MessageKey, string> = {
     'Keep favorite site categories and native browser bookmarks here. Expand the navigation island to open the half-screen category board.',
   'onboarding.step3.title': 'Appearance and settings',
   'onboarding.step3.description':
-    'Choose from 12 themes, textures, wallpapers, and wordmark fonts, and move the navigation island left or right. You can also export local backups and inspect backup files.',
+    'Preview 12 palettes, textures, wallpapers, and left/right layouts live, or export and restore a backup anytime.',
   'onboarding.step4.title': 'Pel assistant',
   'onboarding.step4.description':
-    'Pel helps you find and organize local sites and bookmarks. To enable it, add an API key for your chosen provider in Pel settings.',
+    'Your start-page assistant. Connect a cloud or local model to add sites, organize bookmarks, or adjust appearance with text or a screenshot.',
 
   'settings.section.personalization': 'Personalization',
   'settings.section.preferences': 'Preferences',
@@ -1323,7 +1324,7 @@ const en: Record<MessageKey, string> = {
   'settings.general.replayOnboarding': 'Replay onboarding',
   'settings.general.aboutTitle': 'About',
   'settings.general.aboutDescription':
-    'Oripel is a local-first browser extension for your new tab.',
+    'A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.',
   'settings.general.aboutRepository': 'Source repository',
   'settings.general.aboutIssues': 'Report an issue',
   'settings.general.aboutLicense': 'MIT license',

@@ -6,7 +6,7 @@
   </picture>
 </h1>
 
-A local-first browser extension that brings search, favorite sites, and browser bookmarks together on your new tab page.
+A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.
 
 [简体中文](README.md) · English
 
@@ -48,16 +48,13 @@ pnpm --filter @oripel/extension build:chromium     # Chrome / Edge
 
 Open a new tab to start using Oripel.
 
-## Features
+## Highlights
 
-- **Search island** lets you switch search engines, open a URL directly, or search your local sites and bookmarks.
-- **Navigation island** groups your favorite sites by category and expands into a half-screen board for browsing all categories.
-- **Browser bookmarks** can be viewed and organized directly after you grant permission.
-- **Personalization** includes 12 themes with light and dark modes, background patterns, wallpapers, and seven offline wordmark fonts. Preview changes live in settings.
-- **First-run welcome card** lets you get started right away or take an optional four-step tour.
-- **English and Simplified Chinese interface** lets you follow your system language or select either language. Switch languages instantly or replay the tour in **Preferences → General**.
-- **Pel** is an optional start-page assistant that uses your own DeepSeek API key to find and organize local content, including multi-step site, category, and native bookmark cleanup, deep thinking, and local usage statistics. It asks for your confirmation before making changes.
-- **Local data and backups** require no Oripel account. Export your settings and site catalog to an `.oripelbackup` file and validate it before restoring.
+- **Back to the signal, less noise**: Keep daily search, favorite sites, and browser bookmarks clear and calm; expand the half-screen board when you want the full view, or enable a dedicated Oripel bookmark workspace to organize folders your way.
+- **Fluid transitions, fewer layers**: Switching between the Search, Settings, and Pel islands—or expanding the Navigation island—morphs smoothly on the same canvas without stacking extra popups or pages.
+- **Make it yours**: 12 curated palettes with light and dark modes, plus patterns, wallpapers, seven offline wordmark fonts, and left/right layouts with live preview.
+- **Pel assistant**: Connect cloud models or local Ollama to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot. Off by default.
+- **Simple and unobtrusive**: English and Simplified Chinese UI, no accounts, ads, or tracking. Export your setup to `.oripelbackup` and restore it in one click anytime.
 
 ## Local development
 
