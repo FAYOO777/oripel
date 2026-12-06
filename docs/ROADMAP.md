@@ -166,3 +166,4 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 
 - **Pel 确认卡因展开／收起侧栏书签文件夹误报过期（2026-12-06）**：`packages/core/src/ai.ts` 的 `aiNavigationVersion(navigation)` 直接展开了整个 `navigation` 对象，把纯 UI 视图状态 `openFolderIds` 和 `favoritesPercent` 也算进了计划基线快照，导致确认前展开左侧书签文件夹核对内容时误判「数据已变化，当前计划已过期」、收起后又恢复。修法：在 `aiNavigationVersion()` 中排除 `openFolderIds` 与 `favoritesPercent`，并补一条回归用例。
 - **Pel 多步确认卡长标题换行错位（2026-12-06）**：当某条待确认操作（如「编辑书签」长名称变更）触发换行时，旧名称 → 新名称与路径胶囊折行后顶回最左侧（与勾选框左对齐），而下方 URL 仍缩进在勾选框右侧，导致左边界参差错位。修法：确认卡每条改用「左列固定勾选框 + 右列 `min-w-0 flex-1` 内容区」两列布局，保证折行后的标题、路径胶囊与 URL 左边界统一对齐。
+- **Pel 支持网站／分类／书签与文件夹排序（2026-12-06）**：目前 `packages/core/src/ai.ts` 提示词明确写了「不支持排序」，且 Pel 动作表里没有 `reorder` 动作，导致用户让 Pel「整理一下顺序」时，Pel 误称「Oripel 不支持手动排序」并建议加 `01-` 编号前缀。后续为 Pel 补齐同级重排动作（复用现有 `categoryOrder` / `siteOrder` 与原生书签 `move(parentId, index)`），支持一句话按逻辑/频率重排文件夹、书签、网站和分类并预览新顺序。
