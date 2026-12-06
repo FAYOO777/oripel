@@ -161,3 +161,7 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 3. **后续近期规划备忘（2026-12-05 讨论收敛）**
    - **Pel 视觉识图**：输入框支持粘贴／上传单张图片（本地压缩、不将原图 base64 存入历史 `storage.local`），面向「识图批量建站」与「看图推荐主题与背景」两大起始页高频场景。
    - **极简单色网站图标体验升级**：由 Pel 结合语义建议品牌或通用图标（本地白名单校验，Pel 明确留空时不背后盲配错误品牌如 `linux.do → Linux 企鹅`）；新增内置 Lucide 通用语义图标与单色首字 Monogram 兜底；支持 `Ctrl+V` 粘贴图标及用户主动触发的「获取原站 Favicon 存本地并自动单色化」（可选 Pel 视觉重绘白名单单色 SVG）。
+
+## 待修备忘（攒够后统一修）
+
+- **Pel 确认卡因展开／收起侧栏书签文件夹误报过期（2026-12-06）**：`packages/core/src/ai.ts` 的 `aiNavigationVersion(navigation)` 直接展开了整个 `navigation` 对象，把纯 UI 视图状态 `openFolderIds` 和 `favoritesPercent` 也算进了计划基线快照，导致确认前展开左侧书签文件夹核对内容时误判「数据已变化，当前计划已过期」、收起后又恢复。修法：在 `aiNavigationVersion()` 中排除 `openFolderIds` 与 `favoritesPercent`，并补一条回归用例。
