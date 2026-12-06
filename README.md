@@ -13,7 +13,7 @@
     <a href="https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk">Edge Add-ons</a>
   </p>
   <p>
-    简体中文 · <a href="README.en.md">English</a> · <a href="CHANGELOG.md#132---2026-12-06">v1.3.2</a> · <a href="LICENSE">MIT</a>
+    简体中文 · <a href="README.en.md">English</a> · <a href="CHANGELOG.md#133---2026-12-06">v1.3.3</a> · <a href="LICENSE">MIT</a>
   </p>
 </div>
 
