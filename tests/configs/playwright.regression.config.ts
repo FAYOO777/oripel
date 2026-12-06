@@ -5,7 +5,7 @@ if (browser !== 'chromium' && browser !== 'firefox')
   throw new Error('FFF_REGRESSION_BROWSER must be chromium or firefox');
 
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: '**/*.spec.ts',
   fullyParallel: false,
   workers: 1,
@@ -13,20 +13,20 @@ export default defineConfig({
   forbidOnly: true,
   timeout: 45_000,
   globalTimeout: 45 * 60_000,
-  outputDir: `.output/functional-audit-2026-10-26/${browser}/results`,
+  outputDir: `../../.output/functional-audit-2026-10-26/${browser}/results`,
   reporter: [
     ['list'],
     [
       'json',
       {
-        outputFile: `.output/functional-audit-2026-10-26/${browser}/report.json`,
+        outputFile: `../../.output/functional-audit-2026-10-26/${browser}/report.json`,
       },
     ],
     [
       'html',
       {
         open: 'never',
-        outputFolder: `.output/functional-audit-2026-10-26/${browser}/html`,
+        outputFolder: `../../.output/functional-audit-2026-10-26/${browser}/html`,
       },
     ],
   ],

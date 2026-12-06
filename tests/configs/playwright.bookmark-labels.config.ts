@@ -1,12 +1,12 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: 'bookmark-labels.spec.ts',
   fullyParallel: false,
   workers: 1,
   timeout: 45_000,
   reporter: 'list',
-  outputDir: '.output/bookmark-labels/test-results',
+  outputDir: '../../.output/bookmark-labels/test-results',
   use: {
     locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5187',

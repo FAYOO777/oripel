@@ -67,7 +67,7 @@ Other Pel providers request access to one host per user action, covering OpenCod
 - 隐私政策 / Privacy policy。填写部署后的公开 HTTPS 地址。政策正文见 [PRIVACY.md](../PRIVACY.md)。发布前用未登录窗口确认地址可打开。支持页面可使用 [项目问题反馈](https://github.com/FAYOO777/oripel/issues)。
 - 素材 / Assets。使用扩展构建中的 `icon-128.png`、`.output/store-assets/` 的 5 张 1280×800 截图和 440×280 小宣传图。参考 [商品资料](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)、[图片规格](https://developer.chrome.com/docs/webstore/images) 与 [隐私政策](https://developer.chrome.com/docs/webstore/program-policies/policies)。
 
-可用 `pnpm exec playwright test --config playwright.store-assets.config.ts --workers=1` 在本机隔离预览重新生成图片。The asset generator uses a disposable Chromium context and synthetic bookmarks.
+可用 `pnpm exec playwright test --config tests/configs/playwright.store-assets.config.ts --workers=1` 在本机隔离预览重新生成图片。The asset generator uses a disposable Chromium context and synthetic bookmarks.
 
 ## Firefox AMO Listed
 

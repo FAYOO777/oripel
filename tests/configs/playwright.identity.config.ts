@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
-const output = process.env.FFF_IDENTITY_OUTPUT ?? '.output/identity';
+const output = process.env.FFF_IDENTITY_OUTPUT ?? '../../.output/identity';
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   workers: 1,
   fullyParallel: false,
   reporter: [

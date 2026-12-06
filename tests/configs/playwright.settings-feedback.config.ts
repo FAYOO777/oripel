@@ -13,5 +13,5 @@ export default defineConfig({
     'ai-bookmarks.spec.ts',
     'settings-organization.spec.ts',
   ],
-  outputDir: '.output/settings-feedback/test-results',
+  outputDir: '../../.output/settings-feedback/test-results',
 });

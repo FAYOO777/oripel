@@ -1,13 +1,13 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: ['settings-preview-handoff.spec.ts', 'management-island.spec.ts'],
   workers: 1,
   fullyParallel: false,
   timeout: 90_000,
   reporter: 'list',
-  outputDir: '.output/settings-preview-20261108/test-results',
+  outputDir: '../../.output/settings-preview-20261108/test-results',
   use: {
     locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5189',

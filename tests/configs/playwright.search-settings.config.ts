@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: [
     'search-settings.spec.ts',
     'search-privacy.spec.ts',
@@ -17,7 +17,7 @@ export default defineConfig({
   retries: 0,
   timeout: 45_000,
   reporter: 'list',
-  outputDir: '.output/search-settings/test-results',
+  outputDir: '../../.output/search-settings/test-results',
   use: {
     locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5193',

@@ -34,7 +34,7 @@
 
 文字及三尺寸图片进入既有导出、只读预检和哈希体系。预检拒绝缺失引用、错误类型、无效文字、实际尺寸不匹配；未知字段保留。旧备份无需新增字段；所有历史图片继续导出，`logos` 摘要包含这些 favicon PNG。参见 [BACKUPS.md](BACKUPS.md)，本轮不提供恢复。
 
-定向用例为 `tests/identity.spec.ts`，独立 loopback 配置为 `playwright.identity.config.ts`；Chromium／Firefox 单 worker 顺序执行。模拟 composition 事件只验证应用对 IME 的处理逻辑，不能替代真实输入法。浏览器标签栏最终 favicon、更换／恢复的缓存行为必须在真实扩展标签栏单独验收。
+定向用例为 `tests/identity.spec.ts`，独立 loopback 配置为 `tests/configs/playwright.identity.config.ts`；Chromium／Firefox 单 worker 顺序执行。模拟 composition 事件只验证应用对 IME 的处理逻辑，不能替代真实输入法。浏览器标签栏最终 favicon、更换／恢复的缓存行为必须在真实扩展标签栏单独验收。
 
 ## 保存与单项恢复说明（2026-11-16）
 

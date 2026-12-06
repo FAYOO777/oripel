@@ -1,14 +1,12 @@
 import { defineConfig } from '@playwright/test';
 import base from './playwright.search-settings.config';
-
 export default defineConfig({
   ...base,
   testMatch: [
-    'settings-organization.spec.ts',
-    'greeting-settings.spec.ts',
-    'search-settings.spec.ts',
+    'appearance-preview.spec.ts',
     'settings-preview-handoff.spec.ts',
-    'backup.spec.ts',
+    'management-local-motion.spec.ts',
+    'layout-settings.spec.ts',
   ],
-  outputDir: '.output/settings-organization/test-results',
+  outputDir: '../../.output/settings-wide/test-results',
 });

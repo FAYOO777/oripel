@@ -93,8 +93,8 @@ Web Locks 只协调 AI 确认，不将现有同步偏好存储宣称为跨所有
 - `tests/ai.spec.ts`：存储与网络异常、Schema、目标唯一性、预览零写入、七种操作、持久化、过期计划、跨标签竞争、重复确认、保存失败及显式重试、书签写入计数为零、最小请求、配置生命周期及窄屏双主题；消息顺序与单次请求隔离、替代计划、配置往返、取消及迟到响应、IME／Enter／换行、手动阅读与自动跟随，以及 390×480 矮窗口。
 
 ```sh
-pnpm exec playwright test --config playwright.ai.config.ts --project chromium
-pnpm exec playwright test --config playwright.ai.config.ts --project firefox
+pnpm exec playwright test --config tests/configs/playwright.ai.config.ts --project chromium
+pnpm exec playwright test --config tests/configs/playwright.ai.config.ts --project firefox
 ```
 
 `tests/ai-island.spec.ts` 覆盖实例／输入／选区保留、直接切换、快速反向、IME 延后、非模态焦点、双主题窄屏／窗口变化／reduced-motion 和秒单位形变。`tests/ai-bookmarks.spec.ts` 补充书签 Schema、四种写入、精确消歧、过期计划、取消、重复确认、权限及未确认结果失败；Web 注入的书签适配器明确属于模拟测试。独立 loopback 5192、单 worker、两浏览器分批；证据放 `.output/ai/`。

@@ -117,11 +117,11 @@ isAddressLikeInput 仍是纯函数，仅补充 htt 前缀与裸 IPv4 首段规�
 
 当前面板打开时，输入框、工具按钮及结果链接内的 Esc 统一收起并回焦输入框，保留文字与引擎、清空临时选择。先回焦再关闭，避免 onFocus 重新展开；引擎 Tooltip 已处理 Escape 时仍关闭搜索面板。IME 组合输入和修饰键的原生行为优先，设置期间不接管隐藏首页。
 
-搜索专项使用 `playwright.search.config.ts`，独立绑定 `127.0.0.1:5189`，不复用已有服务；单 worker、两内核分批运行：
+搜索专项使用 `tests/configs/playwright.search.config.ts`，独立绑定 `127.0.0.1:5189`，不复用已有服务；单 worker、两内核分批运行：
 
 ```sh
-pnpm exec playwright test --config playwright.search.config.ts --project chromium
-pnpm exec playwright test --config playwright.search.config.ts --project firefox
+pnpm exec playwright test --config tests/configs/playwright.search.config.ts --project chromium
+pnpm exec playwright test --config tests/configs/playwright.search.config.ts --project firefox
 ```
 
 覆盖原生文字编辑、真实 Tab 导航、焦点／高亮／目标 URL 一致、首末循环、溢出滚动、悬停保护、异步插入／移除、跨控件 Esc、深浅主题焦点提示及既有搜索与相关动效回归。证据写入 `.output/search/`。Web 回归不替代实际扩展和系统 IME 验收；主题秒单位清理、在线建议设置和输入框悬停策略不在本轮修复范围。
@@ -140,7 +140,7 @@ pnpm exec playwright test --config playwright.search.config.ts --project firefox
 
 实现参考：[MDN tabs.create](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/tabs/create)、[Tabs API 权限边界](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Working_with_the_Tabs_API)、[window.open 返回值](https://developer.mozilla.org/en-US/docs/Web/API/Window/open)。`active: true` 指定选中标签，不承诺让其他窗口或操作系统强制聚焦。
 
-专项配置为 `playwright.search-settings.config.ts`，独立绑定 `127.0.0.1:5193`，单 worker、两内核分批。实际命令、退出码、失败修正、截图及有界面扩展证据见 `.output/search-settings/report.md`。本轮有界面 Chromium 使用 Forge GNOME Wayland、全新非 root 配置及沙箱，记录搜索词、网址、在线建议与网站的 8 次前台激活。两张整窗截图包含真实标签栏／地址栏，结合原生 active tab 记录判断前台，而非目标网页 focus 状态。既有 Xvfb 框架缺少运行环境；实机脚本的启动、转场就绪及外站标题前置条件失败均保留在报告中。原生书签前台打开仅完成双端页面回归，真实扩展书签授权及前台仍未验证；Firefox／Zen、Kubuntu Chrome 与 macOS Command 实机边界按该报告分别记录，不将自动化或构建泛化为所有浏览器验收通过。
+专项配置为 `tests/configs/playwright.search-settings.config.ts`，独立绑定 `127.0.0.1:5193`，单 worker、两内核分批。实际命令、退出码、失败修正、截图及有界面扩展证据见 `.output/search-settings/report.md`。本轮有界面 Chromium 使用 Forge GNOME Wayland、全新非 root 配置及沙箱，记录搜索词、网址、在线建议与网站的 8 次前台激活。两张整窗截图包含真实标签栏／地址栏，结合原生 active tab 记录判断前台，而非目标网页 focus 状态。既有 Xvfb 框架缺少运行环境；实机脚本的启动、转场就绪及外站标题前置条件失败均保留在报告中。原生书签前台打开仅完成双端页面回归，真实扩展书签授权及前台仍未验证；Firefox／Zen、Kubuntu Chrome 与 macOS Command 实机边界按该报告分别记录，不将自动化或构建泛化为所有浏览器验收通过。
 
 ## 搜索设置版面整理（2026-11-15）
 

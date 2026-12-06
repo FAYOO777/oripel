@@ -21,7 +21,7 @@
     "typecheck": "pnpm -r typecheck && pnpm typecheck:tools",
     "typecheck:tools": "tsc -p tsconfig.tooling.json",
     "test:e2e": "playwright test",
-    "test:motion": "playwright test --config playwright.motion.config.ts",
+    "test:motion": "playwright test --config tests/configs/playwright.motion.config.ts",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier . --write",
     "format:check": "prettier . --check",

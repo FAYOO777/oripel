@@ -1,12 +1,12 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: 'backup.spec.ts',
   workers: 1,
   fullyParallel: false,
   timeout: 60_000,
   reporter: 'list',
-  outputDir: '.output/backup/test-results',
+  outputDir: '../../.output/backup/test-results',
   use: {
     locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5186',

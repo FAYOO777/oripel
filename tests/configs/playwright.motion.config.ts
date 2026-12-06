@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import base from './playwright.config';
+import base from '../../playwright.config';
 
 export default defineConfig(base, {
   testMatch: [
@@ -10,7 +10,7 @@ export default defineConfig(base, {
   workers: 1,
   reporter: [
     ['list'],
-    ['html', { open: 'never', outputFolder: 'playwright-report/motion' }],
+    ['html', { open: 'never', outputFolder: '../../playwright-report/motion' }],
   ],
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

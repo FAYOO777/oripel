@@ -81,7 +81,7 @@ JSON 限制深度 64、节点 200,000，拒绝危险属性；独立严格校验�
 - `@noble/hashes` **2.4.0**：仅使用增量 SHA-256，MIT；局域网 HTTP 无需 Web Crypto 安全上下文，也不联网请求哈希服务。
 - 两份许可复制至两端 public 目录，随应用分发。
 
-`pnpm exec playwright test --config playwright.backup.config.ts` 使用独立 loopback 服务、单 worker 与全新浏览器上下文，覆盖完整导出、去重／哈希、未知字段、历史资源、损坏归档、引用／ID／大小限制、可解码性、无写入、旧库不升级、并发探测及 UI 摘要。截图、样本和运行证据放在 `.output/backup/`。扩展来源格式对照使用同一 core 的隔离扩展测试入口，测试不接触真实书签或偏好。
+`pnpm exec playwright test --config tests/configs/playwright.backup.config.ts` 使用独立 loopback 服务、单 worker 与全新浏览器上下文，覆盖完整导出、去重／哈希、未知字段、历史资源、损坏归档、引用／ID／大小限制、可解码性、无写入、旧库不升级、并发探测及 UI 摘要。截图、样本和运行证据放在 `.output/backup/`。扩展来源格式对照使用同一 core 的隔离扩展测试入口，测试不接触真实书签或偏好。
 
 ## 名称与图标资源
 

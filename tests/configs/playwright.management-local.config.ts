@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: [
     'management-local-motion.spec.ts',
     'settings-preview-handoff.spec.ts',
@@ -10,7 +10,7 @@ export default defineConfig({
   workers: 1,
   timeout: 60_000,
   reporter: 'list',
-  outputDir: '.output/management-local-motion-20261109/results',
+  outputDir: '../../.output/management-local-motion-20261109/results',
   use: {
     locale: 'zh-CN',
     baseURL: 'http://127.0.0.1:5190',

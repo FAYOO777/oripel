@@ -122,8 +122,8 @@ ssh -N -L 5187:127.0.0.1:5187 forge
 在启动拆解台和独立普通预览（`pnpm --filter @oripel/web dev --host 127.0.0.1 --port 5188`）后，分批单 worker 运行：
 
 ```sh
-pnpm exec playwright test --config playwright.lab.config.ts --project chromium
-pnpm exec playwright test --config playwright.lab.config.ts --project firefox
+pnpm exec playwright test --config tests/configs/playwright.lab.config.ts --project chromium
+pnpm exec playwright test --config tests/configs/playwright.lab.config.ts --project firefox
 ```
 
 测试覆盖代表性输入、选择、真实弹层 Portal／焦点／Escape、保存失败与重试、拖动分类／分区、书签展开与单条编辑、AI 确认、深浅主题、实际窄宽度、reduced-motion、原生 Storage 哨兵未变、外部请求拦截与正式首页入口。实际运行结果和失败记录以本轮证据报告为准，不能将此测试意图当作通过证明。

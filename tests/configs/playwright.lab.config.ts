@@ -2,10 +2,10 @@ import { defineConfig } from '@playwright/test';
 
 const run = process.env.LAB_RUN ?? 'local';
 const evidence =
-  process.env.LAB_EVIDENCE ?? `.output/component-lab-20261110/${run}`;
+  process.env.LAB_EVIDENCE ?? `../../.output/component-lab-20261110/${run}`;
 
 export default defineConfig({
-  testDir: './tests',
+  testDir: '..',
   testMatch: /component-(lab|styles)\.spec\.ts/,
   fullyParallel: false,
   workers: 1,
