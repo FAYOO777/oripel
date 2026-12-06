@@ -45,7 +45,12 @@ export default defineConfig({
       name: 'Oripel',
       default_locale: 'zh_CN',
       version,
-      ...(browser === 'firefox' ? { incognito: 'not_allowed' as const } : {}),
+      ...(browser === 'firefox'
+        ? {
+            incognito: 'not_allowed' as const,
+            chrome_settings_overrides: { homepage: 'newtab.html' },
+          }
+        : {}),
       ...(browser === 'chrome' && shortSha
         ? { version_name: `${pkg.version} (${shortSha})` }
         : {}),
