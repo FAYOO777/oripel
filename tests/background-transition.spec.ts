@@ -225,9 +225,15 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
   await expect(homeLayers).toHaveAttribute('data-background-layer', 'solid');
   await page.getByRole('radio', { name: '使用云白背景', exact: true }).click();
   await expect(home).toHaveCSS('background-color', 'rgb(238, 240, 242)');
-  const color = page.getByLabel('选择背景颜色');
-  for (const next of ['#222222', '#bbbbbb', '#334455', '#eeddaa', '#112233'])
+  await page.getByRole('button', { name: '选择背景颜色' }).click();
+  const color = page
+    .getByRole('dialog', { name: '选择背景颜色' })
+    .getByRole('textbox', { name: 'HEX' });
+  for (const next of ['#222222', '#bbbbbb', '#334455', '#eeddaa', '#112233']) {
     await color.fill(next);
+    await color.press('Enter');
+  }
+  await color.press('Escape');
   await expect(homeLayers).toHaveCount(1);
   await expect(home).toHaveCSS('background-color', 'rgb(17, 34, 51)');
 
@@ -277,10 +283,13 @@ test('shared backgrounds blend continuously, retain decoded resources and settle
   await selectBackgroundMode(page, '纯色');
   await expect(homeLayers).toHaveCount(1);
   await view.evaluate((node) => (node.scrollTop = 40));
+  await page.getByRole('button', { name: '选择背景颜色' }).click();
   const scroll = await view.evaluate((node) => node.scrollTop);
   await color.fill('#334455');
+  await color.press('Enter');
   await expect(home).toHaveCSS('background-color', 'rgb(51, 68, 85)');
   expect(await view.evaluate((node) => node.scrollTop)).toBe(scroll);
+  await color.press('Escape');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await selectBackgroundMode(page, '壁纸');

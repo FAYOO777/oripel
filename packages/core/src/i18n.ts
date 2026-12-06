@@ -1127,9 +1127,10 @@ export const zhCN = {
   'ai.assistant.send': '发送请求',
   'ai.assistant.sendTitle': '发送（Enter）；Shift+Enter 换行',
   'ai.assistant.limit': ' · 已达上限',
-  'ai.assistant.suggestionDev': '我有哪些开发工具网站？',
-  'ai.assistant.suggestionGithub': '加一个 GitHub 网站',
-  'ai.assistant.suggestionTheme': '换浅色模式并调宽搜索岛',
+  'colorPicker.field': '饱和度与明度',
+  'colorPicker.position': '饱和度 {saturation}%，明度 {value}%',
+  'colorPicker.hue': '色相',
+  'colorPicker.sample': '屏幕取色',
   'ai.assistant.webPreview':
     'Web 仅作开发预览。请在浏览器扩展中配置 API Key 并使用 Pel。',
   'ai.system.language.zh':
@@ -2386,10 +2387,10 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.send': 'Send request',
   'ai.assistant.sendTitle': 'Send (Enter); Shift+Enter for a new line',
   'ai.assistant.limit': ' · Limit reached',
-  'ai.assistant.suggestionDev': 'Which developer sites do I have?',
-  'ai.assistant.suggestionGithub': 'Add a GitHub site',
-  'ai.assistant.suggestionTheme':
-    'Switch to light mode and widen the search island',
+  'colorPicker.field': 'Saturation and brightness',
+  'colorPicker.position': 'Saturation {saturation}%, brightness {value}%',
+  'colorPicker.hue': 'Hue',
+  'colorPicker.sample': 'Pick a screen color',
   'ai.assistant.webPreview':
     'The web build is a development preview. Configure an API key in the browser extension to use Pel.',
   'ai.system.language.zh':

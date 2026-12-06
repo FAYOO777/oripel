@@ -1,3 +1,4 @@
+import { ColorPicker } from './color-picker';
 import { useEffect, useRef, useState } from 'react';
 import { normalizeHex } from '@oripel/core/background';
 import {
@@ -517,24 +518,19 @@ export function IdentityPicker() {
               ))}
             </ToggleGroup>
             <div className="flex items-end gap-3 border-t border-border/70 pt-3">
-              <label className="space-y-1.5 type-label">
+              <div className="space-y-1.5 type-label">
                 <span className="block">{t('identity.chooseColor')}</span>
-                <Input
-                  type="color"
-                  aria-label={t('identity.colorInput')}
+                <ColorPicker
+                  label={t('identity.colorInput')}
                   value={pickerColor}
-                  onChange={(event) => {
-                    const hex =
-                      normalizeHex(event.target.value) ??
-                      DEFAULT_WORDMARK_COLOR;
+                  onChange={(hex) => {
                     const stored = hex === DEFAULT_WORDMARK_COLOR ? '' : hex;
                     setColorError('');
                     setColorDraft(hex);
                     updateIdentity({ wordmarkColor: stored });
                   }}
-                  className="w-12 cursor-pointer p-1"
                 />
-              </label>
+              </div>
               <form
                 className="min-w-0 flex-1 space-y-1.5"
                 onSubmit={(event) => {

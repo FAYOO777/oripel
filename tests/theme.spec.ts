@@ -880,10 +880,84 @@ test('followTheme canvas background tracks themePalette and themeMode, boots wit
     'rgb(228, 232, 240)',
   );
 
-  // Switching to a manual solid color locks followTheme=false across palette changes
   await page.unroute('**/*entry*');
   await page.reload();
   await enterSettings(page);
+
+  // The themed picker changes the actual canvas and the retained preview.
+  await page.getByRole('button', { name: '选择背景颜色', exact: true }).click();
+  const picker = page.getByRole('dialog', {
+    name: '选择背景颜色',
+    exact: true,
+  });
+  await expect(picker).toHaveCSS('animation-name', 'none');
+  const board = picker.getByRole('button', { name: '饱和度与明度' });
+  const hex = picker.getByRole('textbox', { name: 'HEX' });
+  const initialHex = await hex.inputValue();
+  const bounds = (await board.boundingBox())!;
+  await page.mouse.move(
+    bounds.x + bounds.width / 3,
+    bounds.y + bounds.height / 3,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.75,
+    bounds.y + bounds.height * 0.25,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+  await expect(hex).not.toHaveValue(initialHex);
+  const beforeKey = await hex.inputValue();
+  await board.press('Shift+ArrowLeft');
+  await expect(hex).not.toHaveValue(beforeKey);
+  const hue = picker.getByRole('slider', { name: '色相' });
+  const beforeHue = await hex.inputValue();
+  const track = (await picker
+    .locator('[data-slot=slider-track]')
+    .boundingBox())!;
+  await page.mouse.move(
+    track.x + track.width * 0.3,
+    track.y + track.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    track.x + track.width * 0.6,
+    track.y + track.height / 2,
+    { steps: 5 },
+  );
+  await page.mouse.up();
+  await expect(hue).toHaveAttribute('aria-valuenow', /^(21[0-9]|22[0-5])$/);
+  await expect(hex).not.toHaveValue(beforeHue);
+  await hex.fill('3a9');
+  await hex.press('Enter');
+  await expect(hex).toHaveValue('#33AA99');
+  await hex.fill('zzzzzz');
+  await hex.press('Enter');
+  await expect(hex).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('.home-preview-canvas')).toHaveCSS(
+    'background-color',
+    'rgb(51, 170, 153)',
+  );
+  await picker.getByRole('button', { name: '#92A6BC', exact: true }).click();
+  await expect(hex).toHaveValue('#92A6BC');
+  await expect(page.locator('.home-preview-canvas')).toHaveCSS(
+    'background-color',
+    'rgb(146, 166, 188)',
+  );
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(146, 166, 188)',
+  );
+  await hex.press('Escape');
+  await expect(picker).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.start-page')).toHaveCSS(
+    'background-color',
+    'rgb(146, 166, 188)',
+  );
+  await enterSettings(page);
+
+  // Switching to a manual solid color locks followTheme=false across palette changes
   await page.getByRole('radio', { name: '使用墨黑背景', exact: true }).click();
   await expect(page.locator('.start-page')).toHaveCSS(
     'background-color',

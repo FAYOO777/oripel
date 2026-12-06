@@ -87,7 +87,13 @@ test('solid defaults, personal uploads, safe fallbacks and legacy preferences sh
   await enterSettings(page);
   await expect(preview).toHaveCSS('background-color', 'rgb(21, 24, 25)');
   await preview.evaluate((node) => node.setAttribute('data-retained', 'yes'));
-  await page.getByLabel('选择背景颜色').fill('#345678');
+  await page.getByRole('button', { name: '选择背景颜色' }).click();
+  const pickerHex = page
+    .getByRole('dialog', { name: '选择背景颜色' })
+    .getByRole('textbox', { name: 'HEX' });
+  await pickerHex.fill('#345678');
+  await pickerHex.press('Enter');
+  await pickerHex.press('Escape');
   await expect(preview).toHaveCSS('background-color', 'rgb(52, 86, 120)');
   await selectBackgroundMode(page, '壁纸');
   await expect(page.getByText('还没有添加壁纸', { exact: true })).toBeVisible();

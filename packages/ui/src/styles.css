@@ -2921,9 +2921,15 @@
 /* Radix retains presence/focus management; only its existing animation timing changes. */
 [data-slot='dialog-content'],
 [data-slot='dialog-overlay'],
-[data-slot='select-content'] {
+[data-slot='select-content'],
+[data-slot='popover-content'][data-color-picker] {
   animation-duration: var(--motion-popup);
   animation-timing-function: var(--motion-ease);
+}
+/* Release the picker immediately so it cannot cover the next settings control. */
+[data-slot='popover-content'][data-color-picker][data-state='closed'] {
+  animation: none;
+  pointer-events: none;
 }
 [data-slot='sheet-content'][data-state],
 [data-slot='sheet-overlay'] {
@@ -2934,6 +2940,7 @@
   [data-slot='dialog-content'],
   [data-slot='dialog-overlay'],
   [data-slot='select-content'],
+  [data-slot='popover-content'][data-color-picker],
   [data-slot='sheet-content'],
   [data-slot='sheet-overlay'],
   [data-slot='tooltip-content'] {

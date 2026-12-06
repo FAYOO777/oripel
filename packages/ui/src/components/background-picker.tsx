@@ -1,3 +1,4 @@
+import { ColorPicker } from './color-picker';
 import { beginDataWrite } from '@oripel/core/data-activity';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
@@ -425,22 +426,20 @@ export function BackgroundPicker({
                 ))}
               </ToggleGroup>
               <div className="flex items-end gap-3 border-t border-border/70 pt-4">
-                <label className="space-y-1.5 type-label">
+                <div className="space-y-1.5 type-label">
                   <span className="block">{t('background.chooseColor')}</span>
-                  <Input
-                    type="color"
-                    aria-label={t('background.colorInput')}
+                  <ColorPicker
+                    label={t('background.colorInput')}
                     value={effectiveColor}
-                    onChange={(event) =>
+                    onChange={(hex) =>
                       onChange({
                         mode: 'solid',
                         followTheme: false,
-                        color: event.target.value,
+                        color: hex,
                       })
                     }
-                    className="w-12 cursor-pointer p-1"
                   />
-                </label>
+                </div>
                 <form
                   className="min-w-0 flex-1 space-y-1.5"
                   onSubmit={(event) => {

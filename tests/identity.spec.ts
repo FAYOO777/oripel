@@ -1060,8 +1060,17 @@ test('wordmark color supports presets, auto foreground, hex validation, reset an
 
   // Color picker updates live
   await controls(page)
-    .getByLabel('选择字标颜色', { exact: true })
-    .fill('#22aa66');
+    .getByRole('button', { name: '选择字标颜色', exact: true })
+    .click();
+  const picker = page.getByRole('dialog', { name: '选择字标颜色' });
+  await picker.getByRole('button', { name: '#8CA7A1', exact: true }).click();
+  await expect(previewBrand).toHaveCSS('color', 'rgb(140, 167, 161)');
+  const pickerHex = picker.getByRole('textbox', { name: 'HEX', exact: true });
+  await pickerHex.fill('22aa66');
+  await pickerHex.press('Enter');
+  await expect(pickerHex).toHaveValue('#22AA66');
+  await pickerHex.press('Escape');
+  await expect(picker).toBeHidden();
   await expect(previewBrand).toHaveCSS('color', 'rgb(34, 170, 102)');
   await expect(other.locator('.brand-wordmark').first()).toHaveCSS(
     'color',

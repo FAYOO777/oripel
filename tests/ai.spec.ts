@@ -3005,7 +3005,7 @@ for (const theme of ['dark', 'light'])
     await expect(confirm).toHaveCount(0);
   });
 
-test('chat polish menu and examples preserve draft, focus and zero writes', async ({
+test('chat polish menu preserves draft, focus and zero writes', async ({
   page,
 }) => {
   await fixture(page, true);
@@ -3022,12 +3022,7 @@ test('chat polish menu and examples preserve draft, focus and zero writes', asyn
     requests++;
     return route.abort();
   });
-  await page
-    .getByRole('button', { name: '我有哪些开发工具网站？', exact: true })
-    .click();
-  await expect(page.getByLabel('管理请求')).toHaveValue(
-    '我有哪些开发工具网站？',
-  );
+  await page.getByLabel('管理请求').fill('我有哪些开发工具网站？');
   await expect(page.getByLabel('管理请求')).toBeFocused();
   expect(requests).toBe(0);
   await expect(
@@ -5169,8 +5164,6 @@ test('session switch animates message flow and empty state smoothly without repl
           log.push({ target: 'message-flow', duration });
         else if (this.classList.contains('ai-empty'))
           log.push({ target: 'empty', duration });
-        else if (this.classList.contains('ai-empty-suggestions'))
-          log.push({ target: 'empty-suggestions', duration });
       }
       return orig.call(this, keyframes, options);
     };
@@ -5218,7 +5211,7 @@ test('session switch animates message flow and empty state smoothly without repl
   );
   expect(countAfterFollowUp).toBe(1);
 
-  // 3. History -> New session animates empty heading + chips (220ms).
+  // 3. History -> New session animates empty heading (220ms).
   await page.getByRole('button', { name: '新建会话', exact: true }).click();
   await expect(assistant.getByText('想整理什么？')).toBeVisible();
   const emptyLog = await page.evaluate(
@@ -5232,26 +5225,14 @@ test('session switch animates message flow and empty state smoothly without repl
   expect(
     emptyLog.filter((a) => a.target === 'empty' && a.duration === 220),
   ).toHaveLength(1);
-  expect(
-    emptyLog.filter(
-      (a) => a.target === 'empty-suggestions' && a.duration === 220,
-    ),
-  ).toHaveLength(1);
-
   await expect
     .poll(() =>
       page.evaluate(() => {
         const empty = document.querySelector<HTMLElement>('.ai-empty')!;
-        const chips = document.querySelector<HTMLElement>(
-          '.ai-empty-suggestions',
-        )!;
         return (
           empty.getAnimations().length === 0 &&
-          chips.getAnimations().length === 0 &&
           empty.style.opacity === '' &&
-          empty.style.transform === '' &&
-          chips.style.opacity === '' &&
-          chips.style.transform === ''
+          empty.style.transform === ''
         );
       }),
     )
@@ -6706,6 +6687,20 @@ test('Pel vision and provider motion send one compressed image and restore only 
     'width',
     '1280',
   );
+  await expect(
+    assistant.getByText('想整理什么？', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    assistant.getByRole('button', { name: '查看最新', exact: true }),
+  ).toHaveCount(0);
+  for (const name of [
+    '我有哪些开发工具网站？',
+    '加一个 GitHub 网站',
+    '换浅色模式并调宽搜索岛',
+  ])
+    await expect(
+      assistant.getByRole('button', { name, exact: true }),
+    ).toHaveCount(0);
   await expect(preview).toContainText('clipboard.png');
   const chooser = page.waitForEvent('filechooser');
   await assistant

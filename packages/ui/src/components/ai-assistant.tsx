@@ -101,7 +101,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   Loader2,
@@ -787,7 +786,6 @@ function AiAssistantView({
   useLayoutEffect(() => () => composerAnimation.current?.cancel(), []);
   const messageFlowRef = useRef<HTMLDivElement>(null);
   const emptyRef = useRef<HTMLDivElement>(null);
-  const emptySuggestionsRef = useRef<HTMLDivElement>(null);
   const sessionEntranceAnimations = useRef<Animation[]>([]);
   const prevSessionView = useRef<{
     sessionId: string | null;
@@ -854,7 +852,6 @@ function AiAssistantView({
     if (enteredMessages) play(messageFlowRef.current, 8, 240);
     else if (returnedToEmpty) {
       play(emptyRef.current, 6, 220);
-      play(emptySuggestionsRef.current, 6, 220);
     }
     sessionEntranceAnimations.current = nextAnimations;
   }, [hasMessages, h.selected?.id, active]);
@@ -2807,7 +2804,7 @@ function AiAssistantView({
               >
                 {t('ai.assistant.backSearch')}
               </DropdownMenuItem>
-              {away && !historyContent && (
+              {hasMessages && away && !historyContent && (
                 <DropdownMenuItem
                   onSelect={() => {
                     menuLatest.current = true;
@@ -4283,7 +4280,7 @@ function AiAssistantView({
                 </ol>
               </div>
             </ScrollArea>
-            {away && (
+            {hasMessages && away && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -4306,7 +4303,7 @@ function AiAssistantView({
             className={cn(
               insetConversationColumn,
               'ai-composer shrink-0 space-y-2 pt-2',
-              hasMessages ? 'pb-3.5' : 'pb-1.5',
+              hasMessages ? 'pb-3.5' : service ? 'mb-auto pb-6' : 'pb-1.5',
             )}
             onSubmit={(event) => {
               event.preventDefault();
@@ -4729,51 +4726,13 @@ function AiAssistantView({
               </div>
             )}
           </form>
-          {!hasMessages && (
-            <div
-              ref={emptySuggestionsRef}
-              className={cn(
-                insetConversationColumn,
-                'ai-empty-suggestions mb-auto space-y-3 pt-2 pb-6',
-              )}
+          {!hasMessages && !service && (
+            <p
+              role="status"
+              className="mx-auto mb-auto mt-2 w-fit rounded-lg bg-muted/35 px-3.5 py-2 text-center type-meta text-muted-foreground"
             >
-              {configured && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {[
-                    t('ai.assistant.suggestionDev'),
-                    t('ai.assistant.suggestionGithub'),
-                    t('ai.assistant.suggestionTheme'),
-                  ].map((example) => (
-                    <Button
-                      key={example}
-                      size="sm"
-                      variant="ghost"
-                      disabled={!service}
-                      className="h-auto gap-1.5 rounded-full bg-muted/45 px-3.5 py-1.5 type-body whitespace-normal text-left text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:bg-muted/35 dark:hover:bg-muted/65"
-                      onClick={() => {
-                        setSlashCommand(null);
-                        setText(example);
-                        composer.current?.focus({ preventScroll: true });
-                      }}
-                    >
-                      <span>{example}</span>
-                      <ArrowUpRight
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 opacity-70"
-                      />
-                    </Button>
-                  ))}
-                </div>
-              )}
-              {!service && (
-                <p
-                  role="status"
-                  className="mx-auto w-fit rounded-lg bg-muted/35 px-3.5 py-2 text-center type-meta text-muted-foreground"
-                >
-                  {t('ai.assistant.webPreview')}
-                </p>
-              )}
-            </div>
+              {t('ai.assistant.webPreview')}
+            </p>
           )}
         </div>
       </div>

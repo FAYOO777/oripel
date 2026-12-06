@@ -142,7 +142,7 @@ test('legacy bundled backgrounds fall back to solid colors and personal backgrou
   expect(solidForeground('#000000')).toBe('#ffffff');
 });
 
-test('solid presets, native color and HEX remember their value independently of wallpaper; preview stays mounted', async ({
+test('solid presets, color picker and HEX remember their value independently of wallpaper; preview stays mounted', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
@@ -177,7 +177,13 @@ test('solid presets, native color and HEX remember their value independently of 
   expect((await saved(page)).backgroundSettings.color).toBe('#aabbcc');
   await hex.fill('#aabbcc');
   await hex.press('Enter');
-  await page.getByLabel('选择背景颜色').fill('#f2e4ce');
+  await page.getByRole('button', { name: '选择背景颜色' }).click();
+  const pickerHex = page
+    .getByRole('dialog', { name: '选择背景颜色' })
+    .getByRole('textbox', { name: 'HEX' });
+  await pickerHex.fill('#f2e4ce');
+  await pickerHex.press('Enter');
+  await pickerHex.press('Escape');
   await expect(preview(page)).toHaveCSS(
     'background-color',
     'rgb(242, 228, 206)',
@@ -206,7 +212,7 @@ test('solid presets, native color and HEX remember their value independently of 
   await expect(
     page.getByRole('radio', { name: '纯色', exact: true }),
   ).toBeChecked();
-  await expect(page.getByLabel('选择背景颜色')).toHaveValue('#f2e4ce');
+  await expect(page.locator('#background-hex')).toHaveValue('#f2e4ce');
 });
 
 test('JPG, PNG, WebP persist in IndexedDB, share decoded resources, survive refresh and can be selected/deleted safely', async ({
