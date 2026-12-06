@@ -110,7 +110,11 @@ export function aiBookmarkFixture() {
     writer: {
       create: async (details) => {
         before('create');
-        const node = { ...details, id: `created-${++nextId}` };
+        const node: NativeBookmark = {
+          ...details,
+          id: `created-${++nextId}`,
+          ...(details.url === undefined ? { children: [] } : {}),
+        };
         if (!noop) {
           find(details.parentId).children!.push(node);
           emit();

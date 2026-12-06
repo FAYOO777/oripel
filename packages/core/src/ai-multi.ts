@@ -20,7 +20,7 @@ import {
 } from './ai';
 import {
   applyBookmarkCommand,
-  bookmarkEntries,
+  bookmarkWorkspaceEntries,
   bookmarkPlanVersion,
   isHttpBookmark,
   type BookmarkNode,
@@ -299,7 +299,12 @@ export function previewAiMulti(
   validateMultiSource(text, multi);
   const urls = new Set([
     ...userRequestUrls(text),
-    ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+    ...trustedLocalUrls(
+      data.navigation,
+      data.bookmarks,
+      data.ready,
+      data.bookmarkWorkspaceId,
+    ),
   ]);
   if (
     multi.steps.some(
@@ -352,7 +357,9 @@ function compileSteps(
         `步骤 ${index + 1} 存在循环、向后或未知依赖，整份计划已拒绝。`,
       );
     const catalog = favoriteCatalog(virtual);
-    const bmEntries = data.ready ? bookmarkEntries(virtualBookmarks) : [];
+    const bmEntries = data.ready
+      ? bookmarkWorkspaceEntries(virtualBookmarks, data.bookmarkWorkspaceId)
+      : [];
     let i: AiIntent = { ...step.intent };
     const bindings: AiBindings = {};
     const isBookmarkStep =
@@ -468,7 +475,10 @@ function compileSteps(
         bindings.sourceFolderId = src.id;
         i = { ...i, sourceFolder: src.name };
       }
-      if (i.category) {
+      if (
+        i.category &&
+        !(data.bookmarkWorkspaceId && i.category === 'Oripel')
+      ) {
         const dest = resolve('folders', i.category);
         bindings.categoryId = dest.id;
         i = { ...i, category: dest.name };
@@ -504,7 +514,7 @@ function compileSteps(
         virtualBookmarks,
         data.ready,
         bindings,
-        options,
+        { ...options, bookmarkWorkspaceId: data.bookmarkWorkspaceId },
       );
       const plan = preview.plan;
       if (!plan?.bookmark) throw new Error('多步骤计划包含不支持的操作。');

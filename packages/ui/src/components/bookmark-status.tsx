@@ -1,5 +1,5 @@
 import { bookmarkLinks } from '@oripel/core/bookmarks';
-import { useBookmarks } from '../lib/bookmark-context';
+import { useSidebarBookmarks } from '../lib/bookmark-context';
 import { useI18n } from '../lib/use-i18n';
 import { Button } from './button';
 
@@ -11,7 +11,7 @@ export function BookmarkStatus({
   detailed?: boolean;
 }) {
   const { t, language } = useI18n();
-  const bookmarks = useBookmarks();
+  const bookmarks = useSidebarBookmarks();
   const count = bookmarkLinks(bookmarks.nodes).length;
   const message =
     bookmarks.status === 'unavailable'

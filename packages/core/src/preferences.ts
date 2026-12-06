@@ -1,3 +1,4 @@
+import type { BookmarkWorkspace } from './bookmarks';
 import { parseIdentitySettings, type IdentitySettings } from './identity';
 import { parseBackgroundSettings, type BackgroundSettings } from './background';
 import {
@@ -96,6 +97,9 @@ export interface Preferences {
   aiBaseUrls?: AiBaseUrls;
   aiShareCatalog?: boolean;
   aiShareBookmarks?: boolean;
+  bookmarkWorkspace?: BookmarkWorkspace;
+  bookmarkWorkspaceDismissed?: boolean;
+  bookmarkWorkspaceFolderId?: string;
   identity?: IdentitySettings;
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
@@ -182,6 +186,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   aiProvider: DEFAULT_AI_PROVIDER,
   aiShareCatalog: false,
   aiShareBookmarks: false,
+  bookmarkWorkspace: 'native',
   enabledEngineIds: ['google', 'bing', 'duckduckgo'],
   navigation: parseNavigationPreferences(null),
   greetingSettings: { ...DEFAULT_GREETING_SETTINGS },
@@ -199,8 +204,21 @@ export function parsePreferences(raw: string | null): Preferences {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return { ...DEFAULT_PREFERENCES };
     const record = value as Record<string, unknown>;
+    const preserved = { ...record };
+    delete preserved.bookmarkWorkspaceFolderId;
+    delete preserved.bookmarkWorkspaceDismissed;
     return {
-      ...record,
+      ...preserved,
+      bookmarkWorkspace:
+        record.bookmarkWorkspace === 'oripel' ? 'oripel' : 'native',
+      ...(typeof record.bookmarkWorkspaceDismissed === 'boolean'
+        ? { bookmarkWorkspaceDismissed: record.bookmarkWorkspaceDismissed }
+        : {}),
+      ...(typeof record.bookmarkWorkspaceFolderId === 'string' &&
+      record.bookmarkWorkspaceFolderId.trim() &&
+      record.bookmarkWorkspaceFolderId.length <= 200
+        ? { bookmarkWorkspaceFolderId: record.bookmarkWorkspaceFolderId }
+        : {}),
       // A stored record predating the tour belongs to a returning user.
       onboardingCompleted: record.onboardingCompleted !== false,
       language: parseLanguagePreference(record.language),

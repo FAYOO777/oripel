@@ -41,6 +41,7 @@ import { favoriteCatalog } from './favorite-catalog';
 import {
   applyBookmarkCommand,
   bookmarkEntries,
+  bookmarkWorkspaceEntries,
   type BookmarkNode,
 } from './bookmarks';
 import {
@@ -329,6 +330,8 @@ export function inspectDraft(
         data.navigation,
         data.bookmarks,
         data.ready,
+        {},
+        { bookmarkWorkspaceId: data.bookmarkWorkspaceId },
       );
       const queryTitle = q.title.replace(/^本地查询：/u, '');
       local.push(...q.lines.slice(0, 10));
@@ -351,7 +354,12 @@ export function inspectDraft(
     const allowedUrls = userUrls
       ? new Set([
           ...userUrls,
-          ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+          ...trustedLocalUrls(
+            data.navigation,
+            data.bookmarks,
+            data.ready,
+            data.bookmarkWorkspaceId,
+          ),
         ])
       : undefined;
     const outputs = new Map<string, { id: string; scope: string }>();
@@ -445,6 +453,7 @@ export function inspectDraft(
           throw Error('此项仅供讨论，尚非已验证修改。');
         const p = previewAiIntent(intent, nav, bm, data.ready, bindings, {
           ...options,
+          bookmarkWorkspaceId: data.bookmarkWorkspaceId,
           ...(allowedUrls ? { userUrls: allowedUrls } : {}),
         });
         details.push(...p.lines);
@@ -509,8 +518,15 @@ export function inspectDraft(
               : '全部未设图标网站'
             : '待补充目标'),
       );
-      const hasDestination =
+      const destination =
         intent.category ||
+        (data.bookmarkWorkspaceId &&
+        (intent.action === 'create_bookmark' ||
+          intent.action === 'create_bookmark_folder')
+          ? 'Oripel'
+          : '');
+      const hasDestination =
+        destination ||
         [
           'create_site',
           'move_site',
@@ -528,7 +544,7 @@ export function inspectDraft(
           `操作：${actionLabels[intent.action]}`,
           `目标：${title}`,
           ...(hasDestination
-            ? [`分类／文件夹：${displaySelector(intent.category) || '待补充'}`]
+            ? [`分类／文件夹：${displaySelector(destination) || '待补充'}`]
             : []),
           ...details,
         ],
@@ -842,13 +858,16 @@ export function buildCatalogContext(navigation: NavigationPreferences): {
 const BOOKMARK_CONTEXT_MAX_ITEMS = 250;
 const BOOKMARK_CONTEXT_MAX_FOLDERS = 150;
 
-export function buildBookmarkContext(nodes: readonly BookmarkNode[]): {
+export function buildBookmarkContext(
+  nodes: readonly BookmarkNode[],
+  workspaceId?: string,
+): {
   json: string;
   truncated: boolean;
   totalBookmarks: number;
   includedBookmarks: number;
 } {
-  const entries = bookmarkEntries(nodes);
+  const entries = bookmarkWorkspaceEntries(nodes, workspaceId);
   const pathById = new Map<string, string>();
   const folders: { path: string; editable: boolean; canAdd: boolean }[] = [];
   for (const entry of entries) {
@@ -882,6 +901,7 @@ export function buildBookmarkContext(nodes: readonly BookmarkNode[]): {
     truncated: boolean,
   ) =>
     JSON.stringify({
+      ...(workspaceId ? { workspace: 'Oripel' } : {}),
       folders: folderItems,
       bookmarks: bookmarkItems,
       ...(truncated

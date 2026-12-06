@@ -49,7 +49,12 @@ export function compileDraft(
     );
   const allowedUrls = new Set([
     ...urls,
-    ...trustedLocalUrls(data.navigation, data.bookmarks, data.ready),
+    ...trustedLocalUrls(
+      data.navigation,
+      data.bookmarks,
+      data.ready,
+      data.bookmarkWorkspaceId,
+    ),
   ]);
   for (const step of draft.steps) {
     if (
@@ -71,6 +76,7 @@ export function compileDraft(
   const previewOptions: AiPreviewOptions = {
     ...options,
     userUrls: allowedUrls,
+    bookmarkWorkspaceId: data.bookmarkWorkspaceId,
   };
   let navPreview: AiPreview;
   if (draft.steps.length > 1) {

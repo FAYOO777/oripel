@@ -54,8 +54,7 @@ import { Tabs, TabsContent } from './tabs';
 import { CategoryTabs } from './category-tabs';
 import { PreferenceBookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
-import { bookmarkRoots } from '@oripel/core/bookmarks';
-import { useBookmarks } from '../lib/bookmark-context';
+import { useSidebarBookmarks } from '../lib/bookmark-context';
 import { SettingsNavigation, type SettingsPage } from './settings-content';
 import type { NavigationSide } from '@oripel/core/preferences';
 import {
@@ -692,7 +691,7 @@ function ResourceNavigation({
   const selected = categories.some(({ id }) => id === viewing)
     ? viewing
     : (categories[0]?.id ?? '');
-  const bookmarks = useBookmarks();
+  const bookmarks = useSidebarBookmarks();
   const bookmarksRef = useScrollEdges<HTMLElement>('y');
   const onNavigate = useCallback(() => {
     if (!previewMode) setOpenMobile(false);
@@ -883,7 +882,7 @@ function ResourceNavigation({
                   }
                 >
                   <PreferenceBookmarkTreeItems
-                    nodes={bookmarkRoots(bookmarks.nodes)}
+                    nodes={bookmarks.nodes}
                     scope={bookmarks.scope}
                     visible={previewMode ? previewVisible : !settings}
                     onNavigate={onNavigate}

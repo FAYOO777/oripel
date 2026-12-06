@@ -7,6 +7,7 @@ import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@oripel/core/ai';
 import { useAiConfiguration } from './lib/use-ai-configuration';
 import type { BookmarkSource } from '@oripel/core/bookmarks';
+import { BookmarkWorkspaceGuide } from './components/bookmark-workspace-dialog';
 import { BookmarkProvider } from './lib/bookmark-provider';
 import {
   useCallback,
@@ -92,6 +93,7 @@ export function StartPage({
   const content = (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
       <StartPageContent {...props} history={history} />
+      <BookmarkWorkspaceGuide />
     </BookmarkProvider>
   );
   return authorizeWebsiteIcon ? (

@@ -1,5 +1,9 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { createBookmarkStore } from '@oripel/core/bookmarks';
+import {
+  createBookmarkStore,
+  visibleSidebarBookmarks,
+} from '@oripel/core/bookmarks';
+import { usePreferencesSelector } from './use-preferences';
 
 export const BookmarkContext = createContext(createBookmarkStore());
 
@@ -18,5 +22,18 @@ export function useBookmarks() {
     canMove: store.canMove,
     mutate: store.mutate,
     executePlan: store.executePlan,
+    setupWorkspace: store.setupWorkspace,
+  };
+}
+
+export function useSidebarBookmarks() {
+  const bookmarks = useBookmarks();
+  const mode = usePreferencesSelector((prefs) => prefs.bookmarkWorkspace);
+  const folderId = usePreferencesSelector(
+    (prefs) => prefs.bookmarkWorkspaceFolderId,
+  );
+  return {
+    ...bookmarks,
+    nodes: visibleSidebarBookmarks(bookmarks.nodes, mode, folderId),
   };
 }

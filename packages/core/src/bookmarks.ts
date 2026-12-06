@@ -33,6 +33,8 @@ export interface BookmarkSeparator extends BookmarkBase {
 }
 export type BookmarkNode = BookmarkLink | BookmarkDirectory | BookmarkSeparator;
 
+export type BookmarkWorkspace = 'native' | 'oripel';
+
 export interface BookmarkSource {
   kind: 'extension' | 'mock';
   getScope(): Promise<string>;
@@ -664,6 +666,7 @@ export interface BookmarkSnapshot {
   scope: string;
   error: string;
   mock: boolean;
+  justAuthorized?: boolean;
 }
 
 export function convertBookmarks(
@@ -754,6 +757,134 @@ export function bookmarkRoots(
         (rank[bookmarkRootRole(a, nodes) ?? ''] ?? 4) -
         (rank[bookmarkRootRole(b, nodes) ?? ''] ?? 4),
     );
+}
+
+export function findOtherBookmarksRoot(nodes: readonly BookmarkNode[]) {
+  const entries = bookmarkEntries(nodes);
+  const writableRoots = bookmarkRoots(nodes, true).filter(
+    (node): node is BookmarkDirectory =>
+      node.kind === 'folder' &&
+      entries.some((entry) => entry.node.id === node.id && entry.canAdd),
+  );
+  return (
+    writableRoots.find((node) => bookmarkRootRole(node, nodes) === 'other') ??
+    writableRoots.find(
+      (node) =>
+        node.id === 'unfiled_____' ||
+        node.id === '2' ||
+        /^(?:其他书签|Other Bookmarks)$/iu.test(node.name),
+    ) ??
+    writableRoots[0] ??
+    null
+  );
+}
+
+export function findOripelWorkspaceFolder(
+  nodes: readonly BookmarkNode[],
+  preferredId?: string,
+) {
+  const folders = bookmarkEntries(nodes).flatMap(
+    ({ node, editable, canAdd }) =>
+      node.kind === 'folder' && editable && canAdd ? [node] : [],
+  );
+  const other = findOtherBookmarksRoot(nodes);
+  return (
+    folders.find((folder) => folder.id === preferredId) ??
+    folders.find(
+      (folder) => folder.parentId === other?.id && folder.name === 'Oripel',
+    ) ??
+    folders.find((folder) => folder.name === 'Oripel') ??
+    null
+  );
+}
+
+export function visibleSidebarBookmarks(
+  nodes: readonly BookmarkNode[],
+  workspace: BookmarkWorkspace = 'native',
+  preferredId?: string,
+): readonly BookmarkNode[] {
+  const folder =
+    workspace === 'oripel' && findOripelWorkspaceFolder(nodes, preferredId);
+  return folder
+    ? folder.children
+    : bookmarkRoots(nodes).filter(
+        (node) => node.kind !== 'folder' || node.children.length > 0,
+      );
+}
+
+/** Limit selection to the workspace while retaining native paths and write baselines. */
+export function bookmarkWorkspaceEntries(
+  nodes: readonly BookmarkNode[],
+  workspaceId?: string,
+) {
+  const entries = bookmarkEntries(nodes);
+  if (!workspaceId) return entries;
+  const included = new Set([workspaceId]);
+  return entries.flatMap((entry) => {
+    if (entry.node.id === workspaceId) return [{ ...entry, editable: false }];
+    if (!entry.node.parentId || !included.has(entry.node.parentId)) return [];
+    included.add(entry.node.id);
+    return [entry];
+  });
+}
+
+export async function setupOripelBookmarkWorkspace(
+  writer: BookmarkWriter,
+  nodes: readonly BookmarkNode[],
+  {
+    copyExisting,
+    preferredId,
+  }: { copyExisting: boolean; preferredId?: string | undefined },
+) {
+  const workspace = findOripelWorkspaceFolder(nodes, preferredId);
+  async function createFolder(parentId: string, title: string) {
+    const result = await writer.create({ parentId, title });
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('id' in result) ||
+      typeof result.id !== 'string' ||
+      !result.id
+    )
+      throw new Error('Could not identify the newly created bookmark folder.');
+    return result.id;
+  }
+  let folderId = workspace?.id;
+  if (!folderId) {
+    const root = findOtherBookmarksRoot(nodes);
+    if (!root) throw new Error('No writable bookmark root is available.');
+    folderId = await createFolder(root.id, 'Oripel');
+  }
+  const statistics = { folderId, copiedBookmarks: 0, copiedFolders: 0 };
+  if (!copyExisting || workspace?.children.length) return statistics;
+
+  function containsLink(node: BookmarkNode): boolean {
+    return (
+      node.id !== folderId &&
+      (node.kind === 'bookmark' ||
+        (node.kind === 'folder' && node.children.some(containsLink)))
+    );
+  }
+  async function copy(items: readonly BookmarkNode[], parentId: string) {
+    for (const item of items) {
+      if (!containsLink(item)) continue;
+      if (item.kind === 'bookmark') {
+        await writer.create({
+          parentId,
+          title: item.nativeTitle ?? item.name,
+          url: item.url,
+        });
+        statistics.copiedBookmarks++;
+      } else if (item.kind === 'folder') {
+        const id = await createFolder(parentId, item.name);
+        statistics.copiedFolders++;
+        await copy(item.children, id);
+      }
+    }
+  }
+  for (const root of bookmarkRoots(nodes, true))
+    await copy(root.kind === 'folder' ? root.children : [root], folderId);
+  return statistics;
 }
 
 export function bookmarkFolders(nodes: readonly BookmarkNode[]) {
@@ -885,7 +1016,13 @@ export function createBookmarkStore(source?: BookmarkSource) {
     try {
       if (!(await source.hasPermission())) {
         if (active && ticket === epoch)
-          publish({ status: 'permission', nodes: [], scope: '', error: '' });
+          publish({
+            status: 'permission',
+            nodes: [],
+            scope: '',
+            error: '',
+            justAuthorized: false,
+          });
         return;
       }
       const scope = await source.getScope();
@@ -913,13 +1050,17 @@ export function createBookmarkStore(source?: BookmarkSource) {
       void permission
         .then((allowed) => {
           if (!active) return;
-          if (allowed) void refresh();
-          else
+          if (allowed) {
+            publish({ justAuthorized: true });
+            void refresh();
+          } else {
             publish({
               status: 'permission',
               nodes: [],
+              justAuthorized: false,
               error: '未获得书签权限，可再次授权。',
             });
+          }
         })
         .catch((error: unknown) => {
           if (active) fail(error);
@@ -963,6 +1104,31 @@ export function createBookmarkStore(source?: BookmarkSource) {
     canWrite: source?.kind === 'extension' && Boolean(source.writer),
     canMove: source?.kind === 'extension' && Boolean(source.writer?.move),
     mutate: (command: BookmarkMutation) => mutate(command),
+    async setupWorkspace(options: {
+      copyExisting: boolean;
+      preferredId?: string | undefined;
+    }) {
+      if (!source?.writer || source.kind !== 'extension')
+        throw new Error('Bookmark writing is unavailable.');
+      const writer = source.writer;
+      const setup = async () => {
+        if (writing) throw new Error('上一项书签操作尚未完成，请稍后重试。');
+        writing = true;
+        try {
+          return await setupOripelBookmarkWorkspace(
+            writer,
+            convertBookmarks(await source.getTree()),
+            options,
+          );
+        } finally {
+          writing = false;
+          changed();
+        }
+      };
+      return globalThis.navigator?.locks
+        ? navigator.locks.request('oripel:ai-bookmarks', setup)
+        : setup();
+    },
     async executePlan(plan: BookmarkWritePlan, signal: AbortSignal) {
       signal.throwIfAborted();
       if (attemptedPlans.has(plan))
@@ -990,7 +1156,13 @@ export function createBookmarkStore(source?: BookmarkSource) {
             epoch++;
             dirty = false;
             detachTree();
-            publish({ status: 'permission', nodes: [], scope: '', error: '' });
+            publish({
+              status: 'permission',
+              nodes: [],
+              scope: '',
+              error: '',
+              justAuthorized: false,
+            });
           } else void refresh();
         });
       } catch (error) {

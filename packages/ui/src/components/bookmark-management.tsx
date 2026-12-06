@@ -20,13 +20,14 @@ import {
 import {
   bookmarkDescendants,
   bookmarkDefaultFolder,
-  bookmarkEntries,
+  bookmarkWorkspaceEntries,
   bookmarkFolderKey,
   bookmarkFolders,
   bookmarkLinks,
   bookmarkMoveTargets,
   bookmarkRoots,
   isHttpBookmark,
+  findOripelWorkspaceFolder,
   type BookmarkDirectory,
   type BookmarkMutation,
   type BookmarkNode,
@@ -36,8 +37,10 @@ import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
 import {
   useBookmarkFolderIds,
+  usePreferencesSelector,
   updatePreferences as update,
 } from '../lib/use-preferences';
+import { BookmarkWorkspaceDialog } from './bookmark-workspace-dialog';
 import { BookmarkTreeItems } from './bookmark-folder';
 import { BookmarkDragTree } from './bookmark-drag-tree';
 import { SidebarMenu } from './sidebar';
@@ -88,6 +91,15 @@ export function BookmarkManagement({
   const openFolders = useBookmarkFolderIds(displayed);
   const bookmarks = useBookmarks();
 
+  const mode = usePreferencesSelector((prefs) => prefs.bookmarkWorkspace);
+  const preferredId = usePreferencesSelector(
+    (prefs) => prefs.bookmarkWorkspaceFolderId,
+  );
+  const [workspaceSetup, setWorkspaceSetup] = useState(false);
+  const workspace =
+    mode === 'oripel'
+      ? findOripelWorkspaceFolder(bookmarks.nodes, preferredId)
+      : null;
   const [editor, setEditor] = useState<Editor | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -97,7 +109,7 @@ export function BookmarkManagement({
   const sortFocus = useRef<{ id: string; direction: -1 | 1 } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const entries = bookmarkEntries(bookmarks.nodes);
+  const entries = bookmarkWorkspaceEntries(bookmarks.nodes, workspace?.id);
   const entriesById = new Map(entries.map((entry) => [entry.node.id, entry]));
   const siblingLists = new Map<string, BookmarkNode[]>();
   for (const entry of entries)
@@ -105,18 +117,22 @@ export function BookmarkManagement({
       siblingLists.set(entry.node.id, entry.node.children);
   const targets =
     editor?.type === 'move' && editor.id
-      ? bookmarkMoveTargets(bookmarks.nodes, editor.id).map((e) => ({
-          node: e.node as BookmarkDirectory,
-          path: e.path,
-        }))
+      ? bookmarkMoveTargets(bookmarks.nodes, editor.id)
+          .filter((e) => entriesById.has(e.node.id))
+          .map((e) => ({
+            node: e.node as BookmarkDirectory,
+            path: e.path,
+          }))
       : [];
-  const folders = bookmarkFolders(bookmarks.nodes).map((e) => ({
-    node: e.node as BookmarkDirectory,
-    path: e.path,
-  }));
+  const folders = bookmarkFolders(bookmarks.nodes)
+    .filter((e) => entriesById.has(e.node.id))
+    .map((e) => ({
+      node: e.node as BookmarkDirectory,
+      path: e.path,
+    }));
   const parent = folders.some((e) => e.node.id === location)
     ? location
-    : bookmarkDefaultFolder(bookmarks.nodes);
+    : (workspace?.id ?? bookmarkDefaultFolder(bookmarks.nodes));
   const writable = bookmarks.status === 'ready' && bookmarks.canWrite;
   const node = editor?.id
     ? entries.find((e) => e.node.id === editor.id)?.node
@@ -222,8 +238,10 @@ export function BookmarkManagement({
       setSaving(false);
     }
   }
-  const roots = bookmarkRoots(bookmarks.nodes);
-  const linkCount = bookmarkLinks(bookmarks.nodes).length;
+  const roots = workspace
+    ? workspace.children
+    : bookmarkRoots(bookmarks.nodes, true);
+  const linkCount = bookmarkLinks(roots).length;
   const hasBookmarkTree = bookmarks.status === 'ready' && roots.length > 0;
   const statusSummary = `${bookmarks.mock ? t('bookmarks.manage.summary.mock') : ''}${
     linkCount
@@ -276,6 +294,40 @@ export function BookmarkManagement({
               </div>
             )}
           </div>
+          {writable && (
+            <div className="settings-group mb-4 flex flex-wrap items-center justify-between gap-3 p-3">
+              <div>
+                <p className="type-label">{t('bookmarks.workspace.title')}</p>
+                <p className="type-meta text-muted-foreground">
+                  {workspace
+                    ? entriesById.get(workspace.id)?.path
+                    : t('bookmarks.workspace.description')}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  if (!workspace) {
+                    setWorkspaceSetup(true);
+                    return;
+                  }
+                  setLocation('');
+                  update({
+                    bookmarkWorkspace: 'native',
+                    bookmarkWorkspaceDismissed: true,
+                  });
+                }}
+              >
+                {t(
+                  workspace
+                    ? 'bookmarks.workspace.showNative'
+                    : 'bookmarks.workspace.enable',
+                )}
+              </Button>
+            </div>
+          )}
           {writable ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -467,6 +519,14 @@ export function BookmarkManagement({
         <p role="alert" className="management-error">
           {error}
         </p>
+      )}
+      {workspaceSetup && (
+        <BookmarkWorkspaceDialog
+          onDone={() => {
+            setWorkspaceSetup(false);
+            setLocation('');
+          }}
+        />
       )}
       <Dialog
         open={Boolean(open)}

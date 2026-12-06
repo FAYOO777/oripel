@@ -20,7 +20,7 @@ import {
 import type { BookmarkNode } from './bookmarks';
 import {
   bookmarkDescendants,
-  bookmarkEntries,
+  bookmarkWorkspaceEntries,
   bookmarkPlanVersion,
   isHttpBookmark,
   type BookmarkWritePlan,
@@ -461,6 +461,7 @@ export interface AiConnectionTestResult {
 
 export interface AiDiscussionOptions extends AiModelSelection {
   image?: AiImageAttachment;
+  bookmarkWorkspace?: 'oripel';
   sessionId?: string;
   thinking?: boolean;
   /** The latest accumulated reasoning and whether the model is still thinking. */
@@ -840,6 +841,11 @@ ${planningPacing[language]}
                     ? `你是Oripel（Pel）只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至${AI_MULTI_MAX_STEPS}步。支持本地网站、分类与原生书签／书签文件夹的增删改移及跨空间互导（create_category、rename_category、delete_category、create_site、edit_site、move_site、delete_site、create_bookmark、edit_bookmark、move_bookmark、delete_bookmark、create_bookmark_folder、rename_bookmark_folder、move_bookmark_folder、delete_bookmark_folder）；不支持联网抓取、排序。清空并删除分类或书签文件夹时，须先逐个删除内部网站/书签再删除空分类/空文件夹并声明dependsOn前置删除步骤。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s${AI_MULTI_MAX_STEPS}编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。前序新建分类或文件夹可用唯一名称或完整路径，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。目标分类或文件夹用 category，操作对象用 target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。`
                     : '你是Oripel（Pel）导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/书签/书签文件夹的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类与空书签文件夹。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签与文件夹操作scope=bookmarks；target为原名、完整网址或文件夹路径，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark/create_bookmark_folder/move_bookmark_folder的目标已有文件夹；edit_bookmark仅改名称或网址。禁止排序或联网操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。') +
                 `\n\n${aiLanguageInstruction(language)}` +
+                (discussionOptions?.bookmarkWorkspace === 'oripel'
+                  ? language === 'zh-CN'
+                    ? '\n当前使用 Oripel 专属书签空间。只整理该空间里的分组及书签；在空间顶层新建文件夹或书签时，category 留空或填 Oripel。Oripel 下的自建分组可以重命名。'
+                    : '\nThe Oripel bookmark workspace is active. Organize its folders and bookmarks. To create a top-level folder or bookmark, leave category empty or use Oripel. User-created groups inside the workspace can be renamed.'
+                  : '') +
                 (visionInstruction ? `\n\n${visionInstruction}` : ''),
             },
             ...(summary
@@ -1352,6 +1358,7 @@ export interface AiPreviewOptions {
   brandIndex?: readonly BrandIndexEntry[];
   userUrls?: ReadonlySet<string>;
   defaultCategoryId?: string;
+  bookmarkWorkspaceId?: string | undefined;
 }
 export interface AiSitePreview {
   name: string;
@@ -1391,10 +1398,11 @@ function previewBookmarkIntent(
   nodes: readonly BookmarkNode[],
   ready: boolean,
   bindings: AiBindings,
+  workspaceId?: string,
 ): AiPreview {
   if (!ready)
     throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
-  const entries = bookmarkEntries(nodes);
+  const entries = bookmarkWorkspaceEntries(nodes, workspaceId);
   const folder = (selector: string, id?: string) => {
     if (!selector)
       throw new Error('请提供一个现有书签文件夹的名称或完整路径。');
@@ -1413,6 +1421,18 @@ function previewBookmarkIntent(
       );
     return matches[0]!;
   };
+  const destinationFolder = () => {
+    if (
+      workspaceId &&
+      !bindings.categoryId &&
+      (i.category === 'Oripel' ||
+        (!i.category && i.action.startsWith('create_')))
+    ) {
+      const root = entries.find((entry) => entry.node.id === workspaceId);
+      if (root) return root;
+    }
+    return folder(i.category, bindings.categoryId);
+  };
   const isFolderAction = i.action.endsWith('bookmark_folder');
   if (isFolderAction) {
     let targetFolder: ReturnType<typeof folder> | undefined;
@@ -1424,7 +1444,7 @@ function previewBookmarkIntent(
     const destFolder =
       i.action === 'create_bookmark_folder' ||
       i.action === 'move_bookmark_folder'
-        ? folder(i.category, bindings.categoryId)
+        ? destinationFolder()
         : undefined;
     if (destFolder && !destFolder.canAdd)
       throw new Error('目标书签文件夹不可写。');
@@ -1558,7 +1578,7 @@ function previewBookmarkIntent(
     : undefined;
   const destination =
     i.action === 'create_bookmark' || i.action === 'move_bookmark'
-      ? folder(i.category, bindings.categoryId)
+      ? destinationFolder()
       : undefined;
   if (destination && !destination.canAdd)
     throw new Error('目标书签文件夹不可写。');
@@ -1688,7 +1708,13 @@ export function previewAiIntent(
       '仅支持导航查询及网站、分类、单条书签操作；不支持书签文件夹、批量或多步操作。',
     );
   if (i.action.endsWith('bookmark') || i.action.endsWith('bookmark_folder'))
-    return previewBookmarkIntent(i, bookmarks, bookmarksReady, bindings);
+    return previewBookmarkIntent(
+      i,
+      bookmarks,
+      bookmarksReady,
+      bindings,
+      options.bookmarkWorkspaceId,
+    );
   if (i.action === 'match_site_icons') {
     const targetCategory = i.category ? category(i.category) : undefined;
     const targetSite = i.target ? site() : undefined;
@@ -1755,7 +1781,10 @@ export function previewAiIntent(
     if (i.scope === 'bookmarks') {
       if (!bookmarksReady)
         throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
-      const entries = bookmarkEntries(bookmarks);
+      const entries = bookmarkWorkspaceEntries(
+        bookmarks,
+        options.bookmarkWorkspaceId,
+      );
       const sourceId = i.sourceFolder
         ? unique(
             entries.filter(

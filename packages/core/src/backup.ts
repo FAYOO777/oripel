@@ -145,6 +145,8 @@ function portablePreferences(preferences: Preferences, raw: string | null) {
   } as RecordValue;
   delete record(portable.navigation).openFolderIds;
   delete portable.bookmarkProfileScope;
+  delete portable.bookmarkWorkspaceFolderId;
+  delete portable.bookmarkWorkspaceDismissed;
   return portable;
 }
 
@@ -534,6 +536,12 @@ function restorePreferenceRecord(
     current.navigation == null ? {} : record(current.navigation);
   return JSON.stringify({
     ...preferences,
+    ...(Object.hasOwn(current, 'bookmarkWorkspaceFolderId')
+      ? { bookmarkWorkspaceFolderId: current.bookmarkWorkspaceFolderId }
+      : {}),
+    ...(Object.hasOwn(current, 'bookmarkWorkspaceDismissed')
+      ? { bookmarkWorkspaceDismissed: current.bookmarkWorkspaceDismissed }
+      : {}),
     ...(Object.hasOwn(current, 'bookmarkProfileScope')
       ? { bookmarkProfileScope: current.bookmarkProfileScope }
       : {}),

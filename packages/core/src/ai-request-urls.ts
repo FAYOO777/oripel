@@ -1,5 +1,5 @@
 import {
-  bookmarkEntries,
+  bookmarkWorkspaceEntries,
   isHttpBookmark,
   type BookmarkNode,
 } from './bookmarks';
@@ -45,6 +45,7 @@ export function trustedLocalUrls(
   navigation: NavigationPreferences,
   bookmarks: readonly BookmarkNode[],
   bookmarksReady: boolean,
+  workspaceId?: string,
 ): Set<string> {
   const urls = new Set<string>();
   for (const site of favoriteCatalog(navigation).sites) {
@@ -55,7 +56,7 @@ export function trustedLocalUrls(
     }
   }
   if (bookmarksReady) {
-    for (const entry of bookmarkEntries(bookmarks)) {
+    for (const entry of bookmarkWorkspaceEntries(bookmarks, workspaceId)) {
       if (entry.node.kind === 'bookmark' && isHttpBookmark(entry.node.url)) {
         try {
           urls.add(new URL(entry.node.url).href);

@@ -125,7 +125,10 @@ import {
   type AiService,
 } from '@oripel/core/ai';
 import { useBookmarks } from '../lib/bookmark-context';
-import { bookmarkPlanVersion } from '@oripel/core/bookmarks';
+import {
+  bookmarkPlanVersion,
+  findOripelWorkspaceFolder,
+} from '@oripel/core/bookmarks';
 import { PreferenceSaveNotice } from './preference-save-notice';
 import {
   applyAiSettings,
@@ -957,6 +960,13 @@ function AiAssistantView({
       navigation: preferences.navigation,
       bookmarks: latest.nodes,
       ready: latest.status === 'ready',
+      bookmarkWorkspaceId:
+        preferences.bookmarkWorkspace === 'oripel'
+          ? findOripelWorkspaceFolder(
+              latest.nodes,
+              preferences.bookmarkWorkspaceFolderId,
+            )?.id
+          : undefined,
       preferences,
     };
   }
@@ -1466,9 +1476,13 @@ function AiAssistantView({
       const catalogContext = shareCatalog
         ? buildCatalogContext(preferences.navigation)
         : null;
+      const { bookmarkWorkspaceId } = contextData();
       const bookmarksContext =
         shareBookmarks && currentBookmarks.current.status === 'ready'
-          ? buildBookmarkContext(currentBookmarks.current.nodes)
+          ? buildBookmarkContext(
+              currentBookmarks.current.nodes,
+              bookmarkWorkspaceId,
+            )
           : null;
       const response = await service.discuss(
         instruction,
@@ -1484,6 +1498,9 @@ function AiAssistantView({
           baseUrl,
           sessionId: openCodeSessionRef.current,
           thinking,
+          ...(bookmarkWorkspaceId
+            ? { bookmarkWorkspace: 'oripel' as const }
+            : {}),
           ...(attachment ? { image: attachment } : {}),
           onProgress(text, thinking) {
             if (!isJob(running)) return;

@@ -38,8 +38,7 @@ import {
 } from './navigation-presentation';
 import { PreferenceBookmarkTreeItems } from './bookmark-folder';
 import { BookmarkStatus } from './bookmark-status';
-import { bookmarkRoots } from '@oripel/core/bookmarks';
-import { useBookmarks } from '../lib/bookmark-context';
+import { useSidebarBookmarks } from '../lib/bookmark-context';
 import { Tabs, TabsList } from './tabs';
 import {
   SidebarHeader,
@@ -144,7 +143,7 @@ function HomePreviewView({
     const timer = window.setTimeout(() => setIslandMorph(false), 700);
     return () => window.clearTimeout(timer);
   }, [islandMorph]);
-  const bookmarks = useBookmarks();
+  const bookmarks = useSidebarBookmarks();
   // The preview never owns the accent quota and never reads the page session:
   // it just renders the current settings like a second tab opened later.
   const greeting = useDailyGreeting({
@@ -361,7 +360,7 @@ function HomePreviewView({
                             <BookmarkStatus readOnly />
                             <SidebarMenu>
                               <PreferenceBookmarkTreeItems
-                                nodes={bookmarkRoots(bookmarks.nodes)}
+                                nodes={bookmarks.nodes}
                                 scope={bookmarks.scope}
                                 visible={visible}
                                 onToggle={noop}

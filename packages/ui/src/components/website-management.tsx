@@ -560,7 +560,7 @@ export function WebsiteManagement({
                       <Tabs
                         value={category}
                         onValueChange={setViewing}
-                        className="w-full min-w-0"
+                        className="mb-3 w-full min-w-0"
                       >
                         <CategoryTabs
                           categories={categories}

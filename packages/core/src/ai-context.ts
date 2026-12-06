@@ -11,7 +11,7 @@ import {
   type AiBindings,
 } from './ai';
 import { favoriteCatalog } from './favorite-catalog';
-import { bookmarkEntries, type BookmarkNode } from './bookmarks';
+import { bookmarkWorkspaceEntries, type BookmarkNode } from './bookmarks';
 import type { NavigationPreferences } from './navigation';
 import type { Preferences } from './preferences';
 
@@ -26,6 +26,7 @@ export interface AiContextData {
   bookmarks: readonly BookmarkNode[];
   ready: boolean;
   preferences?: Preferences;
+  bookmarkWorkspaceId?: string | undefined;
 }
 type Candidate = {
   kind: Kind;
@@ -65,7 +66,7 @@ function candidates(data: AiContextData): Candidate[] {
       version: JSON.stringify(n),
     })),
     ...(data.ready
-      ? bookmarkEntries(data.bookmarks)
+      ? bookmarkWorkspaceEntries(data.bookmarks, data.bookmarkWorkspaceId)
           .filter((e) => e.node.kind !== 'separator')
           .map((e) => ({
             kind:
@@ -444,7 +445,8 @@ export class AiConversation {
           'create_bookmark',
           'move_bookmark',
         ].includes(i.action) &&
-        !i.category
+        !i.category &&
+        !(data.bookmarkWorkspaceId && i.action === 'create_bookmark')
       )
         throw new Clarification('请补充现有目标分类或书签文件夹。');
       const result = previewAiIntent(
@@ -453,6 +455,7 @@ export class AiConversation {
         data.bookmarks,
         data.ready,
         bindings,
+        { bookmarkWorkspaceId: data.bookmarkWorkspaceId },
       );
       if (i.action === 'query' && !matched && i.target) {
         const terms = fold(i.target).split(/\s+/u).filter(Boolean);

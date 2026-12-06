@@ -154,6 +154,7 @@ export const FAVORITES: FavoriteWebsite[] = [
     url: 'https://github.com/',
     mark: 'GH',
     tone: 'neutral',
+    logo: { type: 'brand', id: 'github' },
     category: 'work',
   },
   {
@@ -163,6 +164,7 @@ export const FAVORITES: FavoriteWebsite[] = [
     url: 'https://www.notion.so/',
     mark: 'N',
     tone: 'neutral',
+    logo: { type: 'brand', id: 'notion' },
     category: 'work',
   },
   {
@@ -172,6 +174,7 @@ export const FAVORITES: FavoriteWebsite[] = [
     url: 'https://www.youtube.com/',
     mark: '▶',
     tone: 'red',
+    logo: { type: 'brand', id: 'youtube' },
     category: 'work',
   },
 ];

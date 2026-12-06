@@ -616,6 +616,23 @@ export const zhCN = {
   'logo.processing': '正在处理图片…',
   'logo.processFailed': '图片处理失败。',
   'logo.restoreDefault': '恢复默认',
+  'bookmarks.workspace.title': 'Oripel 专属书签空间',
+  'bookmarks.workspace.description':
+    '在独立空间里整理书签，让导航岛直接显示你的分组。',
+  'bookmarks.workspace.clean':
+    '导航岛直接显示你的分组，隐藏书签工具栏、书签菜单等系统目录。',
+  'bookmarks.workspace.organize':
+    '自由新建、重命名和整理分组，也可以请 Pel 帮忙。',
+  'bookmarks.workspace.portable':
+    '可将现有书签复制到「其他书签 / Oripel」。原书签保留在原处，换浏览器导入后也可接续使用。',
+  'bookmarks.workspace.copy': '同时复制现有浏览器书签到 Oripel 空间',
+  'bookmarks.workspace.enable': '启用 Oripel 专属书签空间',
+  'bookmarks.workspace.recommended': '启用 Oripel 专属书签空间（推荐）',
+  'bookmarks.workspace.keepNative': '暂不，保持原生书签结构',
+  'bookmarks.workspace.showNative': '查看全部原生书签',
+  'bookmarks.workspace.settingUp': '正在启用…',
+  'bookmarks.workspace.setupFailed':
+    '未能启用 Oripel 专属书签空间，请检查书签后重试。',
   'bookmarks.manage.title': '浏览器书签',
   'bookmarks.manage.description':
     '直接管理当前浏览器书签，外部修改会自动同步。',
@@ -1783,6 +1800,24 @@ const en: Record<MessageKey, string> = {
   'logo.processing': 'Processing image…',
   'logo.processFailed': 'Image processing failed.',
   'logo.restoreDefault': 'Restore default',
+  'bookmarks.workspace.title': 'Oripel bookmark workspace',
+  'bookmarks.workspace.description':
+    'Organize bookmarks in a dedicated folder and show your groups directly in the sidebar.',
+  'bookmarks.workspace.clean':
+    'See your own groups in the sidebar, with system folders such as the Bookmarks Toolbar and Menu tucked away.',
+  'bookmarks.workspace.organize':
+    'Create, rename and organize groups freely, with help from Pel.',
+  'bookmarks.workspace.portable':
+    'Copy your existing bookmarks to Other Bookmarks / Oripel. The originals stay in place, and the workspace can be found again after importing into another browser.',
+  'bookmarks.workspace.copy':
+    'Also copy existing bookmarks into the Oripel workspace',
+  'bookmarks.workspace.enable': 'Enable Oripel workspace',
+  'bookmarks.workspace.recommended': 'Enable Oripel workspace (recommended)',
+  'bookmarks.workspace.keepNative': 'Keep browser bookmarks as they are',
+  'bookmarks.workspace.showNative': 'Show all browser bookmarks',
+  'bookmarks.workspace.settingUp': 'Setting up…',
+  'bookmarks.workspace.setupFailed':
+    'Could not enable the Oripel workspace. Check your bookmarks and try again.',
   'bookmarks.manage.title': 'Browser bookmarks',
   'bookmarks.manage.description':
     'Manage this browser’s bookmarks directly. External changes sync automatically.',

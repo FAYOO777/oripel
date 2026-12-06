@@ -302,10 +302,19 @@ export function validatePreferences(
         );
     }
   }
+  requireValue(
+    (!Object.hasOwn(p, 'bookmarkWorkspace') ||
+      p.bookmarkWorkspace === 'native' ||
+      p.bookmarkWorkspace === 'oripel') &&
+      (!Object.hasOwn(p, 'bookmarkWorkspaceDismissed') ||
+        typeof p.bookmarkWorkspaceDismissed === 'boolean'),
+    '书签空间设置无效。',
+  );
   const nav = record(p.navigation);
   requireValue(
     !Object.hasOwn(nav, 'openFolderIds') &&
-      !Object.hasOwn(p, 'bookmarkProfileScope'),
+      !Object.hasOwn(p, 'bookmarkProfileScope') &&
+      !Object.hasOwn(p, 'bookmarkWorkspaceFolderId'),
     '可移植备份不能包含原生书签配置标识。',
   );
   requireValue(
