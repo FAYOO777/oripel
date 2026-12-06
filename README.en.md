@@ -1,38 +1,46 @@
-<h1>
+<div align="center">
+  <br />
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/oripel-lockup-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/oripel-lockup-light.png">
-    <img src="docs/assets/oripel-lockup-light.png" alt="Oripel" height="64">
+    <img src="docs/assets/oripel-lockup-light.png" alt="Oripel" height="56">
   </picture>
-</h1>
+  <br /><br />
+  <p>A low-noise, low-friction start page: search, sites, bookmarks, and Pel.</p>
+  <p>
+    <a href="https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio">Chrome Web Store</a> ·
+    <a href="https://addons.mozilla.org/firefox/addon/oripel/">Firefox Add-ons</a> ·
+    <a href="https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk">Edge Add-ons</a>
+  </p>
+  <p>
+    <a href="README.md">简体中文</a> · English · <a href="CHANGELOG.md#132---2026-12-06">v1.3.2</a> · <a href="LICENSE">MIT</a>
+  </p>
+</div>
 
-A low-noise, low-friction start page: search, sites, bookmarks, and Pel.
+---
 
-[简体中文](README.md) · English
+## Highlights
 
-[v1.3.2](CHANGELOG.md#132---2026-12-06) · [MIT License](LICENSE) · Chrome / Firefox / Edge
+- **Back to the signal, less noise**
+  Keep daily search, favorite sites, and browser bookmarks clear and calm. Expand the half-screen board when you want the full view, or enable a dedicated Oripel bookmark workspace to organize folders your way.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/home-light.png">
-  <img src="docs/assets/home-light.png" alt="Oripel new tab page with navigation on the left and search in the center" width="1280">
-</picture>
+- **Fluid transitions, fewer layers**
+  Built around the Navigation and Search islands. Switching to Settings or Pel—or expanding the board—morphs smoothly on the same canvas without stacking extra popups or pages.
 
-| Half-screen category board                                                                      | 12 themes with live preview                                                   |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| ![Navigation island expanded into a half-screen category board](docs/assets/expanded-board.png) | ![Theme picker and live preview in settings](docs/assets/settings-themes.png) |
+- **Make it yours**
+  12 palettes with light and dark modes, plus patterns, wallpapers, seven offline wordmark fonts, and left/right layouts with live preview.
 
-## Install
+- **Pel assistant**
+  Connect cloud models or local Ollama to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot. Off by default.
 
-| Store                                                                                                               | Status    |
-| ------------------------------------------------------------------------------------------------------------------- | --------- |
-| [Chrome Web Store](https://chromewebstore.google.com/detail/oripel/jmlmephdcdipbijllillalnfkgcnkkio)                | Available |
-| [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/oripel/)                                                 | Available |
-| [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/oripel/padjndbediedffnhoekkcmknngibgkfk) | Available |
+- **Simple and unobtrusive**
+  English and Simplified Chinese UI, no accounts, ads, or tracking.
 
-### Build from source and load locally
+---
 
-Use Node.js 24 and pnpm 10.34.7. From the repository root, install dependencies and build for your browser.
+## Build from source
+
+Requires Node.js 24 and pnpm 10.34.7.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -40,57 +48,52 @@ pnpm build:extension                              # Firefox
 pnpm --filter @oripel/extension build:chromium     # Chrome / Edge
 ```
 
-| Browser | How to load the extension                                                                                                                     |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Firefox | Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `apps/extension/.output/firefox-mv3/manifest.json`. |
-| Chrome  | Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `apps/extension/.output/chrome-mv3/`.              |
-| Edge    | Open `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `apps/extension/.output/chrome-mv3/`.                |
+<details>
+<summary>Load unpacked in your browser</summary>
 
-Open a new tab to start using Oripel.
+| Browser | Path                                                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Firefox | Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → select `apps/extension/.output/firefox-mv3/manifest.json` |
+| Chrome  | Open `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select `apps/extension/.output/chrome-mv3/`             |
+| Edge    | Open `edge://extensions` → enable **Developer mode** → **Load unpacked** → select `apps/extension/.output/chrome-mv3/`               |
 
-## Highlights
+</details>
 
-- **Back to the signal, less noise**: Keep daily search, favorite sites, and browser bookmarks clear and calm; expand the half-screen board when you want the full view, or enable a dedicated Oripel bookmark workspace to organize folders your way.
-- **Fluid transitions, fewer layers**: Switching between the Search, Settings, and Pel islands—or expanding the Navigation island—morphs smoothly on the same canvas without stacking extra popups or pages.
-- **Make it yours**: 12 curated palettes with light and dark modes, plus patterns, wallpapers, seven offline wordmark fonts, and left/right layouts with live preview.
-- **Pel assistant**: Connect cloud models or local Ollama to add sites, organize and rename bookmarks, or adjust your start page using text or a screenshot. Off by default.
-- **Simple and unobtrusive**: English and Simplified Chinese UI, no accounts, ads, or tracking.
+---
 
 ## Local development
 
 ```sh
-pnpm --filter @oripel/web dev --host 127.0.0.1   # Start the web preview
-pnpm dev:ai                                      # Local Vite only: fixed DeepSeek proxy and separate dev key storage
-pnpm check                                       # Run type, ESLint, and Prettier checks
-pnpm build:web                                   # Build the web preview
+pnpm --filter @oripel/web dev --host 127.0.0.1   # Web UI preview
+pnpm check                                       # Typecheck, ESLint, and Prettier
+pnpm build:web                                   # Build web preview
 ```
 
-`apps/web` serves UI development and testing. `apps/extension` is the product, and the local DeepSeek proxy and dev key storage stay out of production builds.
+`apps/web` is for UI development and automated testing. `apps/extension` is the product.
 
-## Repository layout
+### Repository layout
 
-```text
-apps/extension/  Browser extension entry points and native APIs
-apps/web/        Vite development preview and test entry point
-packages/ui/     Shared React UI and design documentation
-packages/core/   Search, navigation, preferences, backups, and Pel logic
-tests/           Playwright tests
-tooling/         Build plugins and verification scripts
-docs/            Roadmap and development workflows
-```
+| Directory         | Role                                             |
+| ----------------- | ------------------------------------------------ |
+| `apps/extension/` | Browser extension entry points and native APIs   |
+| `apps/web/`       | Vite development preview and test entry point    |
+| `packages/ui/`    | Shared React UI and design documentation         |
+| `packages/core/`  | Search, navigation, preferences, backup, and Pel |
+| `tests/`          | Playwright regression tests                      |
+| `tooling/`        | Build, versioning, and verification tooling      |
+| `docs/`           | Roadmap, store listing, and workflow guides      |
 
-## Documentation
+<details>
+<summary>Design docs & engineering guides</summary>
 
-- **Features** · [Search](packages/ui/SEARCH.md) · [Navigation and bookmarks](packages/ui/NAVIGATION.md) · [Sites and categories](packages/ui/CONTENT-MANAGEMENT.md) · [Names and icons](packages/ui/IDENTITY.md) · [Pel](packages/ui/AI.md) · [Backups](packages/ui/BACKUPS.md)
-- **Interface** · [Components and layout](packages/ui/COMPONENTS.md) · [Theming](packages/ui/THEMING.md) · [Typography](packages/ui/TYPOGRAPHY.md) · [Motion](packages/ui/MOTION.md)
-- **Development** · [Roadmap](docs/ROADMAP.md) · [Development guidelines](AGENTS.md) · [Extension E2E](docs/EXTENSION_E2E.md) · [Component lab](docs/COMPONENT_LAB.md) · [AI evaluation](docs/AI_EVALUATION.md)
+- **Features**: [Search](packages/ui/SEARCH.md) · [Navigation & bookmarks](packages/ui/NAVIGATION.md) · [Sites & categories](packages/ui/CONTENT-MANAGEMENT.md) · [Name & icon](packages/ui/IDENTITY.md) · [Pel](packages/ui/AI.md) · [Backups](packages/ui/BACKUPS.md)
+- **Interface**: [Components & layout](packages/ui/COMPONENTS.md) · [Theming](packages/ui/THEMING.md) · [Typography](packages/ui/TYPOGRAPHY.md) · [Motion](packages/ui/MOTION.md)
+- **Engineering**: [Roadmap](docs/ROADMAP.md) · [Development guidelines](AGENTS.md) · [Store review build](docs/STORE_LISTING.md) · [Extension E2E](docs/EXTENSION_E2E.md) · [Component lab](docs/COMPONENT_LAB.md) · [AI evaluation](docs/AI_EVALUATION.md)
 
-## Store review build
+</details>
 
-See the [store listing and review guide](docs/STORE_LISTING.md) for submission details, pinned tooling, and commands for reproducing the Firefox build from the source ZIP.
+---
 
-## Privacy and license
-
-Oripel runs without its own backend. See the [privacy policy](PRIVACY.md) for how online search suggestions and Pel send data.
-
-The project is licensed under the [MIT License](LICENSE).
+<p align="center">
+  No backend · <a href="PRIVACY.md">Privacy Policy</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/FAYOO777/oripel/issues">Issues</a>
+</p>
