@@ -1,3 +1,4 @@
+import { normalizeAiHabits } from './ai-habits';
 import {
   BACKGROUND_PATTERNS,
   PATTERN_OPACITY_MAX,
@@ -208,6 +209,15 @@ export function validatePreferences(
           usesAiBaseUrl(id) && normalizeAiBaseUrl(base) !== undefined,
       ),
       'Pel 接口地址无效。',
+    );
+  if (p.autoLearnHabits !== undefined)
+    requireValue(typeof p.autoLearnHabits === 'boolean', 'Pel 习惯设置无效。');
+  if (p.habits !== undefined)
+    requireValue(
+      Array.isArray(p.habits) &&
+        JSON.stringify(normalizeAiHabits(p.habits)) ===
+          JSON.stringify(p.habits),
+      'Pel 习惯列表无效。',
     );
   if (p.aiShareCatalog !== undefined)
     requireValue(

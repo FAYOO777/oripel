@@ -1,3 +1,4 @@
+import type { Draft } from '../packages/core/src/ai-discussion';
 import { expect, test, type Page } from './app-test';
 import {
   parseAiIntent,
@@ -338,7 +339,11 @@ const completion = (value: AiIntent) => ({
     },
   ],
 });
-async function fixture(page: Page, patch: Partial<AiIntent>) {
+async function fixture(
+  page: Page,
+  patch: Partial<AiIntent>,
+  steps?: Draft['steps'],
+) {
   await page.route('**/src/main.tsx*', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
@@ -361,7 +366,15 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
   const requests: object[] = [];
   await page.route('https://api.deepseek.com/**', async (route) => {
     requests.push(route.request().postDataJSON());
-    await route.fulfill({ json: completion(intent(patch)) });
+    const json = completion(intent(patch));
+    if (steps) {
+      json.choices[0]!.message.tool_calls[0]!.function.arguments =
+        JSON.stringify({
+          message: '已整理书签计划。',
+          draft: { status: 'complete', steps },
+        });
+    }
+    await route.fulfill({ json });
   });
   await page.goto('/');
   const trigger = page
@@ -388,7 +401,9 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
         : '仅处理我指定的一条书签',
     );
   await page.getByRole('button', { name: '发送请求' }).click();
-  await expect(page.getByLabel('Pel 结果').last()).toContainText('尚未执行');
+  const result = page.getByLabel('Pel 结果').last();
+  if (steps) await expect(result).toHaveAttribute('data-ai-state', 'pending');
+  else await expect(result).toContainText('尚未执行');
   return requests;
 }
 async function state(page: Page) {
@@ -784,4 +799,101 @@ test('bookmark folder ops (create, rename, move with cycle guard, delete empty) 
   );
   expect(removeCalled).toBe('empty');
   expect(removeTreeCalled).toBe(false);
+});
+
+test('Pel native sibling order applies after create and move with aligned wrapped titles', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 680, height: 960 });
+  const newTitle = '用来验证折行的超长书签标题'.repeat(12);
+  const steps: Draft['steps'] = [
+    {
+      key: 's1',
+      dependsOn: [],
+      intent: intent({ target: '保持不变', name: newTitle }),
+    },
+    {
+      key: 's2',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_bookmark_folder',
+        category: 'AI 工具',
+        name: '收纳',
+      }),
+    },
+    {
+      key: 's3',
+      dependsOn: [],
+      intent: intent({ action: 'move_bookmark', category: '收纳' }),
+    },
+    {
+      key: 's4',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_bookmark_folder',
+        category: '收纳',
+        name: '资料',
+      }),
+    },
+    {
+      key: 's5',
+      dependsOn: [],
+      intent: intent({
+        action: 'reorder_bookmark_folder',
+        category: '收纳',
+        order: ['资料', 'GitHub'],
+      }),
+    },
+  ];
+  await fixture(page, {}, steps);
+  const result = page.getByLabel('Pel 结果').last();
+  const confirm = result.getByRole('button', { name: '确认并执行' });
+  await expect(confirm).toBeEnabled();
+  const order = result.getByRole('list', { name: '新顺序' });
+  await expect(order.getByRole('listitem')).toHaveText(['资料', 'GitHub']);
+  expect((await state(page)).calls).toHaveLength(0);
+  const row = result.locator('[data-ai-compact-step]').first();
+  const checkbox = row.getByRole('checkbox');
+  const content = row.locator('[data-ai-step-content]');
+  const title = content.getByText(newTitle, { exact: true });
+  const url = content.getByText('https://example.invalid/audit', {
+    exact: true,
+  });
+  const [checkBox, contentBox, titleBox, urlBox] = await Promise.all([
+    checkbox.boundingBox(),
+    content.boundingBox(),
+    title.boundingBox(),
+    url.boundingBox(),
+  ]);
+  expect(contentBox!.x).toBeGreaterThan(checkBox!.x + checkBox!.width);
+  expect(titleBox!.height).toBeGreaterThan(24);
+  expect(titleBox!.x).toBeCloseTo(contentBox!.x, 0);
+  expect(urlBox!.x).toBeCloseTo(contentBox!.x, 0);
+
+  const create = result.getByRole('checkbox', { name: /4.*新建书签文件夹/ });
+  const sort = result.getByRole('checkbox', { name: /5.*重排书签与文件夹/ });
+  await create.uncheck();
+  await expect(sort).toBeDisabled();
+  await expect(sort).not.toBeChecked();
+  await create.check();
+  await sort.check();
+  await expect(order.getByRole('listitem')).toHaveText(['资料', 'GitHub']);
+  await confirm.click();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  await expect(result).toContainText('已完成 5 项修改并保存。');
+  const { tree, calls } = await state(page);
+  const { node } = bookmarkEntries(convertBookmarks(tree)).find(
+    (entry) => entry.node.name === '收纳',
+  )!;
+  expect(
+    node.kind === 'folder' && node.children.map((child) => child.name),
+  ).toEqual(['资料', 'GitHub']);
+  expect(calls.map(({ type }) => type)).toEqual([
+    'update',
+    'create',
+    'move',
+    'create',
+    'move',
+  ]);
 });

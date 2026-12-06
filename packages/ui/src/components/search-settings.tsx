@@ -1,3 +1,4 @@
+import { SettingsMarginRow } from './settings-margin-note';
 import {
   useCallback,
   useId,
@@ -201,8 +202,8 @@ export function SearchSettings() {
     },
   };
 
-  return (
-    <div className="space-y-7" data-search-settings-content="">
+  const sections = {
+    engines: (
       <section aria-label={t('search.settings.engineSection')}>
         <div className="settings-section-head">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -345,7 +346,9 @@ export function SearchSettings() {
                               />
                             )}
                             <Switch
-                              aria-label={t('search.settings.enable', { name })}
+                              aria-label={t('search.settings.enable', {
+                                name,
+                              })}
                               checked={false}
                               onCheckedChange={(checked) =>
                                 toggleEngine(id, checked)
@@ -362,6 +365,8 @@ export function SearchSettings() {
           )}
         </div>
       </section>
+    ),
+    behavior: (
       <div>
         <div className="settings-section-head">
           <h2 className="type-section-title">
@@ -434,6 +439,17 @@ export function SearchSettings() {
           </section>
         </div>
       </div>
+    ),
+  };
+  return (
+    <div
+      className="settings-margin-layout space-y-7"
+      data-search-settings-content=""
+    >
+      <SettingsMarginRow note={<p>{t('search.settings.marginNote')}</p>}>
+        {sections.engines}
+      </SettingsMarginRow>
+      <SettingsMarginRow>{sections.behavior}</SettingsMarginRow>
       {editor && (
         <CustomEngineDialog
           key={editor === 'new' ? 'new' : editor.id}

@@ -1,3 +1,4 @@
+import { normalizeAiHabits } from './ai-habits';
 import type { BookmarkWorkspace } from './bookmarks';
 import { parseIdentitySettings, type IdentitySettings } from './identity';
 import { parseBackgroundSettings, type BackgroundSettings } from './background';
@@ -92,6 +93,8 @@ export interface Preferences {
   language: LanguagePreference;
   aiDefaultMode?: AiSessionMode;
   aiThinking?: boolean;
+  autoLearnHabits?: boolean;
+  habits?: string[];
   aiProvider?: AiProviderId;
   aiModels?: AiModels;
   aiBaseUrls?: AiBaseUrls;
@@ -183,6 +186,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   customSearchEngines: [],
   searchOpenMode: 'current',
   aiThinking: true,
+  autoLearnHabits: true,
+  habits: [],
   aiProvider: DEFAULT_AI_PROVIDER,
   aiShareCatalog: false,
   aiShareBookmarks: false,
@@ -239,6 +244,8 @@ export function parsePreferences(raw: string | null): Preferences {
       navigation: parseNavigationPreferences(record.navigation),
       ...parseSearchEnginePreferences(record),
       aiThinking: record.aiThinking !== false,
+      autoLearnHabits: record.autoLearnHabits !== false,
+      habits: normalizeAiHabits(record.habits),
       aiProvider: aiProviderId(record.aiProvider),
       aiModels: parseAiModels(record.aiModels),
       aiBaseUrls: parseAiBaseUrls(record.aiBaseUrls),

@@ -1,3 +1,4 @@
+import { parseLearnedHabit } from './ai-habits';
 import { stripAiInlineImages } from './ai-image';
 import {
   discussionDisplaySchema,
@@ -51,6 +52,7 @@ import {
 } from './navigation';
 import type { AiContextData } from './ai-context';
 import type { HistoryEntry } from './ai-history';
+import type { AppLanguage } from './i18n';
 export const DISCUSSION_BYTES = 8192;
 export interface Draft {
   status: 'suggestion' | 'incomplete' | 'needs_info' | 'complete';
@@ -68,8 +70,9 @@ export interface Discussion {
   options?: AiDiscussionOption[];
   suggestions?: AiSuggestion[];
   metrics?: AiReplyMetrics;
+  learnedHabit?: string;
 }
-export function discussionSchema() {
+export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
   const strings = { type: 'array', items: { type: 'string' } };
   return {
     type: 'object',
@@ -77,6 +80,18 @@ export function discussionSchema() {
     required: ['message'],
     properties: {
       message: { type: 'string' },
+      ...(learnHabits
+        ? {
+            learnedHabit: {
+              type: 'string',
+              maxLength: 40,
+              description:
+                language === 'en'
+                  ? 'Only include a high-confidence long-term preference about naming, categorization, replies or appearance. Never record URLs, one-off tasks, credentials or personal details.'
+                  : '仅记录高置信度的命名、归类、回复或外观长期偏好。不得记录具体网址、一次性任务、密钥或个人隐私。',
+            },
+          }
+        : {}),
       ...discussionDisplaySchema,
       title: {
         type: 'string',
@@ -209,6 +224,7 @@ function parseDraftSteps(raw: unknown): Draft['steps'] {
 export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
   const r = object(v);
   const title = parseTitle(r.title);
+  const learnedHabit = parseLearnedHabit(r.learnedHabit);
   let draft: Draft | null = null;
   if (r.draft !== null && r.draft !== undefined) {
     const d = object(r.draft);
@@ -276,6 +292,7 @@ export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
     message,
     ...display,
     ...(title ? { title } : {}),
+    ...(learnedHabit ? { learnedHabit } : {}),
     draft,
     query,
   };
@@ -304,6 +321,9 @@ const actionLabels: Record<string, string> = {
   rename_bookmark_folder: '重命名书签文件夹',
   move_bookmark_folder: '移动书签文件夹',
   delete_bookmark_folder: '删除书签文件夹',
+  reorder_category: '重排分类',
+  reorder_site: '重排网站',
+  reorder_bookmark_folder: '重排书签与文件夹',
   unsupported: '待明确的要求',
   query: '查询',
 };
@@ -368,6 +388,7 @@ export function inspectDraft(
       const intent = { ...step.intent };
       const details: string[] = [];
       let sitePreview: AiPreview['sitePreview'];
+      let orderPreview: AiPreview['orderPreview'];
       try {
         if (
           step.dependsOn.some(
@@ -458,6 +479,7 @@ export function inspectDraft(
         });
         details.push(...p.lines);
         sitePreview = p.sitePreview;
+        orderPreview = p.orderPreview;
         if (!p.plan) throw Error('此项尚无可验证的业务修改。');
         if (
           (intent.action === 'create_site' || intent.action === 'edit_site') &&
@@ -549,6 +571,7 @@ export function inspectDraft(
           ...details,
         ],
         ...(sitePreview ? { sitePreview } : {}),
+        ...(orderPreview ? { orderPreview } : {}),
       };
     });
     const settingsLines: string[] = [];
@@ -869,15 +892,34 @@ export function buildBookmarkContext(
 } {
   const entries = bookmarkWorkspaceEntries(nodes, workspaceId);
   const pathById = new Map<string, string>();
-  const folders: { path: string; editable: boolean; canAdd: boolean }[] = [];
+  type FolderItem = {
+    path: string;
+    editable: boolean;
+    canAdd: boolean;
+    order?: number;
+  };
+  type BookmarkItem = {
+    name: string;
+    url: string;
+    folder: string;
+    order?: number;
+  };
+  const folders: FolderItem[] = [];
+  const positions = new Map<string, number>();
   for (const entry of entries) {
     if (entry.node.kind === 'folder') {
       pathById.set(entry.node.id, entry.path);
+      entry.node.children.forEach((node, index) =>
+        positions.set(node.id, index),
+      );
       if (entry.canAdd || entry.editable) {
         folders.push({
           path: entry.path,
           editable: entry.editable,
           canAdd: entry.canAdd,
+          ...(positions.has(entry.node.id)
+            ? { order: positions.get(entry.node.id)! }
+            : {}),
         });
       }
     }
@@ -890,14 +932,17 @@ export function buildBookmarkContext(
             url: entry.node.url,
             folder:
               (entry.node.parentId && pathById.get(entry.node.parentId)) || '',
+            ...(positions.has(entry.node.id)
+              ? { order: positions.get(entry.node.id)! }
+              : {}),
           },
         ]
       : [],
   );
   const encoder = new TextEncoder();
   const serialize = (
-    folderItems: { path: string; editable: boolean; canAdd: boolean }[],
-    bookmarkItems: { name: string; url: string; folder: string }[],
+    folderItems: FolderItem[],
+    bookmarkItems: BookmarkItem[],
     truncated: boolean,
   ) =>
     JSON.stringify({
@@ -929,7 +974,7 @@ export function buildBookmarkContext(
     }
   }
 
-  const included: { name: string; url: string; folder: string }[] = [];
+  const included: BookmarkItem[] = [];
   const cap = Math.min(allBookmarks.length, BOOKMARK_CONTEXT_MAX_ITEMS);
   for (let i = 0; i < cap; i++) {
     const candidate = [...included, allBookmarks[i]!];
@@ -951,8 +996,7 @@ export function buildBookmarkContext(
       includedBookmarks: included.length,
     };
   }
-  const fittingFolders: { path: string; editable: boolean; canAdd: boolean }[] =
-    [];
+  const fittingFolders: FolderItem[] = [];
   for (const folder of baseFolders) {
     const next = [...fittingFolders, folder];
     if (

@@ -59,11 +59,6 @@ import {
 } from './sidebar';
 import { animateWithContent } from '../lib/motion';
 import { useContentSwitch } from '../hooks/use-content-switch';
-const DataManagement = lazy(() =>
-  import('./data-management').then((module) => ({
-    default: module.DataManagement,
-  })),
-);
 const WebsiteManagement = lazy(() =>
   import('./website-management').then((module) => ({
     default: module.WebsiteManagement,
@@ -92,6 +87,9 @@ export type SettingsPage =
   | 'ai'
   | 'general'
   | 'data';
+
+const normalizeSettingsPage = (page: SettingsPage) =>
+  page === 'data' ? 'general' : page;
 
 const sections = [
   {
@@ -127,7 +125,6 @@ const sections = [
     items: [
       { id: 'sites', labelKey: 'settings.page.sites', icon: Globe },
       { id: 'bookmarks', labelKey: 'settings.page.bookmarks', icon: Bookmark },
-      { id: 'data', labelKey: 'settings.page.data', icon: SlidersHorizontal },
     ],
   },
 ] as const satisfies readonly {
@@ -140,12 +137,13 @@ const sections = [
 }[];
 
 export function SettingsNavigation({
-  page,
+  page: requestedPage,
   onSelect,
 }: {
   page: SettingsPage;
   onSelect: (page: SettingsPage) => void;
 }) {
+  const page = normalizeSettingsPage(requestedPage);
   const { t } = useI18n();
   const navRef = useScrollEdges<HTMLElement>('y');
   const { pill } = useSlidingIndicator(
@@ -351,11 +349,12 @@ function useManagementPreviewMotion(
 }
 
 function SettingsContentView({
-  page,
+  page: requestedPage,
   aiService,
   aiHistory,
   aiUsage,
   aiConfiguration,
+  habitFocusRequest,
   active,
   visible,
   preferences,
@@ -375,6 +374,7 @@ function SettingsContentView({
   aiHistory: ReturnType<typeof useAiHistory>;
   aiUsage: AiUsageService | undefined;
   aiConfiguration: AiConfiguration;
+  habitFocusRequest: number;
   active: boolean;
   visible: boolean;
   preferences: Pick<
@@ -399,13 +399,14 @@ function SettingsContentView({
   onReplayOnboarding: () => void;
   onReturn: () => void;
 }) {
+  const page = normalizeSettingsPage(requestedPage);
   const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const navigationSide = parseLayoutPreferences(
     preferences.layout,
   ).navigationSide;
-  const content = useContentSwitch(page);
+  const content = useContentSwitch<SettingsPage>(page);
   const previousMirror = useRef({ mirrored, navigationSide });
   useLayoutEffect(() => {
     const container = ref.current;
@@ -437,7 +438,9 @@ function SettingsContentView({
   }, [mirrored, navigationSide, content.displayed, visible, reduce]);
   // Shells and headers always participate in the shared grid. Mount a form
   // on its first request and retain it from then on, including during handoffs.
-  const [visitedPages, setVisitedPages] = useState(() => new Set([page]));
+  const [visitedPages, setVisitedPages] = useState(
+    () => new Set<SettingsPage>([page]),
+  );
   if (!visitedPages.has(page))
     setVisitedPages(new Set([...visitedPages, page]));
   const [previewVisited, setPreviewVisited] = useState(false);
@@ -474,12 +477,18 @@ function SettingsContentView({
     onLayoutChange(patch);
   };
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
+  const handledHabitFocus = useRef(0);
   useEffect(() => {
-    if (active && content.displayed === page && content.phase === 'idle')
-      ref.current
-        ?.querySelector<HTMLElement>(`#settings-page-${page} h1`)
-        ?.focus({ preventScroll: true });
-  }, [page, active, content.displayed, content.phase]);
+    if (!active || content.displayed !== page || content.phase !== 'idle')
+      return;
+    if (page === 'ai' && habitFocusRequest !== handledHabitFocus.current) {
+      handledHabitFocus.current = habitFocusRequest;
+      return;
+    }
+    ref.current
+      ?.querySelector<HTMLElement>(`#settings-page-${page} h1`)
+      ?.focus({ preventScroll: true });
+  }, [page, active, content.displayed, content.phase, habitFocusRequest]);
   return (
     <div
       ref={ref}
@@ -692,40 +701,26 @@ function SettingsContentView({
                         : t('settings.content.ai'),
                   }}
                 >
-                  <div
-                    className={
-                      item.id === 'search'
-                        ? 'w-full max-w-[50rem]'
-                        : '@container w-full'
-                    }
-                    data-settings-single-column={
-                      item.id === 'search' ? '' : undefined
-                    }
-                  >
-                    {item.id === 'search' ? (
-                      <SearchSettings />
-                    ) : (
-                      <AiSettings
-                        service={aiService}
-                        history={aiHistory}
-                        usage={aiUsage}
-                        configuration={aiConfiguration}
-                        visible={visible && page === 'ai'}
-                      />
-                    )}
-                  </div>
+                  {item.id === 'search' ? (
+                    <SearchSettings />
+                  ) : (
+                    <AiSettings
+                      service={aiService}
+                      history={aiHistory}
+                      usage={aiUsage}
+                      configuration={aiConfiguration}
+                      visible={visible && page === 'ai'}
+                      habitFocusRequest={
+                        active &&
+                        content.displayed === 'ai' &&
+                        content.phase === 'idle'
+                          ? habitFocusRequest
+                          : 0
+                      }
+                    />
+                  )}
                 </ScrollArea>
-              ) : (
-                <Suspense
-                  fallback={
-                    <p className="p-8 text-sm text-muted-foreground">
-                      {t('settings.loading.data')}
-                    </p>
-                  }
-                >
-                  <DataManagement />
-                </Suspense>
-              )}
+              ) : null}
             </div>
           </section>
         ))}

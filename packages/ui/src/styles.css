@@ -1764,6 +1764,32 @@
   min-width: 0;
   padding: 24px 32px 32px;
 }
+.settings-margin-layout {
+  container: settings-notes / inline-size;
+  width: 100%;
+  max-width: 78rem;
+}
+.settings-margin-row {
+  display: grid;
+  grid-template-columns: minmax(0, 50rem);
+  align-items: start;
+  gap: 12px;
+}
+.settings-margin-note {
+  max-width: 34rem;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 12px;
+  overflow-wrap: anywhere;
+}
+@container settings-notes (min-width: 56rem) {
+  .settings-margin-row {
+    grid-template-columns: minmax(0, 50rem) minmax(12rem, 20rem);
+    column-gap: 32px;
+  }
+  .settings-margin-note {
+    margin-block-start: 3px;
+  }
+}
 .management-toolbar {
   display: flex;
   width: 100%;

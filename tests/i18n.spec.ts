@@ -673,7 +673,6 @@ test('English mode leaves no Chinese interface copy on home, board, onboarding, 
     ['ai', 'Pel'],
     ['sites', 'Sites & categories'],
     ['bookmarks', 'Bookmarks'],
-    ['data', 'Data & backup'],
   ] as const;
   for (const [id, name] of pages) {
     await clickSettingsPage(page, id, name);
@@ -1043,7 +1042,6 @@ for (const viewport of [
       ['ai', 'Pel'],
       ['sites', 'Sites & categories'],
       ['bookmarks', 'Bookmarks'],
-      ['data', 'Data & backup'],
     ] as const;
     for (const [id, name] of pages) {
       await clickSettingsPage(page, id, name);

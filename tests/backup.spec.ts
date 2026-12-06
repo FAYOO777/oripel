@@ -666,6 +666,8 @@ test('About and backup UI restore custom engines, preferences and images after r
         urlTemplate: 'https://docs.example/?q=%s',
       },
     ];
+    preferences.habits = ['书签标题用简短中文'];
+    preferences.autoLearnHabits = false;
     preferences.engine = 'custom:docs';
     preferences.enabledEngineIds.unshift('custom:docs');
     preferences.engineOrder.unshift('custom:docs');
@@ -691,8 +693,22 @@ test('About and backup UI restore custom engines, preferences and images after r
     'href',
     'https://github.com/FAYOO777/oripel/issues',
   );
-  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
-  const exportButton = page.getByRole('button', {
+  const navigation = page.getByRole('navigation', { name: '设置导航' });
+  await expect(
+    navigation.getByRole('button', { name: '数据与备份', exact: true }),
+  ).toHaveCount(0);
+  const backupSection = page.getByRole('region', {
+    name: '数据与备份',
+    exact: true,
+  });
+  const backupNote = backupSection.locator('..').getByRole('complementary');
+  await expect(backupNote).toContainText('浏览器原生书签不包含在内');
+  await expect(backupNote).toHaveCSS('border-inline-start-width', '1px');
+  expect((await backupNote.boundingBox())!.x).toBeGreaterThan(
+    (await backupSection.boundingBox())!.x +
+      (await backupSection.boundingBox())!.width,
+  );
+  const exportButton = backupSection.getByRole('button', {
     name: '导出完整备份',
     exact: true,
   });
@@ -813,6 +829,14 @@ test('About and backup UI restore custom engines, preferences and images after r
     page.getByRole('status').filter({ hasText: '备份已恢复' }),
   ).toBeVisible();
   await expect(page).toHaveTitle('备份中的主页');
+  expect(
+    await page.evaluate(() => {
+      const { autoLearnHabits, habits } = JSON.parse(
+        localStorage.getItem('oripel:preferences:v2')!,
+      );
+      return { autoLearnHabits, habits };
+    }),
+  ).toEqual({ autoLearnHabits: false, habits: ['书签标题用简短中文'] });
   await expect(peer).toHaveTitle('备份中的主页');
   await expect(
     peer.getByRole('button', {

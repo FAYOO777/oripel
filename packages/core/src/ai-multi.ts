@@ -8,6 +8,7 @@ import {
   applyAiPlan,
   aiNavigationVersion,
   parseAiIntent,
+  isAiReorder,
   type AiPlan,
   parseAiMultiIntent,
   parseAiExecutionSteps,
@@ -22,10 +23,12 @@ import {
   applyBookmarkCommand,
   bookmarkWorkspaceEntries,
   bookmarkPlanVersion,
+  bookmarkEntries,
   isHttpBookmark,
   type BookmarkNode,
   type BookmarkPlanCommand,
 } from './bookmarks';
+import { categorySites, orderedCategories } from './navigation';
 import { favoriteCatalog } from './favorite-catalog';
 import type { AiContextData, AiConversation } from './ai-context';
 
@@ -115,9 +118,11 @@ export function validateAiMultiPlan(
         'create_category',
         'rename_category',
         'delete_category',
+        'reorder_category',
         'create_site',
         'edit_site',
         'move_site',
+        'reorder_site',
         'delete_site',
         'create_bookmark',
         'edit_bookmark',
@@ -127,6 +132,7 @@ export function validateAiMultiPlan(
         'rename_bookmark_folder',
         'move_bookmark_folder',
         'delete_bookmark_folder',
+        'reorder_bookmark_folder',
       ].includes(intent.action)
     )
       throw new Error('多步骤计划包含不允许的操作。');
@@ -185,6 +191,13 @@ function materializeBookmarkCommand(
       };
     case 'delete':
       return { ...command, id: id(command.id) };
+    case 'sort':
+      return {
+        ...command,
+        parentId: id(command.parentId),
+        before: command.before.map(id),
+        order: command.order.map(id),
+      };
   }
 }
 /** Bind only outputs verified persisted by the caller, never virtual IDs. */
@@ -200,16 +213,34 @@ export function materializeAiMultiStep(
       template.bookmark.command,
       outputs,
     );
+    const baseline = bookmarks
+      ? bookmarkPlanVersion(bookmarks, command)
+      : template.bookmark.baseline;
+    // Rebase the projected fingerprint using only verified IDs. A live tree
+    // read must not silently approve changes since the order was previewed.
+    if (command.type === 'sort' && bookmarks) {
+      const expected = JSON.stringify(
+        (
+          JSON.parse(template.bookmark.baseline) as {
+            id: string;
+            parentId?: string;
+          }[]
+        ).map((node) => ({
+          ...node,
+          id: id(node.id),
+          ...(node.parentId === undefined
+            ? {}
+            : { parentId: id(node.parentId) }),
+        })),
+      );
+      if (baseline !== expected)
+        throw new Error('同级书签已变化，请重新生成排序计划。');
+    }
     return {
       intent: { ...template.intent },
       baseNavigation: '',
       ...(template.createdId ? { createdId: template.createdId } : {}),
-      bookmark: {
-        command,
-        baseline: bookmarks
-          ? bookmarkPlanVersion(bookmarks, command)
-          : template.bookmark.baseline,
-      },
+      bookmark: { command, baseline },
     };
   }
   return {
@@ -231,7 +262,7 @@ const label = (s: string) =>
     .replace(/(?:网站|分别|都)$/u, '')
     .trim();
 export function validateMultiSource(text: string, multi: AiMultiIntent) {
-  if (/自动分类|自动整理|排序/u.test(text))
+  if (/自动分类|自动整理/u.test(text))
     throw new Error(
       '指令包含本轮多步骤不支持的操作，整份计划已拒绝；请明确本地网站、分类或书签操作。',
     );
@@ -348,7 +379,9 @@ function compileSteps(
   const createdUrls = new Set<string>();
   const compiled: AiPlan[] = [];
   const summaries: NonNullable<AiPreview['steps']> = [];
+  const timeline: Pick<AiContextData, 'navigation' | 'bookmarks'>[] = [];
   for (const [index, step] of steps.entries()) {
+    timeline.push({ navigation: virtual, bookmarks: virtualBookmarks });
     const deps = new Set(step.dependsOn);
     if (
       [...deps].some((key) => !steps.slice(0, index).some((s) => s.key === key))
@@ -469,6 +502,96 @@ function compileSteps(
         ...('url' in n ? { url: String(n.url) } : {}),
       };
     };
+    if (isAiReorder(i.action)) {
+      if (
+        i.category &&
+        !(isBookmarkStep && data.bookmarkWorkspaceId && i.category === 'Oripel')
+      ) {
+        const container = resolve(
+          isBookmarkStep ? 'folders' : 'categories',
+          i.category,
+        );
+        bindings.categoryId = container.id;
+        i = { ...i, category: container.name };
+      }
+      const preview = previewAiIntent(
+        i,
+        virtual,
+        virtualBookmarks,
+        data.ready,
+        bindings,
+        {
+          ...options,
+          bookmarkWorkspaceId: data.bookmarkWorkspaceId,
+        },
+      );
+      const plan = preview.plan!;
+      const command = plan.bookmark?.command;
+      // A selected sort must keep every earlier step that changed its scope,
+      // including removals and order changes that left no current item to bind to.
+      const fingerprint = (state: (typeof timeline)[number]) => {
+        if (command?.type === 'sort') {
+          const parent = bookmarkEntries(state.bookmarks).find(
+            (entry) => entry.node.id === command.parentId,
+          );
+          return parent?.node.kind === 'folder'
+            ? JSON.stringify([
+                parent.path,
+                parent.node.children.map((child) => [
+                  child.id,
+                  child.name,
+                  child.kind === 'bookmark' ? child.url : null,
+                ]),
+              ])
+            : '';
+        }
+        const catalog = favoriteCatalog(state.navigation);
+        if (i.action === 'reorder_category')
+          return JSON.stringify(
+            orderedCategories(
+              state.navigation.categoryOrder,
+              catalog.categories,
+            ),
+          );
+        const categoryId = plan.categoryId!;
+        return JSON.stringify([
+          catalog.categories.find((category) => category.id === categoryId),
+          categorySites(
+            categoryId,
+            state.navigation.siteOrder[categoryId],
+            catalog.sites,
+          ),
+        ]);
+      };
+      let previous = fingerprint(timeline[0]!);
+      for (let earlier = 1; earlier <= index; earlier++) {
+        const current = fingerprint(timeline[earlier]!);
+        if (current !== previous) deps.add(steps[earlier - 1]!.key);
+        previous = current;
+      }
+      if (command)
+        virtualBookmarks = applyBookmarkCommand(virtualBookmarks, command);
+      else {
+        if (plan.categoryId)
+          for (const site of catalog.sites)
+            if (site.category === plan.categoryId) touchedSites.add(site.id);
+        virtual = applyAiPlan(plan, virtual);
+      }
+      compiled.push(
+        Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
+      );
+      summaries.push({
+        key: step.key,
+        action: i.action,
+        title: preview.title,
+        lines: preview.lines,
+        dependsOn: [...deps].sort(
+          (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+        ),
+        ...(preview.orderPreview ? { orderPreview: preview.orderPreview } : {}),
+      });
+      continue;
+    }
     if (isBookmarkStep) {
       if (i.sourceFolder) {
         const src = resolve('folders', i.sourceFolder);

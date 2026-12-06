@@ -25,7 +25,12 @@ import {
   useNavigationFixture,
   mockBookmarkSource,
 } from './navigation-fixture';
-import { BOOKMARK_FOLDERS } from '../packages/core/src/navigation';
+import {
+  BOOKMARK_FOLDERS,
+  categorySites,
+  orderedCategories,
+} from '../packages/core/src/navigation';
+import { favoriteCatalog } from '../packages/core/src/favorite-catalog';
 
 const secret = 'test-only-fake-key';
 const intent = (patch: Partial<AiIntent> = {}): AiIntent => ({
@@ -570,7 +575,7 @@ test('Pel providers UI keeps separate keys and remembers and switches Go models'
   const guide = area.getByRole('complementary', { name: /配置指南/u });
   await expect(guide.getByRole('heading')).toHaveText('DeepSeek 配置指南');
   await expect(guide.locator('li')).toHaveCount(3);
-  const form = area.locator('[data-settings-single-column]');
+  const form = area.locator('section[aria-labelledby=ai-service-title]');
   await expect
     .poll(async () => {
       const [column, card] = await Promise.all([
@@ -6771,4 +6776,251 @@ test('Pel vision and provider motion send one compressed image and restore only 
       .getByText('已附图片', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('img', { name: '已附图片' })).toHaveCount(0);
+});
+
+test('Pel sibling order stays confirmed across sidebar view changes and persists both local orders', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page);
+  const initial = {
+    ...parsePreferences(null).navigation,
+    catalog: compactNavigation,
+  };
+  await page.addInitScript(
+    ({ key, navigation }) => {
+      sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          onboardingCompleted: true,
+          navigation,
+        }),
+      );
+    },
+    { key: PREFERENCES_KEY, navigation: initial },
+  );
+  await page.goto('/');
+  const catalog = favoriteCatalog(initial);
+  const categories = orderedCategories(
+    initial.categoryOrder,
+    catalog.categories,
+  );
+  const work = categories.find((category) => category.name === '工作')!;
+  const sites = categorySites(
+    work.id,
+    initial.siteOrder[work.id],
+    catalog.sites,
+  );
+  const categoryOrder = [...categories]
+    .reverse()
+    .map((category) => category.name);
+  const siteOrder = [...sites].reverse().map((site) => site.name);
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion({
+        message: '已整理分类及工作分类的网站顺序。',
+        draft: {
+          status: 'complete',
+          steps: [
+            {
+              key: 's1',
+              intent: intent({
+                action: 'reorder_category',
+                order: categoryOrder,
+              }),
+            },
+            {
+              key: 's2',
+              intent: intent({
+                action: 'reorder_site',
+                category: work.name,
+                order: siteOrder,
+              }),
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  await open(page);
+  await ask(page, '反转分类顺序，再反转工作分类的网站顺序');
+  const card = page.getByLabel('Pel 结果').last();
+  const confirm = card.getByRole('button', { name: '确认并执行' });
+  await expect(confirm).toBeEnabled();
+  const orders = card.getByRole('list', { name: '新顺序', exact: true });
+  await expect(orders.nth(0).getByRole('listitem')).toHaveText(categoryOrder);
+  await expect(orders.nth(1).getByRole('listitem')).toHaveText(siteOrder);
+  const folder = page.getByRole('button', { name: '工作空间', exact: true });
+  const expanded = (await folder.getAttribute('aria-expanded')) === 'true';
+  for (const state of [!expanded, expanded]) {
+    await folder.click();
+    await expect(folder).toHaveAttribute('aria-expanded', String(state));
+    await expect(confirm).toBeEnabled();
+  }
+  // A distinct page updates the same storage, as an independent settings tab would.
+  const peer = await context.newPage();
+  await peer.goto('/');
+  const change = (title: string, favoritesPercent: number) =>
+    peer.evaluate(
+      ({ key, title, favoritesPercent }) => {
+        const prefs = JSON.parse(localStorage.getItem(key)!);
+        const entry = prefs.navigation.catalog.sites.find(
+          (site: { id: string }) => site.id === 'github',
+        );
+        entry.name = title;
+        prefs.navigation.favoritesPercent = favoritesPercent;
+        prefs.navigation.futureSortField = 'keep';
+        localStorage.setItem(key, JSON.stringify(prefs));
+      },
+      { key: PREFERENCES_KEY, title, favoritesPercent },
+    );
+  // Unknown fields participate in the baseline. Replan with one present.
+  await change('GitHub', 55);
+  await expect(confirm).toBeDisabled();
+  await ask(page, '按同样顺序重新生成');
+  await expect(confirm).toBeEnabled();
+  await change('GitHub', 65);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          JSON.parse(localStorage.getItem(key)!).navigation.favoritesPercent,
+        PREFERENCES_KEY,
+      ),
+    )
+    .toBe(65);
+  await expect(confirm).toBeEnabled();
+  await change('GitHub 已修改', 65);
+  await expect(confirm).toBeDisabled();
+  await change('GitHub', 65);
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+  await expect(card).toContainText('已完成 2 项修改并保存。');
+  const saved = parsePreferences(
+    await page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY),
+  ).navigation;
+  expect(
+    orderedCategories(saved.categoryOrder, catalog.categories).map(
+      ({ name }) => name,
+    ),
+  ).toEqual(categoryOrder);
+  expect(
+    categorySites(work.id, saved.siteOrder[work.id], catalog.sites).map(
+      ({ name }) => name,
+    ),
+  ).toEqual(siteOrder);
+  expect(saved.favoritesPercent).toBe(65);
+  expect(saved).toHaveProperty('futureSortField', 'keep');
+});
+
+test('Pel habits are learned on replies, synchronized and editable beside responsive margin notes', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fixture(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key'),
+  );
+  const habit = '书签标题用简短中文';
+  const requests: string[] = [];
+  const outputs = [
+    habit,
+    habit,
+    '以后把 https://example.invalid 归到工作',
+    '这次把书签标题改短',
+    '回复优先用列表',
+  ];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    const learnedHabit = outputs[requests.length];
+    requests.push(route.request().postDataJSON().messages[0].content);
+    return route.fulfill({
+      json: completion({ message: '了解。', draft: null, learnedHabit }),
+    });
+  });
+  await page.goto('/');
+  const island = await open(page);
+  const notes = island.getByText(/^已记住习惯：/);
+  await ask(page, '以后书签标题都用简短中文。');
+  await expect(notes).toHaveText(`已记住习惯：${habit}`);
+  expect(requests[0]).not.toContain('历史习惯：');
+  for (const text of ['保持这个风格', '顺便整理分类', '只改这次的标题']) {
+    await ask(page, text);
+    await expect(island.getByLabel('Pel 结果').last()).toContainText('了解。');
+    await expect(notes).toHaveCount(1);
+  }
+  expect(requests).toHaveLength(4);
+  expect(requests[1]).toContain('当前对话中用户的明确要求始终优先');
+  expect(requests[1]).toContain(habit);
+
+  await island.getByRole('button', { name: '管理', exact: true }).click();
+  const settings = page.locator('#settings-page-ai');
+  const section = settings.getByRole('region', { name: '习惯与偏好' });
+  await expect(section.getByRole('heading')).toBeFocused();
+  await expect(section.getByText(habit, { exact: true })).toBeVisible();
+  const aside = section.locator('..').getByRole('complementary');
+  expect((await aside.boundingBox())!.x).toBeGreaterThan(
+    (await section.boundingBox())!.x,
+  );
+  const guide = settings.locator('[data-ai-provider-transition=guide]');
+  const serviceHeading = settings.locator('#ai-service-title');
+  expect(
+    Math.abs(
+      (await guide.boundingBox())!.y - (await serviceHeading.boundingBox())!.y,
+    ),
+  ).toBeLessThan(12);
+  const auto = section.getByRole('switch', { name: '自动总结习惯' });
+  await expect(auto).toBeChecked();
+  await auto.click();
+  await expect(auto).not.toBeChecked();
+  await section.getByLabel('新习惯').fill('默认使用浅色主题');
+  await section.getByRole('button', { name: '新增', exact: true }).click();
+  const row = section.getByRole('listitem').filter({ hasText: habit });
+  await row.getByRole('button', { name: '编辑', exact: true }).click();
+  await section
+    .getByLabel('编辑习惯', { exact: true })
+    .fill('书签标题保留专有名词');
+  await section.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(section.getByRole('listitem')).toHaveText([
+    '书签标题保留专有名词编辑删除',
+    '默认使用浅色主题编辑删除',
+  ]);
+  const peer = await context.newPage();
+  await peer.goto('/');
+  const peerHabits = () =>
+    peer.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).habits,
+      PREFERENCES_KEY,
+    );
+  expect(await peerHabits()).toEqual([
+    '书签标题保留专有名词',
+    '默认使用浅色主题',
+  ]);
+  await section
+    .getByRole('listitem')
+    .filter({ hasText: '默认使用浅色主题' })
+    .getByRole('button', { name: '删除', exact: true })
+    .click();
+  await expect.poll(peerHabits).toEqual(['书签标题保留专有名词']);
+  await section.getByRole('button', { name: '清空习惯' }).click();
+  await expect.poll(peerHabits).toEqual([]);
+
+  await openAiFromSettings(page);
+  await ask(page, '安排一下回复结构');
+  await expect(island.getByLabel('Pel 结果').last()).toContainText('了解。');
+  expect(await peerHabits()).toEqual([]);
+  expect(requests).toHaveLength(5);
+  expect(requests[4]).not.toContain('历史习惯：');
+  await openAiSettings(page);
+  await page.setViewportSize({ width: 680, height: 900 });
+  await expect
+    .poll(async () => (await aside.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(
+      (await section.boundingBox())!.y + (await section.boundingBox())!.height,
+    );
 });

@@ -152,7 +152,7 @@ test('feedback distinguishes invalid drafts and persistence; default-valued indi
   );
   await expect(custom).toHaveAttribute('aria-invalid', 'false');
   expect((await read(page)).future).toEqual({ keep: true });
-  await nav(page, '数据与备份');
+  await nav(page, '通用');
   await expect(
     page
       .locator('#settings-page-appearance')
@@ -301,7 +301,10 @@ for (const [width, height] of [
     const measure = async (label: string) => {
       const viewport = page.getByRole('region', { name: label, exact: true });
       return viewport
-        .locator('[data-settings-single-column]')
+        .locator('.settings-margin-row')
+        .first()
+        .locator('section')
+        .first()
         .evaluate((node) => {
           const area = node.closest<HTMLElement>(
             '[data-slot=scroll-area-viewport]',
@@ -329,7 +332,9 @@ for (const [width, height] of [
 
     await nav(page, '搜索设置');
     const search = await measure('搜索设置内容');
-    expect(search.width).toBeCloseTo(Math.min(search.available, 800), 0);
+    expect(search.width).toBeLessThanOrEqual(
+      Math.min(search.available, 800) + 1,
+    );
     expect(search.overflow).toBe(0);
     expect(search.documentOverflow).toBe(0);
     const tableFrame = page
@@ -355,7 +360,7 @@ for (const [width, height] of [
     expect(ai.documentOverflow).toBe(0);
     const aiBody = page
       .getByRole('region', { name: 'Pel 设置内容' })
-      .locator('[data-settings-single-column]');
+      .locator('.settings-margin-layout');
 
     const serviceCard = (await aiBody
       .locator('[data-ai-service-card]')

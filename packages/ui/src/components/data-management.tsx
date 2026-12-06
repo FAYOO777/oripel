@@ -147,25 +147,15 @@ export function DataManagement() {
   }
 
   return (
-    <ScrollArea
-      className="min-h-0 flex-1"
-      viewportProps={{
-        className: 'settings-appearance-controls',
-        role: 'region',
-        'aria-label': t('data.aria'),
-      }}
-    >
+    <>
       <section
-        className="w-full max-w-[50rem] space-y-6"
+        className="min-w-0 space-y-3"
         aria-labelledby="data-management-title"
       >
         <div className="settings-section-head">
           <h2 id="data-management-title" className="type-section-title">
             {t('data.title')}
           </h2>
-          <p className="type-body text-muted-foreground">
-            {t('data.description')}
-          </p>
         </div>
         <div className="settings-group">
           <div className="settings-group-row flex flex-wrap items-center justify-between gap-4">
@@ -216,9 +206,6 @@ export function DataManagement() {
             />
           </div>
         </div>
-        <p className="type-meta text-muted-foreground">
-          {t('data.bookmarksExcluded')}
-        </p>
         <p
           role="status"
           aria-live="polite"
@@ -354,6 +341,6 @@ export function DataManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </ScrollArea>
+    </>
   );
 }

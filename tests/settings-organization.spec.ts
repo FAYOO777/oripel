@@ -14,7 +14,6 @@ const pages = [
   ['ai', 'Pel'],
   ['sites', '网站与分类'],
   ['bookmarks', '书签'],
-  ['data', '数据与备份'],
 ] as const;
 
 async function selectPage(page: Page, name: string) {
@@ -94,7 +93,6 @@ for (const width of [1440, 390]) {
         'Pel',
         '网站与分类',
         '书签',
-        '数据与备份',
       ]);
       await page.screenshot({
         path: `.output/settings-organization/${info.project.name}-${width}-${themeMode}-navigation.png`,
@@ -106,7 +104,7 @@ for (const width of [1440, 390]) {
           page.locator('.settings-page[data-active=true]'),
         ).toHaveAttribute('data-settings-page', id);
         expect(await home!.evaluate((node) => node.isConnected)).toBe(true);
-        if (['search', 'ai', 'general', 'data'].includes(id)) {
+        if (['search', 'ai', 'general'].includes(id)) {
           await expect(
             page.locator('.settings-personalization-preview'),
           ).toHaveAttribute('inert', '');

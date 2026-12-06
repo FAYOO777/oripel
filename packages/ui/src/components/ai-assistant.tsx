@@ -1,3 +1,4 @@
+import { normalizeAiHabits, parseLearnedHabit } from '@oripel/core/ai-habits';
 import { aiUsageFormat } from '../lib/ai-usage-format';
 import {
   AI_PROVIDERS,
@@ -14,6 +15,7 @@ import {
 import {
   AiCompactSiteRow,
   AiCompactStepRow,
+  AiOrderList,
   AiOverviewCard,
   AiOptionCards,
   AiSuggestionChips,
@@ -76,6 +78,7 @@ import {
   getAiMultiPlan,
   multiStepLabel,
   multiNavigationVersion,
+  validateAiMultiPlan,
   type AiMultiExecutionPlan,
   type MultiStepOutcome,
 } from '@oripel/core/ai-multi';
@@ -87,6 +90,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useImperativeHandle,
@@ -138,6 +142,7 @@ import {
   usePreferencePersistence,
   equalPreferenceValues,
   readPreferences,
+  updatePreferences,
   usePreferencesSelector,
 } from '../lib/use-preferences';
 import { Button } from './button';
@@ -189,6 +194,7 @@ interface Turn {
   options?: AiDiscussionOption[];
   suggestions?: AiSuggestion[];
   metrics?: AiReplyMetrics;
+  learnedHabit?: string;
   state: TurnState;
   error: string;
   note: string;
@@ -590,6 +596,7 @@ function AiAssistantView({
   onRequestClose,
   configuration,
   onRequestSettings,
+  onRequestHabits,
   revealTheme,
   ref,
 }: {
@@ -599,6 +606,7 @@ function AiAssistantView({
   onRequestClose: () => void;
   configuration: AiConfiguration;
   onRequestSettings: () => void;
+  onRequestHabits: () => void;
   revealTheme?: (origin: HTMLElement | null, apply: () => void) => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
@@ -909,6 +917,33 @@ function AiAssistantView({
   );
   const [saveStatus] = usePreferencePersistence();
   const bookmarks = useBookmarks();
+  const staleMultiBookmarks = useMemo(() => {
+    const stale = new Set<number>();
+    if (!active || !navigation) return stale;
+    for (const turn of turns) {
+      const plan = turn.multiPlan;
+      if (
+        turn.state !== 'pending' ||
+        !plan?.steps.some((step) => step.bookmark)
+      )
+        continue;
+      try {
+        if (bookmarks.status !== 'ready' || !bookmarks.canWrite) throw Error();
+        validateAiMultiPlan(plan, navigation, bookmarks.nodes);
+      } catch {
+        stale.add(turn.id);
+      }
+    }
+    return stale;
+  }, [
+    active,
+    navigation,
+    turns,
+    bookmarks.status,
+    bookmarks.canWrite,
+    bookmarks.nodes,
+  ]);
+
   const currentBookmarks = useRef(bookmarks);
   useLayoutEffect(() => {
     currentBookmarks.current = bookmarks;
@@ -1199,6 +1234,7 @@ function AiAssistantView({
       !item.draft ||
       !item.draftVersion ||
       !currentDraft(item) ||
+      staleMultiBookmarks.has(item.id) ||
       job.current
     )
       return;
@@ -1498,6 +1534,8 @@ function AiAssistantView({
           baseUrl,
           sessionId: openCodeSessionRef.current,
           thinking,
+          autoLearnHabits: preferences.autoLearnHabits !== false,
+          habits: preferences.habits ?? [],
           ...(bookmarkWorkspaceId
             ? { bookmarkWorkspace: 'oripel' as const }
             : {}),
@@ -1566,6 +1604,22 @@ function AiAssistantView({
           ? `本地目录较长，本次已发送 ${catalogSummary} 个网站。`
           : '';
       if (catalogSummary) shownCatalogTruncation.current = catalogSummary;
+      const candidate = parseLearnedHabit(response.learnedHabit);
+      let learnedHabit: string | undefined;
+      if (candidate && preferences.autoLearnHabits !== false) {
+        const current = readPreferences();
+        const habits = current.habits ?? [];
+        if (
+          current.autoLearnHabits !== false &&
+          !habits.some(
+            (habit) => habit.toLowerCase() === candidate.toLowerCase(),
+          ) &&
+          updatePreferences({
+            habits: normalizeAiHabits([...habits, candidate]),
+          })
+        )
+          learnedHabit = candidate;
+      }
       if (response.title && !sessionTitle.current)
         sessionTitle.current = response.title;
       updateTurns((items) =>
@@ -1582,6 +1636,7 @@ function AiAssistantView({
                   ? { suggestions: response.suggestions }
                   : {}),
                 ...(response.metrics ? { metrics: response.metrics } : {}),
+                ...(learnedHabit ? { learnedHabit } : {}),
                 ...(catalogNote ? { note: catalogNote } : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
                 ...(needsBookmarksInfo ? { suggestBookmarksShare: true } : {}),
@@ -2288,9 +2343,10 @@ function AiAssistantView({
     if (
       item.draftVersion &&
       item.state === 'pending' &&
-      ((item.multiPlan &&
-        navigation &&
-        item.multiPlan.baseline !== multiNavigationVersion(navigation)) ||
+      (staleMultiBookmarks.has(item.id) ||
+        (item.multiPlan &&
+          navigation &&
+          item.multiPlan.baseline !== multiNavigationVersion(navigation)) ||
         (item.result?.plan && stale(item.result.plan)))
     )
       return t('ai.assistant.stalePlan');
@@ -3282,11 +3338,12 @@ function AiAssistantView({
                     const isStaleMulti =
                       item.result?.kind === 'multi' &&
                       item.state === 'pending' &&
-                      ((Boolean(item.draftVersion) &&
-                        navigation &&
-                        (item.multiPlan?.baseline ??
-                          item.multiBaseNavigation) !==
-                          multiNavigationVersion(navigation)) ||
+                      (staleMultiBookmarks.has(item.id) ||
+                        (Boolean(item.draftVersion) &&
+                          navigation &&
+                          (item.multiPlan?.baseline ??
+                            item.multiBaseNavigation) !==
+                            multiNavigationVersion(navigation)) ||
                         (Boolean(item.result.settingsPlan) &&
                           staleSettings(item.result.settingsPlan!)));
                     const isStaleSingle =
@@ -3730,6 +3787,7 @@ function AiAssistantView({
                                           <AiCompactStepRow
                                             index={index}
                                             {...describeAiStep(step)}
+                                            order={step.orderPreview}
                                             badges={stepBadges}
                                             leading={checkboxNode}
                                             dimmed={
@@ -3816,6 +3874,7 @@ function AiAssistantView({
                             })()
                           : item.result &&
                             (item.result.settingsPlan ||
+                            item.result.orderPreview ||
                             item.result.iconMatchPreview ||
                             (item.result.sitePreview &&
                               item.result.plan?.intent.action ===
@@ -3830,6 +3889,12 @@ function AiAssistantView({
                                     onToggleKey={(key, checked) =>
                                       toggleSettingItem(item.id, key, checked)
                                     }
+                                  />
+                                )}
+                                {item.result.orderPreview && (
+                                  <AiOrderList
+                                    order={item.result.orderPreview}
+                                    showContainer
                                   />
                                 )}
                                 {item.result.iconMatchPreview && (
@@ -3883,7 +3948,8 @@ function AiAssistantView({
                                     }
                                   />
                                 ) : item.result.plan &&
-                                  !item.result.iconMatchPreview ? (
+                                  !item.result.iconMatchPreview &&
+                                  !item.result.orderPreview ? (
                                   <AiMessageLines
                                     lines={replyLines}
                                     fields
@@ -4189,6 +4255,24 @@ function AiAssistantView({
                                 onSend={(prompt) => void ask(prompt)}
                               />
                             )}
+                          {item.learnedHabit && (
+                            <div className="flex flex-wrap items-baseline gap-x-2 type-meta text-muted-foreground">
+                              <span>
+                                {t('ai.habits.learned', {
+                                  habit: item.learnedHabit,
+                                })}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 type-meta text-muted-foreground underline"
+                                onClick={onRequestHabits}
+                              >
+                                {t('ai.habits.manage')}
+                              </Button>
+                            </div>
+                          )}
                           {item.metrics && (
                             <AiReplyUsage metrics={item.metrics} />
                           )}

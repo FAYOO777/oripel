@@ -62,9 +62,16 @@ export interface BookmarkWriter {
     destination: { parentId?: string; index?: number },
   ): Promise<unknown>;
 }
+type BookmarkSort = {
+  type: 'sort';
+  parentId: string;
+  before: readonly string[];
+  order: readonly string[];
+};
 export type BookmarkMutation =
   | { type: 'create'; parentId: string; title: string; url?: string }
   | { type: 'update'; id: string; title: string; url?: string }
+  | BookmarkSort
   | { type: 'reorder'; id: string; parentId: string; direction: -1 | 1 }
   | {
       type: 'move';
@@ -75,8 +82,9 @@ export type BookmarkMutation =
     }
   | { type: 'delete'; id: string; confirmedDescendants: string[] };
 
-// Bookmarks and folders; never ordering or recursive removeTree.
+// Bookmarks and folders; never recursive removeTree.
 export type BookmarkPlanCommand =
+  | BookmarkSort
   | { type: 'create'; parentId: string; title: string; url?: string }
   | { type: 'update'; id: string; title: string; url?: string }
   | { type: 'move'; id: string; parentId: string; fromParentId: string }
@@ -86,20 +94,67 @@ export interface BookmarkWritePlan {
   baseline: string;
 }
 
+// Keep separators and protected folders at their original slots. A folder
+// containing protected descendants cannot be moved by the browser writer.
+export function bookmarkSortChildren(
+  entries: ReturnType<typeof bookmarkEntries>,
+  parentId: string,
+) {
+  const parent = entries.find((entry) => entry.node.id === parentId);
+  if (!parent?.canAdd || parent.node.kind !== 'folder')
+    throw new Error('目标文件夹已不存在或不可写，请重新生成计划。');
+  const children = parent.node.children;
+  const protectedIds = new Set(
+    entries.filter((entry) => entry.protected).map((entry) => entry.node.id),
+  );
+  const editableIds = new Set(
+    entries.filter((entry) => entry.editable).map((entry) => entry.node.id),
+  );
+  const movable = children.filter(
+    (node) =>
+      editableIds.has(node.id) &&
+      !bookmarkDescendants(node).some((id) => protectedIds.has(id)),
+  );
+  return { children, movable };
+}
+
+const sameBookmarkOrder = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
+
+function validateBookmarkSort(
+  entries: ReturnType<typeof bookmarkEntries>,
+  command: BookmarkSort,
+) {
+  const { children, movable } = bookmarkSortChildren(entries, command.parentId);
+  const before = children.map((node) => node.id);
+  const movableIds = new Set(movable.map((node) => node.id));
+  if (
+    !sameBookmarkOrder(before, command.before) ||
+    new Set(command.order).size !== before.length ||
+    command.order.length !== before.length ||
+    command.order.some((id, index) => {
+      const current = before[index]!;
+      return movableIds.has(current) ? !movableIds.has(id) : id !== current;
+    })
+  )
+    throw new Error('同级书签已变化或排序范围无效，请重新生成计划。');
+  return { children, movableIds };
+}
+
 /** Compare the target and folder ancestry, without invalidating unrelated links. */
 export function bookmarkPlanVersion(
   nodes: readonly BookmarkNode[],
   command: BookmarkPlanCommand,
 ): string {
   if (
-    !['create', 'update', 'move', 'delete'].includes(command.type) ||
+    !['create', 'update', 'move', 'sort', 'delete'].includes(command.type) ||
     (command.type === 'create' &&
       command.url !== undefined &&
       typeof command.url !== 'string') ||
     (command.type === 'move' && 'placement' in command) ||
     (command.type === 'delete' && command.confirmedDescendants.length !== 0)
   )
-    throw new Error('仅支持单条书签或书签文件夹操作，不支持排序或递归删除。');
+    throw new Error('书签操作参数无效，不支持递归删除。');
   const entries = bookmarkEntries(nodes);
   const selected = new Set<string>();
   const include = (id: string) => {
@@ -110,7 +165,11 @@ export function bookmarkPlanVersion(
       entry = entries.find((e) => e.node.id === entry!.node.parentId);
     }
   };
-  if (command.type !== 'create') {
+  if (command.type === 'sort') {
+    const { children } = validateBookmarkSort(entries, command);
+    include(command.parentId);
+    for (const child of children) include(child.id);
+  } else if (command.type !== 'create') {
     const target = entries.find((e) => e.node.id === command.id);
     if (!target?.editable || target.node.kind === 'separator')
       throw new Error('仅支持修改可写书签或文件夹，不能修改受保护节点。');
@@ -204,6 +263,13 @@ export function applyBookmarkCommand(
     }
     return undefined;
   };
+  if (command.type === 'sort') {
+    const { children } = validateBookmarkSort(bookmarkEntries(next), command);
+    const parent = findFolder(next, command.parentId)!;
+    const byId = new Map(children.map((node) => [node.id, node]));
+    parent.children = command.order.map((id) => byId.get(id)!);
+    return next;
+  }
   if (command.type === 'create') {
     const parent = findFolder(next, command.parentId);
     if (!parent)
@@ -395,7 +461,9 @@ async function moveBookmark(
 ) {
   const writer = source.writer!;
   if (!writer.move) throw new Error('当前浏览器不支持书签移动。');
-  const node = entries.find((entry) => entry.node.id === command.id)!.node;
+  const entry = entries.find((entry) => entry.node.id === command.id);
+  if (!entry?.editable) throw new Error('项目已不存在或不可移动。');
+  const { node } = entry;
   const fromParentId =
     command.type === 'reorder' ? command.parentId : command.fromParentId;
   if (node.parentId !== fromParentId)
@@ -410,8 +478,6 @@ async function moveBookmark(
     throw new Error('文件夹包含受保护节点，不能移动。');
   const ids = (folder: BookmarkDirectory) =>
     folder.children.map((child) => child.id);
-  const same = (a: readonly string[], b: readonly string[]) =>
-    a.length === b.length && a.every((id, i) => id === b[i]);
   const read = async () =>
     bookmarkEntries(convertBookmarks(await source.getTree()));
   const original = ids(parent.node);
@@ -453,7 +519,7 @@ async function moveBookmark(
     return next;
   };
   const expected = insert(targetIndex);
-  if (sameParent && same(expected, original)) return;
+  if (sameParent && sameBookmarkOrder(expected, original)) return entries;
   await writer.move(node.id, {
     ...(sameParent ? {} : { parentId: targetId }),
     ...(placement ? { index: targetIndex } : {}),
@@ -466,8 +532,8 @@ async function moveBookmark(
     sameParent &&
     index < targetIndex &&
     actual?.kind === 'folder' &&
-    !same(ids(actual), expected) &&
-    same(ids(actual), insert(targetIndex - 1))
+    !sameBookmarkOrder(ids(actual), expected) &&
+    sameBookmarkOrder(ids(actual), insert(targetIndex - 1))
   ) {
     const current = latest.find((entry) => entry.node.id === node.id);
     const container = latest.find((entry) => entry.node.id === fromParentId);
@@ -494,10 +560,10 @@ async function moveBookmark(
   if (
     moved?.parentId !== targetId ||
     actual?.kind !== 'folder' ||
-    !same(ids(actual), expected) ||
+    !sameBookmarkOrder(ids(actual), expected) ||
     (!sameParent &&
       (origin?.kind !== 'folder' ||
-        !same(
+        !sameBookmarkOrder(
           ids(origin),
           original.filter((id) => id !== node.id),
         )))
@@ -507,6 +573,51 @@ async function moveBookmark(
         ? '浏览器未确认预期排序，已同步实际位置，请重新检查。'
         : '浏览器未确认预期移动结果，已同步实际位置，请重新检查。',
     );
+  return latest;
+}
+
+async function sortBookmarks(
+  source: BookmarkSource,
+  command: BookmarkSort,
+  entries: ReturnType<typeof bookmarkEntries>,
+  signal?: AbortSignal,
+) {
+  const { movableIds } = validateBookmarkSort(entries, command);
+  let current = entries;
+  // Build the desired suffix from right to left. Fixed nodes can act as
+  // anchors, but only editable nodes are ever passed to bookmarks.move.
+  for (let index = command.order.length - 1; index >= 0; index--) {
+    const id = command.order[index]!;
+    if (!movableIds.has(id)) continue;
+    const { children } = bookmarkSortChildren(current, command.parentId);
+    const position = children.findIndex((child) => child.id === id);
+    const next = command.order[index + 1];
+    if (position >= 0 && children[position + 1]?.id === next) continue;
+    const anchor = next ?? children.at(-1)!.id;
+    signal?.throwIfAborted();
+    if (!(await source.hasPermission()))
+      throw new Error('书签权限已撤销，请重新授权。');
+    signal?.throwIfAborted();
+    current = await moveBookmark(
+      source,
+      {
+        type: 'move',
+        id,
+        parentId: command.parentId,
+        fromParentId: command.parentId,
+        placement: { anchorId: anchor, side: next ? 'before' : 'after' },
+      },
+      current,
+    );
+  }
+  const { children } = bookmarkSortChildren(current, command.parentId);
+  if (
+    !sameBookmarkOrder(
+      children.map((node) => node.id),
+      command.order,
+    )
+  )
+    throw new Error('浏览器未确认预期排序，已同步实际位置，请重新检查。');
 }
 
 export async function writeBookmark(
@@ -598,6 +709,11 @@ export async function writeBookmark(
       return created.id;
     }
     return undefined;
+  }
+  if (command.type === 'sort') {
+    if (!plan) throw new Error('书签排序需要已确认的计划。');
+    await sortBookmarks(source, command, entries, signal);
+    return;
   }
   const entry = entries.find((e) => e.node.id === command.id);
   if (!entry) throw new Error('该项目已被其他页面删除，请关闭后重新选择。');

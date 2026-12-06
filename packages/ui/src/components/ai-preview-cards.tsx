@@ -15,7 +15,7 @@ import { cleanAiDisplayText } from '../lib/ai-step-display';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronRight, Folder } from 'lucide-react';
-import type { AiSitePreview } from '@oripel/core/ai';
+import type { AiOrderPreview, AiSitePreview } from '@oripel/core/ai';
 import { WEBSITE_ICON_IDS, type WebsiteLogo } from '@oripel/core/navigation';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import { translate, type MessageKey } from '@oripel/core/i18n';
@@ -459,6 +459,51 @@ export function AiSettingsPreviewCard({
   );
 }
 
+function AiStepColumns({
+  leading,
+  children,
+}: {
+  leading: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      {leading && <div className="flex shrink-0 pt-0.5">{leading}</div>}
+      <div data-ai-step-content="" className="min-w-0 flex-1 space-y-1">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function AiOrderList({
+  order,
+  showContainer = false,
+}: {
+  order: AiOrderPreview;
+  showContainer?: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-1">
+      {showContainer && order.container && (
+        <p className="type-label [overflow-wrap:anywhere]">{order.container}</p>
+      )}
+      <p className="type-meta text-muted-foreground">
+        {t('ai.preview.newOrder')}
+      </p>
+      <ol
+        aria-label={t('ai.preview.newOrder')}
+        className="list-decimal space-y-0.5 pl-5 type-meta [overflow-wrap:anywhere] marker:text-muted-foreground"
+      >
+        {order.names.map((name, index) => (
+          <li key={index}>{name}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export function AiCompactSiteRow({
   sitePreview,
   categoryName,
@@ -478,10 +523,9 @@ export function AiCompactSiteRow({
 }) {
   const { t } = useI18n();
   return (
-    <div className="min-w-0 space-y-1">
+    <AiStepColumns leading={leading}>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {leading}
           <WebsiteIcon
             site={{ name: sitePreview.name, logo: sitePreview.logo }}
             className="size-4 shrink-0 text-foreground"
@@ -512,13 +556,7 @@ export function AiCompactSiteRow({
           </div>
         )}
       </div>
-      <div
-        className={
-          leading
-            ? 'flex min-w-0 flex-wrap items-center gap-2 pl-12 type-meta'
-            : 'flex min-w-0 flex-wrap items-center gap-2 pl-6 type-meta'
-        }
-      >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 type-meta">
         <a
           href={sitePreview.url}
           target="_blank"
@@ -537,11 +575,14 @@ export function AiCompactSiteRow({
           </span>
         )}
       </div>
-    </div>
+    </AiStepColumns>
   );
 }
 
 const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  reorder_category: 'ai.action.reorder_category',
+  reorder_site: 'ai.action.reorder_site',
+  reorder_bookmark_folder: 'ai.action.reorder_bookmark_folder',
   create_category: 'ai.action.create_category',
   rename_category: 'ai.action.rename_category',
   delete_category: 'ai.action.delete_category',
@@ -592,6 +633,7 @@ export function AiCompactStepRow({
   checkNote,
   badges,
   leading,
+  order,
   dimmed = false,
 }: {
   index: number;
@@ -600,6 +642,7 @@ export function AiCompactStepRow({
   checkNote?: string;
   badges?: ReactNode;
   leading?: ReactNode;
+  order?: AiOrderPreview | undefined;
   dimmed?: boolean;
 }) {
   const { t, language } = useI18n();
@@ -615,92 +658,89 @@ export function AiCompactStepRow({
     step.renameFrom !== undefined && step.renameTo !== undefined
       ? ([step.renameFrom, step.renameTo] as const)
       : undefined;
-  const { title: primaryName, category: categoryText, url } = step;
+  const { category: categoryText, url } = step;
+  const primaryName = order ? order.container : title;
 
   return (
-    <div data-ai-compact-step="" className="min-w-0 space-y-1">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {leading}
-          <span className="shrink-0 type-meta tabular-nums text-muted-foreground">
-            {index + 1}.
-          </span>
-          <span
-            className={
-              isDestructive
-                ? 'shrink-0 rounded-md border border-destructive/35 bg-destructive/10 px-1.5 py-0.5 type-meta font-medium text-destructive'
-                : 'shrink-0 rounded-md border border-border/75 bg-muted/45 px-1.5 py-0.5 type-meta font-medium text-foreground'
-            }
-          >
-            {display(actionLabel)}
-          </span>
-          {renameParts ? (
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5 type-label">
-              <span className="truncate text-muted-foreground line-through">
-                {display(renameParts[0])}
+    <div data-ai-compact-step="">
+      <AiStepColumns leading={leading}>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span className="shrink-0 type-meta tabular-nums text-muted-foreground">
+              {index + 1}.
+            </span>
+            <span
+              className={
+                isDestructive
+                  ? 'shrink-0 rounded-md border border-destructive/35 bg-destructive/10 px-1.5 py-0.5 type-meta font-medium text-destructive'
+                  : 'shrink-0 rounded-md border border-border/75 bg-muted/45 px-1.5 py-0.5 type-meta font-medium text-foreground'
+              }
+            >
+              {display(actionLabel)}
+            </span>
+            {renameParts ? (
+              <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 type-label [overflow-wrap:anywhere]">
+                <span className="min-w-0 text-muted-foreground line-through">
+                  {display(renameParts[0])}
+                </span>
+                <span aria-hidden="true" className="text-muted-foreground">
+                  →
+                </span>
+                <span
+                  className={
+                    dimmed
+                      ? 'min-w-0 text-muted-foreground line-through'
+                      : 'min-w-0 text-foreground'
+                  }
+                >
+                  {display(renameParts[1])}
+                </span>
               </span>
-              <span aria-hidden="true" className="text-muted-foreground">
-                →
-              </span>
+            ) : primaryName ? (
               <span
                 className={
                   dimmed
-                    ? 'truncate text-muted-foreground line-through'
-                    : 'truncate text-foreground'
+                    ? 'min-w-0 type-label [overflow-wrap:anywhere] text-muted-foreground line-through'
+                    : 'min-w-0 type-label [overflow-wrap:anywhere] text-foreground'
                 }
               >
-                {display(renameParts[1])}
+                {display(primaryName)}
               </span>
-            </span>
-          ) : (
-            <span
-              className={
-                dimmed
-                  ? 'truncate type-label text-muted-foreground line-through'
-                  : 'truncate type-label text-foreground'
-              }
-            >
-              {display(primaryName)}
-            </span>
-          )}
-          {categoryText && categoryText !== '待补充' && (
-            <span className="min-w-0 max-w-full truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-              {display(categoryText)}
-            </span>
+            ) : null}
+            {!order && categoryText && categoryText !== '待补充' && (
+              <span className="min-w-0 max-w-full rounded-md [overflow-wrap:anywhere] border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
+                {display(categoryText)}
+              </span>
+            )}
+          </div>
+          {badges && (
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              {badges}
+            </div>
           )}
         </div>
-        {badges && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {badges}
+        {(url || checkNote) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 type-meta">
+            {url && (
+              <span
+                className={
+                  dimmed
+                    ? 'truncate text-muted-foreground/60 line-through'
+                    : 'truncate text-muted-foreground'
+                }
+              >
+                {display(url)}
+              </span>
+            )}
+            {checkNote && (
+              <span className="text-destructive">
+                {t('ai.preview.checkNote', { note: display(checkNote) })}
+              </span>
+            )}
           </div>
         )}
-      </div>
-      {(url || checkNote) && (
-        <div
-          className={
-            leading
-              ? 'flex min-w-0 flex-wrap items-center gap-2 pl-6 type-meta'
-              : 'flex min-w-0 flex-wrap items-center gap-2 pl-5 type-meta'
-          }
-        >
-          {url && (
-            <span
-              className={
-                dimmed
-                  ? 'truncate text-muted-foreground/60 line-through'
-                  : 'truncate text-muted-foreground'
-              }
-            >
-              {display(url)}
-            </span>
-          )}
-          {checkNote && (
-            <span className="text-destructive">
-              {t('ai.preview.checkNote', { note: display(checkNote) })}
-            </span>
-          )}
-        </div>
-      )}
+        {order && <AiOrderList order={order} />}
+      </AiStepColumns>
     </div>
   );
 }

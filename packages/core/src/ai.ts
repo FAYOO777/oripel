@@ -1,3 +1,4 @@
+import { normalizeAiHabits } from './ai-habits';
 import { measureAiReply, type AiUsageService } from './ai-usage';
 import { AiCompletionReadError, readAiCompletion } from './ai-completion';
 import {
@@ -20,8 +21,10 @@ import {
 import type { BookmarkNode } from './bookmarks';
 import {
   bookmarkDescendants,
+  bookmarkEntries,
   bookmarkWorkspaceEntries,
   bookmarkPlanVersion,
+  bookmarkSortChildren,
   isHttpBookmark,
   type BookmarkWritePlan,
   type BookmarkPlanCommand,
@@ -33,6 +36,7 @@ import {
   addWebsite,
   editWebsite,
   deleteWebsite,
+  reorderWebsites,
   applyWebsiteIconMatches,
   favoriteCatalog,
   validateWebsiteUrl,
@@ -40,6 +44,9 @@ import {
 } from './favorite-catalog';
 import {
   isWebsiteIconId,
+  orderedCategories,
+  categorySites,
+  mergeCategoryOrder,
   type NavigationPreferences,
   type WebsiteLogo,
 } from './navigation';
@@ -75,15 +82,23 @@ const planningPacing = {
   en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with optional topic, category, or folder groups. When supplying overview, including groups, give only one or two sentences of diagnosis in message. Do not repeat its entries in a bulleted list. Use up to three concise, diagnostic counts in metrics (e.g. 17 bookmarks, 4 long titles, 0 duplicates). Skip filler, redundant counts, and technical limitations. Use items.badge only for issues worth flagging, such as duplicates or long titles. Do not repeat labels such as “Intranet” or “Internal” across a group. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When discussing approaches through options, omit overview.groups unless the user asks to take inventory, see the available entries, or needs group details. When returning options, omit suggestions. Without options, offer up to three short suggestions only for actionable next steps or worthwhile follow-ups. Skip buttons like “View all details” or “Show the full list” when they only repeat the preceding answer. Omit unused fields. For a clear instruction or an agreed approach, return a draft with status="complete" and use exactly one sentence in message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry.`,
 } satisfies Record<AppLanguage, string>;
 
+const reorderInstruction = {
+  'zh-CN':
+    '支持同级排序：用 reorder_category 重排分类，用 reorder_site 重排一个分类下的网站，用 reorder_bookmark_folder 重排一个父文件夹内的书签和子文件夹（category 填容器名称或完整路径）。在 order 中按新顺序列出该容器内所有可排序同级项目的名称或完整网址，不填 ID。可在新增或移动后排序，按步骤投影结果填写。目录不完整时先查阅或询问；不靠加编号改名来排序。',
+  en: 'Sibling reordering is supported. Use reorder_category for categories, reorder_site for sites in one category, or reorder_bookmark_folder for bookmarks and subfolders in one parent folder. Set category to the container name or full folder path when applicable. List all sortable siblings in their desired order using names or exact URLs, never IDs. You can sort after creates and moves using the projected sibling list. Look up or ask for missing entries if the catalog is incomplete. Do not rename items with numerical prefixes to sort them.',
+} satisfies Record<AppLanguage, string>;
+
 const actions = [
   'query',
   'create_category',
   'rename_category',
   'delete_category',
+  'reorder_category',
   'create_site',
   'edit_site',
   'delete_site',
   'move_site',
+  'reorder_site',
   'match_site_icons',
   'create_bookmark',
   'edit_bookmark',
@@ -93,6 +108,7 @@ const actions = [
   'rename_bookmark_folder',
   'move_bookmark_folder',
   'delete_bookmark_folder',
+  'reorder_bookmark_folder',
   'unsupported',
 ] as const;
 const scopes = ['sites', 'categories', 'bookmarks'] as const;
@@ -106,6 +122,7 @@ export interface AiIntent {
   emptyOnly: boolean;
   sourceFolder?: string;
   icon?: string;
+  order?: string[];
 }
 export const AI_SCHEMA = {
   type: 'object',
@@ -137,6 +154,13 @@ export const AI_SCHEMA = {
       type: 'string',
       description:
         'create_site/edit_site: Simple Icons slug (github, googlegemini) or built-in icon ID (message-square, server, terminal, book-open). Leave empty to use initials.',
+    },
+    order: {
+      type: 'array',
+      maxItems: 250,
+      items: { type: 'string' },
+      description:
+        'reorder_category / reorder_site / reorder_bookmark_folder: complete desired sequence of siblings using names or exact URLs (no IDs). For sites and bookmarks, category identifies the category or parent folder path. Omit for other actions.',
     },
     emptyOnly: { type: 'boolean', description: '只查询空分类' },
   },
@@ -172,6 +196,9 @@ const unusedIntentFields: Partial<
   create_category: ['target', 'category', 'url'],
   rename_category: ['category', 'url'],
   delete_category: ['category', 'name', 'url'],
+  reorder_category: ['target', 'category', 'name', 'url'],
+  reorder_site: ['target', 'name', 'url'],
+  reorder_bookmark_folder: ['target', 'name', 'url'],
   create_site: ['target'],
   move_site: ['name', 'url'],
   delete_site: ['name', 'url'],
@@ -185,6 +212,11 @@ const unusedIntentFields: Partial<
   move_bookmark_folder: ['name', 'url', 'sourceFolder'],
   delete_bookmark_folder: ['category', 'name', 'url', 'sourceFolder'],
 };
+
+export const isAiReorder = (action: AiIntent['action']) =>
+  action === 'reorder_category' ||
+  action === 'reorder_site' ||
+  action === 'reorder_bookmark_folder';
 
 export function parseAiIntent(value: unknown): AiIntent {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -240,9 +272,28 @@ export function parseAiIntent(value: unknown): AiIntent {
     return raw.trim();
   }
 
+  const order: unknown = v.order;
+  if (
+    isAiReorder(action) &&
+    (!Array.isArray(order) ||
+      order.length < 2 ||
+      order.length > 250 ||
+      order.some(
+        (item: unknown) =>
+          typeof item !== 'string' ||
+          !item.trim() ||
+          item.length > 2048 ||
+          /\p{Cc}/u.test(item),
+      ))
+  )
+    throw invalid('intent_order');
+
   return {
     action,
     scope,
+    ...(isAiReorder(action)
+      ? { order: (order as string[]).map((item) => item.trim()) }
+      : {}),
     emptyOnly,
     target: field('target'),
     category: field('category'),
@@ -280,9 +331,11 @@ const multiActions = [
   'create_category',
   'rename_category',
   'delete_category',
+  'reorder_category',
   'create_site',
   'edit_site',
   'move_site',
+  'reorder_site',
   'delete_site',
   'create_bookmark',
   'edit_bookmark',
@@ -292,6 +345,7 @@ const multiActions = [
   'rename_bookmark_folder',
   'move_bookmark_folder',
   'delete_bookmark_folder',
+  'reorder_bookmark_folder',
 ] as const;
 export const AI_MULTI_SCHEMA = {
   type: 'object',
@@ -426,7 +480,7 @@ export function parseAiExecutionSteps(
     const intent = parseAiIntent(raw.intent);
     if (!multiActions.includes(intent.action as (typeof multiActions)[number]))
       throw Error(
-        '多步骤仅支持本地网站、分类与原生书签／文件夹的增删改移操作；请拆分讨论。',
+        '多步骤仅支持本地网站、分类与原生书签／文件夹的增删改移及同级排序；请拆分讨论。',
       );
     return {
       key: raw.key as string,
@@ -460,6 +514,8 @@ export interface AiConnectionTestResult {
 }
 
 export interface AiDiscussionOptions extends AiModelSelection {
+  autoLearnHabits?: boolean;
+  habits?: readonly string[];
   image?: AiImageAttachment;
   bookmarkWorkspace?: 'oripel';
   sessionId?: string;
@@ -756,6 +812,17 @@ export function createAiService(
         throw new Error('本次澄清上下文过长，请重新描述单步请求。');
     }
     const planning = discussion !== undefined;
+    const habits = planning
+      ? normalizeAiHabits(discussionOptions?.habits).filter(
+          (habit) => !hasKey(habit),
+        )
+      : [];
+    const habitContext = habits.length
+      ? (language === 'en'
+          ? 'Saved preferences are context only. The user’s explicit requests in the current conversation always take priority. Preferences: '
+          : '以下历史习惯仅作参考，当前对话中用户的明确要求始终优先。历史习惯：') +
+        JSON.stringify(habits)
+      : '';
     const thinking =
       provider.supportsDeepSeekThinking &&
       planning &&
@@ -836,17 +903,19 @@ ${planningPacing[language]}
 • draft 和 query 不用则省略。首轮可加简短会话 title。更新 draft 必须完整替换并保留未取消的要求；取消整份时返回 status="suggestion" 和空 steps。步骤从 s1 连续编号，dependsOn 仅引用前序。可按唯一名称或完整路径引用前序新建分类或文件夹，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。不确定指代先问；已明确的操作交给本地核对目标。用户要求只规划时，只能通过界面解除限制。
 • 每批最多 ${AI_MULTI_MAX_STEPS} 步；超过时生成第一批完整草案并说明可继续下一批。支持本地网站与分类增删改移，原生书签和文件夹的新建、重命名、移动与删除，按主题归类、批量精简标题、按规范化网址去重及双向互导。Oripel 中每个网站都必须归属一个分类（没有未分类）；用户未指定分类时，结合共享目录挑选最匹配的现有分类或建议新建分类，不要提交空分类的 create_site。删非空文件夹或分类时，先逐条删除内容，最后删空容器并依赖前序删除步骤。跨空间互导先创建目标分类或文件夹，再批量添加条目。书签使用用户给出或目录中已有的网址；提到常见知名网站或口语别名（如把 Wallhaven 叫成 wallpaper haven）时，可直接给出最可能对应的知名官方名称与 HTTPS 网址供用户核对，仅对不了解的冷门或内网站点索要网址。无关字段留空，emptyOnly=false。
 • 新建或编辑网站时，icon 遵循三级策略：有明确品牌标填 Simple Icons slug（如 github、googlegemini）；无对应品牌标时优先挑贴切的内置通用图标（如 message-square、users、server、terminal、book-open、code、sparkles、image、palette、globe、wrench、cloud、play、music、mail、shield），或留空由 Oripel 自动生成单色首字徽章，绝不强套无关品牌。match_site_icons 使用本地品牌库，为未设图标的网站补充图标。匹配全部时 target 和 category 留空；按分类填 category，按网站填 target。手动选图标可前往「网站与分类 → 网站管理」。
-• 常用设置写入 draft.settings，可与导航步骤合并。支持主题（深色、浅色、跟随系统）、主题配色（${PALETTE_NAMES_TEXT}）、背景与底纹、搜索岛和导航岛宽度、Pel 岛大小、搜索引擎（${ENGINE_NAMES_TEXT}）、打开方式、在线建议、问候语。使用工具 schema 中的枚举。用户询问自定义背景时，可引导至「主题与布局」取色或上传壁纸。联网抓取、死链检测、排序、API Key、共享目录开关、备份、恢复默认、壁纸文件与特效等不支持，简洁说明；明确请求中的不支持项放入 unhandled，返回 incomplete。`
+• 常用设置写入 draft.settings，可与导航步骤合并。支持主题（深色、浅色、跟随系统）、主题配色（${PALETTE_NAMES_TEXT}）、背景与底纹、搜索岛和导航岛宽度、Pel 岛大小、搜索引擎（${ENGINE_NAMES_TEXT}）、打开方式、在线建议、问候语。使用工具 schema 中的枚举。用户询问自定义背景时，可引导至「主题与布局」取色或上传壁纸。联网抓取、死链检测、API Key、共享目录开关、备份、恢复默认、壁纸文件与特效等不支持，简洁说明；明确请求中的不支持项放入 unhandled，返回 incomplete。`
                   : multi
-                    ? `你是Oripel（Pel）只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至${AI_MULTI_MAX_STEPS}步。支持本地网站、分类与原生书签／书签文件夹的增删改移及跨空间互导（create_category、rename_category、delete_category、create_site、edit_site、move_site、delete_site、create_bookmark、edit_bookmark、move_bookmark、delete_bookmark、create_bookmark_folder、rename_bookmark_folder、move_bookmark_folder、delete_bookmark_folder）；不支持联网抓取、排序。清空并删除分类或书签文件夹时，须先逐个删除内部网站/书签再删除空分类/空文件夹并声明dependsOn前置删除步骤。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s${AI_MULTI_MAX_STEPS}编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。前序新建分类或文件夹可用唯一名称或完整路径，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。目标分类或文件夹用 category，操作对象用 target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。`
-                    : '你是Oripel（Pel）导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/书签/书签文件夹的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类与空书签文件夹。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签与文件夹操作scope=bookmarks；target为原名、完整网址或文件夹路径，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark/create_bookmark_folder/move_bookmark_folder的目标已有文件夹；edit_bookmark仅改名称或网址。禁止排序或联网操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。') +
+                    ? `你是Oripel（Pel）只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至${AI_MULTI_MAX_STEPS}步。支持本地网站、分类与原生书签／书签文件夹的增删改移及跨空间互导（create_category、rename_category、delete_category、create_site、edit_site、move_site、delete_site、create_bookmark、edit_bookmark、move_bookmark、delete_bookmark、create_bookmark_folder、rename_bookmark_folder、move_bookmark_folder、delete_bookmark_folder、reorder_category、reorder_site、reorder_bookmark_folder）；不支持联网抓取。清空并删除分类或书签文件夹时，须先逐个删除内部网站/书签再删除空分类/空文件夹并声明dependsOn前置删除步骤。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s${AI_MULTI_MAX_STEPS}编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。前序新建分类或文件夹可用唯一名称或完整路径，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。目标分类或文件夹用 category，操作对象用 target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。`
+                    : '你是Oripel（Pel）导航管理意图解析器。只生成一个interpret_navigation工具调用，不执行操作，不生成代码。支持网站/分类/书签/书签文件夹的单步操作预览及查询。不能处理的请求返回unsupported。所有无关字段留空，emptyOnly默认false。只支持删除空分类与空书签文件夹。edit_site只修改名称或网址，category仅筛选来源分类；跨分类必须使用move_site。书签与文件夹操作scope=bookmarks；target为原名、完整网址或文件夹路径，sourceFolder为来源文件夹名称或完整路径，category仅用于create_bookmark/move_bookmark/create_bookmark_folder/move_bookmark_folder的目标已有文件夹；edit_bookmark仅改名称或网址。禁止联网操作。不得猜测网址、文件夹或ID，缺少参数留空供本地提示。查询分类下网站时scope=sites且category为分类名；查空分类scope=categories且emptyOnly=true。关键词使用用户指定的核心词，可用空格分隔同义词；禁止编造目标。查询已有书签文件夹时scope=bookmarks且target为文件夹名称；查询书签时sourceFolder可筛选来源文件夹。无关聊天返回unsupported。') +
                 `\n\n${aiLanguageInstruction(language)}` +
+                `\n${reorderInstruction[language]}` +
                 (discussionOptions?.bookmarkWorkspace === 'oripel'
                   ? language === 'zh-CN'
                     ? '\n当前使用 Oripel 专属书签空间。只整理该空间里的分组及书签；在空间顶层新建文件夹或书签时，category 留空或填 Oripel。Oripel 下的自建分组可以重命名。'
                     : '\nThe Oripel bookmark workspace is active. Organize its folders and bookmarks. To create a top-level folder or bookmark, leave category empty or use Oripel. User-created groups inside the workspace can be renamed.'
                   : '') +
-                (visionInstruction ? `\n\n${visionInstruction}` : ''),
+                (visionInstruction ? `\n\n${visionInstruction}` : '') +
+                (habitContext ? `\n${habitContext}` : ''),
             },
             ...(summary
               ? [
@@ -921,7 +990,10 @@ ${planningPacing[language]}
                     ? `完整的2至${AI_MULTI_MAX_STEPS}步只读计划；没有执行权限`
                     : '解析只读查询或单步变更计划；无执行权限',
                 parameters: planning
-                  ? discussionSchema()
+                  ? discussionSchema(
+                      language,
+                      discussionOptions?.autoLearnHabits !== false,
+                    )
                   : multi
                     ? AI_MULTI_SCHEMA
                     : AI_SCHEMA,
@@ -1343,10 +1415,10 @@ export interface AiPlan {
 
 // Includes effective legacy data as well as ordering and unknown navigation fields.
 export function aiNavigationVersion(navigation: NavigationPreferences): string {
-  return JSON.stringify({
-    ...navigation,
-    catalog: favoriteCatalog(navigation),
-  });
+  const snapshot: Partial<NavigationPreferences> = { ...navigation };
+  delete snapshot.openFolderIds;
+  delete snapshot.favoritesPercent;
+  return JSON.stringify({ ...snapshot, catalog: favoriteCatalog(navigation) });
 }
 
 export interface AiBindings {
@@ -1366,11 +1438,16 @@ export interface AiSitePreview {
   suggestedUrl: boolean;
   logo: WebsiteLogo | null;
 }
+export interface AiOrderPreview {
+  container?: string;
+  names: string[];
+}
 export interface AiPreview {
   kind: 'query' | 'plan' | 'multi';
   title: string;
   lines: string[];
   total: number;
+  orderPreview?: AiOrderPreview;
   sitePreview?: AiSitePreview;
   iconMatchPreview?: WebsiteIconMatchPlan;
   steps?: {
@@ -1379,6 +1456,7 @@ export interface AiPreview {
     title: string;
     lines: string[];
     dependsOn: string[];
+    orderPreview?: AiOrderPreview;
     sitePreview?: AiSitePreview;
   }[];
   // IDs and baseline are resolved locally, never accepted from the model.
@@ -1391,6 +1469,46 @@ function unique<T>(items: T[], label: string): T {
   if (items.length > 1)
     throw new Error(`${label}不唯一，请提供完整网址或先在管理界面区分重名。`);
   return items[0]!;
+}
+
+// Names and URLs are resolved only among siblings of the approved container.
+function resolveSiblingOrder<
+  T extends { id: string; name: string; url?: string },
+>(siblings: T[], order: readonly string[]) {
+  const requested = order.map((selector) => {
+    const url = isHttpBookmark(selector) ? new URL(selector).href : undefined;
+    return unique(
+      siblings.filter((node) =>
+        url
+          ? node.url === url
+          : fold(node.name) === fold(selector) || node.url === selector,
+      ),
+      '同级排序项目',
+    );
+  });
+  const ids = requested.map((node) => node.id);
+  if (ids.length !== siblings.length || new Set(ids).size !== siblings.length)
+    throw new Error('请为同一容器中的全部可排序项目各指定一次位置。');
+  if (ids.every((id, index) => id === siblings[index]!.id))
+    throw new Error('项目已经按此顺序排列。');
+  return requested;
+}
+
+function navigationSiblingOrder(
+  navigation: NavigationPreferences,
+  intent: AiIntent,
+  categoryId?: string,
+) {
+  const { categories, sites } = favoriteCatalog(navigation);
+  const siblings =
+    intent.action === 'reorder_category'
+      ? orderedCategories(navigation.categoryOrder, categories)
+      : categorySites(categoryId!, navigation.siteOrder[categoryId!], sites);
+  return resolveSiblingOrder(siblings, intent.order!);
+}
+
+function orderLines(names: string[]) {
+  return names.map((name, index) => `${index + 1}. ${name}`);
 }
 
 function previewBookmarkIntent(
@@ -1433,6 +1551,40 @@ function previewBookmarkIntent(
     }
     return folder(i.category, bindings.categoryId);
   };
+  if (i.action === 'reorder_bookmark_folder') {
+    const parent = destinationFolder();
+    const { children, movable } = bookmarkSortChildren(
+      bookmarkEntries(nodes),
+      parent.node.id,
+    );
+    const requested = resolveSiblingOrder(movable, i.order!);
+    const movableIds = new Set(movable.map((node) => node.id));
+    let index = 0;
+    const next = children.map((node) =>
+      movableIds.has(node.id) ? requested[index++]! : node,
+    );
+    const command: BookmarkPlanCommand = {
+      type: 'sort',
+      parentId: parent.node.id,
+      before: children.map((node) => node.id),
+      order: next.map((node) => node.id),
+    };
+    const names = next.flatMap((node) =>
+      node.kind === 'separator' ? [] : [node.name],
+    );
+    return {
+      kind: 'plan',
+      title: '重排书签与文件夹',
+      lines: [`目标文件夹：${parent.path}`, ...orderLines(names)],
+      orderPreview: { container: parent.path, names },
+      total: 1,
+      plan: {
+        intent: i,
+        baseNavigation: '',
+        bookmark: { command, baseline: bookmarkPlanVersion(nodes, command) },
+      },
+    };
+  }
   const isFolderAction = i.action.endsWith('bookmark_folder');
   if (isFolderAction) {
     let targetFolder: ReturnType<typeof folder> | undefined;
@@ -1853,6 +2005,28 @@ export function previewAiIntent(
       ? { createdId: crypto.randomUUID() }
       : {}),
   };
+  if (i.action === 'reorder_category' || i.action === 'reorder_site') {
+    const destination =
+      i.action === 'reorder_site' ? category(i.category) : undefined;
+    if (destination) plan.categoryId = destination.id;
+    const names = navigationSiblingOrder(navigation, i, destination?.id).map(
+      (node) => node.name,
+    );
+    return {
+      kind: 'plan',
+      title: destination ? '重排网站' : '重排分类',
+      lines: [
+        ...(destination ? [`目标分类：${destination.name}`] : []),
+        ...orderLines(names),
+      ],
+      orderPreview: {
+        ...(destination ? { container: destination.name } : {}),
+        names,
+      },
+      total: 1,
+      plan,
+    };
+  }
   const name = (limit: number) => {
     if (!i.name || i.name.length > limit)
       throw new Error(`新名称需要为 1–${limit} 个字符。`);
@@ -2030,6 +2204,24 @@ export function applyAiPlan(
     return destination.id;
   };
   switch (i.action) {
+    case 'reorder_category': {
+      const ids = navigationSiblingOrder(navigation, i).map((node) => node.id);
+      return {
+        ...navigation,
+        categoryOrder: mergeCategoryOrder(
+          navigation.categoryOrder,
+          ids,
+          catalog.categories,
+        ),
+      };
+    }
+    case 'reorder_site': {
+      const categoryId = requireDestination();
+      const ids = navigationSiblingOrder(navigation, i, categoryId).map(
+        (node) => node.id,
+      );
+      return reorderWebsites(navigation, categoryId, ids);
+    }
     case 'create_category':
       if (!plan.createdId) throw invalid();
       return addCategory(navigation, plan.createdId, i.name);

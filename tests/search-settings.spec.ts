@@ -501,7 +501,7 @@ test('engine default, enabled constraints, disabled slots, home choice, refresh 
     page.getByRole('combobox', { name: '默认搜索引擎', exact: true }),
   ).toHaveText('Bing');
   expect((await read(page)).future).toEqual({ keep: true });
-  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
   await expect(page.getByRole('switch', { name: '在线搜索建议' })).toBeHidden();
 });
 

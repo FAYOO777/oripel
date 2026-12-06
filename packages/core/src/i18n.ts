@@ -138,7 +138,6 @@ export const zhCN = {
   'settings.page.ai': 'Pel',
   'settings.page.sites': '网站与分类',
   'settings.page.bookmarks': '书签',
-  'settings.page.data': '数据与备份',
   'settings.nav.aria': '设置导航',
   'settings.nav.search': '搜索设置',
   'settings.openNav': '打开设置导航',
@@ -278,19 +277,14 @@ export const zhCN = {
   'notice.migrationError': '迁移保存失败：',
   'notice.retrySave': '重试保存',
   'notice.retry': '重试',
-  'data.aria': '数据管理',
-  'data.title': '数据管理',
-  'data.description':
-    '将网站、分类、外观设置和壁纸保存到本地，所有数据仅在本机处理。',
+  'data.title': '数据与备份',
   'data.fullBackup': '完整备份',
-  'data.fullBackupDescription':
-    '导出 .oripelbackup 文件，包含全部设置、网站与已上传图片。',
+  'data.fullBackupDescription': '导出 .oripelbackup 文件，用于恢复或迁移。',
   'data.exportBackup': '导出完整备份',
   'data.inspectTitle': '检查或恢复备份',
   'data.inspectDescription': '先检查备份文件并查看摘要，确认后即可恢复。',
   'data.inspect': '选择文件',
   'data.chooseFile': '选择备份文件',
-  'data.bookmarksExcluded': '浏览器原生书签不包含在备份中。',
   'data.checking': '正在检查备份文件…',
   'data.exporting': '正在生成完整备份…',
   'data.exported':
@@ -857,6 +851,29 @@ export const zhCN = {
   'ai.guide.custom.tip':
     '通常填写到 /v1 即可。Pel 会自动拼接 /chat/completions 和 /models。',
   'ai.settings.privacyTitle': '数据与隐私',
+  'data.marginNote':
+    '完整备份包含本地网站、分类、偏好设置和已保存的图片资源。Pel API Key 和浏览器原生书签不包含在内。',
+  'search.settings.marginNote':
+    '自定义引擎的搜索网址用 %s 代表关键词。在线建议仅适用于支持联想词的内置引擎。',
+  'ai.settings.privacyMarginNote':
+    '已保存的习惯会随对话发给所选服务商，用于调整回复。',
+  'ai.habits.title': '习惯与偏好',
+  'ai.habits.auto': '自动总结习惯',
+  'ai.habits.marginNote':
+    'Pel 会在正常对话中记住长期偏好。你可以随时编辑，当前对话中的明确要求始终优先。',
+  'ai.habits.addField': '新习惯',
+  'ai.habits.editField': '编辑习惯',
+  'ai.habits.placeholder': '例如：书签标题用简短中文',
+  'ai.habits.clear': '清空习惯',
+  'ai.habits.invalid': '请输入简短的习惯，不含网址或隐私信息。',
+  'ai.habits.limit': '最多保存 15 条习惯。',
+  'ai.habits.duplicate': '已保存这条习惯。',
+  'ai.habits.learned': '已记住习惯：{habit}',
+  'ai.habits.manage': '管理',
+  'ai.action.reorder_category': '重排分类',
+  'ai.action.reorder_site': '重排网站',
+  'ai.action.reorder_bookmark_folder': '重排书签与文件夹',
+  'ai.preview.newOrder': '新顺序',
   'ai.settings.privacyDescription':
     'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交已配置的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
@@ -1286,7 +1303,6 @@ const en: Record<MessageKey, string> = {
   'settings.page.ai': 'Pel',
   'settings.page.sites': 'Sites & categories',
   'settings.page.bookmarks': 'Bookmarks',
-  'settings.page.data': 'Data & backup',
   'settings.nav.aria': 'Settings navigation',
   'settings.nav.search': 'Search settings',
   'settings.openNav': 'Open settings navigation',
@@ -1437,21 +1453,16 @@ const en: Record<MessageKey, string> = {
   'notice.migrationError': 'Migration save failed: ',
   'notice.retrySave': 'Retry save',
   'notice.retry': 'Retry',
-  'data.aria': 'Data management',
-  'data.title': 'Data management',
-  'data.description':
-    'Keep sites, categories, appearance settings, and wallpapers on this device. All data stays local.',
+  'data.title': 'Data & backup',
   'data.fullBackup': 'Full backup',
   'data.fullBackupDescription':
-    'Export an .oripelbackup file with all settings, sites, and uploaded images.',
+    'Export an .oripelbackup file to restore or move your data.',
   'data.exportBackup': 'Export full backup',
   'data.inspectTitle': 'Inspect or restore a backup',
   'data.inspectDescription':
     'Verify the backup and review its summary before choosing whether to restore.',
   'data.inspect': 'Choose file',
   'data.chooseFile': 'Choose backup file',
-  'data.bookmarksExcluded':
-    'Native browser bookmarks are not included in backups.',
   'data.checking': 'Inspecting backup…',
   'data.exporting': 'Creating a full backup…',
   'data.exported':
@@ -2071,6 +2082,30 @@ const en: Record<MessageKey, string> = {
   'ai.guide.custom.tip':
     'The base URL usually ends in /v1. Pel appends /chat/completions and /models.',
   'ai.settings.privacyTitle': 'Data and privacy',
+  'data.marginNote':
+    'A full backup includes local sites, categories, preferences, and saved images. Pel API keys and native browser bookmarks are excluded.',
+  'search.settings.marginNote':
+    'Use %s in a custom engine’s search URL for the query. Online suggestions are available for supported built-in engines.',
+  'ai.settings.privacyMarginNote':
+    'Saved habits are sent to the selected provider with your messages to help tailor replies.',
+  'ai.habits.title': 'Habits and preferences',
+  'ai.habits.auto': 'Learn habits automatically',
+  'ai.habits.marginNote':
+    'Pel remembers lasting preferences during conversations. Edit them anytime. Your current instructions always take priority.',
+  'ai.habits.addField': 'New habit',
+  'ai.habits.editField': 'Edit habit',
+  'ai.habits.placeholder': 'Example: Keep bookmark titles short',
+  'ai.habits.clear': 'Clear habits',
+  'ai.habits.invalid':
+    'Enter a short preference without URLs or private details.',
+  'ai.habits.limit': 'You can save up to 15 habits.',
+  'ai.habits.duplicate': 'This habit is already saved.',
+  'ai.habits.learned': 'Habit saved: {habit}',
+  'ai.habits.manage': 'Manage',
+  'ai.action.reorder_category': 'Reorder categories',
+  'ai.action.reorder_site': 'Reorder sites',
+  'ai.action.reorder_bookmark_folder': 'Reorder bookmarks and folders',
+  'ai.preview.newOrder': 'New order',
   'ai.settings.privacyDescription':
     'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key if configured, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',

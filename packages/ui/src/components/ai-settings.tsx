@@ -1,3 +1,5 @@
+import { AiHabitsSettings } from './ai-habits-settings';
+import { SettingsMarginRow } from './settings-margin-note';
 import type { AiUsageService } from '@oripel/core/ai-usage';
 import { AiUsageSettings } from './ai-usage-chart';
 import { useLayoutEffect, useRef, useState, type Ref } from 'react';
@@ -102,12 +104,14 @@ export function AiSettings({
   usage,
   configuration,
   visible,
+  habitFocusRequest,
 }: {
   service: AiService | undefined;
   history: ReturnType<typeof useAiHistory>;
   usage?: AiUsageService | undefined;
   configuration: AiConfiguration;
   visible: boolean;
+  habitFocusRequest: number;
 }) {
   const { t, language } = useI18n();
   const { providerId } = configuration;
@@ -383,11 +387,8 @@ export function AiSettings({
     error: t('ai.settings.status.error'),
     unavailable: t('ai.settings.status.unavailable'),
   };
-  const form = (
-    <div
-      className="w-full min-w-0 max-w-[50rem] space-y-7"
-      data-settings-single-column=""
-    >
+  const sections = {
+    service: (
       <section aria-labelledby="ai-service-title">
         <div className="settings-section-head">
           <h2 id="ai-service-title" className="type-section-title">
@@ -722,6 +723,8 @@ export function AiSettings({
           </div>
         </div>
       </section>
+    ),
+    model: (
       <section aria-labelledby="ai-model-title">
         <div className="settings-section-head">
           <h2 id="ai-model-title" className="type-section-title">
@@ -771,7 +774,8 @@ export function AiSettings({
           )}
         </div>
       </section>
-      {usage && <AiUsageSettings service={usage} visible={visible} />}
+    ),
+    privacy: (
       <section aria-labelledby="ai-privacy-title">
         <div className="settings-section-head">
           <h2 id="ai-privacy-title" className="type-section-title">
@@ -940,16 +944,32 @@ export function AiSettings({
           </div>
         </div>
       </section>
-    </div>
-  );
+    ),
+  };
   return (
-    <div className="grid max-w-[78rem] items-start gap-8 @[56rem]:grid-cols-[minmax(0,50rem)_minmax(17rem,22rem)]">
-      {form}
-      <AiProviderGuide
-        provider={providerId}
-        name={providerName}
-        contentRef={guideRegion}
-      />
+    <div className="settings-margin-layout space-y-7">
+      <SettingsMarginRow
+        noteLabelledBy="ai-guide-title"
+        note={
+          <AiProviderGuide
+            provider={providerId}
+            name={providerName}
+            contentRef={guideRegion}
+          />
+        }
+      >
+        {sections.service}
+      </SettingsMarginRow>
+      <SettingsMarginRow>{sections.model}</SettingsMarginRow>
+      <AiHabitsSettings focusRequest={habitFocusRequest} />
+      {usage && (
+        <SettingsMarginRow>
+          <AiUsageSettings service={usage} visible={visible} />
+        </SettingsMarginRow>
+      )}
+      <SettingsMarginRow note={<p>{t('ai.settings.privacyMarginNote')}</p>}>
+        {sections.privacy}
+      </SettingsMarginRow>
     </div>
   );
 }
@@ -975,39 +995,28 @@ function AiProviderGuide({
 }) {
   const { t } = useI18n();
   return (
-    <aside
-      aria-labelledby="ai-guide-title"
-      className="w-full min-w-0 max-w-[50rem] @[56rem]:sticky @[56rem]:top-4"
+    <div
+      ref={contentRef}
+      data-ai-provider-transition="guide"
+      className="space-y-2.5"
     >
-      <div ref={contentRef} data-ai-provider-transition="guide">
-        <div className="settings-section-head">
-          <h2 id="ai-guide-title" className="type-section-title">
-            {t('ai.guide.title', { provider: name })}
-          </h2>
-        </div>
-        <div className="settings-group">
-          <div className="settings-group-row space-y-3">
-            <p className="type-body">{t(`ai.guide.${provider}.intro`)}</p>
-            <Button asChild variant="outline" size="sm">
-              <a href={guideLinks[provider]} target="_blank" rel="noreferrer">
-                {t(`ai.guide.${provider}.link`)}
-                <ExternalLink aria-hidden="true" />
-              </a>
-            </Button>
-          </div>
-          <div className="settings-group-row space-y-3">
-            <ol className="list-decimal space-y-2 pl-5 type-body marker:text-muted-foreground">
-              {([1, 2, 3] as const).map((step) => (
-                <li key={step}>{t(`ai.guide.${provider}.step${step}`)}</li>
-              ))}
-            </ol>
-          </div>
-          <p className="settings-group-row type-meta text-muted-foreground">
-            {t(`ai.guide.${provider}.tip`)}
-          </p>
-        </div>
-      </div>
-    </aside>
+      <h3 id="ai-guide-title" className="type-label text-foreground">
+        {t('ai.guide.title', { provider: name })}
+      </h3>
+      <p>{t(`ai.guide.${provider}.intro`)}</p>
+      <ol className="list-decimal space-y-1 pl-4">
+        {([1, 2, 3] as const).map((step) => (
+          <li key={step}>{t(`ai.guide.${provider}.step${step}`)}</li>
+        ))}
+      </ol>
+      <p>{t(`ai.guide.${provider}.tip`)}</p>
+      <Button asChild variant="link" size="sm" className="h-auto p-0 type-meta">
+        <a href={guideLinks[provider]} target="_blank" rel="noreferrer">
+          {t(`ai.guide.${provider}.link`)}
+          <ExternalLink aria-hidden="true" />
+        </a>
+      </Button>
+    </div>
   );
 }
 

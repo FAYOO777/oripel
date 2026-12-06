@@ -12,7 +12,7 @@ const names = {
   greeting: '欢迎语',
   sites: '网站与分类',
   bookmarks: '书签',
-  data: '数据与备份',
+  general: '通用',
 } as const;
 type Id = keyof typeof names;
 const group = (id: Id) =>
@@ -146,10 +146,10 @@ test('same groups stay visually stable; cross groups and general follow actual p
     'sites',
     'bookmarks',
     'sites',
-    'data',
+    'general',
     'bookmarks',
     'appearance',
-    'data',
+    'general',
     'greeting',
   ] as Id[]) {
     const frames = await record(page, () => nav(page, to).click());
@@ -275,7 +275,7 @@ test('rapid reversals and retargeting settle at the final page; reduced motion c
   const records = [];
   for (const sequence of [
     ['sites', 'appearance'],
-    ['sites', 'data', 'bookmarks'],
+    ['sites', 'general', 'bookmarks'],
     ['sites', 'bookmarks', 'greeting', 'sites'],
   ] as Id[][]) {
     const frames = await record(page, async () => {
@@ -302,7 +302,7 @@ test('rapid reversals and retargeting settle at the final page; reduced motion c
     'greeting',
     'sites',
     'bookmarks',
-    'data',
+    'general',
     'sites',
     'appearance',
   ] as Id[]) {
