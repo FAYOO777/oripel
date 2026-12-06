@@ -175,7 +175,7 @@ export const zhCN = {
   'settings.general.replayOnboarding': '重新查看引导',
   'settings.general.aboutTitle': '关于',
   'settings.general.aboutDescription':
-    '低噪、低阻力的浏览器起始页，收纳搜索、网站与书签，搭配助手 Pel。',
+    '低噪、低阻力的浏览器起始页，搜索、网站与书签，以及助手 Pel。',
   'settings.general.aboutRepository': '开源仓库',
   'settings.general.aboutIssues': '问题反馈',
   'settings.general.aboutLicense': 'MIT 开源许可',
@@ -1324,7 +1324,7 @@ const en: Record<MessageKey, string> = {
   'settings.general.replayOnboarding': 'Replay onboarding',
   'settings.general.aboutTitle': 'About',
   'settings.general.aboutDescription':
-    'A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.',
+    'A low-noise, low-friction start page: search, sites, bookmarks, and Pel.',
   'settings.general.aboutRepository': 'Source repository',
   'settings.general.aboutIssues': 'Report an issue',
   'settings.general.aboutLicense': 'MIT license',

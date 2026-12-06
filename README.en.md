@@ -6,7 +6,7 @@
   </picture>
 </h1>
 
-A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.
+A low-noise, low-friction start page: search, sites, bookmarks, and Pel.
 
 [简体中文](README.md) · English
 

@@ -6,9 +6,9 @@
 
 **名称 / Name** — Oripel
 
-**简短简介（中文）** — 低噪、低阻力的浏览器起始页，收纳搜索、网站与书签，搭配助手 Pel。
+**简短简介（中文）** — 低噪、低阻力的浏览器起始页，搜索、网站与书签，以及助手 Pel。
 
-**Short description (English)** — A low-noise, low-friction start page for search, sites, and bookmarks, with Pel.
+**Short description (English)** — A low-noise, low-friction start page: search, sites, bookmarks, and Pel.
 
 **详细简介（中文）**
 
