@@ -172,3 +172,4 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 ## 待办备忘
 
 - **Edge 垂直标签顶栏默认 Favicon 透明镂空三花瓣方案（2026-12-07）**：实机验证确认 Edge 垂直标签顶栏对扩展新标签页图标按 Alpha 通道做纯白单色遮罩（无论换什么不透明/彩色图标均显示纯白轮廓），而现行 `icon-16/32/48.png` 整张超椭圆不透明导致糊成实心白块。修法：扩展商店/管理页继续保留 `icon-16/32/48/128.png`；仅为新标签页 `<link rel="icon">` 生成「透明底 + 纯三片花瓣」的深浅自适应 PNG（`media="(prefers-color-scheme: dark/light)"`，深色 `#F5F5F5`、浅色 `#1D1D1D`），同步兼容 `use-tab-identity.ts`，让 Edge 顶栏与 Chrome/Firefox 深浅标签页都能清晰呈现三片花瓣轮廓。
+- **放宽 Pel 输入框 1000 字符上限（2026-12-07）**：早期单步阶段在 `ai.ts`、`ai-assistant.tsx`、`ai-discussion.ts`、`ai-history.ts` 等多处硬编码了 `1000` 字符上限，现在粘贴十几条带标题网址批量整理会被直接拦住。后续统一抽成共享常量放宽至 `8000` 字符（兼顾批量粘贴与本地存储安全）。
