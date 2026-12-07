@@ -718,6 +718,7 @@ export function buildSettingsContext(preferences: Preferences): string {
     onlineSuggestions: preferences.onlineSuggestions,
     greetingEnabled: greeting.enabled,
     greetingMode: greeting.mode,
+    greetingNickname: greeting.nickname || null,
     greetingTimeOfDayEnabled: greeting.timeOfDayEnabled,
   };
   let encoded = JSON.stringify(base);
