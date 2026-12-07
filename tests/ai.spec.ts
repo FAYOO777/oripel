@@ -7043,3 +7043,277 @@ test('Pel habits are learned on replies, synchronized and editable beside respon
     })
     .toBeGreaterThanOrEqual(0);
 });
+
+test('Pel applies custom hex background, pattern, and navigationSide with swatch preview', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://api.deepseek.com/**', (route) =>
+    route.fulfill({
+      json: completion({
+        message: '已为你搭配自定义纯色背景、点阵底纹与右侧导航岛。',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: {
+            backgroundCustomColor: '#369',
+            backgroundPattern: 'dots',
+            navigationSide: 'right',
+          },
+        },
+      }),
+    }),
+  );
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '把背景改成 #369 并加上点阵底纹，导航岛放右边');
+  const card = assistant.getByLabel('Pel 结果').last();
+  const preview = card.getByTestId('ai-settings-preview-card');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('自定义背景色');
+  await expect(preview).toContainText('#336699');
+  await expect(preview).toContainText('画布底纹');
+  await expect(preview).toContainText('点阵');
+  await expect(preview).toContainText('导航岛位置');
+  await expect(preview).toContainText('右侧');
+  const swatch = preview.locator('[style*="background-color"]').last();
+  await expect(swatch).toHaveCSS('background-color', 'rgb(51, 102, 153)');
+
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-navigation-side',
+    'right',
+  );
+
+  const prefs = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  expect(prefs.backgroundSettings.mode).toBe('solid');
+  expect(prefs.backgroundSettings.followTheme).toBe(false);
+  expect(prefs.backgroundSettings.color).toBe('#336699');
+  expect(prefs.backgroundSettings.pattern).toBe('dots');
+  expect(prefs.layout.navigationSide).toBe('right');
+});
+
+test('Pel validates wordmark and applies identity and language settings', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let turn = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    turn += 1;
+    if (turn === 1) {
+      return route.fulfill({
+        json: completion({
+          message: '尝试修改字标。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: { wordmark: '我的主页' },
+          },
+        }),
+      });
+    }
+    return route.fulfill({
+      json: completion({
+        message: '已生成标题、字标与语言调整草案。',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: {
+            tabTitle: 'My Studio',
+            wordmark: 'Studio Tab',
+            wordmarkFont: 'orbitron',
+            wordmarkColor: '#e06c75',
+            language: 'en',
+          },
+        },
+      }),
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '把字标改成中文我的主页');
+  const rejected = assistant.getByLabel('Pel 结果').last();
+  await expect(rejected).toContainText('仅支持英文字母和空格');
+  await expect(rejected.getByTestId('ai-settings-preview-card')).toHaveCount(0);
+
+  await ask(page, '改成英文界面，标签页标题 My Studio，字标 Studio Tab');
+  const card = assistant.getByLabel('Pel 结果').last();
+  const preview = card.getByTestId('ai-settings-preview-card');
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText('My Studio');
+  await expect(preview).toContainText('Studio Tab');
+  await expect(preview).toContainText('Orbitron');
+  await expect(preview).toContainText('#e06c75');
+  await expect(preview).toContainText('English');
+
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(assistant.getByLabel('Pel result').last()).toHaveAttribute(
+    'data-ai-state',
+    'saved',
+  );
+  await expect.poll(() => page.title()).toBe('My Studio');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+  const prefs = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  expect(prefs.language).toBe('en');
+  expect(prefs.identity.tabTitle).toBe('My Studio');
+  expect(prefs.identity.wordmark).toBe('Studio Tab');
+  expect(prefs.identity.wordmarkFont).toBe('orbitron');
+  expect(prefs.identity.wordmarkColor).toBe('#e06c75');
+});
+
+test('Pel manages custom search engines, toggling items, and safe default fallback on delete', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let turn = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    turn += 1;
+    if (turn === 1) {
+      return route.fulfill({
+        json: completion({
+          message: '新增引擎。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: {
+              addCustomSearchEngines: [
+                {
+                  name: 'BadEngine',
+                  urlTemplate: 'https://example.com/search',
+                },
+              ],
+            },
+          },
+        }),
+      });
+    }
+    if (turn === 2) {
+      return route.fulfill({
+        json: completion({
+          message: '已整理自定义与内置搜索引擎。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [],
+            settings: {
+              addCustomSearchEngines: [
+                {
+                  name: 'MDN',
+                  urlTemplate: 'https://developer.mozilla.org/search?q=%s',
+                  setAsDefault: true,
+                },
+                {
+                  name: 'NPM',
+                  urlTemplate: 'https://www.npmjs.com/search?q=%s',
+                },
+              ],
+              disableSearchEngines: ['bing'],
+              enableSearchEngines: ['github'],
+            },
+          },
+        }),
+      });
+    }
+    return route.fulfill({
+      json: completion({
+        message: '将删除自定义搜索引擎 MDN。',
+        draft: {
+          status: 'complete',
+          missing: [],
+          unhandled: [],
+          steps: [],
+          settings: {
+            deleteCustomSearchEngines: ['MDN'],
+          },
+        },
+      }),
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '加一个没有 %s 的搜索引擎');
+  const invalidCard = assistant.getByLabel('Pel 结果').last();
+  await expect(invalidCard).toContainText('包含 %s 占位符');
+
+  await ask(page, '新增 MDN（设为默认）和 NPM，停用 Bing，启用 GitHub');
+  const addCard = assistant.getByLabel('Pel 结果').last();
+  const addPreview = addCard.getByTestId('ai-settings-preview-card');
+  await expect(addPreview).toBeVisible();
+  await expect(addPreview).toContainText('MDN（设为默认）');
+  await expect(addPreview).toContainText(
+    'https://developer.mozilla.org/search?q=%s',
+  );
+  await expect(addPreview).toContainText('NPM');
+
+  const npmBox = addPreview.getByRole('checkbox', {
+    name: '启用 新增自定义引擎 NPM',
+  });
+  await npmBox.uncheck();
+  await expect(npmBox).not.toBeChecked();
+
+  await addCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(addCard).toHaveAttribute('data-ai-state', 'saved');
+
+  const afterAdd = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  expect(afterAdd.customSearchEngines).toHaveLength(1);
+  expect(afterAdd.customSearchEngines[0].name).toBe('MDN');
+  const mdnId = afterAdd.customSearchEngines[0].id;
+  expect(afterAdd.engine).toBe(mdnId);
+  expect(afterAdd.enabledEngineIds).toContain(mdnId);
+  expect(afterAdd.enabledEngineIds).toContain('github');
+  expect(afterAdd.enabledEngineIds).not.toContain('bing');
+
+  await ask(page, '删除自定义搜索引擎 MDN');
+  const deleteCard = assistant.getByLabel('Pel 结果').last();
+  const deletePreview = deleteCard.getByTestId('ai-settings-preview-card');
+  await expect(deletePreview).toBeVisible();
+  await expect(deletePreview).toContainText('此操作无法撤销');
+  await expect(deletePreview).toContainText('默认将切回 Google');
+
+  await deleteCard
+    .getByRole('button', { name: '确认并执行', exact: true })
+    .click();
+  await expect(deleteCard).toHaveAttribute('data-ai-state', 'saved');
+
+  const afterDelete = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    PREFERENCES_KEY,
+  );
+  expect(afterDelete.customSearchEngines).toEqual([]);
+  expect(afterDelete.engine).toBe('google');
+  expect(afterDelete.enabledEngineIds).not.toContain(mdnId);
+});

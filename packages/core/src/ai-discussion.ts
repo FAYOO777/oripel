@@ -36,7 +36,7 @@ import {
 } from './ai';
 import {
   AI_SETTINGS_SCHEMA,
-  parseAiSettingsPatch,
+  assertAiSettingsKeys,
   previewAiSettingsPlan,
   type AiSettingsPatch,
 } from './ai-settings';
@@ -247,7 +247,7 @@ export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
         !Array.isArray(rawSettings) &&
         !hasSettingsObject)
         ? undefined
-        : parseAiSettingsPatch(rawSettings);
+        : assertAiSettingsKeys(rawSettings);
     const defaultStatus =
       (steps.length > 0 || settings) && !missing.length && !unhandled.length
         ? 'complete'
@@ -588,6 +588,7 @@ export function inspectDraft(
           error instanceof Error ? error.message : '设置参数需要补充或核对。';
         errors.push(note);
         feedback.push(note);
+        settingsLines.push(`待核对：${note}`);
       }
     }
     if (errors.length) status = 'needs_info';

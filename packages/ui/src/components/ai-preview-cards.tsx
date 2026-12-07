@@ -20,7 +20,6 @@ import { WEBSITE_ICON_IDS, type WebsiteLogo } from '@oripel/core/navigation';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
 import { translate, type MessageKey } from '@oripel/core/i18n';
 import type {
-  AiSettingsPatch,
   AiSettingsPlan,
   AiSettingsPlanItem,
 } from '@oripel/core/ai-settings';
@@ -374,48 +373,72 @@ export function AiSettingsPreviewCard({
   allItems?: AiSettingsPlanItem[] | undefined;
   editable?: boolean;
   hasNavOperations?: boolean;
-  onToggleKey?: (key: keyof AiSettingsPatch, checked: boolean) => void;
+  onToggleKey?: (key: string, checked: boolean) => void;
 }) {
   const { t } = useI18n();
   const rows = allItems && allItems.length ? allItems : settingsPlan.items;
   const activeCount = settingsPlan.items.length;
   const showCheckboxes = editable && rows.length >= 2 && Boolean(onToggleKey);
+  const destructiveCount = settingsPlan.items.filter(
+    (item) => item.destructive,
+  ).length;
 
   return (
     <div
       className="rounded-xl border border-border/50 bg-background/50 p-3 space-y-2"
       data-testid="ai-settings-preview-card"
     >
+      {destructiveCount > 0 && (
+        <p className="rounded-lg border border-destructive/35 bg-destructive/10 px-2.5 py-1.5 type-meta text-destructive">
+          {t('ai.preview.deleteWarning', {
+            summary: t('ai.preview.deleteCustomEngines', {
+              count: destructiveCount,
+            }),
+          })}
+        </p>
+      )}
       <ul className="divide-y divide-border/50">
         {rows.map((item) => {
+          const itemKey = item.id ?? item.key;
           const checked = Boolean(
-            settingsPlan.items.some((active) => active.key === item.key),
+            settingsPlan.items.some(
+              (active) => (active.id ?? active.key) === itemKey,
+            ),
           );
           const disableUncheck =
             checked && activeCount <= 1 && !hasNavOperations;
+          const isDestructive = Boolean(
+            item.destructive && (checked || !showCheckboxes),
+          );
           return (
             <li
-              key={item.key}
+              key={itemKey}
               className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
             >
               <label className="flex min-w-0 items-center gap-2 type-body">
                 {showCheckboxes && (
                   <input
                     type="checkbox"
-                    aria-label={t('ai.preview.enable', { label: item.label })}
+                    aria-label={t('ai.preview.enable', {
+                      label: item.detail
+                        ? `${item.label} ${item.from !== '未创建' ? item.from : item.to}`
+                        : item.label,
+                    })}
                     checked={checked}
                     disabled={disableUncheck}
                     onChange={(event) =>
-                      onToggleKey?.(item.key, event.target.checked)
+                      onToggleKey?.(itemKey, event.target.checked)
                     }
                     className="size-4 rounded border-border accent-foreground disabled:opacity-45"
                   />
                 )}
                 <span
                   className={
-                    checked || !showCheckboxes
-                      ? 'text-foreground'
-                      : 'text-muted-foreground line-through'
+                    isDestructive
+                      ? 'rounded-md border border-destructive/35 bg-destructive/10 px-1.5 py-0.5 type-meta font-medium text-destructive'
+                      : checked || !showCheckboxes
+                        ? 'text-foreground'
+                        : 'text-muted-foreground line-through'
                   }
                 >
                   {item.label}
@@ -444,8 +467,27 @@ export function AiSettingsPreviewCard({
                     style={{ backgroundColor: item.toSwatch }}
                   />
                 )}
-                <span className="text-foreground">{item.to}</span>
+                <span
+                  className={
+                    isDestructive
+                      ? 'font-medium text-destructive'
+                      : 'text-foreground'
+                  }
+                >
+                  {item.to}
+                </span>
               </span>
+              {item.detail && (
+                <div
+                  className={
+                    checked || !showCheckboxes
+                      ? 'w-full type-meta text-muted-foreground break-all'
+                      : 'w-full type-meta text-muted-foreground/55 line-through break-all'
+                  }
+                >
+                  {item.detail}
+                </div>
+              )}
             </li>
           );
         })}

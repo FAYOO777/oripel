@@ -4,6 +4,7 @@ import {
   SOLID_BACKGROUNDS,
   backgroundSettings,
   legacyBackground,
+  normalizeHex,
   type BackgroundPatternId,
   type BackgroundSettings,
 } from './background';
@@ -18,32 +19,68 @@ import {
   type GreetingSettings,
 } from './greeting';
 import {
-  parseEngineOrder,
+  DEFAULT_TAB_TITLE,
+  DEFAULT_WORDMARK,
+  DEFAULT_WORDMARK_FONT,
+  IDENTITY_TEXT_LIMITS,
+  WORDMARK_COLOR_AUTO,
+  WORDMARK_FONTS,
+  WORDMARK_FONT_PRESETS,
+  parseIdentitySettings,
+  resolveWordmarkFont,
+  validateIdentityText,
+  validateWordmark,
+  type WordmarkFontId,
+} from './identity';
+import {
   parseLayoutPreferences,
+  parseSearchEnginePreferences,
   type AiIslandSize,
   type BackgroundId,
+  type LanguagePreference,
+  type NavigationSide,
   type Preferences,
   type WidthPreset,
 } from './preferences';
 import {
+  MAX_CUSTOM_SEARCH_ENGINES,
   SEARCH_ENGINES,
   findSearchEngine,
-  isCustomSearchEngineId,
-  type BuiltinSearchEngineId,
+  isSearchEngineName,
+  isSearchUrlTemplate,
+  type CustomSearchEngine,
+  type SearchEngineId,
 } from './search';
 import { THEME_PALETTES, type ThemeMode, type ThemePalette } from './theme';
 
 export type SolidPresetId = (typeof SOLID_BACKGROUNDS)[number]['id'] | 'follow';
 
+export interface AiCustomSearchEngineInput {
+  name: string;
+  urlTemplate: string;
+  setAsDefault?: boolean;
+}
+
 export interface AiSettingsPatch {
   themeMode?: ThemeMode;
   themePalette?: ThemePalette;
   background?: SolidPresetId;
+  backgroundCustomColor?: string;
   backgroundPattern?: BackgroundPatternId;
   searchWidth?: WidthPreset;
   navigationWidth?: WidthPreset;
+  navigationSide?: NavigationSide;
   aiSize?: AiIslandSize;
-  engine?: BuiltinSearchEngineId;
+  language?: LanguagePreference;
+  tabTitle?: string;
+  wordmark?: string;
+  wordmarkFont?: WordmarkFontId;
+  wordmarkColor?: string | null;
+  engine?: string;
+  addCustomSearchEngines?: AiCustomSearchEngineInput[];
+  deleteCustomSearchEngines?: string[];
+  enableSearchEngines?: string[];
+  disableSearchEngines?: string[];
   searchOpenMode?: 'current' | 'new-tab';
   onlineSuggestions?: boolean;
   greetingEnabled?: boolean;
@@ -54,12 +91,15 @@ export interface AiSettingsPatch {
 }
 
 export interface AiSettingsPlanItem {
+  id?: string;
   key: keyof AiSettingsPatch;
   label: string;
   from: string;
   to: string;
   fromSwatch?: string;
   toSwatch?: string;
+  detail?: string;
+  destructive?: boolean;
 }
 
 export interface AiSettingsPlan {
@@ -69,17 +109,28 @@ export interface AiSettingsPlan {
   items: AiSettingsPlanItem[];
 }
 
-export const AI_SETTINGS_CONTEXT_BYTES = 1024;
+export const AI_SETTINGS_CONTEXT_BYTES = 4096;
 
 const SETTINGS_KEYS = [
   'themeMode',
   'themePalette',
   'background',
+  'backgroundCustomColor',
   'backgroundPattern',
   'searchWidth',
   'navigationWidth',
+  'navigationSide',
   'aiSize',
+  'language',
+  'tabTitle',
+  'wordmark',
+  'wordmarkFont',
+  'wordmarkColor',
   'engine',
+  'addCustomSearchEngines',
+  'deleteCustomSearchEngines',
+  'enableSearchEngines',
+  'disableSearchEngines',
   'searchOpenMode',
   'onlineSuggestions',
   'greetingEnabled',
@@ -91,12 +142,13 @@ const SETTINGS_KEYS = [
 
 const THEME_MODES = ['dark', 'light', 'system'] as const;
 const WIDTH_PRESETS = ['compact', 'standard', 'spacious'] as const;
+const NAVIGATION_SIDES = ['left', 'right'] as const;
 const AI_SIZE_PRESETS = ['medium', 'large', 'max'] as const;
+const LANGUAGES = ['system', 'zh-CN', 'en'] as const;
 const BACKGROUND_IDS = [
   'follow',
   ...SOLID_BACKGROUNDS.map((item) => item.id),
 ] as readonly SolidPresetId[];
-const ENGINE_IDS = SEARCH_ENGINES.map((item) => item.id);
 const SEARCH_OPEN_MODES = ['current', 'new-tab'] as const;
 const GREETING_MODES = ['daily', 'custom'] as const;
 // eslint-disable-next-line no-control-regex
@@ -108,16 +160,85 @@ export const AI_SETTINGS_SCHEMA = {
   properties: {
     themeMode: { type: 'string', enum: [...THEME_MODES] },
     themePalette: { type: 'string', enum: [...THEME_PALETTES] },
-    background: { type: 'string', enum: [...BACKGROUND_IDS] },
+    background: {
+      type: 'string',
+      enum: [...BACKGROUND_IDS],
+      description:
+        '预设纯色或跟随主题；若需自定义 Hex 色值请改用 backgroundCustomColor。',
+    },
+    backgroundCustomColor: {
+      type: 'string',
+      description:
+        '自定义纯色背景的十六进制色值（#RRGGBB 或 #RGB）。设置后会切换为纯色模式，勿与 background 同时传入。',
+    },
     backgroundPattern: { type: 'string', enum: [...BACKGROUND_PATTERNS] },
     searchWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
     navigationWidth: { type: 'string', enum: [...WIDTH_PRESETS] },
+    navigationSide: {
+      type: 'string',
+      enum: [...NAVIGATION_SIDES],
+      description: '导航岛停靠在屏幕左侧或右侧。',
+    },
     aiSize: { type: 'string', enum: [...AI_SIZE_PRESETS] },
+    language: {
+      type: 'string',
+      enum: [...LANGUAGES],
+      description: '界面语言：system 跟随系统、zh-CN 简体中文、en 英文。',
+    },
+    tabTitle: {
+      type: 'string',
+      description: '浏览器标签页标题，传入空字符串表示恢复默认。',
+    },
+    wordmark: {
+      type: 'string',
+      description:
+        '导航岛字标文字（仅限英文字母和普通空格，最多 24 字符），传入空字符串恢复默认。',
+    },
+    wordmarkFont: {
+      type: 'string',
+      enum: [...WORDMARK_FONTS],
+      description: '导航岛字标字体。',
+    },
+    wordmarkColor: {
+      type: ['string', 'null'],
+      description:
+        '导航岛字标颜色（#RRGGBB 或 #RGB），传入 null 恢复跟随主题色。',
+    },
     engine: {
       type: 'string',
-      enum: [...ENGINE_IDS],
       description:
-        '仅在用户明确要求改为某个内置引擎时填写。当前状态中的 custom 代表自定义引擎，其他设置变更应省略 engine。',
+        '默认搜索引擎：支持内置引擎 ID、已有自定义引擎的 ID 或名称，或本次 addCustomSearchEngines 新增的引擎名称。其他设置变更应省略 engine。',
+    },
+    addCustomSearchEngines: {
+      type: 'array',
+      description:
+        '新增自定义搜索引擎列表（网址模板必须为 http/https 且包含 %s）。',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'urlTemplate'],
+        properties: {
+          name: { type: 'string' },
+          urlTemplate: { type: 'string' },
+          setAsDefault: { type: 'boolean' },
+        },
+      },
+    },
+    deleteCustomSearchEngines: {
+      type: 'array',
+      description: '要删除的自定义搜索引擎名称或 ID 列表。',
+      items: { type: 'string' },
+    },
+    enableSearchEngines: {
+      type: 'array',
+      description: '要启用的搜索引擎（内置或自定义，填 ID 或名称）。',
+      items: { type: 'string' },
+    },
+    disableSearchEngines: {
+      type: 'array',
+      description:
+        '要停用的搜索引擎（内置或自定义，填 ID 或名称；至少保留 1 个启用）。',
+      items: { type: 'string' },
     },
     searchOpenMode: { type: 'string', enum: [...SEARCH_OPEN_MODES] },
     onlineSuggestions: { type: 'boolean' },
@@ -162,6 +283,17 @@ const WIDTH_LABELS: Record<WidthPreset, string> = {
   spacious: '宽敞',
 };
 
+const NAVIGATION_SIDE_LABELS: Record<NavigationSide, string> = {
+  left: '左侧',
+  right: '右侧',
+};
+
+const LANGUAGE_LABELS: Record<LanguagePreference, string> = {
+  system: '跟随系统',
+  'zh-CN': '简体中文',
+  en: 'English',
+};
+
 const AI_SIZE_LABELS: Record<AiIslandSize, string> = {
   medium: '中',
   large: '大',
@@ -177,6 +309,12 @@ const GREETING_MODE_LABELS: Record<GreetingMode, string> = {
   daily: '每日问候',
   custom: '自定义文案',
 };
+
+function wordmarkFontLabel(fontId: WordmarkFontId): string {
+  return (
+    WORDMARK_FONT_PRESETS.find((item) => item.id === fontId)?.name ?? fontId
+  );
+}
 
 function asEnum<T extends string>(
   value: unknown,
@@ -203,7 +341,67 @@ function asText(value: unknown, label: string): string {
   return value;
 }
 
-export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
+function asStringList(value: unknown, label: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`${label}必须是列表。`);
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const text = asText(item, label).trim();
+    if (!text) {
+      throw new Error(`${label}中不能包含空项。`);
+    }
+    const key = text.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(text);
+    }
+  }
+  return result;
+}
+
+function asCustomEngines(value: unknown): AiCustomSearchEngineInput[] {
+  if (!Array.isArray(value)) {
+    throw new Error('新增自定义搜索引擎必须是列表。');
+  }
+  const seenNames = new Set<string>();
+  const result: AiCustomSearchEngineInput[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('自定义搜索引擎条目格式无效。');
+    }
+    const record = item as Record<string, unknown>;
+    const name = asText(record.name, '自定义搜索引擎名称').trim();
+    if (!isSearchEngineName(name)) {
+      throw new Error(
+        `自定义搜索引擎名称「${name || '空'}」无效，最多 40 个字符且不能为空。`,
+      );
+    }
+    const lower = name.toLowerCase();
+    if (seenNames.has(lower)) {
+      throw new Error(`新增自定义搜索引擎名称「${name}」重复。`);
+    }
+    seenNames.add(lower);
+    const urlTemplate = asText(record.urlTemplate, '搜索网址模板').trim();
+    if (!isSearchUrlTemplate(urlTemplate)) {
+      throw new Error(
+        `自定义搜索引擎「${name}」的网址模板无效，需为 http/https 网址且包含 %s 占位符。`,
+      );
+    }
+    const entry: AiCustomSearchEngineInput = { name, urlTemplate };
+    if (
+      Object.hasOwn(record, 'setAsDefault') &&
+      record.setAsDefault !== undefined
+    ) {
+      entry.setAsDefault = asBoolean(record.setAsDefault, '设为默认搜索引擎');
+    }
+    result.push(entry);
+  }
+  return result;
+}
+
+export function assertAiSettingsKeys(value: unknown): AiSettingsPatch {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('设置参数必须是对象。');
   }
@@ -212,6 +410,11 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
   if (keys.some((k) => !(SETTINGS_KEYS as readonly string[]).includes(k))) {
     throw new Error('包含不支持或受限制的设置项。');
   }
+  return record as AiSettingsPatch;
+}
+
+export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
+  const record = assertAiSettingsKeys(value) as Record<string, unknown>;
   const patch: AiSettingsPatch = {};
   if (Object.hasOwn(record, 'themeMode') && record.themeMode !== undefined) {
     patch.themeMode = asEnum(record.themeMode, THEME_MODES, '主题模式');
@@ -228,6 +431,18 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
   }
   if (Object.hasOwn(record, 'background') && record.background !== undefined) {
     patch.background = asEnum(record.background, BACKGROUND_IDS, '背景预设');
+  }
+  if (
+    Object.hasOwn(record, 'backgroundCustomColor') &&
+    record.backgroundCustomColor !== undefined
+  ) {
+    const raw = asText(record.backgroundCustomColor, '自定义背景色').trim();
+    const hex = normalizeHex(raw);
+    if (!hex) {
+      throw new Error('自定义背景色格式无效，请使用 #RRGGBB 十六进制色值。');
+    }
+    patch.backgroundCustomColor = hex;
+    delete patch.background;
   }
   if (
     Object.hasOwn(record, 'backgroundPattern') &&
@@ -255,11 +470,110 @@ export function parseAiSettingsPatch(value: unknown): AiSettingsPatch {
       '网站区宽度',
     );
   }
+  if (
+    Object.hasOwn(record, 'navigationSide') &&
+    record.navigationSide !== undefined
+  ) {
+    patch.navigationSide = asEnum(
+      record.navigationSide,
+      NAVIGATION_SIDES,
+      '导航岛位置',
+    );
+  }
   if (Object.hasOwn(record, 'aiSize') && record.aiSize !== undefined) {
     patch.aiSize = asEnum(record.aiSize, AI_SIZE_PRESETS, 'Pel 岛大小');
   }
+  if (Object.hasOwn(record, 'language') && record.language !== undefined) {
+    patch.language = asEnum(record.language, LANGUAGES, '界面语言');
+  }
+  if (Object.hasOwn(record, 'tabTitle') && record.tabTitle !== undefined) {
+    const title = asText(record.tabTitle, '标签页标题').trim();
+    const check = validateIdentityText(title, IDENTITY_TEXT_LIMITS.tabTitle);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    patch.tabTitle = title;
+  }
+  if (Object.hasOwn(record, 'wordmark') && record.wordmark !== undefined) {
+    const wordmark = asText(record.wordmark, '导航岛字标').trim();
+    const check = validateWordmark(wordmark);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    patch.wordmark = wordmark;
+  }
+  if (
+    Object.hasOwn(record, 'wordmarkFont') &&
+    record.wordmarkFont !== undefined
+  ) {
+    patch.wordmarkFont = asEnum(
+      record.wordmarkFont,
+      WORDMARK_FONTS,
+      '字标字体',
+    );
+  }
+  if (
+    Object.hasOwn(record, 'wordmarkColor') &&
+    record.wordmarkColor !== undefined
+  ) {
+    if (record.wordmarkColor === null || record.wordmarkColor === '') {
+      patch.wordmarkColor = null;
+    } else {
+      const raw = asText(record.wordmarkColor, '字标颜色').trim();
+      const hex = normalizeHex(raw);
+      if (!hex) {
+        throw new Error(
+          '字标颜色格式无效，请使用 #RRGGBB 十六进制色值或 null 恢复跟随主题。',
+        );
+      }
+      patch.wordmarkColor = hex;
+    }
+  }
   if (Object.hasOwn(record, 'engine') && record.engine !== undefined) {
-    patch.engine = asEnum(record.engine, ENGINE_IDS, '默认搜索引擎');
+    const engine = asText(record.engine, '默认搜索引擎').trim();
+    if (!engine) {
+      throw new Error('默认搜索引擎不能为空。');
+    }
+    patch.engine = engine;
+  }
+  if (
+    Object.hasOwn(record, 'addCustomSearchEngines') &&
+    record.addCustomSearchEngines !== undefined
+  ) {
+    const list = asCustomEngines(record.addCustomSearchEngines);
+    if (list.length > 0) {
+      patch.addCustomSearchEngines = list;
+    }
+  }
+  if (
+    Object.hasOwn(record, 'deleteCustomSearchEngines') &&
+    record.deleteCustomSearchEngines !== undefined
+  ) {
+    const list = asStringList(
+      record.deleteCustomSearchEngines,
+      '删除自定义搜索引擎',
+    );
+    if (list.length > 0) {
+      patch.deleteCustomSearchEngines = list;
+    }
+  }
+  if (
+    Object.hasOwn(record, 'enableSearchEngines') &&
+    record.enableSearchEngines !== undefined
+  ) {
+    const list = asStringList(record.enableSearchEngines, '启用搜索引擎');
+    if (list.length > 0) {
+      patch.enableSearchEngines = list;
+    }
+  }
+  if (
+    Object.hasOwn(record, 'disableSearchEngines') &&
+    record.disableSearchEngines !== undefined
+  ) {
+    const list = asStringList(record.disableSearchEngines, '停用搜索引擎');
+    if (list.length > 0) {
+      patch.disableSearchEngines = list;
+    }
   }
   if (
     Object.hasOwn(record, 'searchOpenMode') &&
@@ -373,46 +687,87 @@ function boolLabel(value: boolean): string {
 export function buildSettingsContext(preferences: Preferences): string {
   const greeting = parseGreetingSettings(preferences.greetingSettings);
   const bg = currentBackgroundState(preferences);
+  const bgSettings = backgroundSettings(preferences);
   const layout = parseLayoutPreferences(preferences.layout);
-  return JSON.stringify({
+  const identity = parseIdentitySettings(preferences.identity);
+  const customEngines = (preferences.customSearchEngines ?? []).map(
+    ({ id, name, urlTemplate }) => ({ id, name, urlTemplate }),
+  );
+  const base = {
     themeMode: preferences.themeMode,
     themePalette: preferences.themePalette ?? 'default',
     background: bg.id,
-    backgroundPattern:
-      backgroundSettings(preferences).pattern ?? DEFAULT_PATTERN,
+    backgroundCustomColor:
+      bgSettings.mode === 'solid' && !bgSettings.followTheme
+        ? bgSettings.color
+        : null,
+    backgroundPattern: bgSettings.pattern ?? DEFAULT_PATTERN,
     searchWidth: layout.searchWidth,
     navigationWidth: layout.navigationWidth,
+    navigationSide: layout.navigationSide,
     aiSize: layout.aiSize,
-    engine: isCustomSearchEngineId(preferences.engine)
-      ? 'custom'
-      : preferences.engine,
+    language: preferences.language,
+    tabTitle: identity.tabTitle || null,
+    wordmark: identity.wordmark || null,
+    wordmarkFont: resolveWordmarkFont(identity.wordmarkFont),
+    wordmarkColor: identity.wordmarkColor || null,
+    engine: preferences.engine,
+    enabledEngineIds: preferences.enabledEngineIds,
+    customSearchEngines: customEngines,
     searchOpenMode: preferences.searchOpenMode ?? 'current',
     onlineSuggestions: preferences.onlineSuggestions,
     greetingEnabled: greeting.enabled,
     greetingMode: greeting.mode,
     greetingTimeOfDayEnabled: greeting.timeOfDayEnabled,
-  });
+  };
+  let encoded = JSON.stringify(base);
+  const encoder = new TextEncoder();
+  if (encoder.encode(encoded).length > AI_SETTINGS_CONTEXT_BYTES) {
+    base.customSearchEngines = customEngines.map((item) => ({
+      ...item,
+      urlTemplate:
+        item.urlTemplate.length > 96
+          ? `${item.urlTemplate.slice(0, 93)}...`
+          : item.urlTemplate,
+    }));
+    encoded = JSON.stringify(base);
+  }
+  while (
+    encoder.encode(encoded).length > AI_SETTINGS_CONTEXT_BYTES &&
+    base.customSearchEngines.length > 0
+  ) {
+    base.customSearchEngines = base.customSearchEngines.slice(0, -1);
+    encoded = JSON.stringify(base);
+  }
+  return encoded;
 }
 
 export function aiSettingsVersion(preferences: Preferences): string {
   const greeting = parseGreetingSettings(preferences.greetingSettings);
   const layout = parseLayoutPreferences(preferences.layout);
+  const identity = parseIdentitySettings(preferences.identity);
   return JSON.stringify({
+    language: preferences.language,
     themeMode: preferences.themeMode,
     themePalette: preferences.themePalette ?? 'default',
     background: preferences.background,
     backgroundSettings: backgroundSettings(preferences),
+    identity,
     layout: {
       searchWidth: layout.searchWidth,
       navigationWidth: layout.navigationWidth,
+      navigationSide: layout.navigationSide,
       aiSize: layout.aiSize,
     },
     engine: preferences.engine,
     enabledEngineIds: preferences.enabledEngineIds,
     engineOrder: preferences.engineOrder ?? [],
     customSearchEngines:
-      preferences.customSearchEngines?.map(({ id, name }) => ({ id, name })) ??
-      [],
+      preferences.customSearchEngines?.map(({ id, name, urlTemplate }) => ({
+        id,
+        name,
+        urlTemplate,
+      })) ?? [],
     searchOpenMode: preferences.searchOpenMode ?? 'current',
     onlineSuggestions: preferences.onlineSuggestions,
     greetingSettings: greeting,
@@ -453,6 +808,220 @@ function resolveGreetingUpdates(
   };
 }
 
+interface ResolvedEngineRef {
+  id: SearchEngineId;
+  name: string;
+  custom: boolean;
+  urlTemplate?: string;
+}
+
+function findBuiltinOrCustom(
+  query: string,
+  customEngines: readonly CustomSearchEngine[],
+): ResolvedEngineRef | undefined {
+  const lower = query.toLowerCase();
+  const builtin =
+    SEARCH_ENGINES.find((item) => item.id === query) ??
+    SEARCH_ENGINES.find(
+      (item) =>
+        item.id.toLowerCase() === lower || item.name.toLowerCase() === lower,
+    );
+  if (builtin) {
+    return { id: builtin.id, name: builtin.name, custom: false };
+  }
+  const custom =
+    customEngines.find((item) => item.id === query) ??
+    customEngines.find((item) => item.name === query) ??
+    customEngines.find((item) => item.name.toLowerCase() === lower);
+  if (custom) {
+    return {
+      id: custom.id,
+      name: custom.name,
+      custom: true,
+      urlTemplate: custom.urlTemplate,
+    };
+  }
+  return undefined;
+}
+
+function resolveDeleteCustomTargets(
+  targets: readonly string[],
+  customEngines: readonly CustomSearchEngine[],
+): CustomSearchEngine[] {
+  const matched: CustomSearchEngine[] = [];
+  const seenIds = new Set<SearchEngineId>();
+  for (const target of targets) {
+    const lower = target.toLowerCase();
+    const custom =
+      customEngines.find((item) => item.id === target) ??
+      customEngines.find((item) => item.name === target) ??
+      customEngines.find((item) => item.name.toLowerCase() === lower);
+    if (!custom) {
+      const builtin = SEARCH_ENGINES.find(
+        (item) =>
+          item.id.toLowerCase() === lower || item.name.toLowerCase() === lower,
+      );
+      if (builtin) {
+        throw new Error(
+          `「${builtin.name}」是内置搜索引擎，仅支持停用，无法删除。`,
+        );
+      }
+      throw new Error(`未找到要删除的自定义搜索引擎「${target}」。`);
+    }
+    if (!seenIds.has(custom.id)) {
+      seenIds.add(custom.id);
+      matched.push(custom);
+    }
+  }
+  return matched;
+}
+
+function createCustomEngineId(): `custom:${string}` {
+  const random = Array.from(
+    crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, '0'),
+  ).join('');
+  return `custom:${random}`;
+}
+
+interface SearchEnginePlanState {
+  deletedEngines: CustomSearchEngine[];
+  addedEngines: CustomSearchEngine[];
+  addedDefaultId: SearchEngineId | null;
+  enabledTargets: ResolvedEngineRef[];
+  disabledTargets: ResolvedEngineRef[];
+  targetDefault?: ResolvedEngineRef | undefined;
+  nextCustomEngines: CustomSearchEngine[];
+  nextEnabledIds: SearchEngineId[];
+  nextOrder: SearchEngineId[];
+  nextDefaultId: SearchEngineId;
+}
+
+function resolveSearchEnginePlan(
+  patch: AiSettingsPatch,
+  preferences: Preferences,
+  createId: (index: number) => `custom:${string}`,
+): SearchEnginePlanState {
+  const currentCustom = preferences.customSearchEngines ?? [];
+  const deletedEngines = patch.deleteCustomSearchEngines?.length
+    ? resolveDeleteCustomTargets(patch.deleteCustomSearchEngines, currentCustom)
+    : [];
+  const deletedIds = new Set<SearchEngineId>(deletedEngines.map((e) => e.id));
+  const remainingCustom = currentCustom.filter((e) => !deletedIds.has(e.id));
+
+  const addedEngines: CustomSearchEngine[] = [];
+  let addedDefaultId: SearchEngineId | null = null;
+  if (patch.addCustomSearchEngines?.length) {
+    for (const [index, entry] of patch.addCustomSearchEngines.entries()) {
+      const lower = entry.name.toLowerCase();
+      const conflict = remainingCustom.find(
+        (item) => item.name.toLowerCase() === lower,
+      );
+      if (conflict) {
+        throw new Error(`自定义搜索引擎名称「${entry.name}」已存在。`);
+      }
+      const created: CustomSearchEngine = {
+        id: createId(index),
+        name: entry.name,
+        urlTemplate: entry.urlTemplate,
+      };
+      addedEngines.push(created);
+      if (entry.setAsDefault) {
+        addedDefaultId = created.id;
+      }
+    }
+  }
+
+  if (
+    remainingCustom.length + addedEngines.length >
+    MAX_CUSTOM_SEARCH_ENGINES
+  ) {
+    throw new Error(`自定义搜索引擎最多支持 ${MAX_CUSTOM_SEARCH_ENGINES} 个。`);
+  }
+
+  const nextCustomEngines = [...remainingCustom, ...addedEngines];
+  const nextEnabledSet = new Set<SearchEngineId>(
+    preferences.enabledEngineIds.filter((id) => !deletedIds.has(id)),
+  );
+  for (const created of addedEngines) {
+    nextEnabledSet.add(created.id);
+  }
+
+  const enabledTargets: ResolvedEngineRef[] = [];
+  if (patch.enableSearchEngines?.length) {
+    const seen = new Set<SearchEngineId>();
+    for (const query of patch.enableSearchEngines) {
+      const ref = findBuiltinOrCustom(query, nextCustomEngines);
+      if (!ref) {
+        throw new Error(`未找到搜索引擎「${query}」。`);
+      }
+      if (!seen.has(ref.id)) {
+        seen.add(ref.id);
+        enabledTargets.push(ref);
+        nextEnabledSet.add(ref.id);
+      }
+    }
+  }
+
+  const disabledTargets: ResolvedEngineRef[] = [];
+  if (patch.disableSearchEngines?.length) {
+    const seen = new Set<SearchEngineId>();
+    for (const query of patch.disableSearchEngines) {
+      const ref = findBuiltinOrCustom(query, nextCustomEngines);
+      if (!ref) {
+        throw new Error(`未找到搜索引擎「${query}」。`);
+      }
+      if (!seen.has(ref.id)) {
+        seen.add(ref.id);
+        disabledTargets.push(ref);
+        nextEnabledSet.delete(ref.id);
+      }
+    }
+  }
+
+  let targetDefault: ResolvedEngineRef | undefined;
+  if (patch.engine !== undefined) {
+    targetDefault = findBuiltinOrCustom(patch.engine, nextCustomEngines);
+    if (!targetDefault) {
+      throw new Error(`未找到搜索引擎「${patch.engine}」。`);
+    }
+    nextEnabledSet.add(targetDefault.id);
+  } else if (addedDefaultId) {
+    const added = addedEngines.find((e) => e.id === addedDefaultId)!;
+    targetDefault = {
+      id: added.id,
+      name: added.name,
+      custom: true,
+      urlTemplate: added.urlTemplate,
+    };
+    nextEnabledSet.add(added.id);
+  }
+
+  if (nextEnabledSet.size === 0) {
+    throw new Error('至少需要保留 1 个启用的搜索引擎。');
+  }
+
+  const parsed = parseSearchEnginePreferences({
+    customSearchEngines: nextCustomEngines,
+    enabledEngineIds: [...nextEnabledSet],
+    engineOrder: preferences.engineOrder,
+    engine: targetDefault?.id ?? preferences.engine,
+  });
+
+  return {
+    deletedEngines,
+    addedEngines,
+    addedDefaultId,
+    enabledTargets,
+    disabledTargets,
+    targetDefault,
+    nextCustomEngines: parsed.customSearchEngines,
+    nextEnabledIds: parsed.enabledEngineIds,
+    nextOrder: parsed.engineOrder,
+    nextDefaultId: parsed.engine,
+  };
+}
+
 export function previewAiSettingsPlan(
   rawPatch: AiSettingsPatch,
   preferences: Preferences,
@@ -490,7 +1059,23 @@ export function previewAiSettingsPlan(
       to: THEME_PALETTE_LABELS[patch.themePalette],
     });
   }
-  if (patch.background !== undefined) {
+  if (patch.backgroundCustomColor !== undefined) {
+    const currentBg = currentBackgroundState(preferences);
+    if (
+      currentBg.id === 'follow' ||
+      currentBg.id === 'wallpaper' ||
+      currentBg.swatch?.toLowerCase() !== patch.backgroundCustomColor
+    ) {
+      push({
+        key: 'backgroundCustomColor',
+        label: '自定义背景色',
+        from: currentBg.label,
+        to: patch.backgroundCustomColor,
+        ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
+        toSwatch: patch.backgroundCustomColor,
+      });
+    }
+  } else if (patch.background !== undefined) {
     const currentBg = currentBackgroundState(preferences);
     if (patch.background === 'follow') {
       if (currentBg.id !== 'follow') {
@@ -530,54 +1115,229 @@ export function previewAiSettingsPlan(
       });
     }
   }
-  const currentSearchWidth = preferences.layout?.searchWidth ?? 'standard';
+  const currentLayout = parseLayoutPreferences(preferences.layout);
   if (
     patch.searchWidth !== undefined &&
-    patch.searchWidth !== currentSearchWidth
+    patch.searchWidth !== currentLayout.searchWidth
   ) {
     push({
       key: 'searchWidth',
       label: '搜索岛宽度',
-      from: WIDTH_LABELS[currentSearchWidth],
+      from: WIDTH_LABELS[currentLayout.searchWidth],
       to: WIDTH_LABELS[patch.searchWidth],
     });
   }
-  const currentNavWidth = preferences.layout?.navigationWidth ?? 'standard';
   if (
     patch.navigationWidth !== undefined &&
-    patch.navigationWidth !== currentNavWidth
+    patch.navigationWidth !== currentLayout.navigationWidth
   ) {
     push({
       key: 'navigationWidth',
       label: '网站区宽度',
-      from: WIDTH_LABELS[currentNavWidth],
+      from: WIDTH_LABELS[currentLayout.navigationWidth],
       to: WIDTH_LABELS[patch.navigationWidth],
     });
   }
-  const currentAiSize = parseLayoutPreferences(preferences.layout).aiSize;
-  if (patch.aiSize !== undefined && patch.aiSize !== currentAiSize) {
+  if (
+    patch.navigationSide !== undefined &&
+    patch.navigationSide !== currentLayout.navigationSide
+  ) {
+    push({
+      key: 'navigationSide',
+      label: '导航岛位置',
+      from: NAVIGATION_SIDE_LABELS[currentLayout.navigationSide],
+      to: NAVIGATION_SIDE_LABELS[patch.navigationSide],
+    });
+  }
+  if (patch.aiSize !== undefined && patch.aiSize !== currentLayout.aiSize) {
     push({
       key: 'aiSize',
       label: 'Pel 岛大小',
-      from: AI_SIZE_LABELS[currentAiSize],
+      from: AI_SIZE_LABELS[currentLayout.aiSize],
       to: AI_SIZE_LABELS[patch.aiSize],
     });
   }
-  if (patch.engine !== undefined && patch.engine !== preferences.engine) {
-    const willEnable = !preferences.enabledEngineIds.includes(patch.engine);
-    const from =
-      findSearchEngine(preferences.engine, preferences.customSearchEngines)
-        ?.name ?? preferences.engine;
-    const to = findSearchEngine(patch.engine)?.name ?? patch.engine;
-    push(
-      {
-        key: 'engine',
-        label: '默认搜索引擎',
-        from,
-        to: willEnable ? `${to}（将同时启用）` : to,
-      },
-      `默认搜索引擎：${from} → ${to}${willEnable ? `（将同时启用 ${to}）` : ''}`,
+  if (patch.language !== undefined && patch.language !== preferences.language) {
+    push({
+      key: 'language',
+      label: '界面语言',
+      from: LANGUAGE_LABELS[preferences.language],
+      to: LANGUAGE_LABELS[patch.language],
+    });
+  }
+
+  const currentIdentity = parseIdentitySettings(preferences.identity);
+  if (
+    patch.tabTitle !== undefined &&
+    patch.tabTitle !== currentIdentity.tabTitle
+  ) {
+    push({
+      key: 'tabTitle',
+      label: '标签页标题',
+      from: currentIdentity.tabTitle || `默认 (${DEFAULT_TAB_TITLE})`,
+      to: patch.tabTitle || `恢复默认 (${DEFAULT_TAB_TITLE})`,
+    });
+  }
+  if (
+    patch.wordmark !== undefined &&
+    patch.wordmark !== currentIdentity.wordmark
+  ) {
+    push({
+      key: 'wordmark',
+      label: '导航岛字标',
+      from: currentIdentity.wordmark || `默认 (${DEFAULT_WORDMARK})`,
+      to: patch.wordmark || `恢复默认 (${DEFAULT_WORDMARK})`,
+    });
+  }
+  const currentFont = resolveWordmarkFont(currentIdentity.wordmarkFont);
+  if (patch.wordmarkFont !== undefined && patch.wordmarkFont !== currentFont) {
+    push({
+      key: 'wordmarkFont',
+      label: '字标字体',
+      from: wordmarkFontLabel(currentFont),
+      to: wordmarkFontLabel(patch.wordmarkFont),
+    });
+  }
+  if (patch.wordmarkColor !== undefined) {
+    const currentColorLabel =
+      currentIdentity.wordmarkColor === ''
+        ? '跟随主题色'
+        : currentIdentity.wordmarkColor === WORDMARK_COLOR_AUTO
+          ? '跟随文字色'
+          : currentIdentity.wordmarkColor;
+    const currentColorSwatch = normalizeHex(currentIdentity.wordmarkColor);
+    if (patch.wordmarkColor === null) {
+      if (currentIdentity.wordmarkColor !== '') {
+        push({
+          key: 'wordmarkColor',
+          label: '字标颜色',
+          from: currentColorLabel,
+          to: '跟随主题色',
+          ...(currentColorSwatch ? { fromSwatch: currentColorSwatch } : {}),
+        });
+      }
+    } else if (currentIdentity.wordmarkColor !== patch.wordmarkColor) {
+      push({
+        key: 'wordmarkColor',
+        label: '字标颜色',
+        from: currentColorLabel,
+        to: patch.wordmarkColor,
+        ...(currentColorSwatch ? { fromSwatch: currentColorSwatch } : {}),
+        toSwatch: patch.wordmarkColor,
+      });
+    }
+  }
+
+  const hasEnginePatch =
+    patch.engine !== undefined ||
+    Boolean(patch.addCustomSearchEngines?.length) ||
+    Boolean(patch.deleteCustomSearchEngines?.length) ||
+    Boolean(patch.enableSearchEngines?.length) ||
+    Boolean(patch.disableSearchEngines?.length);
+
+  if (hasEnginePatch) {
+    const enginePlan = resolveSearchEnginePlan(
+      patch,
+      preferences,
+      (index) => `custom:__preview_${index}`,
     );
+    const fallbackName =
+      enginePlan.nextDefaultId !== preferences.engine &&
+      !enginePlan.targetDefault
+        ? (findSearchEngine(
+            enginePlan.nextDefaultId,
+            enginePlan.nextCustomEngines,
+          )?.name ?? enginePlan.nextDefaultId)
+        : null;
+
+    for (const engine of enginePlan.deletedEngines) {
+      const fallbackNote =
+        engine.id === preferences.engine && fallbackName
+          ? `（默认将切回 ${fallbackName}）`
+          : '';
+      push(
+        {
+          id: `deleteCustomSearchEngines:${engine.id}`,
+          key: 'deleteCustomSearchEngines',
+          label: '删除自定义引擎',
+          from: engine.name,
+          to: `删除${fallbackNote}`,
+          detail: engine.urlTemplate,
+          destructive: true,
+        },
+        `删除自定义引擎：${engine.name}（${engine.urlTemplate}）${fallbackNote}`,
+      );
+    }
+
+    for (const entry of patch.addCustomSearchEngines ?? []) {
+      push(
+        {
+          id: `addCustomSearchEngines:${entry.name.toLowerCase()}`,
+          key: 'addCustomSearchEngines',
+          label: '新增自定义引擎',
+          from: '未创建',
+          to: entry.setAsDefault ? `${entry.name}（设为默认）` : entry.name,
+          detail: entry.urlTemplate,
+        },
+        `新增自定义引擎：${entry.name}（${entry.urlTemplate}）${entry.setAsDefault ? '并设为默认' : ''}`,
+      );
+    }
+
+    for (const ref of enginePlan.enabledTargets) {
+      if (!preferences.enabledEngineIds.includes(ref.id)) {
+        push({
+          id: `enableSearchEngines:${ref.id}`,
+          key: 'enableSearchEngines',
+          label: '启用搜索引擎',
+          from: '已停用',
+          to: ref.name,
+        });
+      }
+    }
+
+    for (const ref of enginePlan.disabledTargets) {
+      if (
+        preferences.enabledEngineIds.includes(ref.id) &&
+        !enginePlan.nextEnabledIds.includes(ref.id)
+      ) {
+        const fallbackNote =
+          ref.id === preferences.engine && fallbackName
+            ? `（默认将切回 ${fallbackName}）`
+            : '';
+        push({
+          id: `disableSearchEngines:${ref.id}`,
+          key: 'disableSearchEngines',
+          label: '停用搜索引擎',
+          from: '已启用',
+          to: `${ref.name}${fallbackNote}`,
+        });
+      }
+    }
+
+    if (
+      patch.engine !== undefined &&
+      enginePlan.targetDefault &&
+      enginePlan.targetDefault.id !== preferences.engine
+    ) {
+      const willEnable =
+        !preferences.enabledEngineIds.includes(enginePlan.targetDefault.id) &&
+        !enginePlan.addedEngines.some(
+          (e) => e.id === enginePlan.targetDefault!.id,
+        );
+      const from =
+        findSearchEngine(preferences.engine, preferences.customSearchEngines)
+          ?.name ?? preferences.engine;
+      const to = enginePlan.targetDefault.name;
+      push(
+        {
+          key: 'engine',
+          label: '默认搜索引擎',
+          from,
+          to: willEnable ? `${to}（将同时启用）` : to,
+        },
+        `默认搜索引擎：${from} → ${to}${willEnable ? `（将同时启用 ${to}）` : ''}`,
+      );
+    }
   }
   const currentOpenMode = preferences.searchOpenMode ?? 'current';
   if (
@@ -692,7 +1452,17 @@ export function applyAiSettingsPlan(
   if (patch.themePalette !== undefined) {
     next.themePalette = patch.themePalette;
   }
-  if (patch.background !== undefined) {
+  if (patch.backgroundCustomColor !== undefined) {
+    const currentBg = backgroundSettings(next);
+    const nextBg: BackgroundSettings = {
+      ...currentBg,
+      mode: 'solid',
+      followTheme: false,
+      color: patch.backgroundCustomColor,
+    };
+    next.backgroundSettings = nextBg;
+    next.background = legacyBackground(nextBg) as BackgroundId;
+  } else if (patch.background !== undefined) {
     const currentBg = backgroundSettings(preferences);
     const nextBg: BackgroundSettings =
       patch.background === 'follow'
@@ -725,6 +1495,7 @@ export function applyAiSettingsPlan(
   if (
     patch.searchWidth !== undefined ||
     patch.navigationWidth !== undefined ||
+    patch.navigationSide !== undefined ||
     patch.aiSize !== undefined
   ) {
     const currentLayout = parseLayoutPreferences(preferences.layout);
@@ -732,21 +1503,54 @@ export function applyAiSettingsPlan(
       ...currentLayout,
       searchWidth: patch.searchWidth ?? currentLayout.searchWidth,
       navigationWidth: patch.navigationWidth ?? currentLayout.navigationWidth,
+      navigationSide: patch.navigationSide ?? currentLayout.navigationSide,
       aiSize: patch.aiSize ?? currentLayout.aiSize,
     };
   }
-  if (patch.engine !== undefined) {
-    next.engine = patch.engine;
-    if (!preferences.enabledEngineIds.includes(patch.engine)) {
-      const merged = [...preferences.enabledEngineIds, patch.engine];
-      const order = parseEngineOrder(
-        preferences.engineOrder,
-        merged,
-        preferences.customSearchEngines,
-      );
-      next.engineOrder = order;
-      next.enabledEngineIds = order.filter((id) => merged.includes(id));
-    }
+  if (patch.language !== undefined) {
+    next.language = patch.language;
+  }
+  if (
+    patch.tabTitle !== undefined ||
+    patch.wordmark !== undefined ||
+    patch.wordmarkFont !== undefined ||
+    patch.wordmarkColor !== undefined
+  ) {
+    const currentIdentity = parseIdentitySettings(preferences.identity);
+    next.identity = {
+      ...currentIdentity,
+      ...(patch.tabTitle !== undefined ? { tabTitle: patch.tabTitle } : {}),
+      ...(patch.wordmark !== undefined ? { wordmark: patch.wordmark } : {}),
+      ...(patch.wordmarkFont !== undefined
+        ? {
+            wordmarkFont:
+              patch.wordmarkFont === DEFAULT_WORDMARK_FONT
+                ? ''
+                : patch.wordmarkFont,
+          }
+        : {}),
+      ...(patch.wordmarkColor !== undefined
+        ? {
+            wordmarkColor:
+              patch.wordmarkColor === null ? '' : patch.wordmarkColor,
+          }
+        : {}),
+    };
+  }
+  if (
+    patch.engine !== undefined ||
+    patch.addCustomSearchEngines?.length ||
+    patch.deleteCustomSearchEngines?.length ||
+    patch.enableSearchEngines?.length ||
+    patch.disableSearchEngines?.length
+  ) {
+    const enginePlan = resolveSearchEnginePlan(patch, preferences, () =>
+      createCustomEngineId(),
+    );
+    next.customSearchEngines = enginePlan.nextCustomEngines;
+    next.enabledEngineIds = enginePlan.nextEnabledIds;
+    next.engineOrder = enginePlan.nextOrder;
+    next.engine = enginePlan.nextDefaultId;
   }
   if (patch.searchOpenMode !== undefined) {
     next.searchOpenMode = patch.searchOpenMode;
@@ -772,4 +1576,107 @@ export function applyAiSettingsPlan(
   }
 
   return next;
+}
+
+function toggleEngineTargetList(
+  baseList: readonly string[] | undefined,
+  currentList: readonly string[] | undefined,
+  targetId: string,
+  checked: boolean,
+  customEngines: readonly CustomSearchEngine[],
+): string[] | undefined {
+  if (!baseList?.length) return currentList ? [...currentList] : undefined;
+  const matchesTarget = (raw: string) => {
+    const ref = findBuiltinOrCustom(raw, customEngines);
+    return ref ? ref.id === targetId : raw === targetId;
+  };
+  const currentSet = new Set(currentList ?? []);
+  const next = baseList.filter((raw) => {
+    if (matchesTarget(raw)) {
+      return checked;
+    }
+    return currentSet.has(raw);
+  });
+  return next.length ? next : undefined;
+}
+
+export function toggleAiSettingsPatchItem(
+  basePatch: AiSettingsPatch,
+  currentPatch: AiSettingsPatch,
+  itemId: string,
+  checked: boolean,
+  preferences: Preferences,
+): AiSettingsPatch {
+  const nextPatch: AiSettingsPatch = { ...currentPatch };
+  const sep = itemId.indexOf(':');
+  if (sep === -1) {
+    const key = itemId as keyof AiSettingsPatch;
+    if (checked) {
+      const value = basePatch[key];
+      if (value === undefined) return nextPatch;
+      (nextPatch as Record<string, unknown>)[key] = value;
+      if (key === 'backgroundCustomColor') delete nextPatch.background;
+      if (key === 'background') delete nextPatch.backgroundCustomColor;
+    } else {
+      delete nextPatch[key];
+    }
+    return nextPatch;
+  }
+
+  const prefix = itemId.slice(0, sep);
+  const subKey = itemId.slice(sep + 1);
+
+  if (prefix === 'addCustomSearchEngines') {
+    const baseList = basePatch.addCustomSearchEngines ?? [];
+    const currentNames = new Set(
+      (currentPatch.addCustomSearchEngines ?? []).map((e) =>
+        e.name.toLowerCase(),
+      ),
+    );
+    const next = baseList.filter((entry) => {
+      const lower = entry.name.toLowerCase();
+      if (lower === subKey) return checked;
+      return currentNames.has(lower);
+    });
+    if (next.length) nextPatch.addCustomSearchEngines = next;
+    else delete nextPatch.addCustomSearchEngines;
+    return nextPatch;
+  }
+
+  const customEngines = preferences.customSearchEngines ?? [];
+  if (prefix === 'deleteCustomSearchEngines') {
+    const next = toggleEngineTargetList(
+      basePatch.deleteCustomSearchEngines,
+      currentPatch.deleteCustomSearchEngines,
+      subKey,
+      checked,
+      customEngines,
+    );
+    if (next) nextPatch.deleteCustomSearchEngines = next;
+    else delete nextPatch.deleteCustomSearchEngines;
+    return nextPatch;
+  }
+
+  if (prefix === 'enableSearchEngines' || prefix === 'disableSearchEngines') {
+    const addedAsCustom: CustomSearchEngine[] = (
+      basePatch.addCustomSearchEngines ?? []
+    ).map((entry, idx) => ({
+      id: `custom:__preview_${idx}`,
+      name: entry.name,
+      urlTemplate: entry.urlTemplate,
+    }));
+    const allCustom = [...customEngines, ...addedAsCustom];
+    const next = toggleEngineTargetList(
+      basePatch[prefix],
+      currentPatch[prefix],
+      subKey,
+      checked,
+      allCustom,
+    );
+    if (next) nextPatch[prefix] = next;
+    else delete nextPatch[prefix];
+    return nextPatch;
+  }
+
+  return nextPatch;
 }

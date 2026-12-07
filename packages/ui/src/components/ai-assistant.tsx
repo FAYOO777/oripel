@@ -50,6 +50,7 @@ import {
   aiSettingsVersion,
   buildSettingsContext,
   previewAiSettingsPlan,
+  toggleAiSettingsPatchItem,
   type AiSettingsPatch,
   type AiSettingsPlan,
   type AiSettingsPlanItem,
@@ -1156,11 +1157,7 @@ function AiAssistantView({
     );
   }
 
-  function toggleSettingItem(
-    turnId: number,
-    key: keyof AiSettingsPatch,
-    checked: boolean,
-  ) {
+  function toggleSettingItem(turnId: number, itemId: string, checked: boolean) {
     const item = turnsRef.current.find((entry) => entry.id === turnId);
     if (
       !item ||
@@ -1170,60 +1167,76 @@ function AiAssistantView({
       job.current
     )
       return;
-    const nextPatch: AiSettingsPatch = { ...item.result.settingsPlan.patch };
-    if (checked) {
-      const value = item.settingsBasePatch[key];
-      if (value === undefined) return;
-      (nextPatch as Record<string, unknown>)[key] = value;
-    } else {
-      delete nextPatch[key];
-    }
+    const preferences = readPreferences();
+    const nextPatch = toggleAiSettingsPatchItem(
+      item.settingsBasePatch,
+      item.result.settingsPlan.patch,
+      itemId,
+      checked,
+      preferences,
+    );
     if (!Object.keys(nextPatch).length) return;
-    if (item.draft && item.draftVersion && currentDraft(item)) {
-      const nextDraft: Draft = {
-        ...item.draft,
-        settings: nextPatch,
-      };
-      const compiled = compileDraft(
-        nextDraft,
-        contextData(),
-        planning.current.urls,
-        previewOptions(),
-      );
-      compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
-      planning.current.draft = nextDraft;
+    try {
+      if (item.draft && item.draftVersion && currentDraft(item)) {
+        const nextDraft: Draft = {
+          ...item.draft,
+          settings: nextPatch,
+        };
+        const compiled = compileDraft(
+          nextDraft,
+          contextData(),
+          planning.current.urls,
+          previewOptions(),
+        );
+        compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
+        planning.current.draft = nextDraft;
+        updateTurns((items) =>
+          items.map((entry) =>
+            entry.id === turnId
+              ? {
+                  ...entry,
+                  draft: nextDraft,
+                  result: compiled,
+                  multiPlan: getAiMultiPlan(compiled),
+                  error: '',
+                }
+              : entry,
+          ),
+        );
+        return;
+      }
+      const sp = previewAiSettingsPlan(nextPatch, preferences);
       updateTurns((items) =>
         items.map((entry) =>
-          entry.id === turnId
+          entry.id === turnId && entry.result
             ? {
                 ...entry,
-                draft: nextDraft,
-                result: compiled,
-                multiPlan: getAiMultiPlan(compiled),
+                result: {
+                  ...entry.result,
+                  lines: sp.lines,
+                  total: sp.plan.changes.length,
+                  settingsPlan: sp.plan,
+                },
                 error: '',
               }
             : entry,
         ),
       );
-      return;
+    } catch (cause) {
+      updateTurns((items) =>
+        items.map((entry) =>
+          entry.id === turnId
+            ? {
+                ...entry,
+                error:
+                  cause instanceof Error
+                    ? cause.message
+                    : '无法更新设置预览，请保留至少一个有效配置。',
+              }
+            : entry,
+        ),
+      );
     }
-    const sp = previewAiSettingsPlan(nextPatch, readPreferences());
-    updateTurns((items) =>
-      items.map((entry) =>
-        entry.id === turnId && entry.result
-          ? {
-              ...entry,
-              result: {
-                ...entry.result,
-                lines: sp.lines,
-                total: sp.plan.changes.length,
-                settingsPlan: sp.plan,
-              },
-              error: '',
-            }
-          : entry,
-      ),
-    );
   }
   function toggleMultiStepItem(
     turnId: number,
