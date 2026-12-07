@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
 import {
+  AiCompletionReadError,
+  readAiCompletion,
+} from '../packages/core/src/ai-completion';
+import { parseLearnedHabit } from '../packages/core/src/ai-habits';
+import {
   createHistoryRepository,
   parseHistory,
   parseHistorySession,
@@ -1218,4 +1223,66 @@ test('Pel providers validate custom origins and normalize compatible model lists
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Pel SSE accepts clean EOF without DONE and rejects interrupted payloads', async () => {
+  const frame = (delta: object, finish_reason?: string) =>
+    `data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}`;
+  const read = (...frames: string[]) =>
+    readAiCompletion(
+      new Response(frames.join('\n\n'), {
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+      1000,
+    );
+
+  await expect(
+    read(frame({ content: 'All set.' }), frame({}, 'stop')),
+  ).resolves.toMatchObject({
+    choices: [{ finish_reason: 'stop', message: { content: 'All set.' } }],
+  });
+  await expect(read(frame({ content: 'All set.' }))).resolves.toMatchObject({
+    choices: [{ finish_reason: 'stop' }],
+  });
+  const tool = (args: string) =>
+    frame({
+      tool_calls: [
+        {
+          function: { name: 'discuss_navigation', arguments: args },
+        },
+      ],
+    });
+  await expect(read(tool('{"message":"All set."}'))).resolves.toMatchObject({
+    choices: [
+      {
+        finish_reason: 'tool_calls',
+        message: {
+          tool_calls: [{ function: { arguments: '{"message":"All set."}' } }],
+        },
+      },
+    ],
+  });
+  for (const frames of [
+    [frame({ reasoning_content: 'Thinking' })],
+    [tool('{"message":')],
+    [frame({ content: 'Still going…' }), 'data: {"choices":'],
+    [],
+  ]) {
+    await expect(read(...frames)).rejects.toBeInstanceOf(AiCompletionReadError);
+  }
+});
+
+test('Pel habits exclude short private and loopback IPv4 addresses', () => {
+  for (const address of [
+    '10.0.0.1',
+    '127.0.0.1',
+    '192.168.1.2',
+    '172.16.1.2',
+    '172.31.255.9',
+  ]) {
+    expect(parseLearnedHabit(`默认归类 ${address}`)).toBeUndefined();
+  }
+  expect(parseLearnedHabit('默认用简短的中文标题')).toBe(
+    '默认用简短的中文标题',
+  );
 });

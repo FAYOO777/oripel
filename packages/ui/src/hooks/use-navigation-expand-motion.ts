@@ -55,14 +55,11 @@ function readSelectedColor(
   expanded: boolean,
 ) {
   if (!selected) return;
+  const escapedId = CSS.escape(selected);
   const layer = expanded ? activeBoard(home) : activeNarrow(home);
   const node =
-    home.querySelector<HTMLElement>(
-      `[data-flying-title="${CSS.escape(selected)}"]`,
-    ) ??
-    layer?.querySelector<HTMLElement>(
-      `[data-nav-title="${CSS.escape(selected)}"]`,
-    );
+    home.querySelector<HTMLElement>(`[data-flying-title="${escapedId}"]`) ??
+    layer?.querySelector<HTMLElement>(`[data-nav-title="${escapedId}"]`);
   if (!node) return;
   return getComputedStyle(node).color;
 }

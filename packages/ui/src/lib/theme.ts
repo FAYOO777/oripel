@@ -29,13 +29,15 @@ export function applyDocumentTheme(
   for (const [name, content] of [
     ['color-scheme', resolved],
     ['theme-color', surfaceColor],
-  ]) {
-    let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  ] as const) {
+    let meta = document.querySelector<HTMLMetaElement>(
+      `meta[name="${CSS.escape(name)}"]`,
+    );
     if (!meta) {
       meta = document.createElement('meta');
-      meta.name = name!;
+      meta.name = name;
       document.head.appendChild(meta);
     }
-    meta.content = content!;
+    meta.content = content;
   }
 }

@@ -1,6 +1,10 @@
 import { normalizeAiHabits } from './ai-habits';
 import { measureAiReply, type AiUsageService } from './ai-usage';
-import { AiCompletionReadError, readAiCompletion } from './ai-completion';
+import {
+  AiCompletionReadError,
+  parseToolArgumentsJson,
+  readAiCompletion,
+} from './ai-completion';
 import {
   discussionSchema,
   parseDiscussion,
@@ -573,55 +577,6 @@ export class AiImageRequestError extends Error {}
 
 export class AiPermissionError extends Error {}
 export class AiSensitiveInputError extends Error {}
-
-function parseToolArgumentsJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    const trimmed = text.trim();
-    const body =
-      trimmed.startsWith('```') && trimmed.endsWith('```')
-        ? trimmed
-            .slice(3, -3)
-            .replace(/^json\b/iu, '')
-            .trim()
-        : trimmed;
-    let cleaned = '';
-    let inString = false;
-    let escaped = false;
-    let lastToken = '';
-    for (let i = 0; i < body.length; i++) {
-      const char = body[i]!;
-      if (inString) {
-        if (!escaped && (char === '\n' || char === '\r' || char === '\t')) {
-          cleaned += JSON.stringify(char).slice(1, -1);
-          continue;
-        }
-        if (!escaped && char === '"') {
-          inString = false;
-          lastToken = char;
-        }
-        escaped = !escaped && char === '\\';
-      } else {
-        // A comma after an opening delimiter, colon or another comma is not a trailing one.
-        if (char === ',' && lastToken && !'{[:,'.includes(lastToken)) {
-          let next = i + 1;
-          while (next < body.length && /[ \t\r\n]/u.test(body[next]!)) next++;
-          if (body[next] === '}' || body[next] === ']') continue;
-        }
-        if (char === '"') inString = true;
-        if (!/[ \t\r\n]/u.test(char)) lastToken = char;
-      }
-      cleaned += char;
-    }
-    try {
-      return JSON.parse(cleaned);
-    } catch {
-      throw error;
-    }
-  }
-}
 
 export function createAiService(
   store: AiKeyStore,

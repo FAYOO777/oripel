@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StartPage } from '@oripel/ui/start-page';
+import { StartPageErrorBoundary } from '@oripel/ui/components/start-page-error-boundary';
 import '@oripel/ui/styles.css';
 import { createDevAiService } from './dev-ai';
 import { createDevAiUsage } from './dev-ai-usage';
@@ -15,6 +16,8 @@ const devAiProps = devAiUsage
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StartPage suggestionTransport="same-origin" {...devAiProps} />
+    <StartPageErrorBoundary>
+      <StartPage suggestionTransport="same-origin" {...devAiProps} />
+    </StartPageErrorBoundary>
   </StrictMode>,
 );

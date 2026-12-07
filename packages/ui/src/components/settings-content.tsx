@@ -73,7 +73,9 @@ import { Button } from './button';
 import { SearchSettings } from './search-settings';
 import { useI18n } from '../lib/use-i18n';
 import type { useAiHistory } from '../lib/use-ai-history';
-import { AiSettings } from './ai-settings';
+const AiSettings = lazy(() =>
+  import('./ai-settings').then(({ AiSettings }) => ({ default: AiSettings })),
+);
 import type { AiService } from '@oripel/core/ai';
 import type { AiConfiguration } from '../lib/use-ai-configuration';
 
@@ -351,6 +353,7 @@ function useManagementPreviewMotion(
 function SettingsContentView({
   page: requestedPage,
   aiService,
+  waitingForAiService,
   aiHistory,
   aiUsage,
   aiConfiguration,
@@ -371,6 +374,7 @@ function SettingsContentView({
 }: {
   page: SettingsPage;
   aiService: AiService | undefined;
+  waitingForAiService: boolean;
   aiHistory: ReturnType<typeof useAiHistory>;
   aiUsage: AiUsageService | undefined;
   aiConfiguration: AiConfiguration;
@@ -401,6 +405,11 @@ function SettingsContentView({
 }) {
   const page = normalizeSettingsPage(requestedPage);
   const { t } = useI18n();
+  const aiLoading = (
+    <p role="status" className="type-meta text-muted-foreground">
+      {t('ai.loading')}
+    </p>
+  );
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const navigationSide = parseLayoutPreferences(
@@ -486,7 +495,7 @@ function SettingsContentView({
       return;
     }
     ref.current
-      ?.querySelector<HTMLElement>(`#settings-page-${page} h1`)
+      ?.querySelector<HTMLElement>(`#settings-page-${CSS.escape(page)} h1`)
       ?.focus({ preventScroll: true });
   }, [page, active, content.displayed, content.phase, habitFocusRequest]);
   return (
@@ -704,20 +713,26 @@ function SettingsContentView({
                   {item.id === 'search' ? (
                     <SearchSettings />
                   ) : (
-                    <AiSettings
-                      service={aiService}
-                      history={aiHistory}
-                      usage={aiUsage}
-                      configuration={aiConfiguration}
-                      visible={visible && page === 'ai'}
-                      habitFocusRequest={
-                        active &&
-                        content.displayed === 'ai' &&
-                        content.phase === 'idle'
-                          ? habitFocusRequest
-                          : 0
-                      }
-                    />
+                    <Suspense fallback={aiLoading}>
+                      {waitingForAiService ? (
+                        aiLoading
+                      ) : (
+                        <AiSettings
+                          service={aiService}
+                          history={aiHistory}
+                          usage={aiUsage}
+                          configuration={aiConfiguration}
+                          visible={visible && page === 'ai'}
+                          habitFocusRequest={
+                            active &&
+                            content.displayed === 'ai' &&
+                            content.phase === 'idle'
+                              ? habitFocusRequest
+                              : 0
+                          }
+                        />
+                      )}
+                    </Suspense>
                   )}
                 </ScrollArea>
               ) : null}

@@ -91,4 +91,8 @@ export async function openAiFromSettings(page: Page) {
 export async function deleteAiKey(page: Page) {
   await page.getByRole('button', { name: '更多连接选项', exact: true }).click();
   await page.getByRole('menuitem', { name: '删除 Key', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: '删除 Key', exact: true })
+    .getByRole('button', { name: '删除 Key', exact: true })
+    .click();
 }

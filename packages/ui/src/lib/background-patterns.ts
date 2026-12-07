@@ -1,12 +1,13 @@
 import type { CSSProperties } from 'react';
 import type { BackgroundPatternId } from '@oripel/core/background';
+// The ESM entry lets the bundler retain only the five synchronous tiles.
 import {
   circuitBoard,
   endlessClouds,
   overlappingCircles,
   topography,
   wiggle,
-} from 'hero-patterns';
+} from 'hero-patterns/dist/hero-patterns.es.js';
 
 function svgTile(size: number, markup: string, tileSize = size): CSSProperties {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${markup}</svg>`;

@@ -346,6 +346,28 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
     });
   }
 
+  for (const [name, id, tile] of [
+    ['等高线', 'topography', '600px 600px'],
+    ['叠圆', 'circles', '80px 80px'],
+    ['波浪', 'wiggle', '52px 26px'],
+    ['云纹', 'clouds', '56px 28px'],
+  ] as const) {
+    await page
+      .getByRole('radio', { name: `使用${name}底纹`, exact: true })
+      .click();
+    const home = page.locator(`.start-page > [data-canvas-pattern="${id}"]`);
+    const preview = previewCanvas.locator(`[data-canvas-pattern="${id}"]`);
+    await expect(preview).toHaveCSS('background-size', tile);
+    const image = await preview.evaluate(async (node) => {
+      const css = getComputedStyle(node).backgroundImage;
+      const tile = new Image();
+      tile.src = css.slice(5, -2);
+      await tile.decode();
+      return css;
+    });
+    await expect(home).toHaveCSS('background-image', image);
+  }
+
   // Select '电路' (circuit) -> official hero-patterns SVG data URL, no remount
   await page.getByRole('radio', { name: '使用电路底纹', exact: true }).click();
   const circuitLayer = page.locator(

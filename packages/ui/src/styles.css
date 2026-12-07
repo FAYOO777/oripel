@@ -2387,14 +2387,15 @@
   height: var(--search-height);
 }
 .home-preview-island {
+  /* Viewport percentages evaluated against the 1600 × 900 preview canvas. */
   --preview-pel-width: min(
-    68rem,
+    clamp(64rem, 1056px, 84rem),
     calc(
       1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
         2rem
     )
   );
-  --preview-pel-height: min(48rem, 765px, calc(900px - 2rem));
+  --preview-pel-height: min(clamp(46rem, 702px, 62rem), calc(900px - 2rem));
   position: absolute;
   top: calc(var(--home-canvas-height, 900px) / 2 - 1.5rem);
   left: 0;
@@ -2417,13 +2418,13 @@
 }
 .home-preview-island[data-preview-ai-size='large'] {
   --preview-pel-width: min(
-    76rem,
+    clamp(76rem, 1280px, 108rem),
     calc(
       1600px - var(--preview-target-nav-width, var(--navigation-preset-width)) -
         3rem
     )
   );
-  --preview-pel-height: min(54rem, 810px, calc(900px - 2.5rem));
+  --preview-pel-height: min(clamp(54rem, 792px, 76rem), calc(900px - 2.5rem));
 }
 .home-preview-island[data-preview-ai-size='max'] {
   --preview-pel-width: calc(
@@ -3245,14 +3246,20 @@ html[data-theme-reveal]::view-transition-new(root) {
   bottom: 0;
   left: max(var(--canvas-left, 0px), var(--ai-edge-inset, 0px));
   right: max(var(--canvas-right, 0px), var(--ai-edge-inset, 0px));
-  width: min(68rem, calc(100vw - var(--navigation-preset-width) - 2rem));
-  height: min(48rem, 85dvh, calc(100dvh - 2rem));
+  width: min(
+    clamp(64rem, 66vw, 84rem),
+    calc(100vw - var(--navigation-preset-width) - 2rem)
+  );
+  height: min(clamp(46rem, 78dvh, 62rem), calc(100dvh - 2rem));
   margin: auto;
 }
 :root[data-ai-size='large'] .ai-destination,
 :root[data-ai-size='large'] .primary-island[data-ai-settled] {
-  width: min(76rem, calc(100vw - var(--navigation-preset-width) - 3rem));
-  height: min(54rem, 90dvh, calc(100dvh - 2.5rem));
+  width: min(
+    clamp(76rem, 80vw, 108rem),
+    calc(100vw - var(--navigation-preset-width) - 3rem)
+  );
+  height: min(clamp(54rem, 88dvh, 76rem), calc(100dvh - 2.5rem));
 }
 :root[data-ai-size='max'] .ai-destination,
 :root[data-ai-size='max'] .primary-island[data-ai-settled] {

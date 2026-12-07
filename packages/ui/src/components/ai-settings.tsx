@@ -156,6 +156,8 @@ export function AiSettings({
     (prefs) => prefs.aiShareBookmarks,
   );
   const bookmarks = useBookmarks();
+  const [deleteKeyOpen, setDeleteKeyOpen] = useState(false);
+  const deleteOnClose = useRef<AiProviderId | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearFeedback, setClearFeedback] = useState<Feedback | null>(null);
@@ -212,6 +214,7 @@ export function AiSettings({
       setKey('');
       setReplacing(false);
       setKeyError('');
+      setDeleteKeyOpen(false);
       if (!visible) setClearOpen(false);
     }
   }
@@ -539,9 +542,7 @@ export function AiSettings({
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem
                                 variant="destructive"
-                                onSelect={() =>
-                                  void updateKey('delete', moreButton.current)
-                                }
+                                onSelect={() => setDeleteKeyOpen(true)}
                               >
                                 {t('ai.settings.deleteKey')}
                               </DropdownMenuItem>
@@ -966,6 +967,39 @@ export function AiSettings({
   return (
     <div className="settings-margin-layout space-y-7">
       {sections.service}
+      <Dialog open={visible && deleteKeyOpen} onOpenChange={setDeleteKeyOpen}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const confirmedProvider = deleteOnClose.current;
+            deleteOnClose.current = null;
+            if (!visible) return;
+            moreButton.current?.focus();
+            if (confirmedProvider === providerId)
+              void updateKey('delete', moreButton.current);
+          }}
+        >
+          <DialogTitle>{t('ai.settings.deleteKey')}</DialogTitle>
+          <DialogDescription>
+            {t('ai.settings.deleteKeyDescription', { provider: providerName })}
+          </DialogDescription>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{t('common.cancel')}</Button>
+            </DialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                deleteOnClose.current = providerId;
+                setDeleteKeyOpen(false);
+              }}
+            >
+              {t('ai.settings.deleteKey')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <SettingsMarginRow>{sections.model}</SettingsMarginRow>
       <AiHabitsSettings focusRequest={habitFocusRequest} />
       {usage && (

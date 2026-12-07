@@ -570,7 +570,7 @@ function BoardSites({
   useLayoutEffect(() => {
     if (pendingFocus.current === null) return;
     const link = scroll.current?.querySelector<HTMLAnchorElement>(
-      `[aria-posinset="${pendingFocus.current}"] > a`,
+      `[aria-posinset="${CSS.escape(String(pendingFocus.current))}"] > a`,
     );
     if (link) {
       pendingFocus.current = null;
@@ -595,7 +595,7 @@ function BoardSites({
     if (
       next < 1 ||
       next > count ||
-      node.querySelector(`[aria-posinset="${next}"]`)
+      node.querySelector(`[aria-posinset="${CSS.escape(String(next))}"]`)
     )
       return;
     event.preventDefault();

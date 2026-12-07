@@ -3,13 +3,15 @@ import type { AiUsageService } from '@oripel/core/ai-usage';
 import { useTabIdentity } from './hooks/use-tab-identity';
 import type { AiHistoryService } from '@oripel/core/ai-history';
 import { useAiHistory } from './lib/use-ai-history';
-import { AiAssistant, type AiAssistantHandle } from './components/ai-assistant';
+import type { AiAssistantHandle } from './components/ai-assistant';
 import type { AiService } from '@oripel/core/ai';
 import { useAiConfiguration } from './lib/use-ai-configuration';
 import type { BookmarkSource } from '@oripel/core/bookmarks';
 import { BookmarkWorkspaceGuide } from './components/bookmark-workspace-dialog';
 import { BookmarkProvider } from './lib/bookmark-provider';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -67,6 +69,12 @@ import {
   recordFlipPositions,
 } from './lib/motion';
 
+const AiAssistant = lazy(() =>
+  import('./components/ai-assistant').then(({ AiAssistant }) => ({
+    default: AiAssistant,
+  })),
+);
+
 // An invisible line-keeping character: with the greeting switched off the
 // greeting slot still reserves its line height, so the search island never
 // changes position because of the display toggle.
@@ -81,7 +89,8 @@ export function StartPage({
   ...props
 }: {
   bookmarkSource?: BookmarkSource;
-  aiService?: AiService;
+  aiService?: AiService | undefined;
+  loadAiService?: () => Promise<AiService>;
   aiUsage?: AiUsageService | undefined;
   aiHistory?: AiHistoryService;
   authorizeWebsiteIcon?: (origin: URL) => Promise<boolean>;
@@ -109,14 +118,16 @@ function StartPageContent({
   className,
   suggestionTransport = 'direct',
   openSearchTab,
-  aiService,
+  aiService: suppliedAiService,
+  loadAiService,
   aiUsage,
   history,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
-  aiService?: AiService;
+  aiService?: AiService | undefined;
+  loadAiService?: () => Promise<AiService>;
   aiUsage?: AiUsageService | undefined;
   history: ReturnType<typeof useAiHistory>;
 }) {
@@ -408,6 +419,28 @@ function StartPageContent({
   const [mode, setMode] = useState<IslandMode>('home');
   const modeRef = useRef<IslandMode>('home');
   const ai = useRef<AiAssistantHandle>(null);
+  const [aiVisited, setAiVisited] = useState(false);
+  const [page, setPage] = useState<SettingsPage>('appearance');
+  const [loadedAiService, setLoadedAiService] = useState<AiService>();
+  const [aiLoadError, setAiLoadError] = useState<Error>();
+  const aiService = suppliedAiService ?? loadedAiService;
+  const waitingForAiService = Boolean(loadAiService && !aiService);
+  const needsAiService = aiVisited || (mode === 'settings' && page === 'ai');
+  useEffect(() => {
+    if (!needsAiService || !loadAiService || aiService) return;
+    let active = true;
+    void loadAiService().then(
+      (service) => {
+        if (active) setLoadedAiService(service);
+      },
+      () => {
+        if (active) setAiLoadError(new Error('Pel failed to load'));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [needsAiService, loadAiService, aiService]);
   const invalidateAiConfiguration = useCallback(
     () => ai.current?.invalidateConfiguration(),
     [],
@@ -424,7 +457,6 @@ function StartPageContent({
   const settings = mode === 'settings';
   const [hasQuery, setHasQuery] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState<SettingsPage>('appearance');
   const [habitFocusRequest, setHabitFocusRequest] = useState(0);
   const firstRun = usePreferencesSelector(
     ({ onboardingCompleted }) => onboardingCompleted === false,
@@ -475,13 +507,16 @@ function StartPageContent({
       if (
         next !== modeRef.current &&
         modeRef.current === 'ai' &&
-        !ai.current?.prepareLeave()
+        ai.current?.prepareLeave() === false
       )
         return;
       if (destination) setPage(destination);
       if (focusHabits) setHabitFocusRequest((request) => request + 1);
       if (next === modeRef.current) return;
-      if (next === 'ai') ai.current?.prepareEnter();
+      if (next === 'ai') {
+        setAiVisited(true);
+        ai.current?.prepareEnter();
+      }
       if (modeRef.current === 'home' && !searchSelection.current) {
         const input = document.querySelector<HTMLInputElement>('input[name=q]');
         if (input)
@@ -546,7 +581,6 @@ function StartPageContent({
   }, [mode, busy]);
   useEffect(() => {
     if (busy) return;
-    if (mode === 'ai') ai.current?.focusInitial();
     if (mode === 'home' && searchSelection.current) {
       const saved = searchSelection.current;
       searchSelection.current = null;
@@ -559,6 +593,12 @@ function StartPageContent({
       );
     }
   }, [mode, busy, onboardingOpen]);
+  if (aiLoadError) throw aiLoadError;
+  const aiLoading = (
+    <p role="status" className="p-8 type-meta text-muted-foreground">
+      {t('ai.loading')}
+    </p>
+  );
   return (
     <HomeCanvas
       background={preferences.background}
@@ -666,17 +706,25 @@ function StartPageContent({
               onSettled={settled}
               onPlay={play}
               ai={
-                <AiAssistant
-                  ref={ai}
-                  service={aiService}
-                  history={history}
-                  active={mode === 'ai' && !busy}
-                  onRequestClose={closeAi}
-                  configuration={aiConfiguration}
-                  onRequestSettings={openAiSettings}
-                  onRequestHabits={openAiHabits}
-                  revealTheme={revealTheme}
-                />
+                aiVisited && (
+                  <Suspense fallback={mode === 'ai' ? aiLoading : null}>
+                    {waitingForAiService ? (
+                      mode === 'ai' && aiLoading
+                    ) : (
+                      <AiAssistant
+                        ref={ai}
+                        service={aiService}
+                        history={history}
+                        active={mode === 'ai' && !busy}
+                        onRequestClose={closeAi}
+                        configuration={aiConfiguration}
+                        onRequestSettings={openAiSettings}
+                        onRequestHabits={openAiHabits}
+                        revealTheme={revealTheme}
+                      />
+                    )}
+                  </Suspense>
+                )
               }
               home={
                 <div>
@@ -705,6 +753,7 @@ function StartPageContent({
                   <SettingsContent
                     page={page}
                     aiService={aiService}
+                    waitingForAiService={waitingForAiService}
                     aiHistory={history}
                     aiUsage={aiUsage}
                     aiConfiguration={aiConfiguration}

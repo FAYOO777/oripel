@@ -2055,6 +2055,21 @@ test('polish restores configuration focus without stealing it and reports cancel
   const remove = page.getByRole('menuitem', { name: '删除 Key' });
   await expect(remove).toBeFocused();
   await page.keyboard.press('Enter');
+  const confirm = page.getByRole('dialog', { name: '删除 Key', exact: true });
+  await expect(confirm).toContainText('仅删除本机保存的 DeepSeek API Key');
+  expect(
+    await page.evaluate(() =>
+      Boolean(sessionStorage.getItem('test-only-ai-key')),
+    ),
+  ).toBe(true);
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(more).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      Boolean(sessionStorage.getItem('test-only-ai-key')),
+    ),
+  ).toBe(true);
+  await deleteAiKey(page);
   await expect(configArea).toContainText('尚未保存 Key');
   await expect(key).toBeFocused();
   await expect(key).toBeInViewport();
@@ -5730,7 +5745,7 @@ test('Pel 20-step bookmark plan saves history cleanly and prevents right-edge de
   );
 });
 
-test('Pel upgrade streams thinking and renders a Markdown discussion without a plan', async ({
+test('Pel upgrade streams thinking without DONE and renders a Markdown discussion', async ({
   page,
 }) => {
   await fixture(page);
@@ -5772,8 +5787,7 @@ test('Pel upgrade streams thinking and renders a Markdown discussion without a p
                   ) +
                     tool({ arguments: body.slice(25) }) +
                     chunk({}, 'tool_calls') +
-                    'data: {"choices":[],"usage":{"completion_tokens":20,"extra":7}}\n\n' +
-                    'data: [DONE]\n\n',
+                    'data: {"choices":[],"usage":{"completion_tokens":20,"extra":7}}\n\n',
                 ),
               );
               controller.close();
@@ -6928,6 +6942,7 @@ test('Pel habits are learned on replies, synchronized and editable beside respon
     habit,
     habit,
     '以后把 https://example.invalid 归到工作',
+    '默认将 10.0.0.1 归类为工作',
     '这次把书签标题改短',
     '回复优先用列表',
   ];
@@ -6944,12 +6959,18 @@ test('Pel habits are learned on replies, synchronized and editable beside respon
   await ask(page, '以后书签标题都用简短中文。');
   await expect(notes).toHaveText(`已记住习惯：${habit}`);
   expect(requests[0]).not.toContain('历史习惯：');
-  for (const text of ['保持这个风格', '顺便整理分类', '只改这次的标题']) {
+  for (const text of [
+    '保持这个风格',
+    '顺便整理分类',
+    '整理内网地址',
+    '只改这次的标题',
+  ]) {
     await ask(page, text);
     await expect(island.getByLabel('Pel 结果').last()).toContainText('了解。');
     await expect(notes).toHaveCount(1);
   }
-  expect(requests).toHaveLength(4);
+  expect(requests).toHaveLength(5);
+  expect(requests[4]).not.toContain('10.0.0.1');
   expect(requests[1]).toContain('当前对话中用户的明确要求始终优先');
   expect(requests[1]).toContain(habit);
 
@@ -6958,15 +6979,15 @@ test('Pel habits are learned on replies, synchronized and editable beside respon
   const section = settings.getByRole('region', { name: '习惯与偏好' });
   await expect(section.getByRole('heading')).toBeFocused();
   await expect(section.getByText(habit, { exact: true })).toBeVisible();
-  const aside = section.locator('..').getByRole('complementary');
+  const aside = section.getByRole('complementary');
   expect((await aside.boundingBox())!.x).toBeGreaterThan(
     (await section.boundingBox())!.x,
   );
   const guide = settings.locator('[data-ai-provider-transition=guide]');
-  const serviceHeading = settings.locator('#ai-service-title');
+  const serviceCard = settings.locator('[data-ai-service-card]');
   expect(
     Math.abs(
-      (await guide.boundingBox())!.y - (await serviceHeading.boundingBox())!.y,
+      (await guide.boundingBox())!.y - (await serviceCard.boundingBox())!.y,
     ),
   ).toBeLessThan(12);
   const auto = section.getByRole('switch', { name: '自动总结习惯' });
@@ -7009,13 +7030,15 @@ test('Pel habits are learned on replies, synchronized and editable beside respon
   await ask(page, '安排一下回复结构');
   await expect(island.getByLabel('Pel 结果').last()).toContainText('了解。');
   expect(await peerHabits()).toEqual([]);
-  expect(requests).toHaveLength(5);
-  expect(requests[4]).not.toContain('历史习惯：');
+  expect(requests).toHaveLength(6);
+  expect(requests[5]).not.toContain('历史习惯：');
   await openAiSettings(page);
   await page.setViewportSize({ width: 680, height: 900 });
+  const habitCard = section.locator('.settings-group');
   await expect
-    .poll(async () => (await aside.boundingBox())!.y)
-    .toBeGreaterThanOrEqual(
-      (await section.boundingBox())!.y + (await section.boundingBox())!.height,
-    );
+    .poll(async () => {
+      const card = (await habitCard.boundingBox())!;
+      return (await aside.boundingBox())!.y - (card.y + card.height);
+    })
+    .toBeGreaterThanOrEqual(0);
 });

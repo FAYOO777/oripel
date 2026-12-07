@@ -1,19 +1,13 @@
-import { aiNavigationVersion, applyAiPlan, type AiPlan } from '@oripel/core/ai';
-import {
-  applyAiSettingsPlan,
-  type AiSettingsPlan,
-} from '@oripel/core/ai-settings';
+import type { AiPlan } from '@oripel/core/ai';
+import type { AiSettingsPlan } from '@oripel/core/ai-settings';
 import {
   assertDataIdle,
   beginDataWrite,
   registerBackupGuard,
 } from '@oripel/core/data-activity';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { runAiMulti, type MultiExecutionIo } from './execute-ai-multi';
-import {
-  multiNavigationVersion,
-  type AiMultiExecutionPlan,
-} from '@oripel/core/ai-multi';
+import type { MultiExecutionIo } from './execute-ai-multi';
+import type { AiMultiExecutionPlan } from '@oripel/core/ai-multi';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
@@ -177,6 +171,7 @@ export async function applyAiSettings(
     { signal },
     async () => {
       await assertDataIdle();
+      const { applyAiSettingsPlan } = await import('@oripel/core/ai-settings');
       signal.throwIfAborted();
       return updatePreferences((current) => {
         if (store.peek().status.state !== 'saved')
@@ -206,6 +201,10 @@ export async function executeAiCombinedPlan(
     { signal },
     async () => {
       await assertDataIdle();
+      const [{ applyAiPlan }, { applyAiSettingsPlan }] = await Promise.all([
+        import('@oripel/core/ai'),
+        import('@oripel/core/ai-settings'),
+      ]);
       signal.throwIfAborted();
       return updatePreferences((current) => {
         if (store.peek().status.state !== 'saved')
@@ -238,6 +237,7 @@ export async function executeAiPlan(
     { signal },
     async () => {
       await assertDataIdle();
+      const { applyAiPlan } = await import('@oripel/core/ai');
       signal.throwIfAborted();
       return updatePreferences((current) => {
         if (store.peek().status.state !== 'saved')
@@ -262,6 +262,16 @@ export async function executeAiMulti(
     { signal },
     async () => {
       await assertDataIdle();
+      const [
+        { applyAiPlan, aiNavigationVersion },
+        { multiNavigationVersion },
+        { runAiMulti },
+      ] = await Promise.all([
+        import('@oripel/core/ai'),
+        import('@oripel/core/ai-multi'),
+        import('./execute-ai-multi'),
+      ]);
+      signal.throwIfAborted();
       return runAiMulti(plan, signal, {
         ...(bookmarks ? { bookmarks } : {}),
         read() {

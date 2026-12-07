@@ -47,12 +47,13 @@ test('one shell preserves input, selection and AI instance; home restores shortc
   );
   const originalInput = await input.elementHandle();
   const originalShell = await shell(page).elementHandle();
-  const originalAi = await page.locator('[data-ai-assistant]').elementHandle();
+  await expect(page.locator('[data-ai-assistant]')).toHaveCount(0);
   const nav = await page
     .getByRole('complementary', { name: '资源侧边栏' })
     .boundingBox();
   await openAi(page);
   await expect(ai(page)).toBeVisible();
+  const originalAi = await page.locator('[data-ai-assistant]').elementHandle();
   await expect(
     ai(page).getByRole('heading', { name: 'Pel', exact: true }),
   ).toBeFocused();
@@ -326,8 +327,21 @@ for (const theme of ['dark', 'light'])
       expect(
         Math.abs(bounds!.y + bounds!.height / 2 - viewport.height / 2),
       ).toBeLessThan(1);
-      expect(bounds!.width).toBeLessThanOrEqual(1088);
-      expect(bounds!.height).toBeLessThanOrEqual(viewport.height * 0.85 + 1);
+      expect(bounds!.width).toBeLessThanOrEqual(
+        Math.min(
+          Math.max(1024, viewport.width * 0.66),
+          1344,
+          viewport.width - 32,
+        ),
+      );
+      expect(bounds!.height).toBeCloseTo(
+        Math.min(
+          Math.max(736, viewport.height * 0.78),
+          992,
+          viewport.height - 32,
+        ),
+        0,
+      );
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(viewport.width);
@@ -405,4 +419,67 @@ test('AI morph reads minified seconds as 600ms and reaches a real intermediate s
     })
     .toBe(true);
   await settled(page, 'ai');
+});
+
+test('Pel loads each view on demand and the large island expands at 2560px', async ({
+  page,
+}) => {
+  const assistantModule = '**/packages/ui/src/components/ai-assistant.tsx*';
+  const settingsModule = '**/packages/ui/src/components/ai-settings.tsx*';
+  const requests = new Set<string>();
+  page.on('request', (request) => {
+    requests.add(new URL(request.url()).pathname.split('/').at(-1)!);
+  });
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto('/');
+  await expect(page.locator('input[name=q]')).toBeFocused();
+  expect(requests.has('ai-assistant.tsx')).toBe(false);
+  expect(requests.has('ai-settings.tsx')).toBe(false);
+
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await settled(page, 'settings');
+  await page.getByRole('tab', { name: '布局', exact: true }).click();
+  await page
+    .getByRole('radiogroup', { name: 'Pel 岛大小' })
+    .getByRole('radio', { name: '大', exact: true })
+    .click();
+  expect(requests.has('ai-settings.tsx')).toBe(false);
+  const settingsRequested = page.waitForRequest(settingsModule);
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name: 'Pel', exact: true })
+    .click();
+  await settingsRequested;
+  await expect(
+    page.getByRole('heading', { name: 'Pel', exact: true, level: 1 }),
+  ).toBeFocused();
+  await expect(
+    page
+      .getByRole('region', { name: 'Pel 设置内容' })
+      .getByText('服务连接', { exact: true }),
+  ).toBeVisible();
+  expect(requests.has('ai-assistant.tsx')).toBe(false);
+
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(assistantModule, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  try {
+    await openAi(page);
+    await expect(
+      page.getByText('正在加载 Pel…', { exact: true }),
+    ).toBeVisible();
+    expect((await shell(page).boundingBox())!.width).toBeCloseTo(1728, 0);
+    expect((await shell(page).boundingBox())!.height).toBeCloseTo(1216, 0);
+  } finally {
+    release();
+  }
+  await expect(ai(page)).toBeVisible();
+  await expect(
+    ai(page).getByRole('heading', { name: 'Pel', exact: true }),
+  ).toBeFocused();
 });

@@ -17,6 +17,55 @@ export type AiCompletion = {
 
 export class AiCompletionReadError extends Error {}
 
+export function parseToolArgumentsJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    const trimmed = text.trim();
+    const body =
+      trimmed.startsWith('```') && trimmed.endsWith('```')
+        ? trimmed
+            .slice(3, -3)
+            .replace(/^json\b/iu, '')
+            .trim()
+        : trimmed;
+    let cleaned = '';
+    let inString = false;
+    let escaped = false;
+    let lastToken = '';
+    for (let i = 0; i < body.length; i++) {
+      const char = body[i]!;
+      if (inString) {
+        if (!escaped && (char === '\n' || char === '\r' || char === '\t')) {
+          cleaned += JSON.stringify(char).slice(1, -1);
+          continue;
+        }
+        if (!escaped && char === '"') {
+          inString = false;
+          lastToken = char;
+        }
+        escaped = !escaped && char === '\\';
+      } else {
+        // A comma after an opening delimiter, colon or another comma is not a trailing one.
+        if (char === ',' && lastToken && !'{[:,'.includes(lastToken)) {
+          let next = i + 1;
+          while (next < body.length && /[ \t\r\n]/u.test(body[next]!)) next++;
+          if (body[next] === '}' || body[next] === ']') continue;
+        }
+        if (char === '"') inString = true;
+        if (!/[ \t\r\n]/u.test(char)) lastToken = char;
+      }
+      cleaned += char;
+    }
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export async function readAiCompletion(
   response: Response,
   maxLength: number,
@@ -47,6 +96,8 @@ export async function readAiCompletion(
         throw new AiCompletionReadError();
       });
       buffer += decoder.decode(value, { stream: !done });
+      // Some compatible servers close after their final data line.
+      if (done) buffer += '\n\n';
       let newline: number;
       while ((newline = buffer.indexOf('\n')) !== -1) {
         const line = buffer.slice(0, newline).replace(/\r$/u, '');
@@ -59,7 +110,7 @@ export async function readAiCompletion(
           message.tool_calls = [...tools.values()];
           return data;
         }
-        const chunk = JSON.parse(payload) as Omit<AiCompletion, 'choices'> & {
+        type Chunk = Omit<AiCompletion, 'choices'> & {
           choices?: {
             finish_reason?: string | null;
             delta?: Omit<CompletionMessage, 'tool_calls'> & {
@@ -67,6 +118,12 @@ export async function readAiCompletion(
             };
           }[];
         };
+        let chunk: Chunk;
+        try {
+          chunk = JSON.parse(payload) as Chunk;
+        } catch {
+          throw new AiCompletionReadError();
+        }
         if (chunk.model !== undefined) data.model = chunk.model;
         if (chunk.usage) data.usage = chunk.usage;
         if (!chunk.choices?.length) continue;
@@ -101,7 +158,34 @@ export async function readAiCompletion(
         if (reasoning || thinking !== wasThinking)
           onProgress?.(message.reasoning_content!, thinking);
       }
-      if (done) throw new AiCompletionReadError();
+      if (done) {
+        message.tool_calls = [...tools.values()];
+        if (
+          choice.finish_reason === 'stop' ||
+          choice.finish_reason === 'tool_calls'
+        )
+          return data;
+        if (choice.finish_reason) throw new AiCompletionReadError();
+
+        // Without an explicit finish reason, only use a complete tool call or
+        // visible text. Reasoning alone can be the start of a truncated reply.
+        if (message.tool_calls.length) {
+          for (const { function: fn } of message.tool_calls) {
+            if (!fn?.name || !fn.arguments) throw new AiCompletionReadError();
+            try {
+              parseToolArgumentsJson(fn.arguments);
+            } catch {
+              throw new AiCompletionReadError();
+            }
+          }
+          choice.finish_reason = 'tool_calls';
+        } else if (message.content?.trim()) {
+          choice.finish_reason = 'stop';
+        } else {
+          throw new AiCompletionReadError();
+        }
+        return data;
+      }
     }
   } finally {
     void reader.cancel().catch(() => {});
