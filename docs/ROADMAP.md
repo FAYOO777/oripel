@@ -171,4 +171,4 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 
 ## 待办备忘
 
-- **Pel 岛尺寸按高分屏视口比例自适应（2026-12-06）**：当前 `packages/ui/src/styles.css` 中 Pel 岛「默认」和「大」两档写死了 `68rem × 48rem` 与 `76rem × 54rem` 固定上限，在 2K／4K／带鱼屏上即使选「大」仍显偏小。后续改为基于视口比例的弹性 `clamp()`（如默认 `clamp(64rem, 66vw, 84rem)` × `clamp(46rem, 78dvh, 62rem)`、大 `clamp(76rem, 80vw, 108rem)` × `clamp(54rem, 88dvh, 76rem)`，「最大」保持贴边铺满），同步调整首页预览比例与 `tests/ai-island.spec.ts` 中写死的 `<= 1088px` 断言。
+- **Edge 垂直标签顶栏默认 Favicon 透明镂空三花瓣方案（2026-12-07）**：实机验证确认 Edge 垂直标签顶栏对扩展新标签页图标按 Alpha 通道做纯白单色遮罩（无论换什么不透明/彩色图标均显示纯白轮廓），而现行 `icon-16/32/48.png` 整张超椭圆不透明导致糊成实心白块。修法：扩展商店/管理页继续保留 `icon-16/32/48/128.png`；仅为新标签页 `<link rel="icon">` 生成「透明底 + 纯三片花瓣」的深浅自适应 PNG（`media="(prefers-color-scheme: dark/light)"`，深色 `#F5F5F5`、浅色 `#1D1D1D`），同步兼容 `use-tab-identity.ts`，让 Edge 顶栏与 Chrome/Firefox 深浅标签页都能清晰呈现三片花瓣轮廓。
