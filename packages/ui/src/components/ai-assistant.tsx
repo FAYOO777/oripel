@@ -6,6 +6,7 @@ import {
 } from '@oripel/core/ai-providers';
 import type { AiReplyMetrics } from '@oripel/core/ai-usage';
 import {
+  AiExplorations,
   AiMessageContent,
   AiMessageLines,
   AiReasoning,
@@ -56,12 +57,15 @@ import {
   type AiSettingsPlanItem,
 } from '@oripel/core/ai-settings';
 import {
+  AI_EXPLORATION_MAX_HOPS,
   PlanningConversation,
   buildBookmarkContext,
   buildCatalogContext,
   inspectDraft,
   mayShareQuery,
+  queryFingerprint,
   draftLabels,
+  type AiExplorationStep,
   type Draft,
   type AiOverview,
   type AiDiscussionOption,
@@ -192,6 +196,7 @@ interface Turn {
   result: AiPreview | null;
   message?: string;
   reasoning?: string;
+  explorations?: AiExplorationStep[];
   overview?: AiOverview;
   options?: AiDiscussionOption[];
   suggestions?: AiSuggestion[];
@@ -573,6 +578,29 @@ function formatCardTitle(
   return cleaned;
 }
 
+function mergeAiReplyMetrics(
+  prev?: AiReplyMetrics,
+  next?: AiReplyMetrics,
+): AiReplyMetrics | undefined {
+  if (!prev) return next;
+  if (!next) return prev;
+  const sum = (a?: number, b?: number) =>
+    a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+  const promptTokens = sum(prev.promptTokens, next.promptTokens);
+  const completionTokens = sum(prev.completionTokens, next.completionTokens);
+  const totalTokens = sum(prev.totalTokens, next.totalTokens);
+  const reasoningTokens = sum(prev.reasoningTokens, next.reasoningTokens);
+  const cachedTokens = sum(prev.cachedTokens, next.cachedTokens);
+  return {
+    durationMs: prev.durationMs + next.durationMs,
+    ...(promptTokens !== undefined ? { promptTokens } : {}),
+    ...(completionTokens !== undefined ? { completionTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+    ...(cachedTokens !== undefined ? { cachedTokens } : {}),
+  };
+}
+
 function AiReplyUsage({ metrics }: { metrics: AiReplyMetrics }) {
   const i18n = useI18n();
   const format = aiUsageFormat(i18n);
@@ -735,6 +763,7 @@ function AiAssistantView({
     id: number;
     reasoning: string;
     thinking: boolean;
+    statusText?: string;
   } | null>(null);
   const pastEntries = h.readonly
     ? (h.selected?.entries ?? noHistory)
@@ -1547,41 +1576,130 @@ function AiAssistantView({
               bookmarkWorkspaceId,
             )
           : null;
-      const response = await service.discuss(
-        instruction,
-        running.controller.signal,
-        planning.current.context(),
-        catalogContext?.json,
-        buildSettingsContext(preferences),
-        language,
-        bookmarksContext?.json,
-        {
-          provider: providerId,
-          model,
-          baseUrl,
-          sessionId: openCodeSessionRef.current,
-          thinking,
-          autoLearnHabits: preferences.autoLearnHabits !== false,
-          habits: preferences.habits ?? [],
-          ...(bookmarkWorkspaceId
-            ? { bookmarkWorkspace: 'oripel' as const }
-            : {}),
-          ...(attachment ? { image: attachment } : {}),
-          onProgress(text, thinking) {
-            if (!isJob(running)) return;
-            reasoning = text;
-            setProgress({ id, reasoning, thinking });
+      const settingsContext = buildSettingsContext(preferences);
+      const explorations: AiExplorationStep[] = [];
+      const seenQueries = new Set<string>();
+      let accumulatedMetrics: AiReplyMetrics | undefined;
+      let accumulatedReasoning = '';
+      let response!: Awaited<ReturnType<typeof service.discuss>>;
+      let checked!: ReturnType<typeof inspectDraft>;
+      let hop = 0;
+
+      while (true) {
+        let hopReasoning = '';
+        const hopStatus =
+          hop > 0 ? t('ai.assistant.planningAfterExplore') : undefined;
+        if (hopStatus) {
+          setProgress({
+            id,
+            reasoning: accumulatedReasoning,
+            thinking: false,
+            statusText: hopStatus,
+          });
+        }
+        response = await service.discuss(
+          hop === 0
+            ? instruction
+            : '请基于以上本地查询结果继续完成用户的请求，直接给出最终答复或完整草案。',
+          running.controller.signal,
+          planning.current.context(),
+          catalogContext?.json,
+          settingsContext,
+          language,
+          bookmarksContext?.json,
+          {
+            provider: providerId,
+            model,
+            baseUrl,
+            sessionId: openCodeSessionRef.current,
+            thinking,
+            autoLearnHabits: preferences.autoLearnHabits !== false,
+            habits: preferences.habits ?? [],
+            ...(bookmarkWorkspaceId
+              ? { bookmarkWorkspace: 'oripel' as const }
+              : {}),
+            ...(hop === 0 && attachment ? { image: attachment } : {}),
+            onProgress(text, thinkingNow) {
+              if (!isJob(running)) return;
+              hopReasoning = text;
+              const combined = accumulatedReasoning
+                ? hopReasoning
+                  ? `${accumulatedReasoning}\n\n${hopReasoning}`
+                  : accumulatedReasoning
+                : hopReasoning;
+              reasoning = combined;
+              setProgress({
+                id,
+                reasoning: combined,
+                thinking: thinkingNow,
+                ...(hopStatus && !thinkingNow ? { statusText: hopStatus } : {}),
+              });
+            },
           },
-        },
-      );
-      if (!isJob(running)) return;
-      setAuthenticationError('');
-      const checked = inspectDraft(
-        response,
-        contextData(),
-        planning.current.urls,
-        previewOptions(),
-      );
+        );
+        if (!isJob(running)) return;
+        setAuthenticationError('');
+        accumulatedMetrics = mergeAiReplyMetrics(
+          accumulatedMetrics,
+          response.metrics,
+        );
+        if (hopReasoning.trim()) {
+          accumulatedReasoning = accumulatedReasoning
+            ? `${accumulatedReasoning}\n\n${hopReasoning}`
+            : hopReasoning;
+          reasoning = accumulatedReasoning;
+        }
+        checked = inspectDraft(
+          response,
+          contextData(),
+          planning.current.urls,
+          previewOptions(),
+        );
+        const canExplore = Boolean(
+          response.query &&
+          response.continueAfterQuery &&
+          hop < AI_EXPLORATION_MAX_HOPS &&
+          checked.queryInfo &&
+          !checked.queryInfo.failed,
+        );
+        if (canExplore) {
+          const fp = queryFingerprint(response.query!);
+          if (!seenQueries.has(fp)) {
+            seenQueries.add(fp);
+            const scopeStatus =
+              response.query!.scope === 'bookmarks'
+                ? t('ai.assistant.exploringBookmarks')
+                : response.query!.scope === 'categories'
+                  ? t('ai.assistant.exploringCategories')
+                  : t('ai.assistant.exploringSites');
+            setProgress({
+              id,
+              reasoning,
+              thinking: false,
+              statusText: scopeStatus,
+            });
+            explorations.push({
+              label: checked.queryInfo!.label,
+              summary:
+                language === 'en'
+                  ? `${checked.queryInfo!.total} item(s)`
+                  : `命中 ${checked.queryInfo!.total} 项`,
+            });
+            if (response.title && !sessionTitle.current)
+              sessionTitle.current = response.title;
+            planning.current.accept(
+              hop === 0 ? instruction : '继续整理',
+              response,
+              checked.queryInfo!.lines,
+              checked.feedback,
+            );
+            hop += 1;
+            continue;
+          }
+        }
+        break;
+      }
+
       const compiled = response.draft
         ? prepareDraft(
             response.draft,
@@ -1590,7 +1708,7 @@ function AiAssistantView({
           )
         : { result: checked.preview, state: 'ready' as const };
       planning.current.accept(
-        instruction,
+        hop === 0 ? instruction : '继续整理',
         response,
         mayShareQuery(instruction, response.query) ? checked.local : undefined,
         [
@@ -1657,12 +1775,13 @@ function AiAssistantView({
                 ...compiled,
                 message: response.message,
                 reasoning,
+                ...(explorations.length ? { explorations } : {}),
                 ...(response.overview ? { overview: response.overview } : {}),
                 ...(response.options ? { options: response.options } : {}),
                 ...(response.suggestions
                   ? { suggestions: response.suggestions }
                   : {}),
-                ...(response.metrics ? { metrics: response.metrics } : {}),
+                ...(accumulatedMetrics ? { metrics: accumulatedMetrics } : {}),
                 ...(learnedHabit ? { learnedHabit } : {}),
                 ...(catalogNote ? { note: catalogNote } : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
@@ -2393,8 +2512,11 @@ function AiAssistantView({
       return item.note || t('ai.assistant.stoppedCheck');
     }
     if (item.state === 'loading')
-      return progress?.id === item.id && progress.thinking
-        ? t('ai.assistant.thinking')
+      return progress?.id === item.id
+        ? progress.statusText ||
+            (progress.thinking
+              ? t('ai.assistant.thinking')
+              : t('ai.assistant.processing'))
         : t('ai.assistant.processing');
     if (item.state === 'saved')
       return item.note || t('ai.assistant.savedSuccess');
@@ -3187,6 +3309,12 @@ function AiAssistantView({
                           {entry.reasoning && (
                             <AiReasoning
                               text={entry.reasoning}
+                              onExplore={exploreDetails}
+                            />
+                          )}
+                          {!!entry.explorations?.length && (
+                            <AiExplorations
+                              items={entry.explorations}
                               onExplore={exploreDetails}
                             />
                           )}
@@ -4187,6 +4315,12 @@ function AiAssistantView({
                             <AiReasoning
                               streaming={item.state === 'loading'}
                               text={reasoningText}
+                              onExplore={exploreDetails}
+                            />
+                          )}
+                          {!!item.explorations?.length && (
+                            <AiExplorations
+                              items={item.explorations}
                               onExplore={exploreDetails}
                             />
                           )}

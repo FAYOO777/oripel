@@ -7317,3 +7317,255 @@ test('Pel manages custom search engines, toggling items, and safe default fallba
   expect(afterDelete.engine).toBe('google');
   expect(afterDelete.enabledEngineIds).not.toContain(mdnId);
 });
+
+test('Pel auto-explores local data in 1 hop before producing an executable confirmation card', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const payloads: string[] = [];
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    const body = route.request().postData() ?? '';
+    payloads.push(body);
+    if (payloads.length === 1) {
+      return route.fulfill({
+        json: {
+          ...completion({
+            message: '我先查看一下常用分类里的网站。',
+            query: {
+              action: 'query',
+              scope: 'sites',
+              category: '工作',
+              target: '',
+              name: '',
+              url: '',
+              emptyOnly: false,
+            },
+            continueAfterQuery: true,
+            draft: null,
+          }),
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 40,
+            total_tokens: 140,
+          },
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        ...completion({
+          message: '已确认「工作」分类现状，建议将其重命名为「日常工作」。',
+          draft: {
+            status: 'complete',
+            missing: [],
+            unhandled: [],
+            steps: [
+              {
+                key: 's1',
+                dependsOn: [],
+                intent: {
+                  action: 'rename_category',
+                  scope: 'categories',
+                  category: '',
+                  target: '工作',
+                  name: '日常工作',
+                  url: '',
+                  emptyOnly: false,
+                },
+              },
+            ],
+          },
+        }),
+        usage: {
+          prompt_tokens: 120,
+          completion_tokens: 60,
+          total_tokens: 180,
+        },
+      },
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '看看我有哪些工作网站再帮我把工作改名为日常工作');
+  const card = assistant.getByLabel('Pel 结果').last();
+  await expect(card).toHaveAttribute('data-ai-state', 'pending');
+  expect(payloads).toHaveLength(2);
+  expect(payloads[1]).toContain('local');
+  const exploredBtn = card.getByRole('button', {
+    name: '已查看本地数据（1 次）',
+  });
+  await expect(exploredBtn).toBeVisible();
+  await exploredBtn.click();
+  await expect(card).toContainText('命中');
+
+  await card.getByRole('button', { name: '确认并执行', exact: true }).click();
+  await expect(card).toHaveAttribute('data-ai-state', 'saved');
+  const nav = await persistedNavigation(page);
+  expect(
+    nav.catalog.categories.some((c: { name: string }) => c.name === '日常工作'),
+  ).toBe(true);
+});
+
+test('Pel plain query without continueAfterQuery does not auto-continue', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let requests = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    requests += 1;
+    return route.fulfill({
+      json: completion({
+        message: '已为你查询常用分类下的网站。',
+        query: {
+          action: 'query',
+          scope: 'sites',
+          category: '常用',
+          target: '',
+          name: '',
+          url: '',
+          emptyOnly: false,
+        },
+        draft: null,
+      }),
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '我有哪些常用网站？');
+  const card = assistant.getByLabel('Pel 结果').last();
+  await expect(card).toHaveAttribute('data-ai-state', 'ready');
+  await expect(card).toContainText('本地查询');
+  await expect(
+    card.getByRole('button', { name: /已查看本地数据/ }),
+  ).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test('Pel multi-hop exploration enforces max 2 hops and deduplicates repeated queries', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let phase: 'max-hops' | 'dedup' = 'max-hops';
+  let maxHopCalls = 0;
+  let dedupCalls = 0;
+  await page.route('https://api.deepseek.com/**', (route) => {
+    if (phase === 'max-hops') {
+      maxHopCalls += 1;
+      const targets = ['alpha', 'beta', 'gamma', 'delta'];
+      return route.fulfill({
+        json: completion({
+          message: `第 ${maxHopCalls} 轮探索。`,
+          query: {
+            action: 'query',
+            scope: 'sites',
+            category: '',
+            target: targets[maxHopCalls - 1] ?? 'extra',
+            name: '',
+            url: '',
+            emptyOnly: false,
+          },
+          continueAfterQuery: true,
+          draft: null,
+        }),
+      });
+    }
+    dedupCalls += 1;
+    return route.fulfill({
+      json: completion({
+        message: `重复查询第 ${dedupCalls} 轮。`,
+        query: {
+          action: 'query',
+          scope: 'sites',
+          category: '',
+          target: 'SameTarget',
+          name: '',
+          url: '',
+          emptyOnly: false,
+        },
+        continueAfterQuery: true,
+        draft: null,
+      }),
+    });
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '连续查一下');
+  const maxCard = assistant.getByLabel('Pel 结果').last();
+  await expect(maxCard).toHaveAttribute('data-ai-state', 'ready');
+  await expect(
+    maxCard.getByRole('button', { name: '已查看本地数据（2 次）' }),
+  ).toBeVisible();
+  expect(maxHopCalls).toBe(3);
+
+  phase = 'dedup';
+  await ask(page, '再查一次重复目标');
+  const dedupCard = assistant.getByLabel('Pel 结果').last();
+  await expect(dedupCard).toHaveAttribute('data-ai-state', 'ready');
+  await expect(
+    dedupCard.getByRole('button', { name: '已查看本地数据（1 次）' }),
+  ).toBeVisible();
+  expect(dedupCalls).toBe(2);
+});
+
+test('Pel multi-hop exploration aborts cleanly when user clicks Stop mid-flight', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let calls = 0;
+  let releaseSecondHop!: () => void;
+  const secondHopReached = new Promise<void>((resolve) => {
+    releaseSecondHop = resolve;
+  });
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    calls += 1;
+    if (calls === 1) {
+      return route.fulfill({
+        json: completion({
+          message: '先查一下网站。',
+          query: {
+            action: 'query',
+            scope: 'sites',
+            category: '工作',
+            target: '',
+            name: '',
+            url: '',
+            emptyOnly: false,
+          },
+          continueAfterQuery: true,
+          draft: null,
+        }),
+      });
+    }
+    releaseSecondHop();
+    await new Promise<void>((resolve) => setTimeout(resolve, 10_000));
+    await route.abort().catch(() => {});
+  });
+
+  await page.goto('/');
+  const assistant = await open(page);
+  await save(page);
+
+  await ask(page, '帮我查看并整理常用网站');
+  await secondHopReached;
+
+  await page.getByRole('button', { name: '取消请求', exact: true }).click();
+  const card = assistant.getByLabel('Pel 结果').last();
+  await expect(card).toHaveAttribute('data-ai-state', 'cancelled');
+  await expect(
+    page.getByRole('button', { name: '取消请求', exact: true }),
+  ).toBeHidden();
+  expect(calls).toBe(2);
+});

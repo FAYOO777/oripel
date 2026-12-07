@@ -2,6 +2,7 @@ import { cleanAiDisplayText } from '../lib/ai-step-display';
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { AiSitePreview } from '@oripel/core/ai';
+import type { AiExplorationStep } from '@oripel/core/ai-discussion';
 import { Button } from './button';
 import { WebsiteIcon } from './website-icon';
 import { useI18n } from '../lib/use-i18n';
@@ -165,6 +166,47 @@ export function AiReasoning({
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-1 border-l border-border pl-3 type-meta whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
         {cleanAiDisplayText(text, language)}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+export function AiExplorations({
+  items,
+  onExplore,
+}: {
+  items: readonly AiExplorationStep[];
+  onExplore?: () => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) onExplore?.();
+      }}
+    >
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1 px-1.5 type-meta text-muted-foreground [&[data-state=open]>svg]:rotate-90"
+        >
+          <ChevronRight aria-hidden="true" />
+          {t('ai.assistant.exploredCount', { count: items.length })}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1 border-l border-border pl-3 type-meta text-muted-foreground space-y-1">
+        {items.map((item, index) => (
+          <div key={`${index}-${item.label}`}>
+            <span className="text-foreground">{item.label}</span>
+            <span> · {item.summary}</span>
+          </div>
+        ))}
       </CollapsibleContent>
     </Collapsible>
   );

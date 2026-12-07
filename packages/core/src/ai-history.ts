@@ -9,6 +9,7 @@ import {
   type AiOverview,
 } from './ai-discussion-display';
 import { stripAiInlineImages } from './ai-image';
+import type { AiExplorationStep } from './ai-discussion';
 import { parseAiReplyMetrics, type AiReplyMetrics } from './ai-usage';
 
 // View-only records: executable plans and navigation baselines never cross here.
@@ -48,6 +49,7 @@ export interface HistoryEntry {
   note: string;
   message?: string;
   reasoning?: string;
+  explorations?: AiExplorationStep[];
   steps?: HistoryStepItem[];
   overview?: AiOverview;
   options?: AiDiscussionOption[];
@@ -179,6 +181,7 @@ export function parseHistorySession(value: unknown): HistorySession {
         'message',
         'hasImage',
         'reasoning',
+        'explorations',
         'steps',
         'overview',
         'metrics',
@@ -221,6 +224,17 @@ export function parseHistorySession(value: unknown): HistorySession {
     if (e.message !== undefined) entry.message = str(e.message);
     if (e.reasoning !== undefined)
       entry.reasoning = str(e.reasoning, AI_HISTORY_REASONING_LIMIT);
+    if (e.explorations !== undefined) {
+      if (!Array.isArray(e.explorations) || e.explorations.length > 10)
+        return fail();
+      entry.explorations = e.explorations.map((item) => {
+        const record = object(item, ['label', 'summary']);
+        return {
+          label: str(record.label, 200),
+          summary: str(record.summary, 200),
+        };
+      });
+    }
     if (e.steps !== undefined) {
       if (!Array.isArray(e.steps)) return fail();
       entry.steps = e.steps.map(parseHistoryStep);

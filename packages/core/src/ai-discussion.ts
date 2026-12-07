@@ -56,6 +56,11 @@ import type { AiContextData } from './ai-context';
 import type { HistoryEntry } from './ai-history';
 import type { AppLanguage } from './i18n';
 export const DISCUSSION_BYTES = 64 * 1024;
+export const AI_EXPLORATION_MAX_HOPS = 2;
+export interface AiExplorationStep {
+  label: string;
+  summary: string;
+}
 export interface Draft {
   status: 'suggestion' | 'incomplete' | 'needs_info' | 'complete';
   missing: string[];
@@ -68,6 +73,7 @@ export interface Discussion {
   title?: string;
   draft: Draft | null;
   query: AiIntent | null;
+  continueAfterQuery?: boolean;
   overview?: AiOverview;
   options?: AiDiscussionOption[];
   suggestions?: AiSuggestion[];
@@ -101,6 +107,13 @@ export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
           '可选，新会话首轮用 6–14 字简洁概括本次会话标题，后续轮次省略',
       },
       query: { anyOf: [{ type: 'null' }, AI_SCHEMA] },
+      continueAfterQuery: {
+        type: 'boolean',
+        description:
+          language === 'en'
+            ? 'Set to true ONLY when you returned a read-only query and need its local results before producing your final reply or draft. Leave false/omitted for plain Q&A queries.'
+            : '仅在返回了只读 query、且需要拿到该本地查询结果后再继续生成最终答复或草案时设为 true；纯查询问答请保持 false 或省略。',
+      },
       draft: {
         anyOf: [
           { type: 'null' },
@@ -277,6 +290,7 @@ export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
     r.query === null || r.query === undefined ? null : parseAiIntent(r.query);
   if (query && query.action !== 'query')
     throw new AiResponseParseError('query_write', '对话查询不能包含写入指令。');
+  const continueAfterQuery = Boolean(query && r.continueAfterQuery === true);
   const display = parseDiscussionDisplay(r);
   const supplied = r.message == null ? '' : string(r.message);
   const message = supplied.trim()
@@ -297,6 +311,7 @@ export function parseDiscussion(v: unknown, fallbackMessage = ''): Discussion {
     ...(learnedHabit ? { learnedHabit } : {}),
     draft,
     query,
+    ...(continueAfterQuery ? { continueAfterQuery: true } : {}),
   };
 }
 export const draftLabels = {
@@ -329,6 +344,35 @@ const actionLabels: Record<string, string> = {
   unsupported: '待明确的要求',
   query: '查询',
 };
+export function queryFingerprint(query: AiIntent): string {
+  return JSON.stringify({
+    scope: query.scope,
+    target: (query.target ?? '').trim().toLowerCase(),
+    category: (query.category ?? '').trim().toLowerCase(),
+    sourceFolder: (query.sourceFolder ?? '').trim().toLowerCase(),
+    emptyOnly: Boolean(query.emptyOnly),
+  });
+}
+
+export function boundExplorationLines(
+  lines: readonly string[],
+  maxItems = 40,
+  maxBytes = 4096,
+): string[] {
+  const encoder = new TextEncoder();
+  const result: string[] = [];
+  let totalBytes = 0;
+  for (const raw of lines) {
+    if (result.length >= maxItems) break;
+    const clean = stripAiInlineImages(raw).slice(0, 240);
+    const size = encoder.encode(clean).length + 4;
+    if (totalBytes + size > maxBytes) break;
+    result.push(clean);
+    totalBytes += size;
+  }
+  return result;
+}
+
 /** Pure projection only. Never creates an execution approval or retains AiPlan. */
 export function inspectDraft(
   reply: Discussion,
@@ -340,11 +384,20 @@ export function inspectDraft(
   status: keyof typeof draftLabels;
   local: string[];
   feedback: string[];
+  queryInfo?: {
+    label: string;
+    total: number;
+    failed: boolean;
+    lines: string[];
+  };
 } {
   const lines = [reply.message];
   const local: string[] = [];
   const feedback: string[] = [];
   let status: keyof typeof draftLabels = reply.draft?.status ?? 'suggestion';
+  let queryInfo:
+    | { label: string; total: number; failed: boolean; lines: string[] }
+    | undefined;
   if (reply.query) {
     try {
       const q = previewAiIntent(
@@ -357,6 +410,12 @@ export function inspectDraft(
       );
       const queryTitle = q.title.replace(/^本地查询：/u, '');
       local.push(...q.lines.slice(0, 10));
+      queryInfo = {
+        label: queryTitle,
+        total: q.total,
+        failed: false,
+        lines: boundExplorationLines(q.lines),
+      };
       lines.push(
         [
           `本地查询：${queryTitle}，共 ${q.total} 项（最多展示100项）`,
@@ -364,9 +423,14 @@ export function inspectDraft(
         ].join('\n'),
       );
     } catch (error) {
-      lines.push(
-        `本地查询需要补充：${error instanceof Error ? error.message : '目标信息不足。'}`,
-      );
+      const msg = error instanceof Error ? error.message : '目标信息不足。';
+      queryInfo = {
+        label: reply.query.target || reply.query.category || reply.query.scope,
+        total: 0,
+        failed: true,
+        lines: [msg],
+      };
+      lines.push(`本地查询需要补充：${msg}`);
     }
   }
   if (reply.draft) {
@@ -641,6 +705,7 @@ export function inspectDraft(
       status,
       local,
       feedback,
+      ...(queryInfo ? { queryInfo } : {}),
     };
   }
   return {
@@ -648,6 +713,7 @@ export function inspectDraft(
     status,
     local,
     feedback,
+    ...(queryInfo ? { queryInfo } : {}),
   };
 }
 export class PlanningConversation {
@@ -749,9 +815,7 @@ export class PlanningConversation {
       {
         user: stripAiInlineImages(text).slice(0, AI_PROMPT_MAX_LENGTH),
         assistant: stripAiInlineImages(r.message).slice(0, 500),
-        ...(local
-          ? { local: local.slice(0, 10).map(stripAiInlineImages) }
-          : {}),
+        ...(local ? { local: boundExplorationLines(local) } : {}),
       },
     ].slice(-2);
     try {

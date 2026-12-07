@@ -1022,6 +1022,11 @@ export const zhCN = {
   'ai.assistant.planExpired': '数据已变化，计划已过期，请重新生成。',
   'ai.assistant.discussionDraft': '讨论草案，尚不具备执行条件。',
   'ai.assistant.discussionItem': '讨论回复，不涉及业务修改。',
+  'ai.assistant.exploringBookmarks': '正在查看本地书签…',
+  'ai.assistant.exploringCategories': '正在查看本地分类…',
+  'ai.assistant.exploringSites': '正在查看本地网站…',
+  'ai.assistant.planningAfterExplore': '正在生成整理方案…',
+  'ai.assistant.exploredCount': '已查看本地数据（{count} 次）',
   'ai.assistant.previewPending':
     '计划预览 · 尚未执行。请核对全部步骤，确认后按序执行。',
   'ai.assistant.runningSteps': '正在逐项执行与核验，请勿关闭或刷新页面。',
@@ -2289,6 +2294,11 @@ const en: Record<MessageKey, string> = {
     'Data changed and the plan expired. Generate it again.',
   'ai.assistant.discussionDraft': 'Discussion draft; not ready to execute.',
   'ai.assistant.discussionItem': 'Discussion reply with no business changes.',
+  'ai.assistant.exploringBookmarks': 'Checking local bookmarks…',
+  'ai.assistant.exploringCategories': 'Checking local categories…',
+  'ai.assistant.exploringSites': 'Checking local sites…',
+  'ai.assistant.planningAfterExplore': 'Preparing plan…',
+  'ai.assistant.exploredCount': 'Checked local data ({count})',
   'ai.assistant.previewPending':
     'Plan preview · not run. Review every step, then confirm to run in order.',
   'ai.assistant.runningSteps':
