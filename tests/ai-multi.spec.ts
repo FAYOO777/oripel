@@ -163,7 +163,7 @@ test('multi rejects unsupported, overlong, partial and extra-authority schemas',
     { ...v, complete: false },
     { ...v, unhandled: ['删除'] },
     { ...v, execute: true },
-    { ...v, steps: Array.from({ length: 21 }, () => v.steps[0]) },
+    { ...v, steps: Array.from({ length: 61 }, () => v.steps[0]) },
     { ...v, steps: [v.steps[0]] },
   ])
     expect(() => parseAiMultiIntent(bad)).toThrow();

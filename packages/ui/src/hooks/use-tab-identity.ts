@@ -15,6 +15,7 @@ const describeIcon = (link: HTMLLinkElement) => ({
   href: link.href,
   type: link.type,
   sizes: link.sizes.value,
+  media: link.media,
 });
 
 // The parser-provided links are already usable before React mounts.
@@ -26,9 +27,12 @@ const defaultIcons = initialIcons.length
         href: new URL(defaultFavicon, document.baseURI).href,
         type: 'image/png',
         sizes: '192x192',
+        media: '',
       },
     ];
-const pngIcons = defaultIcons.filter(({ type }) => type === 'image/png');
+const pngIcons = defaultIcons.filter(
+  ({ type, media }) => type === 'image/png' && !media,
+);
 export const DEFAULT_FAVICON_URL =
   (pngIcons.find(({ sizes }) => sizes === '32x32') ?? pngIcons[0])?.href ??
   defaultFavicon;
@@ -50,23 +54,30 @@ export function useTabIdentity(settings: Preferences['identity']) {
             href: urls[index]!,
             type: 'image/png',
             sizes: `${size}x${size}`,
+            media: '',
           }))
         : defaultIcons;
     const current = iconLinks();
     if (
       current.length === next.length &&
-      current.map(describeIcon).every(({ href, type, sizes }, index) => {
+      current.map(describeIcon).every(({ href, type, sizes, media }, index) => {
         const icon = next[index]!;
-        return href === icon.href && type === icon.type && sizes === icon.sizes;
+        return (
+          href === icon.href &&
+          type === icon.type &&
+          sizes === icon.sizes &&
+          media === icon.media
+        );
       })
     )
       return;
-    const links = next.map(({ href, type, sizes }) => {
+    const links = next.map(({ href, type, sizes, media }) => {
       const link = document.createElement('link');
       link.rel = 'icon';
       link.href = href;
       if (type) link.type = type;
       if (sizes) link.sizes.value = sizes;
+      if (media) link.media = media;
       return link;
     });
     current.forEach((node) => node.remove());

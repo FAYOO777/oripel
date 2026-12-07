@@ -884,10 +884,10 @@ export const zhCN = {
     'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交已配置的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
   'ai.settings.shareCatalogDescription':
-    '开启后，Pel 可参考你的分类和常用网站（最多 200 个）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
+    '开启后，Pel 可参考你的分类和常用网站（最多 500 个网站或 48 KiB）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
   'ai.settings.shareBookmarks': '共享书签目录给 Pel',
   'ai.settings.shareBookmarksDescription':
-    '开启并授予书签权限后，发送消息时会附带书签文件夹路径、标题与网址摘要（最多 250 条或 16 KiB），用于书签整理、重命名、去重与跨空间互导；不会自动联网抓取，也不会发送 API Key。',
+    '开启并授予书签权限后，发送消息时会附带书签文件夹路径、标题与网址摘要（最多 600 条或 48 KiB），用于书签整理、重命名、去重与跨空间互导；不会自动联网抓取，也不会发送 API Key。',
   'ai.settings.shareBookmarksNeedPermission':
     '尚未授予浏览器书签权限，开启前请先授权以读取书签目录。',
   'ai.settings.grantBookmarksPermission': '授权书签权限',
@@ -1121,7 +1121,8 @@ export const zhCN = {
   'ai.assistant.continueParams': '继续输入参数，Backspace 可移除指令...',
   'ai.assistant.continueDetails': '继续补充细节，或键入 / 选择快捷指令...',
   'ai.assistant.inputRequest': '输入需求，或键入 / 选择快捷指令...',
-  'ai.assistant.pasteTooLong': '最多 1000 个字符，本次粘贴未加入；请缩短内容。',
+  'ai.assistant.pasteTooLong': '最多 {max} 个字符，本次粘贴未加入。',
+  'ai.assistant.promptLength': '请输入 1–{max} 个字符。',
   'ai.assistant.quickCommands': '快捷指令',
   'ai.assistant.planOnlyToggle': '只规划',
   'ai.assistant.shiftEnter': 'Shift+Enter 换行',
@@ -2125,10 +2126,10 @@ const en: Record<MessageKey, string> = {
     'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key if configured, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',
   'ai.settings.shareCatalogDescription':
-    'When enabled, Pel can reference up to 200 categories and favorite sites for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',
+    'When enabled, Pel can reference your categories and up to 500 favorite sites (48 KiB) for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',
   'ai.settings.shareBookmarks': 'Share bookmark catalog with Pel',
   'ai.settings.shareBookmarksDescription':
-    'When enabled and bookmarks permission is granted, requests include a capped summary of bookmark folder paths, titles, and URLs (up to 250 items or 16 KiB) for organizing, renaming, deduplicating, and cross-space importing. Never fetches web pages or sends your API key.',
+    'When enabled and bookmarks permission is granted, requests include a capped summary of bookmark folder paths, titles, and URLs (up to 600 items or 48 KiB) for organizing, renaming, deduplicating, and cross-space importing. Never fetches web pages or sends your API key.',
   'ai.settings.shareBookmarksNeedPermission':
     'Browser bookmarks permission is not granted yet. Grant permission so Pel can read your bookmark catalog.',
   'ai.settings.grantBookmarksPermission': 'Grant bookmarks permission',
@@ -2389,7 +2390,8 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.inputRequest':
     'Describe what you need, or type / for quick commands…',
   'ai.assistant.pasteTooLong':
-    'The 1000-character limit would be exceeded, so this paste was not added. Shorten it and try again.',
+    'This paste would exceed the {max}-character limit.',
+  'ai.assistant.promptLength': 'Enter between 1 and {max} characters.',
   'ai.assistant.quickCommands': 'Quick commands',
   'ai.assistant.planOnlyToggle': 'Plan only',
   'ai.assistant.shiftEnter': 'Shift+Enter for a new line',

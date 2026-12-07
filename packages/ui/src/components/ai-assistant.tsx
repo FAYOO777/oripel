@@ -76,6 +76,7 @@ import {
 import type { AiContextData } from '@oripel/core/ai-context';
 import {
   getAiMultiPlan,
+  getAiSingleStepKey,
   multiStepLabel,
   multiNavigationVersion,
   validateAiMultiPlan,
@@ -116,6 +117,7 @@ import {
 import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
 import {
+  AI_PROMPT_MAX_LENGTH,
   AiAuthenticationError,
   AiMalformedResponseError,
   AiImageRequestError,
@@ -1033,10 +1035,13 @@ function AiAssistantView({
         multiPlan,
         ...(isMulti
           ? {
-              multiBaseSteps: draft.steps,
+              multiBaseSteps: result.steps!.map(({ key, dependsOn }) => ({
+                ...draft.steps.find((step) => step.key === key)!,
+                dependsOn,
+              })),
               multiBaseNavigation: multiPlan?.baseline,
               multiCandidateSteps: result.steps,
-              multiSelectedKeys: draft.steps.map((step) => step.key),
+              multiSelectedKeys: result.steps!.map((step) => step.key),
             }
           : {}),
         settingsCandidates: result.settingsPlan?.items,
@@ -1073,11 +1078,14 @@ function AiAssistantView({
       job.current
     )
       return;
+    const stepKey = (item.result && getAiSingleStepKey(item.result)) ?? 's1';
+    const step = item.draft.steps.find(({ key }) => key === stepKey);
+    if (!step) return;
     const nextDraft: Draft = {
       ...item.draft,
-      steps: item.draft.steps.map((step, index) =>
-        index === 0 ? { ...step, intent: { ...step.intent, ...patch } } : step,
-      ),
+      steps: [
+        { key: 's1', dependsOn: [], intent: { ...step.intent, ...patch } },
+      ],
     };
     const compiled = compileDraft(
       nextDraft,
@@ -1339,6 +1347,9 @@ function AiAssistantView({
         ...step.intent,
         target: remapRef(step.intent.target),
         category: remapRef(step.intent.category),
+        ...(step.intent.sourceFolder !== undefined
+          ? { sourceFolder: remapRef(step.intent.sourceFolder) }
+          : {}),
       },
     }));
     const nextDraft: Draft = {
@@ -1434,7 +1445,13 @@ function AiAssistantView({
               ? `${slashCommand.template}${imagePrompt}`
               : ''
         : rawText || imagePrompt);
-    if (!instruction || instruction.length > 1000) return;
+    if (!instruction) return;
+    if (instruction.length > AI_PROMPT_MAX_LENGTH) {
+      setInputNotice(
+        t('ai.assistant.promptLength', { max: AI_PROMPT_MAX_LENGTH }),
+      );
+      return;
+    }
     if (prompt !== undefined) composer.current?.focus({ preventScroll: true });
     planning.current.restrict(instruction);
     setRestriction(planning.current.restricted);
@@ -2114,6 +2131,8 @@ function AiAssistantView({
   const reviewed = useRef(new Set<number>());
   const { toggleSidebar } = useSidebar();
   const [inputNotice, setInputNotice] = useState('');
+  const showInputLimit =
+    text.length >= AI_PROMPT_MAX_LENGTH * 0.9 || inputNotice;
   const limitId = useId();
   useEffect(() => setInputNotice(''), [text, active]);
   useEffect(() => {
@@ -3642,6 +3661,12 @@ function AiAssistantView({
                                 item.multiCandidateSteps?.length
                                   ? item.multiCandidateSteps
                                   : (item.result.steps ?? []);
+                              const stepNumbers = new Map(
+                                displayedSteps.map(({ key }, index) => [
+                                  key,
+                                  index + 1,
+                                ]),
+                              );
                               const showStepCheckboxes = Boolean(
                                 item.state === 'pending' &&
                                 item.multiCandidateSteps?.length &&
@@ -3712,7 +3737,8 @@ function AiAssistantView({
                                           {t('ai.assistant.dependency')}
                                           {step.dependsOn
                                             .map(
-                                              (key) => `步骤 ${key.slice(1)}`,
+                                              (key) =>
+                                                `步骤 ${stepNumbers.get(key)}`,
                                             )
                                             .join('、')}
                                         </span>
@@ -4416,7 +4442,7 @@ function AiAssistantView({
                     ref={composer}
                     id="ai-request"
                     value={text}
-                    maxLength={1000}
+                    maxLength={AI_PROMPT_MAX_LENGTH}
                     disabled={!service}
                     aria-expanded={slashOpen || undefined}
                     aria-activedescendant={
@@ -4424,7 +4450,7 @@ function AiAssistantView({
                         ? `ai-slash-option-${safeSlashIndex}`
                         : undefined
                     }
-                    aria-describedby={`${hintId}${text.length >= 900 || inputNotice ? ` ${limitId}` : ''}`}
+                    aria-describedby={`${hintId}${showInputLimit ? ` ${limitId}` : ''}`}
                     rows={1}
                     className="block min-w-0 flex-1 overflow-y-auto min-h-[min(2.5rem,16dvh)] max-h-[min(6.5rem,20dvh)] p-0 [field-sizing:fixed]"
                     placeholder={
@@ -4452,7 +4478,7 @@ function AiAssistantView({
                       }
                       const field = event.currentTarget;
                       const remaining =
-                        1000 -
+                        AI_PROMPT_MAX_LENGTH -
                         (text.length -
                           (field.selectionEnd - field.selectionStart));
                       if (
@@ -4460,7 +4486,11 @@ function AiAssistantView({
                         remaining
                       ) {
                         event.preventDefault();
-                        setInputNotice(t('ai.assistant.pasteTooLong'));
+                        setInputNotice(
+                          t('ai.assistant.pasteTooLong', {
+                            max: AI_PROMPT_MAX_LENGTH,
+                          }),
+                        );
                       }
                     }}
                     onChange={(event) => {
@@ -4687,12 +4717,12 @@ function AiAssistantView({
                 </InputGroupAddon>
               </InputGroup>
             </div>
-            {(settingsHint || text.length >= 900 || inputNotice) && (
+            {(settingsHint || showInputLimit) && (
               <div
                 id={hintId}
                 className={cn(
                   'ai-composer-hints flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 type-meta text-muted-foreground',
-                  text.length >= 900 || inputNotice
+                  showInputLimit
                     ? 'justify-between'
                     : 'justify-center text-center',
                 )}
@@ -4711,14 +4741,16 @@ function AiAssistantView({
                     </Button>
                   </div>
                 )}
-                {(text.length >= 900 || inputNotice) && (
+                {showInputLimit && (
                   <div
                     id={limitId}
                     className="flex items-center gap-2 type-meta tabular-nums text-muted-foreground"
                   >
                     <span>
-                      {text.length}/1000
-                      {text.length === 1000 ? t('ai.assistant.limit') : ''}
+                      {text.length}/{AI_PROMPT_MAX_LENGTH}
+                      {text.length === AI_PROMPT_MAX_LENGTH
+                        ? t('ai.assistant.limit')
+                        : ''}
                     </span>
                     {inputNotice && <p role="status">{inputNotice}</p>}
                   </div>

@@ -488,7 +488,7 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
     'utf8',
   );
   const extensionIcons = extensionHtml
-    .match(/<link rel="icon"[^>]*>/gu)!
+    .match(/<link\s+rel="icon"[^>]*>/gu)!
     .join('\n');
   await context.route(/http:\/\/127\.0\.0\.1:\d+\/$/u, async (route) => {
     const response = await route.fetch();
@@ -500,13 +500,15 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
       ),
     });
   });
-  await context.route('**/icon-*.png', (route) =>
-    route.fulfill({
-      path:
-        'apps/extension/public/' +
-        new URL(route.request().url()).pathname.slice(1),
-      contentType: 'image/png',
-    }),
+  await context.route(
+    /\/(?:icon-\d+|favicon-(?:dark|light)-\d+)\.png$/u,
+    (route) =>
+      route.fulfill({
+        path:
+          'apps/extension/public/' +
+          new URL(route.request().url()).pathname.slice(1),
+        contentType: 'image/png',
+      }),
   );
   await context.addInitScript(() => {
     document.addEventListener(
@@ -522,15 +524,18 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
   const sizes = [16, 32, 48] as const;
   const icons = (tab: Page) => tab.locator('head link[rel="icon"]');
   async function expectDefaults(tab: Page) {
-    await expect(icons(tab)).toHaveCount(3);
-    for (const [index, size] of sizes.entries()) {
-      const link = icons(tab).nth(index);
-      await expect(link).toHaveAttribute('type', 'image/png');
-      await expect(link).toHaveAttribute('sizes', `${size}x${size}`);
-      await expect(link).toHaveAttribute(
-        'href',
-        new RegExp(`/icon-${size}\\.png$`),
-      );
+    await expect(icons(tab)).toHaveCount(6);
+    for (const theme of ['light', 'dark']) {
+      for (const size of sizes) {
+        const link = tab.locator(
+          `head link[rel="icon"][media="(prefers-color-scheme: ${theme})"][sizes="${size}x${size}"]`,
+        );
+        await expect(link).toHaveAttribute('type', 'image/png');
+        await expect(link).toHaveAttribute(
+          'href',
+          new RegExp(`/favicon-${theme}-${size}\\.png$`),
+        );
+      }
     }
   }
   async function expectCustom(tab: Page) {
@@ -541,18 +546,59 @@ test('SVG, PNG, PNG/DIB ICO frames, rejection, replacement, backup and cross-tab
         `${size}x${size}`,
       );
       await expect(icons(tab).nth(index)).toHaveAttribute('href', /^blob:/u);
+      await expect(icons(tab).nth(index)).not.toHaveAttribute('media', /.+/u);
     }
   }
   await seed(page);
   await open(page);
   await expectDefaults(page);
-  await expect(page.locator('head link[data-parsed-icon]')).toHaveCount(3);
+  await expect(page.locator('head link[data-parsed-icon]')).toHaveCount(6);
+  const tiles = await icons(page).evaluateAll(async (links) => {
+    return Promise.all(
+      links.map(async (link) => {
+        const image = new Image();
+        image.src = (link as HTMLLinkElement).href;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const center =
+          (Math.floor(canvas.height / 2) * canvas.width +
+            Math.floor(canvas.width / 2)) *
+            4 +
+          3;
+        const opaque = data.findIndex(
+          (channel, index) => index % 4 === 3 && channel === 255,
+        );
+        return {
+          theme: image.src.includes('favicon-dark') ? 'dark' : 'light',
+          size: canvas.width,
+          height: canvas.height,
+          cornerAlpha: data[3],
+          centerAlpha: data[center],
+          ink: [...data.slice(opaque - 3, opaque)],
+        };
+      }),
+    );
+  });
+  for (const tile of tiles) {
+    expect(sizes).toContain(tile.size);
+    expect(tile.height).toBe(tile.size);
+    expect(tile.cornerAlpha).toBe(0);
+    expect(tile.centerAlpha).toBe(0);
+    expect(tile.ink).toEqual(
+      tile.theme === 'dark' ? [245, 245, 245] : [29, 29, 29],
+    );
+  }
   await expect(
     controls(page)
       .getByRole('region', { name: '浏览器标签页示意' })
       .getByRole('img', { name: '32px 图标', exact: true })
       .first(),
-  ).toHaveAttribute('src', /\/icon-32\.png$/u);
+  ).toHaveAttribute('src', /\/default-favicon\.png$/u);
   const data = await fixtures(page);
   await upload(page, data.png, 'picture.png', 'image/png');
   await expect(controls(page).getByRole('alert')).toHaveCount(0);

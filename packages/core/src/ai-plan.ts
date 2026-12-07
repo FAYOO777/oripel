@@ -3,6 +3,7 @@ import { parseDiscussion, type Draft } from './ai-discussion';
 import { previewAiSettingsPlan } from './ai-settings';
 import {
   AI_MULTI_MAX_STEPS,
+  AiUnchangedOrderError,
   previewAiIntent,
   type AiPreview,
   type AiPreviewOptions,
@@ -30,20 +31,10 @@ export function compileDraft(
     draft.unhandled.length
   )
     throw Error('草案尚未完整，请先补充缺失信息或未处理要求。');
-  if (draft.settings && !draft.steps.length) {
-    if (!data.preferences) {
-      throw Error('当前无法读取设置上下文，请重试。');
-    }
-    const sp = previewAiSettingsPlan(draft.settings, data.preferences);
-    return {
-      kind: 'plan',
-      title: sp.title,
-      lines: sp.lines,
-      total: sp.plan.changes.length,
-      settingsPlan: sp.plan,
-    };
-  }
-  if (!draft.steps.length || draft.steps.length > AI_MULTI_MAX_STEPS)
+  if (
+    (!draft.steps.length && !draft.settings) ||
+    draft.steps.length > AI_MULTI_MAX_STEPS
+  )
     throw Error(
       `当前执行能力为单步或 2–${AI_MULTI_MAX_STEPS} 步，请通过对话拆分整份草案；不会只执行其中一部分。`,
     );
@@ -78,26 +69,45 @@ export function compileDraft(
     userUrls: allowedUrls,
     bookmarkWorkspaceId: data.bookmarkWorkspaceId,
   };
+  function settingsOnly(): AiPreview {
+    const sp = settingsPreview!;
+    return {
+      kind: 'plan',
+      title: sp.title,
+      lines: sp.lines,
+      total: sp.plan.changes.length,
+      settingsPlan: sp.plan,
+    };
+  }
   let navPreview: AiPreview;
-  if (draft.steps.length > 1) {
-    navPreview = previewAiStructuredSteps(draft.steps, data, previewOptions);
-  } else {
-    const step = draft.steps[0]!;
-    if (
-      step.dependsOn.length ||
-      [step.intent.target, step.intent.category].some((s) => s.startsWith('@'))
-    )
-      throw Error('单步目标或依赖未明确，请补充准确对象。');
-    navPreview = previewAiIntent(
-      step.intent,
-      data.navigation,
-      data.bookmarks,
-      data.ready,
-      {},
-      previewOptions,
-    );
-    if (navPreview.kind !== 'plan' || !navPreview.plan)
-      throw Error('此草案尚无可执行的业务修改，请继续讨论。');
+  try {
+    if (!draft.steps.length) return settingsOnly();
+    if (draft.steps.length > 1) {
+      navPreview = previewAiStructuredSteps(draft.steps, data, previewOptions);
+    } else {
+      const step = draft.steps[0]!;
+      if (
+        step.dependsOn.length ||
+        [step.intent.target, step.intent.category].some((s) =>
+          s.startsWith('@'),
+        )
+      )
+        throw Error('单步目标或依赖未明确，请补充准确对象。');
+      navPreview = previewAiIntent(
+        step.intent,
+        data.navigation,
+        data.bookmarks,
+        data.ready,
+        {},
+        previewOptions,
+      );
+      if (navPreview.kind !== 'plan' || !navPreview.plan)
+        throw Error('此草案尚无可执行的业务修改，请继续讨论。');
+    }
+  } catch (error) {
+    if (settingsPreview && error instanceof AiUnchangedOrderError)
+      return settingsOnly();
+    throw error;
   }
   if (!settingsPreview) return navPreview;
   const hasBookmark = Boolean(navPreview.plan?.bookmark);

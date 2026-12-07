@@ -1,3 +1,13 @@
+import {
+  AI_CATALOG_CONTEXT_BYTES,
+  AI_MULTI_MAX_STEPS,
+  AI_PROMPT_MAX_LENGTH,
+} from './ai-limits';
+export {
+  AI_CATALOG_CONTEXT_BYTES,
+  AI_MULTI_MAX_STEPS,
+  AI_PROMPT_MAX_LENGTH,
+} from './ai-limits';
 import { normalizeAiHabits } from './ai-habits';
 import { measureAiReply, type AiUsageService } from './ai-usage';
 import {
@@ -88,8 +98,8 @@ const planningPacing = {
 
 const reorderInstruction = {
   'zh-CN':
-    '支持同级排序：用 reorder_category 重排分类，用 reorder_site 重排一个分类下的网站，用 reorder_bookmark_folder 重排一个父文件夹内的书签和子文件夹（category 填容器名称或完整路径）。在 order 中按新顺序列出该容器内所有可排序同级项目的名称或完整网址，不填 ID。可在新增或移动后排序，按步骤投影结果填写。目录不完整时先查阅或询问；不靠加编号改名来排序。',
-  en: 'Sibling reordering is supported. Use reorder_category for categories, reorder_site for sites in one category, or reorder_bookmark_folder for bookmarks and subfolders in one parent folder. Set category to the container name or full folder path when applicable. List all sortable siblings in their desired order using names or exact URLs, never IDs. You can sort after creates and moves using the projected sibling list. Look up or ask for missing entries if the catalog is incomplete. Do not rename items with numerical prefixes to sort them.',
+    '支持同级排序：用 reorder_category 重排分类，用 reorder_site 重排一个分类下的网站，用 reorder_bookmark_folder 重排一个父文件夹内的书签和子文件夹（category 填容器名称或完整路径）。在 order 中按新顺序列出该容器内所有可排序同级项目的名称或完整网址，不填 ID。可在新增或移动后排序，按步骤投影结果填写。按期望顺序依次新建文件夹或网站时，末尾无需再排序。目录不完整时先查阅或询问；不靠加编号改名来排序。',
+  en: 'Sibling reordering is supported. Use reorder_category for categories, reorder_site for sites in one category, or reorder_bookmark_folder for bookmarks and subfolders in one parent folder. Set category to the container name or full folder path when applicable. List all sortable siblings in their desired order using names or exact URLs, never IDs. You can sort after creates and moves using the projected sibling list. When creating folders or sites in the desired order, skip the redundant final sort. Look up or ask for missing entries if the catalog is incomplete. Do not rename items with numerical prefixes to sort them.',
 } satisfies Record<AppLanguage, string>;
 
 const actions = [
@@ -325,12 +335,11 @@ export interface AiMultiIntent {
     intent: AiIntent;
   }[];
 }
-export const AI_MULTI_MAX_STEPS = 20;
 const AI_MULTI_STEP_KEYS = Array.from(
   { length: AI_MULTI_MAX_STEPS },
   (_, index) => `s${index + 1}`,
 );
-const AI_MULTI_KEY_PATTERN = /^s([1-9]|1[0-9]|20)$/u;
+const aiMultiStepKeys = new Set(AI_MULTI_STEP_KEYS);
 const multiActions = [
   'create_category',
   'rename_category',
@@ -432,10 +441,10 @@ export function parseAiMultiIntent(value: unknown): AiMultiIntent {
       s.key !== `s${index + 1}` ||
       typeof s.source !== 'string' ||
       !s.source.trim() ||
-      s.source.length > 1000 ||
+      s.source.length > AI_PROMPT_MAX_LENGTH ||
       !Array.isArray(s.dependsOn) ||
       s.dependsOn.some(
-        (d) => typeof d !== 'string' || !AI_MULTI_KEY_PATTERN.test(d),
+        (d) => typeof d !== 'string' || !aiMultiStepKeys.has(d),
       ) ||
       new Set(s.dependsOn).size !== s.dependsOn.length
     )
@@ -476,7 +485,7 @@ export function parseAiExecutionSteps(
       raw.key !== `s${index + 1}` ||
       !Array.isArray(raw.dependsOn) ||
       raw.dependsOn.some(
-        (d: unknown) => typeof d !== 'string' || !AI_MULTI_KEY_PATTERN.test(d),
+        (d: unknown) => typeof d !== 'string' || !aiMultiStepKeys.has(d),
       ) ||
       new Set(raw.dependsOn).size !== raw.dependsOn.length
     )
@@ -509,7 +518,6 @@ export interface AiRequestContext {
   pending?: AiIntent;
 }
 export const AI_CONTEXT_BYTES = 4096;
-export const AI_CATALOG_CONTEXT_BYTES = 16384;
 export interface AiConnectionTestResult {
   responseModel?: string;
   durationMs?: number;
@@ -809,12 +817,15 @@ export function createAiService(
       new TextEncoder().encode(discussion).length > DISCUSSION_BYTES
     )
       throw new Error('规划摘要过长或包含敏感内容。');
+    const encoder = new TextEncoder();
     if (
-      catalog !== undefined &&
-      (new TextEncoder().encode(catalog).length > AI_CATALOG_CONTEXT_BYTES ||
-        hasKey(catalog))
+      [catalog, bookmarksContext].some(
+        (value) =>
+          value !== undefined &&
+          encoder.encode(value).length > AI_CATALOG_CONTEXT_BYTES,
+      )
     )
-      throw new Error('目录上下文过长或包含敏感内容。');
+      throw new Error('目录上下文超过 48 KiB。');
     let response: Response;
     let started: number;
     try {
@@ -845,7 +856,7 @@ export function createAiService(
           stream: planning,
           ...(planning ? { stream_options: { include_usage: true } } : {}),
           [providerId === 'openai' ? 'max_completion_tokens' : 'max_tokens']:
-            thinking ? 16000 : planning ? 6000 : multi ? 2800 : 1200,
+            thinking ? 24_000 : planning || multi ? 12_000 : 1200,
           ...(autoTool ? {} : { temperature: 0 }),
           messages: [
             {
@@ -1033,7 +1044,7 @@ ${planningPacing[language]}
     try {
       const data = await readAiCompletion(
         response,
-        planning ? 128_000 : 64_000,
+        planning || multi ? 256 * 1024 : 64_000,
         reportProgress,
       );
       const metrics = measureAiReply(performance.now() - started, data?.usage);
@@ -1129,7 +1140,7 @@ ${planningPacing[language]}
         throw invalid('tool_name');
       if (
         typeof fn.arguments !== 'string' ||
-        fn.arguments.length > (planning ? 64_000 : 12_000)
+        fn.arguments.length > (planning || multi ? 128 * 1024 : 12_000)
       )
         throw invalid('tool_argument_shape');
 
@@ -1231,8 +1242,12 @@ ${planningPacing[language]}
       bookmarksContext,
       discussionOptions,
     ) {
-      if (!text.trim() || text.length > 1000)
-        throw new Error('请输入 1–1000 个字符。');
+      if (!text.trim() || text.length > AI_PROMPT_MAX_LENGTH)
+        throw new Error(
+          translate(language, 'ai.assistant.promptLength', {
+            max: AI_PROMPT_MAX_LENGTH,
+          }),
+        );
       const result = await request(
         text.trim(),
         signal,
@@ -1426,6 +1441,12 @@ function unique<T>(items: T[], label: string): T {
   return items[0]!;
 }
 
+export class AiUnchangedOrderError extends Error {
+  constructor() {
+    super('项目已经按此顺序排列。');
+  }
+}
+
 // Names and URLs are resolved only among siblings of the approved container.
 function resolveSiblingOrder<
   T extends { id: string; name: string; url?: string },
@@ -1445,7 +1466,7 @@ function resolveSiblingOrder<
   if (ids.length !== siblings.length || new Set(ids).size !== siblings.length)
     throw new Error('请为同一容器中的全部可排序项目各指定一次位置。');
   if (ids.every((id, index) => id === siblings[index]!.id))
-    throw new Error('项目已经按此顺序排列。');
+    throw new AiUnchangedOrderError();
   return requested;
 }
 

@@ -1,3 +1,4 @@
+import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 import type { AiPreview } from './ai';
 import {
   mapAiOverviewText,
@@ -207,7 +208,7 @@ export function parseHistorySession(value: unknown): HistorySession {
       at: number(e.at),
       updatedAt: number(e.updatedAt),
       executionAt: e.executionAt === null ? null : number(e.executionAt),
-      text: str(e.text, 1000),
+      text: str(e.text, AI_PROMPT_MAX_LENGTH),
       ...(e.hasImage === true ? { hasImage: true as const } : {}),
       state: e.state as HistoryState,
       title: str(e.title),
@@ -228,8 +229,8 @@ export function parseHistorySession(value: unknown): HistorySession {
     if (overview) entry.overview = overview;
     const metrics = parseAiReplyMetrics(e.metrics);
     if (metrics) entry.metrics = metrics;
-    if (bytes(entry) > 128 * 1024)
-      throw new Error('单轮历史超过 128KiB，请缩小查询；原历史未被删除。');
+    if (bytes(entry) > 256 * 1024)
+      throw new Error('单轮历史超过 256 KiB，请缩小查询；原历史未被删除。');
     return entry;
   });
   if (new Set(entries.map((e) => e.id)).size !== entries.length) return fail();

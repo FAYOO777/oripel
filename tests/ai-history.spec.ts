@@ -102,10 +102,10 @@ test('history preserves corrupt data and enforces size limits without truncation
   expect(raw).toEqual({ version: 99 });
   const d = await repo({ action: 'clear' });
   const s = sample();
-  s.entries[0]!.lines = ['长'.repeat(50000)];
+  s.entries[0]!.lines = ['长'.repeat(90_000)];
   await expect(
     repo({ action: 'put', epoch: d.epoch, session: s, create: true }),
-  ).rejects.toThrow('128KiB');
+  ).rejects.toThrow('256 KiB');
   expect(parseHistory(raw).sessions).toHaveLength(0);
 });
 
@@ -564,7 +564,7 @@ test('continued history claims a fresh revision without recovering execution aut
   ).rejects.toThrow('删除');
 });
 
-test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 500 lines', async () => {
+test('history accepts 60-step plans over 128 KiB (up to 500) and rejects over 500 lines', async () => {
   let raw: unknown;
   const repo = createHistoryRepository({
     read: async () => raw,
@@ -574,9 +574,10 @@ test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 
     key: async () => '',
   });
   const initial = await repo({ action: 'read' });
-  const lines180 = Array.from(
-    { length: 180 },
-    (_, i) => `步骤 ${Math.floor(i / 9) + 1}：详情行 ${i + 1}`,
+  const lines480 = Array.from(
+    { length: 480 },
+    (_, i) =>
+      `步骤 ${Math.floor(i / 8) + 1}：详情行 ${i + 1} ${'长'.repeat(100)}`,
   );
   const base = sample();
   const s: HistorySession = {
@@ -585,9 +586,10 @@ test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 
       {
         ...base.entries[0]!,
         state: 'saved',
-        title: '多步骤计划 · 20 项',
-        lines: lines180,
-        note: '已完成 20/20 项',
+        text: '测'.repeat(8000),
+        title: '多步骤计划 · 60 项',
+        lines: lines480,
+        note: '已完成 60/60 项',
       },
     ],
   };
@@ -597,7 +599,7 @@ test('history accepts 20-step plans over 100 lines (up to 500) and rejects over 
     session: s,
     create: true,
   });
-  expect(saved.sessions[0]!.entries[0]!.lines).toHaveLength(180);
+  expect(saved.sessions[0]!.entries[0]!.lines).toHaveLength(480);
 
   const over500 = {
     ...s,

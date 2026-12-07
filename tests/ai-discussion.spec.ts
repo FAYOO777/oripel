@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   PlanningConversation,
+  DISCUSSION_BYTES,
   buildCatalogContext,
   parseDiscussion,
   inspectDraft,
@@ -9,8 +10,13 @@ import {
   DEFAULT_PREFERENCES,
   parsePreferences,
 } from '../packages/core/src/preferences';
+import { compileDraft } from '../packages/core/src/ai-plan';
 import { favoriteCatalog } from '../packages/core/src/favorite-catalog';
-import { createAiService, parseAiIntent } from '../packages/core/src/ai';
+import {
+  AI_MULTI_MAX_STEPS,
+  createAiService,
+  parseAiIntent,
+} from '../packages/core/src/ai';
 import {
   getAiMultiPlan,
   previewAiStructuredSteps,
@@ -95,7 +101,11 @@ test('draft revisions replace, missing fields survive, restrictions cannot be cl
   c.clear(true);
   expect(c.restricted).toBe(false);
   expect(new PlanningConversation().context()).not.toContain('分类0');
-  expect(() => c.accept('过长草案', response(100))).toThrow('8KiB');
+  const oversized = response(100);
+  oversized.draft.steps.forEach(
+    ({ intent }) => (intent.name = '长'.repeat(200)),
+  );
+  expect(() => c.accept('过长草案', oversized)).toThrow('64 KiB');
   expect(c.draft).toBeNull();
 });
 test('query tool and schema cannot smuggle writes or IDs; dependency mistakes are not validated', () => {
@@ -392,11 +402,11 @@ test('continued discussion restores only bounded summaries and never an executab
   expect(c.context()).toContain('"draft":null');
   expect(c.context()).not.toContain('历史指令10');
   expect(new TextEncoder().encode(c.context()).length).toBeLessThanOrEqual(
-    8192,
+    DISCUSSION_BYTES,
   );
 });
 
-test('inspectDraft validates multi-step delete drafts and 6-20 step drafts without 5-step cap warning', () => {
+test('inspectDraft validates multi-step delete drafts and 6-60 step drafts without 5-step cap warning', () => {
   const ctx = data();
   const baseSite = {
     order: 0,
@@ -496,15 +506,15 @@ test('inspectDraft validates multi-step delete drafts and 6-20 step drafts witho
   expect(eightInspect.status).toBe('validated');
   expect(eightInspect.preview.lines.join('\n')).not.toContain('5 步');
 
-  const overTwenty = inspectDraft(
+  const overLimit = inspectDraft(
     {
-      message: '21 步',
+      message: '61 步',
       query: null,
       draft: {
         status: 'complete',
         missing: [],
         unhandled: [],
-        steps: Array.from({ length: 21 }, (_, i) => ({
+        steps: Array.from({ length: AI_MULTI_MAX_STEPS + 1 }, (_, i) => ({
           key: `s${i + 1}`,
           dependsOn: [],
           intent: intent(`超限${i + 1}`),
@@ -513,14 +523,14 @@ test('inspectDraft validates multi-step delete drafts and 6-20 step drafts witho
     },
     ctx,
   );
-  expect(overTwenty.preview.lines.join('\n')).toContain('20 步');
+  expect(overLimit.preview.lines.join('\n')).toContain('60 步');
 });
 
-test('buildBookmarkContext caps at 250 items / 16KiB, filters separators, and inspectDraft validates bookmark @step:sN plans', async () => {
+test('buildBookmarkContext caps at 600 items / 48 KiB, filters separators, and inspectDraft validates bookmark @step:sN plans', async () => {
   const { buildBookmarkContext } =
     await import('../packages/core/src/ai-discussion');
   const { convertBookmarks } = await import('../packages/core/src/bookmarks');
-  const manyChildren = Array.from({ length: 260 }, (_, i) => ({
+  const manyChildren = Array.from({ length: 610 }, (_, i) => ({
     id: `bm-${i}`,
     parentId: 'bar',
     title: `书签 ${i}`,
@@ -550,10 +560,11 @@ test('buildBookmarkContext caps at 250 items / 16KiB, filters separators, and in
   ]);
   const summary = buildBookmarkContext(nodes);
   expect(summary.truncated).toBe(true);
-  expect(summary.totalBookmarks).toBe(260);
-  expect(summary.includedBookmarks).toBeLessThanOrEqual(250);
+  expect(summary.totalBookmarks).toBe(610);
+  expect(summary.includedBookmarks).toBeGreaterThan(250);
+  expect(summary.includedBookmarks).toBeLessThanOrEqual(600);
   expect(new TextEncoder().encode(summary.json).length).toBeLessThanOrEqual(
-    16384,
+    48 * 1024,
   );
   expect(summary.json).not.toContain('sep-1');
 
@@ -676,4 +687,97 @@ test('v1.3.0 polish: buildCatalogContext exposes icon state, inspectDraft avoids
   expect(fallbackInspected.preview.lines.join('\n')).toContain(
     `分类／文件夹：${baseData.navigation.catalog!.categories[0]!.name}`,
   );
+});
+
+test('Pel compiles 60 steps, drops only unchanged reorder steps and keeps the remaining plan executable', () => {
+  const ctx = data();
+  ctx.navigation.catalog!.categories.push(
+    { id: 'a', name: '现有 A', order: 0 },
+    { id: 'b', name: '现有 B', order: 1 },
+  );
+  const raw = response(AI_MULTI_MAX_STEPS);
+  raw.draft.steps.at(-1)!.dependsOn = ['s59'];
+  const full = compileDraft(raw.draft, ctx, new Set());
+  expect(getAiMultiPlan(full)?.steps).toHaveLength(60);
+  expect(full.steps?.at(-1)).toMatchObject({ key: 's60', dependsOn: ['s59'] });
+
+  const reorder = {
+    ...intent(''),
+    action: 'reorder_category' as const,
+    order: ['现有 A', '现有 B', '分类0'],
+  };
+  const steps: NonNullable<
+    ReturnType<typeof parseDiscussion>['draft']
+  >['steps'] = [
+    raw.draft.steps[0]!,
+    { key: 's2', dependsOn: ['s1'], intent: reorder },
+    { ...raw.draft.steps[1]!, key: 's3', dependsOn: ['s2'] },
+  ];
+  const draft = { ...raw.draft, steps };
+  const partial = compileDraft(draft, ctx, new Set());
+  expect(getAiMultiPlan(partial)?.steps).toHaveLength(2);
+  expect(partial.steps?.map(({ key, dependsOn }) => [key, dependsOn])).toEqual([
+    ['s1', []],
+    ['s3', []],
+  ]);
+  expect(
+    compileDraft({ ...draft, steps: steps.slice(0, 2) }, ctx, new Set()),
+  ).toMatchObject({
+    kind: 'plan',
+    total: 1,
+    plan: { intent: { name: '分类0' } },
+  });
+
+  const noop = {
+    key: 's1',
+    dependsOn: [],
+    intent: { ...reorder, order: ['现有 A', '现有 B'] },
+  };
+  expect(() =>
+    compileDraft(
+      { ...draft, steps: [noop, { ...noop, key: 's2' }] },
+      ctx,
+      new Set(),
+    ),
+  ).toThrow('项目已经按此顺序排列');
+  expect(() =>
+    compileDraft(
+      {
+        ...draft,
+        steps: [
+          steps[0]!,
+          {
+            ...steps[1]!,
+            intent: { ...reorder, order: ['现有 B', '分类0'] },
+          },
+        ],
+      },
+      ctx,
+      new Set(),
+    ),
+  ).toThrow('全部可排序项目');
+});
+
+test('Pel shared catalog sends up to 500 compact sites within 48 KiB', () => {
+  const { navigation } = data();
+  const catalog = navigation.catalog!;
+  catalog.categories.push({ id: 'c', name: 'C', order: 0 });
+  catalog.sites = Array.from({ length: 510 }, (_, index) => ({
+    id: `s${index}`,
+    category: 'c',
+    order: index,
+    name: `S${index}`,
+    url: `https://e.co/${index}`,
+    tone: 'blue',
+    mark: '',
+    logo: null,
+  }));
+  const context = buildCatalogContext(navigation);
+  expect(context).toMatchObject({
+    totalSites: 510,
+    includedSites: 500,
+    truncated: true,
+  });
+  expect(Buffer.byteLength(context.json)).toBeGreaterThan(16 * 1024);
+  expect(Buffer.byteLength(context.json)).toBeLessThanOrEqual(48 * 1024);
 });

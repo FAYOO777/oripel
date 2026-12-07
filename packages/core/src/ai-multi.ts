@@ -7,6 +7,7 @@ import {
   AI_MULTI_MAX_STEPS,
   applyAiPlan,
   aiNavigationVersion,
+  AiUnchangedOrderError,
   parseAiIntent,
   isAiReorder,
   type AiPlan,
@@ -60,6 +61,10 @@ export interface AiMultiExecutionPlan {
   readonly baseline: string;
   readonly steps: readonly AiPlan[];
 }
+const singleStepKeys = new WeakMap<AiPreview, string>();
+export const getAiSingleStepKey = (preview: AiPreview) =>
+  singleStepKeys.get(preview);
+
 const approvals = new WeakMap<AiPreview, AiMultiExecutionPlan>();
 const approved = new WeakSet<AiMultiExecutionPlan>();
 export const getAiMultiPlan = (preview: AiPreview) => approvals.get(preview);
@@ -346,6 +351,8 @@ function compileSteps(
   const touchedSites = new Set<string>();
   const createdUrls = new Set<string>();
   const compiled: AiPlan[] = [];
+  const skippedReorders = new Set<string>();
+  let lastPreview: AiPreview | undefined;
   const summaries: NonNullable<AiPreview['steps']> = [];
   const timeline: Pick<AiContextData, 'navigation' | 'bookmarks'>[] = [];
   for (const [index, step] of steps.entries()) {
@@ -357,6 +364,7 @@ function compileSteps(
       throw new Error(
         `步骤 ${index + 1} 存在循环、向后或未知依赖，整份计划已拒绝。`,
       );
+    for (const key of skippedReorders) deps.delete(key);
     const catalog = favoriteCatalog(virtual);
     const bmEntries = data.ready
       ? bookmarkWorkspaceEntries(virtualBookmarks, data.bookmarkWorkspaceId)
@@ -482,17 +490,28 @@ function compileSteps(
         bindings.categoryId = container.id;
         i = { ...i, category: container.name };
       }
-      const preview = previewAiIntent(
-        i,
-        virtual,
-        virtualBookmarks,
-        data.ready,
-        bindings,
-        {
-          ...options,
-          bookmarkWorkspaceId: data.bookmarkWorkspaceId,
-        },
-      );
+      // Sorting covers the category's members even when the projected order already matches.
+      if (i.action === 'reorder_site' && bindings.categoryId)
+        for (const site of catalog.sites)
+          if (site.category === bindings.categoryId) touchedSites.add(site.id);
+      let preview: AiPreview;
+      try {
+        preview = previewAiIntent(
+          i,
+          virtual,
+          virtualBookmarks,
+          data.ready,
+          bindings,
+          {
+            ...options,
+            bookmarkWorkspaceId: data.bookmarkWorkspaceId,
+          },
+        );
+      } catch (error) {
+        if (!(error instanceof AiUnchangedOrderError)) throw error;
+        skippedReorders.add(step.key);
+        continue;
+      }
       const plan = preview.plan!;
       const command = plan.bookmark?.command;
       // A selected sort must keep every earlier step that changed its scope,
@@ -539,12 +558,8 @@ function compileSteps(
       }
       if (command)
         virtualBookmarks = applyBookmarkCommand(virtualBookmarks, command);
-      else {
-        if (plan.categoryId)
-          for (const site of catalog.sites)
-            if (site.category === plan.categoryId) touchedSites.add(site.id);
-        virtual = applyAiPlan(plan, virtual);
-      }
+      else virtual = applyAiPlan(plan, virtual);
+      lastPreview = preview;
       compiled.push(
         Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
       );
@@ -609,6 +624,7 @@ function compileSteps(
       );
       const plan = preview.plan;
       if (!plan?.bookmark) throw new Error('多步骤计划包含不支持的操作。');
+      lastPreview = preview;
       compiled.push(
         Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
       );
@@ -694,6 +710,7 @@ function compileSteps(
     );
     const plan = preview.plan;
     if (!plan || plan.bookmark) throw new Error('多步骤计划包含不支持的操作。');
+    lastPreview = preview;
     compiled.push(
       Object.freeze({ ...plan, intent: Object.freeze({ ...plan.intent }) }),
     );
@@ -772,6 +789,14 @@ function compileSteps(
         );
     }
   }
+  if (!lastPreview) throw new AiUnchangedOrderError();
+  if (compiled.length === 1) {
+    singleStepKeys.set(lastPreview, summaries[0]!.key);
+    return lastPreview;
+  }
+  const stepNumbers = new Map(
+    summaries.map(({ key }, index) => [key, index + 1]),
+  );
   const lines = [
     `总操作数量：${summaries.length}`,
     '计划待确认 · 尚未执行；确认整体计划后按序执行。',
@@ -779,7 +804,7 @@ function compileSteps(
       `步骤 ${index + 1}：${s.title}`,
       ...(s.dependsOn.length
         ? [
-            `依赖：${s.dependsOn.map((key) => `步骤 ${key.slice(1)}`).join('、')}`,
+            `依赖：${s.dependsOn.map((key) => `步骤 ${stepNumbers.get(key)}`).join('、')}`,
           ]
         : []),
       ...s.lines,

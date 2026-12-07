@@ -1,3 +1,4 @@
+import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 export const AI_OVERVIEW_MAX_METRICS = 3;
 
 export interface AiOverview {
@@ -21,7 +22,7 @@ export interface AiSuggestion {
 }
 
 const text = { type: 'string' };
-const prompt = { type: 'string', maxLength: 1000 };
+const prompt = { type: 'string', maxLength: AI_PROMPT_MAX_LENGTH };
 const list = (items: object, maxItems?: number) => ({
   type: 'array',
   items,
@@ -69,7 +70,7 @@ const displayText = (value: unknown) =>
   typeof value === 'string' ? value.trim() : '';
 const requestText = (value: unknown) => {
   const prompt = displayText(value);
-  return prompt.length <= 1000 ? prompt : '';
+  return prompt.length <= AI_PROMPT_MAX_LENGTH ? prompt : '';
 };
 
 export function parseAiOverview(value: unknown): AiOverview | undefined {

@@ -7,6 +7,7 @@ import {
 } from './ai-ui-actions';
 import { expect, test, type Page, type Route } from './app-test';
 import {
+  AI_PROMPT_MAX_LENGTH,
   AiAuthenticationError,
   applyAiPlan,
   createAiService,
@@ -3042,7 +3043,7 @@ test('chat polish menu preserves draft, focus and zero writes', async ({
   expect(requests).toBe(0);
   await expect(
     page.getByRole('region', { name: 'Pel 对话', exact: true }),
-  ).not.toContainText('8KiB');
+  ).not.toContainText('64 KiB');
   const more = page.getByRole('button', { name: '更多 Pel 选项', exact: true });
   await more.focus();
   await more.press('Enter');
@@ -3574,25 +3575,25 @@ test('AI layout warns about length and rejects oversized paste without losing dr
   });
   const field = page.getByLabel('管理请求', { exact: true });
   await field.fill('保留原有草稿');
-  await field.evaluate((n) => {
+  await field.evaluate((n, limit) => {
     const clip = new DataTransfer();
-    clip.setData('text/plain', '测'.repeat(1100));
+    clip.setData('text/plain', '测'.repeat(limit + 1));
     // Firefox clears clipboardData on constructed ClipboardEvents. Supply an
     // explicit UI event fixture; this does not claim an OS clipboard paste.
     const event = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'clipboardData', { value: clip });
     n.dispatchEvent(event);
-  });
+  }, AI_PROMPT_MAX_LENGTH);
   await expect(field).toHaveValue('保留原有草稿');
   await expect(
     page.getByRole('status').filter({ hasText: '本次粘贴未加入' }),
   ).toBeVisible();
-  await field.fill('测'.repeat(999));
+  await field.fill('测'.repeat(AI_PROMPT_MAX_LENGTH - 1));
   await field.press('End');
   await page.keyboard.insertText('试验');
-  expect((await field.inputValue()).length).toBe(1000);
+  expect((await field.inputValue()).length).toBe(AI_PROMPT_MAX_LENGTH);
   await expect(page.locator('[data-ai-assistant] form')).toContainText(
-    '已达上限',
+    `${AI_PROMPT_MAX_LENGTH}/${AI_PROMPT_MAX_LENGTH} · 已达上限`,
   );
   await field.fill('正常长度');
   await expect(page.locator('[data-ai-assistant] form')).not.toContainText(
@@ -5826,7 +5827,7 @@ test('Pel upgrade streams thinking without DONE and renders a Markdown discussio
   ).toMatchObject({
     stream: true,
     thinking: { type: 'enabled' },
-    max_tokens: 16000,
+    max_tokens: 24000,
   });
   expect(
     await page.evaluate(() => Reflect.get(window, 'pelRequest').temperature),
@@ -5892,7 +5893,7 @@ test('Pel upgrade restores the reply and readonly compact steps after saving', a
     expect(route.request().postDataJSON()).toMatchObject({
       stream: true,
       thinking: { type: 'disabled' },
-      max_tokens: 6000,
+      max_tokens: 12000,
       temperature: 0,
     });
     await route.fulfill({ json: completion(reply) });

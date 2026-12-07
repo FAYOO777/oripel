@@ -1,3 +1,4 @@
+import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 import { parseLearnedHabit } from './ai-habits';
 import { stripAiInlineImages } from './ai-image';
 import {
@@ -22,6 +23,7 @@ import {
 import {
   AI_MULTI_MAX_STEPS,
   AI_SCHEMA,
+  AiUnchangedOrderError,
   AI_CATALOG_CONTEXT_BYTES,
   AiResponseParseError,
   isAiAuthorityField,
@@ -53,7 +55,7 @@ import {
 import type { AiContextData } from './ai-context';
 import type { HistoryEntry } from './ai-history';
 import type { AppLanguage } from './i18n';
-export const DISCUSSION_BYTES = 8192;
+export const DISCUSSION_BYTES = 64 * 1024;
 export interface Draft {
   status: 'suggestion' | 'incomplete' | 'needs_info' | 'complete';
   missing: string[];
@@ -115,7 +117,7 @@ export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
               unhandled: strings,
               steps: {
                 type: 'array',
-                maxItems: 100,
+                maxItems: AI_MULTI_MAX_STEPS,
                 items: {
                   type: 'object',
                   additionalProperties: false,
@@ -384,7 +386,7 @@ export function inspectDraft(
       : undefined;
     const outputs = new Map<string, { id: string; scope: string }>();
     const errors: string[] = [];
-    const steps = d.steps.map((step, i) => {
+    const projectedSteps = d.steps.map((step, i) => {
       const intent = { ...step.intent };
       const details: string[] = [];
       let sitePreview: AiPreview['sitePreview'];
@@ -524,6 +526,7 @@ export function inspectDraft(
             });
         }
       } catch (error) {
+        if (error instanceof AiUnchangedOrderError) return null;
         const note = error instanceof Error ? error.message : '需要补充信息。';
         details.push(`待核对：${note}`);
         errors.push(`步骤 ${i + 1}：${note}`);
@@ -574,6 +577,7 @@ export function inspectDraft(
         ...(orderPreview ? { orderPreview } : {}),
       };
     });
+    const steps = projectedSteps.filter((step) => step !== null);
     const settingsLines: string[] = [];
     if (d.settings && data.preferences) {
       try {
@@ -589,7 +593,7 @@ export function inspectDraft(
     if (errors.length) status = 'needs_info';
     else if (
       d.status === 'complete' &&
-      (d.steps.length || d.settings) &&
+      (steps.length || d.settings) &&
       !d.missing.length &&
       !d.unhandled.length
     )
@@ -599,7 +603,7 @@ export function inspectDraft(
       draftLabels[status],
       `草案操作数量：${steps.length + settingsLines.length}`,
       '草案预览 · 尚未执行；执行条件与界面确认另行检查',
-      ...(steps.length > AI_MULTI_MAX_STEPS
+      ...(d.steps.length > AI_MULTI_MAX_STEPS
         ? [
             `超过现有执行器 ${AI_MULTI_MAX_STEPS} 步能力，请通过对话拆分；不会执行部分步骤。`,
           ]
@@ -724,7 +728,7 @@ export class PlanningConversation {
     });
     if (new TextEncoder().encode(s).length > DISCUSSION_BYTES)
       throw Error(
-        '当前任务摘要超过 8KiB，请新建会话拆分讨论；不会静默截断草案。',
+        '当前任务摘要超过 64 KiB，请新建会话拆分讨论；不会静默截断草案。',
       );
     return s;
   }
@@ -742,7 +746,7 @@ export class PlanningConversation {
     this.recent = [
       ...this.recent,
       {
-        user: stripAiInlineImages(text).slice(0, 1000),
+        user: stripAiInlineImages(text).slice(0, AI_PROMPT_MAX_LENGTH),
         assistant: stripAiInlineImages(r.message).slice(0, 500),
         ...(local
           ? { local: local.slice(0, 10).map(stripAiInlineImages) }
@@ -779,7 +783,7 @@ export function mayShareQuery(text: string, query: AiIntent | null): boolean {
   );
 }
 
-const CATALOG_MAX_SITES = 200;
+const CATALOG_MAX_SITES = 500;
 
 export function buildCatalogContext(navigation: NavigationPreferences): {
   json: string;
@@ -878,7 +882,7 @@ export function buildCatalogContext(navigation: NavigationPreferences): {
   };
 }
 
-const BOOKMARK_CONTEXT_MAX_ITEMS = 250;
+const BOOKMARK_CONTEXT_MAX_ITEMS = 600;
 const BOOKMARK_CONTEXT_MAX_FOLDERS = 150;
 
 export function buildBookmarkContext(

@@ -1,3 +1,4 @@
+import type { HistoryData } from '../packages/core/src/ai-history';
 import type { Draft } from '../packages/core/src/ai-discussion';
 import { expect, test, type Page } from './app-test';
 import {
@@ -343,6 +344,7 @@ async function fixture(
   page: Page,
   patch: Partial<AiIntent>,
   steps?: Draft['steps'],
+  options?: { text: string; history?: boolean },
 ) {
   await page.route('**/src/main.tsx*', async (route) => {
     const response = await route.fetch();
@@ -350,6 +352,12 @@ async function fixture(
     await route.fulfill({
       response,
       body:
+        (options?.history
+          ? `import {createHistoryRepository} from '/@fs/root/fff-start/packages/core/src/ai-history.ts';
+const testHistoryKey='test-bulk-pel-history';
+const testHistory={request:createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem(testHistoryKey)||'null')??undefined,write:async data=>localStorage.setItem(testHistoryKey,JSON.stringify(data)),key:async()=> 'test-only-fake-key'}),subscribe:()=>()=>{}};
+`
+          : '') +
         `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
 import {aiBookmarkFixture} from '/@fs/root/fff-start/tests/ai-bookmark-fixture.ts';
 window.bookmarkTest=aiBookmarkFixture();
@@ -359,7 +367,7 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
           (m) =>
-            `${m},aiService:testAi,bookmarkSource:window.bookmarkTest.source`,
+            `${m},aiService:testAi,bookmarkSource:window.bookmarkTest.source${options?.history ? ',aiHistory:testHistory' : ''}`,
         ),
     });
   });
@@ -396,9 +404,10 @@ const testAi=createAiService({read:async()=>key,save:async()=>{},remove:async()=
   await page
     .getByLabel('管理请求', { exact: true })
     .fill(
-      patch.url
-        ? `仅处理我指定的一条书签，网址为 ${patch.url}`
-        : '仅处理我指定的一条书签',
+      options?.text ??
+        (patch.url
+          ? `仅处理我指定的一条书签，网址为 ${patch.url}`
+          : '仅处理我指定的一条书签'),
     );
   await page.getByRole('button', { name: '发送请求' }).click();
   const result = page.getByLabel('Pel 结果').last();
@@ -896,4 +905,91 @@ test('Pel native sibling order applies after create and move with aligned wrappe
     'create',
     'move',
   ]);
+});
+
+test('Pel bulk bookmark plan sends 2500+ characters, saves and confirms 27 changes without a redundant sort', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const bookmarks = Array.from({ length: 26 }, (_, index) => ({
+    title: `资料 ${index + 1} · ${'项目归档记录'.repeat(13)}`,
+    url: `https://example.invalid/archive/${index + 1}/${'reference-'.repeat(6)}`,
+  }));
+  const text = [
+    '在 AI 工具下创建「批量归档」文件夹，按顺序加入以下网址：',
+    ...bookmarks.map(({ url }, index) => `第 ${index + 1} 条资料：${url}`),
+  ].join('\n');
+  const steps: Draft['steps'] = [
+    {
+      key: 's1',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_bookmark_folder',
+        name: '批量归档',
+        category: 'AI 工具',
+      }),
+    },
+    ...bookmarks.map(({ title, url }, index) => ({
+      key: `s${index + 2}`,
+      dependsOn: ['s1'],
+      intent: intent({
+        action: 'create_bookmark',
+        category: '@step:s1',
+        name: title,
+        url,
+      }),
+    })),
+    {
+      key: 's28',
+      dependsOn: ['s1', 's27'],
+      intent: intent({
+        action: 'reorder_bookmark_folder',
+        category: '@step:s1',
+        order: bookmarks.map(({ url }) => url),
+      }),
+    },
+  ];
+  expect(text.length).toBeGreaterThan(2500);
+  expect(Buffer.byteLength(JSON.stringify(steps))).toBeGreaterThan(8192);
+  const requests = (await fixture(page, {}, steps, {
+    text,
+    history: true,
+  })) as {
+    messages: { role: string; content: string }[];
+  }[];
+  expect(requests).toHaveLength(1);
+  expect(requests[0]!.messages.at(-1)).toEqual({ role: 'user', content: text });
+  const result = page.getByLabel('Pel 结果').last();
+  const list = result.getByRole('list', { name: '多步骤计划' });
+  await expect(list.getByRole('listitem')).toHaveCount(27);
+  await expect(list.getByRole('checkbox')).toHaveCount(27);
+  await expect(list.getByText('重排书签与文件夹')).toHaveCount(0);
+  expect((await state(page)).calls).toHaveLength(0);
+  await result.getByRole('button', { name: '确认并执行' }).click();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved', {
+    timeout: 25_000,
+  });
+  const { calls, tree } = await state(page);
+  expect(calls.map(({ type }) => type)).toEqual(
+    Array<string>(27).fill('create'),
+  );
+  const folder = bookmarkEntries(convertBookmarks(tree)).find(
+    ({ node }) => node.name === '批量归档',
+  )?.node;
+  expect(
+    folder?.kind === 'folder' && folder.children.map(({ name }) => name),
+  ).toEqual(bookmarks.map(({ title }) => title));
+  const savedEntry = () =>
+    page.evaluate(() => {
+      const data = JSON.parse(
+        localStorage.getItem('test-bulk-pel-history') ?? 'null',
+      ) as HistoryData | null;
+      return data?.sessions[0]?.entries.at(-1);
+    });
+  await expect.poll(savedEntry).toMatchObject({
+    state: 'saved',
+    text,
+  });
+  expect((await savedEntry())?.steps).toHaveLength(27);
 });
