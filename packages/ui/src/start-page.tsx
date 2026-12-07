@@ -12,6 +12,7 @@ import { BookmarkProvider } from './lib/bookmark-provider';
 import {
   lazy,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -44,10 +45,12 @@ import { SidebarTrigger } from './components/sidebar';
 import { NavigationModeSwitch } from './components/navigation-mode-switch';
 import {
   equalPreferenceValues,
+  readPreferences,
   updatePreferences,
   usePreferencesSelector,
 } from './lib/use-preferences';
 import { cn } from './lib/utils';
+import { isHeroPattern, loadHeroPatterns } from './lib/background-patterns';
 import {
   backgroundSettings,
   legacyBackground,
@@ -101,7 +104,9 @@ export function StartPage({
   const history = useAiHistory(aiHistory);
   const content = (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
-      <StartPageContent {...props} history={history} />
+      <Suspense fallback={null}>
+        <StartPageContent {...props} history={history} />
+      </Suspense>
       <BookmarkWorkspaceGuide />
     </BookmarkProvider>
   );
@@ -131,6 +136,13 @@ function StartPageContent({
   aiUsage?: AiUsageService | undefined;
   history: ReturnType<typeof useAiHistory>;
 }) {
+  const [startupPattern] = useState(() => {
+    const { mode, pattern } = backgroundSettings(readPreferences());
+    if (mode === 'solid' && pattern && isHeroPattern(pattern))
+      return loadHeroPatterns();
+  });
+  // A saved rich pattern is available for the first rendered canvas.
+  if (startupPattern) use(startupPattern);
   const { t } = useI18n();
   const preferences = usePreferencesSelector(
     ({

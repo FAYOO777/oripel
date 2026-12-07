@@ -293,8 +293,15 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
+  const heroModule = '**/packages/ui/src/lib/hero-pattern-tiles.ts*';
+  let requestedHeroTiles = false;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/hero-pattern-tiles.ts'))
+      requestedHeroTiles = true;
+  });
   await page.goto('/');
   await enterSettings(page);
+  expect(requestedHeroTiles).toBe(false);
 
   const previewCanvas = page.locator('.home-preview-canvas');
   await previewCanvas.evaluate((node) =>
@@ -397,8 +404,23 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
     await circuitLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
   ).toContain('%23000000');
 
-  // Reload persists pattern and opacity
-  await page.reload();
+  // The saved tile is ready when the reloaded canvas first renders.
+  let releaseTiles!: () => void;
+  const tileGate = new Promise<void>((resolve) => {
+    releaseTiles = resolve;
+  });
+  await page.route(heroModule, async (route) => {
+    await tileGate;
+    await route.continue();
+  });
+  const tileRequest = page.waitForRequest(heroModule);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await tileRequest;
+    await expect(page.locator('.start-page')).toHaveCount(0);
+  } finally {
+    releaseTiles();
+  }
   await expect(
     page.locator('.start-page > [data-canvas-pattern="circuit"]'),
   ).toHaveCSS('opacity', '0.4');

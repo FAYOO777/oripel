@@ -15,7 +15,7 @@ import {
   solidForeground,
   type BackgroundSettings,
 } from '@oripel/core/background';
-import { canvasPatternStyle } from '../lib/background-patterns';
+import { useCanvasPattern } from '../lib/background-patterns';
 import { cn } from '../lib/utils';
 import type { BackgroundTransition } from '../hooks/use-background-transition';
 
@@ -74,7 +74,10 @@ export function HomeCanvas({
   const wallpaperBlur = effective.wallpaperBlur;
   const pattern = effective.pattern ?? DEFAULT_PATTERN;
   const patternOpacity = effective.patternOpacity ?? DEFAULT_PATTERN_OPACITY;
-  const patternInk = solidForeground(resolvedColor ?? effective.color);
+  const tile = useCanvasPattern(
+    wallpaper ? 'none' : pattern,
+    solidForeground(resolvedColor ?? effective.color),
+  );
   const bindCanvas = useCallback(
     (node: HTMLDivElement | null) =>
       node && scene ? scene.attachCanvas(node) : undefined,
@@ -165,15 +168,15 @@ export function HomeCanvas({
               aria-hidden="true"
             />
           )}
-      {!wallpaper && pattern !== 'none' && (
+      {tile.style && (
         <div
-          data-canvas-pattern={pattern}
+          data-canvas-pattern={tile.id}
           className={cn(
             'pointer-events-none inset-0 -z-10',
             wallpaperClassName,
           )}
           style={{
-            ...canvasPatternStyle(pattern, patternInk),
+            ...tile.style,
             opacity: patternOpacity / 100,
           }}
           aria-hidden="true"

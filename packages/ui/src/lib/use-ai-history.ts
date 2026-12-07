@@ -7,12 +7,12 @@ import type {
   HistoryEntry,
   HistoryState,
   HistoryStepItem,
+  MultiStepOutcome,
 } from '@oripel/core/ai-history';
-import { AI_HISTORY_REASONING_LIMIT } from '@oripel/core/ai-history';
 import {
+  AI_HISTORY_REASONING_LIMIT,
   multiHistoryLines,
-  type MultiStepOutcome,
-} from '@oripel/core/ai-multi';
+} from '@oripel/core/ai-history';
 import type { AiPreview } from '@oripel/core/ai';
 type Input = {
   id: number;

@@ -1,3 +1,4 @@
+import type { AiPreview } from './ai';
 import {
   mapAiOverviewText,
   parseAiOverview,
@@ -396,4 +397,44 @@ export function createHistoryRepository(historyStorage: {
     queue = result.catch(() => {});
     return result;
   };
+}
+
+export type MultiStepState =
+  'waiting' | 'running' | 'completed' | 'failed' | 'not_run' | 'unknown';
+export interface MultiStepOutcome {
+  state: MultiStepState;
+  at: number | null;
+  message: string;
+}
+export const multiStepLabel = (state: MultiStepState) =>
+  ({
+    waiting: '待执行',
+    running: '执行中 · 结果未确认',
+    completed: '已完成（已核验保存）',
+    failed: '执行失败',
+    not_run: '未执行',
+    unknown: '结果未确认，请核查',
+  })[state];
+export function multiHistoryLines(
+  preview: AiPreview,
+  outcomes: MultiStepOutcome[] | undefined,
+  state: string,
+) {
+  if (preview.kind !== 'multi') return preview.lines;
+  return [
+    `总操作数量：${preview.total}`,
+    ...preview.steps!.flatMap((step, index) => {
+      const outcome = outcomes?.[index];
+      return [
+        `步骤 ${index + 1}：${step.title}`,
+        `状态：${multiStepLabel(outcome?.state ?? (state === 'running' ? 'unknown' : 'not_run'))}`,
+        ...(outcome?.at
+          ? [`操作时间：${new Date(outcome.at).toISOString()}`]
+          : []),
+        ...(outcome?.message ? [outcome.message] : []),
+        `依赖：${step.dependsOn.join('、') || '无'}`,
+        ...step.lines,
+      ];
+    }),
+  ];
 }
