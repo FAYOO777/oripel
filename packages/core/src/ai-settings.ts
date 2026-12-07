@@ -32,6 +32,7 @@ import {
   validateWordmark,
   type WordmarkFontId,
 } from './identity';
+import { resolveLanguage, type AppLanguage } from './i18n';
 import {
   parseLayoutPreferences,
   parseSearchEnginePreferences,
@@ -256,6 +257,12 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   system: '跟随系统',
 };
 
+const THEME_LABELS_EN: Record<ThemeMode, string> = {
+  dark: 'Dark',
+  light: 'Light',
+  system: 'System',
+};
+
 const THEME_SWATCHES: Record<ThemeMode, string> = {
   dark: '#151819',
   light: '#ffffff',
@@ -277,10 +284,31 @@ export const THEME_PALETTE_LABELS: Record<ThemePalette, string> = {
   one: '深空',
 };
 
+const THEME_PALETTE_LABELS_EN: Record<ThemePalette, string> = {
+  default: 'Default',
+  flexoki: 'Ink & Paper',
+  'rose-pine': 'Rosé Pine',
+  everforest: 'Everforest',
+  nord: 'Nord',
+  catppuccin: 'Catppuccin Latte',
+  kanagawa: 'Kanagawa',
+  'tokyo-night': 'Tokyo Night',
+  gruvbox: 'Gruvbox',
+  solarized: 'Solarized',
+  ayu: 'Ayu',
+  one: 'One Dark',
+};
+
 const WIDTH_LABELS: Record<WidthPreset, string> = {
   compact: '紧凑',
   standard: '标准',
   spacious: '宽敞',
+};
+
+const WIDTH_LABELS_EN: Record<WidthPreset, string> = {
+  compact: 'Compact',
+  standard: 'Standard',
+  spacious: 'Spacious',
 };
 
 const NAVIGATION_SIDE_LABELS: Record<NavigationSide, string> = {
@@ -288,8 +316,19 @@ const NAVIGATION_SIDE_LABELS: Record<NavigationSide, string> = {
   right: '右侧',
 };
 
+const NAVIGATION_SIDE_LABELS_EN: Record<NavigationSide, string> = {
+  left: 'Left',
+  right: 'Right',
+};
+
 const LANGUAGE_LABELS: Record<LanguagePreference, string> = {
   system: '跟随系统',
+  'zh-CN': '简体中文',
+  en: 'English',
+};
+
+const LANGUAGE_LABELS_EN: Record<LanguagePreference, string> = {
+  system: 'System',
   'zh-CN': '简体中文',
   en: 'English',
 };
@@ -300,14 +339,30 @@ const AI_SIZE_LABELS: Record<AiIslandSize, string> = {
   max: '最大',
 };
 
+const AI_SIZE_LABELS_EN: Record<AiIslandSize, string> = {
+  medium: 'Medium',
+  large: 'Large',
+  max: 'Max',
+};
+
 const OPEN_MODE_LABELS: Record<'current' | 'new-tab', string> = {
   current: '当前标签页',
   'new-tab': '新标签页',
 };
 
+const OPEN_MODE_LABELS_EN: Record<'current' | 'new-tab', string> = {
+  current: 'Current tab',
+  'new-tab': 'New tab',
+};
+
 const GREETING_MODE_LABELS: Record<GreetingMode, string> = {
   daily: '每日问候',
   custom: '自定义文案',
+};
+
+const GREETING_MODE_LABELS_EN: Record<GreetingMode, string> = {
+  daily: 'Daily wording',
+  custom: 'Fixed custom',
 };
 
 function wordmarkFontLabel(fontId: WordmarkFontId): string {
@@ -662,25 +717,57 @@ const BACKGROUND_PATTERN_LABELS: Record<BackgroundPatternId, string> = {
   clouds: '云纹',
 };
 
-function currentBackgroundState(preferences: Preferences): {
+const BACKGROUND_PATTERN_LABELS_EN: Record<BackgroundPatternId, string> = {
+  none: 'None',
+  dots: 'Dots',
+  grid: 'Grid',
+  diagonal: 'Diagonal',
+  topography: 'Topography',
+  circles: 'Overlapping circles',
+  circuit: 'Circuit',
+  wiggle: 'Waves',
+  clouds: 'Clouds',
+};
+
+const SOLID_BACKGROUND_LABELS_EN: Record<
+  (typeof SOLID_BACKGROUNDS)[number]['id'],
+  string
+> = {
+  ink: 'Ink black',
+  slate: 'Deep slate',
+  pine: 'Pine',
+  sand: 'Warm sand',
+  cloud: 'Cloud white',
+};
+
+function currentBackgroundState(
+  preferences: Preferences,
+  language: AppLanguage = 'zh-CN',
+): {
   id: string;
   label: string;
   swatch?: string;
 } {
+  const isEn = language === 'en';
   const bg = backgroundSettings(preferences);
   if (bg.mode === 'wallpaper') {
-    return { id: 'wallpaper', label: '自定义壁纸' };
+    return { id: 'wallpaper', label: isEn ? 'Custom wallpaper' : '自定义壁纸' };
   }
   if (bg.followTheme) {
-    return { id: 'follow', label: '跟随主题' };
+    return { id: 'follow', label: isEn ? 'Follow theme' : '跟随主题' };
   }
   const preset = SOLID_BACKGROUNDS.find((item) => item.color === bg.color);
   return preset
-    ? { id: preset.id, label: preset.name, swatch: preset.color }
+    ? {
+        id: preset.id,
+        label: isEn ? SOLID_BACKGROUND_LABELS_EN[preset.id] : preset.name,
+        swatch: preset.color,
+      }
     : { id: bg.color, label: bg.color, swatch: bg.color };
 }
 
-function boolLabel(value: boolean): string {
+function boolLabel(value: boolean, language: AppLanguage = 'zh-CN'): string {
+  if (language === 'en') return value ? 'On' : 'Off';
   return value ? '开启' : '关闭';
 }
 
@@ -1026,13 +1113,40 @@ function resolveSearchEnginePlan(
 export function previewAiSettingsPlan(
   rawPatch: AiSettingsPatch,
   preferences: Preferences,
+  language?: AppLanguage,
 ): { title: string; lines: string[]; plan: AiSettingsPlan } {
   const patch = parseAiSettingsPatch(rawPatch);
+  const lang =
+    language ??
+    resolveLanguage(
+      preferences.language,
+      typeof navigator !== 'undefined' ? navigator.language : 'zh-CN',
+    );
+  const isEn = lang === 'en';
+  const t = (zh: string, en: string) => (isEn ? en : zh);
+  const themeLabels = isEn ? THEME_LABELS_EN : THEME_LABELS;
+  const paletteLabels = isEn ? THEME_PALETTE_LABELS_EN : THEME_PALETTE_LABELS;
+  const patternLabels = isEn
+    ? BACKGROUND_PATTERN_LABELS_EN
+    : BACKGROUND_PATTERN_LABELS;
+  const widthLabels = isEn ? WIDTH_LABELS_EN : WIDTH_LABELS;
+  const navSideLabels = isEn
+    ? NAVIGATION_SIDE_LABELS_EN
+    : NAVIGATION_SIDE_LABELS;
+  const languageLabels = isEn ? LANGUAGE_LABELS_EN : LANGUAGE_LABELS;
+  const aiSizeLabels = isEn ? AI_SIZE_LABELS_EN : AI_SIZE_LABELS;
+  const openModeLabels = isEn ? OPEN_MODE_LABELS_EN : OPEN_MODE_LABELS;
+  const greetingModeLabels = isEn
+    ? GREETING_MODE_LABELS_EN
+    : GREETING_MODE_LABELS;
+
   const changes: string[] = [];
   const items: AiSettingsPlanItem[] = [];
   const push = (item: AiSettingsPlanItem, line?: string) => {
     items.push(item);
-    changes.push(line ?? `${item.label}：${item.from} → ${item.to}`);
+    changes.push(
+      line ?? `${item.label}${isEn ? ': ' : '：'}${item.from} → ${item.to}`,
+    );
   };
 
   if (
@@ -1041,9 +1155,9 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'themeMode',
-      label: '主题',
-      from: THEME_LABELS[preferences.themeMode],
-      to: THEME_LABELS[patch.themeMode],
+      label: t('主题', 'Theme'),
+      from: themeLabels[preferences.themeMode],
+      to: themeLabels[patch.themeMode],
       fromSwatch: THEME_SWATCHES[preferences.themeMode],
       toSwatch: THEME_SWATCHES[patch.themeMode],
     });
@@ -1055,13 +1169,13 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'themePalette',
-      label: '主题配色',
-      from: THEME_PALETTE_LABELS[currentPalette],
-      to: THEME_PALETTE_LABELS[patch.themePalette],
+      label: t('主题配色', 'Theme colors'),
+      from: paletteLabels[currentPalette],
+      to: paletteLabels[patch.themePalette],
     });
   }
   if (patch.backgroundCustomColor !== undefined) {
-    const currentBg = currentBackgroundState(preferences);
+    const currentBg = currentBackgroundState(preferences, lang);
     if (
       currentBg.id === 'follow' ||
       currentBg.id === 'wallpaper' ||
@@ -1069,7 +1183,7 @@ export function previewAiSettingsPlan(
     ) {
       push({
         key: 'backgroundCustomColor',
-        label: '自定义背景色',
+        label: t('自定义背景色', 'Custom background color'),
         from: currentBg.label,
         to: patch.backgroundCustomColor,
         ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
@@ -1077,14 +1191,14 @@ export function previewAiSettingsPlan(
       });
     }
   } else if (patch.background !== undefined) {
-    const currentBg = currentBackgroundState(preferences);
+    const currentBg = currentBackgroundState(preferences, lang);
     if (patch.background === 'follow') {
       if (currentBg.id !== 'follow') {
         push({
           key: 'background',
-          label: '背景',
+          label: t('背景', 'Background'),
           from: currentBg.label,
-          to: '跟随主题',
+          to: t('跟随主题', 'Follow theme'),
           ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
         });
       }
@@ -1095,9 +1209,9 @@ export function previewAiSettingsPlan(
       if (currentBg.id !== preset.id) {
         push({
           key: 'background',
-          label: '背景',
+          label: t('背景', 'Background'),
           from: currentBg.label,
-          to: preset.name,
+          to: isEn ? SOLID_BACKGROUND_LABELS_EN[preset.id] : preset.name,
           ...(currentBg.swatch ? { fromSwatch: currentBg.swatch } : {}),
           toSwatch: preset.color,
         });
@@ -1110,9 +1224,9 @@ export function previewAiSettingsPlan(
     if (patch.backgroundPattern !== currentPattern) {
       push({
         key: 'backgroundPattern',
-        label: '画布底纹',
-        from: BACKGROUND_PATTERN_LABELS[currentPattern],
-        to: BACKGROUND_PATTERN_LABELS[patch.backgroundPattern],
+        label: t('画布底纹', 'Canvas pattern'),
+        from: patternLabels[currentPattern],
+        to: patternLabels[patch.backgroundPattern],
       });
     }
   }
@@ -1123,9 +1237,9 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'searchWidth',
-      label: '搜索岛宽度',
-      from: WIDTH_LABELS[currentLayout.searchWidth],
-      to: WIDTH_LABELS[patch.searchWidth],
+      label: t('搜索岛宽度', 'Search island width'),
+      from: widthLabels[currentLayout.searchWidth],
+      to: widthLabels[patch.searchWidth],
     });
   }
   if (
@@ -1134,9 +1248,9 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'navigationWidth',
-      label: '网站区宽度',
-      from: WIDTH_LABELS[currentLayout.navigationWidth],
-      to: WIDTH_LABELS[patch.navigationWidth],
+      label: t('网站区宽度', 'Navigation island width'),
+      from: widthLabels[currentLayout.navigationWidth],
+      to: widthLabels[patch.navigationWidth],
     });
   }
   if (
@@ -1145,25 +1259,25 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'navigationSide',
-      label: '导航岛位置',
-      from: NAVIGATION_SIDE_LABELS[currentLayout.navigationSide],
-      to: NAVIGATION_SIDE_LABELS[patch.navigationSide],
+      label: t('导航岛位置', 'Navigation island position'),
+      from: navSideLabels[currentLayout.navigationSide],
+      to: navSideLabels[patch.navigationSide],
     });
   }
   if (patch.aiSize !== undefined && patch.aiSize !== currentLayout.aiSize) {
     push({
       key: 'aiSize',
-      label: 'Pel 岛大小',
-      from: AI_SIZE_LABELS[currentLayout.aiSize],
-      to: AI_SIZE_LABELS[patch.aiSize],
+      label: t('Pel 岛大小', 'Pel island size'),
+      from: aiSizeLabels[currentLayout.aiSize],
+      to: aiSizeLabels[patch.aiSize],
     });
   }
   if (patch.language !== undefined && patch.language !== preferences.language) {
     push({
       key: 'language',
-      label: '界面语言',
-      from: LANGUAGE_LABELS[preferences.language],
-      to: LANGUAGE_LABELS[patch.language],
+      label: t('界面语言', 'Language'),
+      from: languageLabels[preferences.language],
+      to: languageLabels[patch.language],
     });
   }
 
@@ -1174,9 +1288,16 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'tabTitle',
-      label: '标签页标题',
-      from: currentIdentity.tabTitle || `默认 (${DEFAULT_TAB_TITLE})`,
-      to: patch.tabTitle || `恢复默认 (${DEFAULT_TAB_TITLE})`,
+      label: t('标签页标题', 'Tab name'),
+      from:
+        currentIdentity.tabTitle ||
+        t(`默认 (${DEFAULT_TAB_TITLE})`, `Default (${DEFAULT_TAB_TITLE})`),
+      to:
+        patch.tabTitle ||
+        t(
+          `恢复默认 (${DEFAULT_TAB_TITLE})`,
+          `Restore default (${DEFAULT_TAB_TITLE})`,
+        ),
     });
   }
   if (
@@ -1185,16 +1306,23 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'wordmark',
-      label: '导航岛字标',
-      from: currentIdentity.wordmark || `默认 (${DEFAULT_WORDMARK})`,
-      to: patch.wordmark || `恢复默认 (${DEFAULT_WORDMARK})`,
+      label: t('导航岛字标', 'Navigation island wordmark'),
+      from:
+        currentIdentity.wordmark ||
+        t(`默认 (${DEFAULT_WORDMARK})`, `Default (${DEFAULT_WORDMARK})`),
+      to:
+        patch.wordmark ||
+        t(
+          `恢复默认 (${DEFAULT_WORDMARK})`,
+          `Restore default (${DEFAULT_WORDMARK})`,
+        ),
     });
   }
   const currentFont = resolveWordmarkFont(currentIdentity.wordmarkFont);
   if (patch.wordmarkFont !== undefined && patch.wordmarkFont !== currentFont) {
     push({
       key: 'wordmarkFont',
-      label: '字标字体',
+      label: t('字标字体', 'Wordmark font'),
       from: wordmarkFontLabel(currentFont),
       to: wordmarkFontLabel(patch.wordmarkFont),
     });
@@ -1202,25 +1330,25 @@ export function previewAiSettingsPlan(
   if (patch.wordmarkColor !== undefined) {
     const currentColorLabel =
       currentIdentity.wordmarkColor === ''
-        ? '跟随主题色'
+        ? t('跟随主题色', 'Follow theme color')
         : currentIdentity.wordmarkColor === WORDMARK_COLOR_AUTO
-          ? '跟随文字色'
+          ? t('跟随文字色', 'Follow text color')
           : currentIdentity.wordmarkColor;
     const currentColorSwatch = normalizeHex(currentIdentity.wordmarkColor);
     if (patch.wordmarkColor === null) {
       if (currentIdentity.wordmarkColor !== '') {
         push({
           key: 'wordmarkColor',
-          label: '字标颜色',
+          label: t('字标颜色', 'Wordmark color'),
           from: currentColorLabel,
-          to: '跟随主题色',
+          to: t('跟随主题色', 'Follow theme color'),
           ...(currentColorSwatch ? { fromSwatch: currentColorSwatch } : {}),
         });
       }
     } else if (currentIdentity.wordmarkColor !== patch.wordmarkColor) {
       push({
         key: 'wordmarkColor',
-        label: '字标颜色',
+        label: t('字标颜色', 'Wordmark color'),
         from: currentColorLabel,
         to: patch.wordmarkColor,
         ...(currentColorSwatch ? { fromSwatch: currentColorSwatch } : {}),
@@ -1254,19 +1382,25 @@ export function previewAiSettingsPlan(
     for (const engine of enginePlan.deletedEngines) {
       const fallbackNote =
         engine.id === preferences.engine && fallbackName
-          ? `（默认将切回 ${fallbackName}）`
+          ? t(
+              `（默认将切回 ${fallbackName}）`,
+              ` (default will switch to ${fallbackName})`,
+            )
           : '';
       push(
         {
           id: `deleteCustomSearchEngines:${engine.id}`,
           key: 'deleteCustomSearchEngines',
-          label: '删除自定义引擎',
+          label: t('删除自定义引擎', 'Delete custom engine'),
           from: engine.name,
-          to: `删除${fallbackNote}`,
+          to: `${t('删除', 'Delete')}${fallbackNote}`,
           detail: engine.urlTemplate,
           destructive: true,
         },
-        `删除自定义引擎：${engine.name}（${engine.urlTemplate}）${fallbackNote}`,
+        t(
+          `删除自定义引擎：${engine.name}（${engine.urlTemplate}）${fallbackNote}`,
+          `Delete custom engine: ${engine.name} (${engine.urlTemplate})${fallbackNote}`,
+        ),
       );
     }
 
@@ -1275,12 +1409,17 @@ export function previewAiSettingsPlan(
         {
           id: `addCustomSearchEngines:${entry.name.toLowerCase()}`,
           key: 'addCustomSearchEngines',
-          label: '新增自定义引擎',
-          from: '未创建',
-          to: entry.setAsDefault ? `${entry.name}（设为默认）` : entry.name,
+          label: t('新增自定义引擎', 'Add custom engine'),
+          from: t('未创建', 'Not created'),
+          to: entry.setAsDefault
+            ? t(`${entry.name}（设为默认）`, `${entry.name} (set as default)`)
+            : entry.name,
           detail: entry.urlTemplate,
         },
-        `新增自定义引擎：${entry.name}（${entry.urlTemplate}）${entry.setAsDefault ? '并设为默认' : ''}`,
+        t(
+          `新增自定义引擎：${entry.name}（${entry.urlTemplate}）${entry.setAsDefault ? '并设为默认' : ''}`,
+          `Add custom engine: ${entry.name} (${entry.urlTemplate})${entry.setAsDefault ? ' as default' : ''}`,
+        ),
       );
     }
 
@@ -1289,8 +1428,8 @@ export function previewAiSettingsPlan(
         push({
           id: `enableSearchEngines:${ref.id}`,
           key: 'enableSearchEngines',
-          label: '启用搜索引擎',
-          from: '已停用',
+          label: t('启用搜索引擎', 'Enable search engine'),
+          from: t('已停用', 'Disabled'),
           to: ref.name,
         });
       }
@@ -1303,13 +1442,16 @@ export function previewAiSettingsPlan(
       ) {
         const fallbackNote =
           ref.id === preferences.engine && fallbackName
-            ? `（默认将切回 ${fallbackName}）`
+            ? t(
+                `（默认将切回 ${fallbackName}）`,
+                ` (default will switch to ${fallbackName})`,
+              )
             : '';
         push({
           id: `disableSearchEngines:${ref.id}`,
           key: 'disableSearchEngines',
-          label: '停用搜索引擎',
-          from: '已启用',
+          label: t('停用搜索引擎', 'Disable search engine'),
+          from: t('已启用', 'Enabled'),
           to: `${ref.name}${fallbackNote}`,
         });
       }
@@ -1332,11 +1474,16 @@ export function previewAiSettingsPlan(
       push(
         {
           key: 'engine',
-          label: '默认搜索引擎',
+          label: t('默认搜索引擎', 'Default search engine'),
           from,
-          to: willEnable ? `${to}（将同时启用）` : to,
+          to: willEnable
+            ? t(`${to}（将同时启用）`, `${to} (will also enable)`)
+            : to,
         },
-        `默认搜索引擎：${from} → ${to}${willEnable ? `（将同时启用 ${to}）` : ''}`,
+        t(
+          `默认搜索引擎：${from} → ${to}${willEnable ? `（将同时启用 ${to}）` : ''}`,
+          `Default search engine: ${from} → ${to}${willEnable ? ` (will also enable ${to})` : ''}`,
+        ),
       );
     }
   }
@@ -1347,9 +1494,9 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'searchOpenMode',
-      label: '搜索结果打开方式',
-      from: OPEN_MODE_LABELS[currentOpenMode],
-      to: OPEN_MODE_LABELS[patch.searchOpenMode],
+      label: t('搜索结果打开方式', 'Open search results in'),
+      from: openModeLabels[currentOpenMode],
+      to: openModeLabels[patch.searchOpenMode],
     });
   }
   if (
@@ -1358,9 +1505,9 @@ export function previewAiSettingsPlan(
   ) {
     push({
       key: 'onlineSuggestions',
-      label: '在线搜索建议',
-      from: boolLabel(preferences.onlineSuggestions),
-      to: boolLabel(patch.onlineSuggestions),
+      label: t('在线搜索建议', 'Online search suggestions'),
+      from: boolLabel(preferences.onlineSuggestions, lang),
+      to: boolLabel(patch.onlineSuggestions, lang),
     });
   }
 
@@ -1369,17 +1516,17 @@ export function previewAiSettingsPlan(
   if (nextGreeting.enabled !== currentGreeting.enabled) {
     push({
       key: 'greetingEnabled',
-      label: '问候语显示',
-      from: boolLabel(currentGreeting.enabled),
-      to: boolLabel(nextGreeting.enabled),
+      label: t('问候语显示', 'Show greeting'),
+      from: boolLabel(currentGreeting.enabled, lang),
+      to: boolLabel(nextGreeting.enabled, lang),
     });
   }
   if (nextGreeting.mode !== currentGreeting.mode) {
     push({
       key: 'greetingMode',
-      label: '问候语模式',
-      from: GREETING_MODE_LABELS[currentGreeting.mode],
-      to: GREETING_MODE_LABELS[nextGreeting.mode],
+      label: t('问候语模式', 'Greeting mode'),
+      from: greetingModeLabels[currentGreeting.mode],
+      to: greetingModeLabels[nextGreeting.mode],
     });
   }
   if (
@@ -1389,11 +1536,14 @@ export function previewAiSettingsPlan(
     push(
       {
         key: 'greetingCustomText',
-        label: '自定义问候语',
-        from: currentGreeting.customText || '未设置',
+        label: t('自定义问候语', 'Custom greeting'),
+        from: currentGreeting.customText || t('未设置', 'Not set'),
         to: nextGreeting.customText,
       },
-      `自定义问候语：更新为“${nextGreeting.customText}”`,
+      t(
+        `自定义问候语：更新为“${nextGreeting.customText}”`,
+        `Custom greeting: update to “${nextGreeting.customText}”`,
+      ),
     );
   }
   if (
@@ -1403,30 +1553,41 @@ export function previewAiSettingsPlan(
     push(
       {
         key: 'greetingNickname',
-        label: '问候语昵称',
-        from: currentGreeting.nickname || '未设置',
-        to: nextGreeting.nickname || '已清空',
+        label: t('问候语昵称', 'Greeting nickname'),
+        from: currentGreeting.nickname || t('未设置', 'Not set'),
+        to: nextGreeting.nickname || t('已清空', 'Cleared'),
       },
       nextGreeting.nickname
-        ? `问候语昵称：${currentGreeting.nickname ? `“${currentGreeting.nickname}”` : '未设置'} → “${nextGreeting.nickname}”`
-        : `问候语昵称：“${currentGreeting.nickname}” → 已清空`,
+        ? t(
+            `问候语昵称：${currentGreeting.nickname ? `“${currentGreeting.nickname}”` : '未设置'} → “${nextGreeting.nickname}”`,
+            `Greeting nickname: ${currentGreeting.nickname ? `“${currentGreeting.nickname}”` : 'Not set'} → “${nextGreeting.nickname}”`,
+          )
+        : t(
+            `问候语昵称：“${currentGreeting.nickname}” → 已清空`,
+            `Greeting nickname: “${currentGreeting.nickname}” → Cleared`,
+          ),
     );
   }
   if (nextGreeting.timeOfDayEnabled !== currentGreeting.timeOfDayEnabled) {
     push({
       key: 'greetingTimeOfDayEnabled',
-      label: '时段问候',
-      from: boolLabel(currentGreeting.timeOfDayEnabled),
-      to: boolLabel(nextGreeting.timeOfDayEnabled),
+      label: t('时段问候', 'Time-of-day greeting'),
+      from: boolLabel(currentGreeting.timeOfDayEnabled, lang),
+      to: boolLabel(nextGreeting.timeOfDayEnabled, lang),
     });
   }
 
   if (!changes.length) {
-    throw new Error('当前已经是这些设置，无需修改。');
+    throw new Error(
+      t(
+        '当前已经是这些设置，无需修改。',
+        'These settings are already active; no changes needed.',
+      ),
+    );
   }
 
   return {
-    title: '调整设置',
+    title: t('调整设置', 'Adjust settings'),
     lines: changes,
     plan: {
       patch,

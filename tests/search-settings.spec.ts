@@ -139,6 +139,61 @@ test('legacy search preferences and future fields survive; backup validates opti
   ).toThrow();
 });
 
+test('previewAiSettingsPlan localizes labels and values by active language', () => {
+  const patch = {
+    themeMode: 'light' as const,
+    backgroundCustomColor: '#16171A',
+    backgroundPattern: 'grid' as const,
+    addCustomSearchEngines: [
+      { name: 'GitHub Code', urlTemplate: 'https://github.com/search?q=%s' },
+    ],
+  };
+
+  const enPreview = previewAiSettingsPlan(patch, {
+    ...DEFAULT_PREFERENCES,
+    language: 'en',
+  });
+  expect(enPreview.title).toBe('Adjust settings');
+  expect(enPreview.plan.items.map((item) => item.label)).toEqual([
+    'Theme',
+    'Custom background color',
+    'Canvas pattern',
+    'Add custom engine',
+  ]);
+  expect(enPreview.plan.items[0]).toMatchObject({ from: 'Dark', to: 'Light' });
+  expect(enPreview.plan.items[1]).toMatchObject({
+    from: 'Follow theme',
+    to: '#16171a',
+  });
+  expect(enPreview.plan.items[2]).toMatchObject({ from: 'None', to: 'Grid' });
+  expect(enPreview.plan.items[3]).toMatchObject({
+    from: 'Not created',
+    to: 'GitHub Code',
+  });
+
+  const zhPreview = previewAiSettingsPlan(patch, {
+    ...DEFAULT_PREFERENCES,
+    language: 'zh-CN',
+  });
+  expect(zhPreview.title).toBe('调整设置');
+  expect(zhPreview.plan.items.map((item) => item.label)).toEqual([
+    '主题',
+    '自定义背景色',
+    '画布底纹',
+    '新增自定义引擎',
+  ]);
+  expect(zhPreview.plan.items[0]).toMatchObject({ from: '深色', to: '浅色' });
+  expect(zhPreview.plan.items[1]).toMatchObject({
+    from: '跟随主题',
+    to: '#16171a',
+  });
+  expect(zhPreview.plan.items[2]).toMatchObject({ from: '无', to: '网格' });
+  expect(zhPreview.plan.items[3]).toMatchObject({
+    from: '未创建',
+    to: 'GitHub Code',
+  });
+});
+
 test('custom engine preferences keep valid references across backup and Pel settings', () => {
   const custom = {
     id: 'custom:docs',

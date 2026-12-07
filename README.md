@@ -15,6 +15,8 @@
   <p>
     简体中文 · <a href="README.en.md">English</a> · <a href="CHANGELOG.md#135---2026-12-07">v1.3.5</a> · <a href="LICENSE">MIT</a>
   </p>
+  <br />
+  <img src="docs/assets/promo-hero-zh.png" alt="Oripel 起始页预览" width="100%">
 </div>
 
 ---
