@@ -3,6 +3,7 @@ import { parseDiscussion, type Draft } from './ai-discussion';
 import { previewAiSettingsPlan } from './ai-settings';
 import {
   AI_MULTI_MAX_STEPS,
+  AiNoChangeError,
   AiUnchangedOrderError,
   previewAiIntent,
   type AiPreview,
@@ -61,7 +62,13 @@ export function compileDraft(
         if (!data.preferences) {
           throw Error('当前无法读取设置上下文，请重试。');
         }
-        return previewAiSettingsPlan(draft.settings, data.preferences);
+        try {
+          return previewAiSettingsPlan(draft.settings, data.preferences);
+        } catch (error) {
+          if (error instanceof AiNoChangeError && draft.steps.length)
+            return null;
+          throw error;
+        }
       })()
     : null;
   const previewOptions: AiPreviewOptions = {
@@ -105,7 +112,11 @@ export function compileDraft(
         throw Error('此草案尚无可执行的业务修改，请继续讨论。');
     }
   } catch (error) {
-    if (settingsPreview && error instanceof AiUnchangedOrderError)
+    if (
+      settingsPreview &&
+      (error instanceof AiUnchangedOrderError ||
+        (draft.steps.length === 1 && error instanceof AiNoChangeError))
+    )
       return settingsOnly();
     throw error;
   }

@@ -3,6 +3,7 @@ import {
   PlanningConversation,
   DISCUSSION_BYTES,
   buildCatalogContext,
+  discussionSchema,
   parseDiscussion,
   inspectDraft,
 } from '../packages/core/src/ai-discussion';
@@ -257,6 +258,44 @@ test('Pel parser normalizes incidental fields, draft status and step aliases', (
   ).toBe('needs_info');
   expect(parseDiscussion({ draft: {} }).draft?.status).toBe('needs_info');
 });
+test('Pel accepts a settings-only draft without navigation steps', () => {
+  for (const language of ['zh-CN', 'en'] as const) {
+    const schema = discussionSchema(language, false).properties.draft.anyOf[1]!;
+    expect(schema.required).toEqual(['status', 'missing', 'unhandled']);
+    expect(schema.properties?.steps.description).toContain('[]');
+  }
+  const preferences = parsePreferences(
+    JSON.stringify({ schemaVersion: 2, language: 'zh-CN' }),
+  );
+  const reply = parseDiscussion({
+    message: '已准备好设置草案。',
+    draft: {
+      status: 'complete',
+      missing: [],
+      unhandled: [],
+      settings: {
+        language: 'en',
+        backgroundPattern: 'grid',
+        greetingNickname: 'Sam',
+      },
+    },
+  });
+  expect(reply.draft?.steps).toEqual([]);
+  const result = compileDraft(
+    reply.draft!,
+    { ...data(), preferences },
+    new Set(),
+  );
+  expect(result.kind).toBe('plan');
+  expect(result.plan).toBeUndefined();
+  expect(result.settingsPlan?.patch).toMatchObject({
+    language: 'en',
+    backgroundPattern: 'grid',
+    greetingNickname: 'Sam',
+  });
+  expect(preferences.language).toBe('zh-CN');
+});
+
 test('Pel planning instructs both languages to describe pending changes as drafts', async () => {
   const previous = globalThis.fetch;
   const prompts: string[] = [];
@@ -274,8 +313,8 @@ test('Pel planning instructs both languages to describe pending changes as draft
     });
   };
   try {
-    for (const language of ['zh-CN', 'en'] as const)
-      await service.discuss!(
+    for (const language of ['zh-CN', 'en'] as const) {
+      const reply = await service.discuss!(
         'Prepare a site',
         new AbortController().signal,
         '',
@@ -283,6 +322,12 @@ test('Pel planning instructs both languages to describe pending changes as draft
         undefined,
         language,
       );
+      expect(reply).toMatchObject({ message: '准备好了。', draft: null });
+    }
+    expect(prompts[0]).toContain('必须调用 discuss_navigation 返回 draft');
+    expect(prompts[0]).toContain('draft.steps 可省略或为 []');
+    expect(prompts[1]).toContain('call discuss_navigation with a draft');
+    expect(prompts[1]).toContain('omit draft.steps or set it to []');
     expect(prompts[0]).toContain('用户确认前不得声称「已建好」或「已完成」');
     expect(prompts[1]).toContain(
       'never claim the changes were created or completed before the user confirms',

@@ -1126,6 +1126,17 @@ export const zhCN = {
   'ai.assistant.cardPendingActions': '待确认操作 · {count} 项',
   'ai.assistant.cardOperationDetails': '操作详情 · {count} 项',
   'ai.assistant.previewBlocked': '只读预览：{reason}',
+  'ai.draft.missing': '待补充：{detail}',
+  'ai.draft.unhandled': '未处理要求：{detail}',
+  'ai.draft.check': '待核对：{detail}',
+  'ai.draft.settings': '设置变更',
+  'ai.draft.navigation': '导航／书签步骤',
+  'ai.noChange.iconsPresent':
+    '所选范围内的网站均已设置图标，无需补配（已设图标默认保留）。',
+  'ai.noChange.noSites': '当前没有可匹配图标的网站。',
+  'ai.noChange.noIconMatches':
+    '本地图标库未匹配到这 {count} 个未设图标的网站，已保持原样。',
+  'ai.noChange.settingsActive': '当前已经是这些设置，无需修改。',
   'ai.assistant.removePlanOnly': '解除只规划限制（不执行）',
   'ai.assistant.dependency': '依赖：',
   'ai.assistant.multiPlan': '多步骤计划',
@@ -2415,6 +2426,18 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.cardPendingActions': 'Pending actions · {count}',
   'ai.assistant.cardOperationDetails': 'Operation details · {count}',
   'ai.assistant.previewBlocked': 'Preview only: {reason}',
+  'ai.draft.missing': 'Information needed: {detail}',
+  'ai.draft.unhandled': 'Unhandled request: {detail}',
+  'ai.draft.check': 'Needs review: {detail}',
+  'ai.draft.settings': 'Settings changes',
+  'ai.draft.navigation': 'Site and bookmark steps',
+  'ai.noChange.iconsPresent':
+    'All sites in the selected scope already have icons. Existing icons were kept.',
+  'ai.noChange.noSites': 'There are no sites in the selected scope to match.',
+  'ai.noChange.noIconMatches':
+    'No local brand icons matched the {count} sites without icons. The sites were left unchanged.',
+  'ai.noChange.settingsActive':
+    'These settings are already active. No changes needed.',
   'ai.assistant.removePlanOnly': 'Remove planning-only limit (does not run)',
   'ai.assistant.dependency': 'Depends on: ',
   'ai.assistant.multiPlan': 'Multi-step plan',

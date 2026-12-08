@@ -1,4 +1,5 @@
 import { test, expect } from './app-test';
+import { useBookmarkFixture } from './navigation-fixture';
 import {
   bookmarkFolderKey,
   bookmarkLinks,
@@ -307,4 +308,34 @@ test('bookmark management hides empty tree shell and renders centered empty card
   const emptyCard = panel.locator('.settings-group[role="status"]');
   await expect(emptyCard).toContainText('当前环境无法读取书签');
   await expect(emptyCard).toContainText('浏览器书签仅在扩展中可用');
+});
+
+test('Bookmark sidebar treats visible folders without links as content', async ({
+  page,
+}) => {
+  await useBookmarkFixture(page, [
+    {
+      id: 'toolbar',
+      name: 'Bookmarks Toolbar',
+      links: [],
+      children: ['Work', 'Reading', 'Personal'].map((name) => ({
+        id: name.toLowerCase(),
+        name,
+        links: [],
+      })),
+    },
+  ]);
+  await page.goto('/');
+  const sidebar = page.getByRole('region', { name: '书签文件夹' });
+  await sidebar
+    .getByRole('button', { name: 'Bookmarks Toolbar', exact: true })
+    .click();
+  for (const name of ['Work', 'Reading', 'Personal'])
+    await expect(
+      sidebar.getByRole('button', { name, exact: true }),
+    ).toBeVisible();
+  await expect(sidebar.getByRole('link')).toHaveCount(0);
+  await expect(
+    sidebar.getByText('浏览器中还没有书签。', { exact: true }),
+  ).toHaveCount(0);
 });

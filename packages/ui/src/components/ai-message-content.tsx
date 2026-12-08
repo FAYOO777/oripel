@@ -233,7 +233,26 @@ export function AiMessageLines({
     return Object.hasOwn(keys, label) ? t(keys[label]!) : label;
   };
   const displayLines = lines
-    .map((line) => cleanAiDisplayText(line, language))
+    .map((line) =>
+      cleanAiDisplayText(line, language)
+        .split('\n')
+        .map((text) => {
+          const issue = /^(待补充|未处理要求|待核对)：(.*)$/u.exec(text);
+          if (issue) {
+            const key =
+              issue[1] === '待补充'
+                ? 'ai.draft.missing'
+                : issue[1] === '未处理要求'
+                  ? 'ai.draft.unhandled'
+                  : 'ai.draft.check';
+            return t(key, { detail: issue[2]! });
+          }
+          if (text === '设置变更：') return t('ai.draft.settings');
+          if (text === '导航／书签步骤：') return t('ai.draft.navigation');
+          return text;
+        })
+        .join('\n'),
+    )
     .filter(Boolean);
   if (!displayLines.length) return null;
   return (

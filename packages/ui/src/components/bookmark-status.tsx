@@ -12,7 +12,9 @@ export function BookmarkStatus({
 }) {
   const { t, language } = useI18n();
   const bookmarks = useSidebarBookmarks();
-  const count = bookmarkLinks(bookmarks.nodes).length;
+  const hasVisibleEntries = bookmarks.nodes.some(
+    (node) => node.kind !== 'separator',
+  );
   const message =
     bookmarks.status === 'unavailable'
       ? t('bookmarks.unavailable')
@@ -22,10 +24,12 @@ export function BookmarkStatus({
           ? t('bookmarks.loading')
           : bookmarks.status === 'error'
             ? t('bookmarks.error')
-            : !count
+            : !hasVisibleEntries
               ? t('bookmarks.empty')
               : detailed
-                ? t('bookmarks.connected', { count })
+                ? t('bookmarks.connected', {
+                    count: bookmarkLinks(bookmarks.nodes).length,
+                  })
                 : '';
   if (!message && !bookmarks.mock) return null;
   return (

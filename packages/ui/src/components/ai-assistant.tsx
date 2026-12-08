@@ -43,6 +43,7 @@ import {
 } from './dialog';
 import { THEME_ENVIRONMENT } from '@oripel/core/theme';
 import { applyDocumentTheme } from '../lib/theme';
+import { AiNoChangeError } from '@oripel/core/ai-no-change';
 import { compileDraft } from '@oripel/core/ai-plan';
 import { favoriteCatalog } from '@oripel/core/favorite-catalog';
 import { orderedCategories, type WebsiteLogo } from '@oripel/core/navigation';
@@ -432,7 +433,6 @@ function filterPlainDiscussionLines(lines: readonly string[]): string[] {
     (line) =>
       line !== '操作草案 · 只读' &&
       line !== '需要补充信息' &&
-      !/^待补充：/u.test(line) &&
       !draftLabelSet.has(line),
   );
 }
@@ -1042,6 +1042,8 @@ function AiAssistantView({
     );
   }
   function prepareDraft(draft: Draft, version: number, fallback: AiPreview) {
+    if (draft.missing.length || draft.unhandled.length)
+      return { result: fallback, state: 'ready' as const, draftBlocked: '' };
     try {
       if (planning.current.restricted)
         throw Error('你已要求只规划。解除限制后仍需另行点击确认并执行。');
@@ -1085,6 +1087,20 @@ function AiAssistantView({
         language,
         t('ai.assistant.failedRetry'),
       );
+      if (cause instanceof AiNoChangeError && draft.steps.length <= 1)
+        return {
+          result: {
+            kind: 'query' as const,
+            title: '管理讨论',
+            lines: [],
+            total: 0,
+          },
+          state: 'ready' as const,
+          draftBlocked: '',
+          note: message,
+          draft: null,
+          draftVersion: undefined,
+        };
       return {
         result: fallback,
         state: 'ready' as const,
@@ -1722,6 +1738,8 @@ function AiAssistantView({
           ]),
         ],
       );
+      const noChange = 'note' in compiled ? compiled.note : undefined;
+      if (noChange) planning.current.settle(planning.current.version, noChange);
       const draftBlocked =
         'draftBlocked' in compiled ? compiled.draftBlocked : '';
       const hasRichGuidance = Boolean(response.overview || response.options);
@@ -1783,13 +1801,16 @@ function AiAssistantView({
                   : {}),
                 ...(accumulatedMetrics ? { metrics: accumulatedMetrics } : {}),
                 ...(learnedHabit ? { learnedHabit } : {}),
-                ...(catalogNote ? { note: catalogNote } : {}),
+                ...(noChange || catalogNote
+                  ? { note: noChange || catalogNote }
+                  : {}),
                 ...(needsCatalogInfo ? { suggestCatalogShare: true } : {}),
                 ...(needsBookmarksInfo ? { suggestBookmarksShare: true } : {}),
-                draftVersion: response.draft
-                  ? planning.current.version
-                  : undefined,
-                draft: response.draft,
+                draftVersion:
+                  response.draft && !noChange
+                    ? planning.current.version
+                    : undefined,
+                draft: noChange ? null : response.draft,
               }
             : response.draft && item.draftVersion && item.state === 'pending'
               ? {
@@ -3736,6 +3757,11 @@ function AiAssistantView({
                                     item.draftVersion!,
                                     item.result!,
                                   );
+                                  if ('note' in prepared && prepared.note)
+                                    planning.current.settle(
+                                      item.draftVersion!,
+                                      prepared.note,
+                                    );
                                   updateTurns((items) =>
                                     items.map((t) =>
                                       t.id === item.id
@@ -4125,21 +4151,8 @@ function AiAssistantView({
                             ) : (
                               <AiMessageLines
                                 lines={
-                                  isZeroOpDraft
-                                    ? filterHistoryLines(replyLines).filter(
-                                        (line) =>
-                                          !/^待补充：/u.test(line) &&
-                                          (!/^暂不支持：/u.test(line) ||
-                                            Boolean(
-                                              item.draft?.unhandled.some(
-                                                (u) =>
-                                                  !item.message?.includes(u),
-                                              ),
-                                            )) &&
-                                          !Object.values(draftLabels).some(
-                                            (label) => label === line,
-                                          ),
-                                      )
+                                  item.draftVersion && item.state === 'ready'
+                                    ? filterPlainDiscussionLines(replyLines)
                                     : replyLines
                                 }
                                 fields={Boolean(item.result.plan)}

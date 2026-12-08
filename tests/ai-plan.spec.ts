@@ -5,6 +5,7 @@ import {
   type Draft,
 } from '../packages/core/src/ai-discussion';
 import {
+  AI_MULTI_MAX_STEPS,
   applyAiPlan,
   parseAiIntent,
   type AiIntent,
@@ -127,7 +128,7 @@ test('incomplete, unhandled, oversized, unsafe, cyclic or unsupported drafts can
   );
   variants.push({
     ...draft(),
-    steps: Array.from({ length: 21 }, (_, i) => ({
+    steps: Array.from({ length: AI_MULTI_MAX_STEPS + 1 }, (_, i) => ({
       key: `s${i + 1}`,
       dependsOn: [],
       intent: intent({ name: `C${i}` }),
@@ -148,6 +149,42 @@ test('incomplete, unhandled, oversized, unsafe, cyclic or unsupported drafts can
   });
   variants.push(bookmark);
   for (const v of variants) expect(() => compile(v)).toThrow();
+});
+test('Pel no-change parts preserve valid mixed drafts and do not mask invalid targets', () => {
+  const initial = data();
+  const preferences = parsePreferences(
+    JSON.stringify({
+      schemaVersion: 2,
+      language: 'en',
+      navigation: initial.navigation,
+    }),
+  );
+  const ctx = { ...initial, preferences };
+  const noopSettings = { ...draft(), settings: { language: 'en' as const } };
+  expect(compile(noopSettings, ctx).settingsPlan).toBeUndefined();
+
+  const match = {
+    ...draft(),
+    settings: { language: 'zh-CN' as const },
+    steps: [
+      {
+        key: 's1',
+        dependsOn: [],
+        intent: intent({
+          action: 'match_site_icons',
+          scope: 'sites',
+          name: '',
+          category: '开发',
+        }),
+      },
+    ],
+  };
+  const result = compile(match, ctx);
+  expect(result.settingsPlan?.patch.language).toBe('zh-CN');
+  expect(result.plan).toBeUndefined();
+
+  match.steps[0]!.intent.category = 'Unknown';
+  expect(() => compile(match, ctx)).toThrow('不存在');
 });
 test('ambiguous, missing, conflicting targets and invented URLs remain blocked', () => {
   const ctx = data();

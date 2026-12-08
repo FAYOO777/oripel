@@ -4983,6 +4983,108 @@ test('Pel batch 2 UX polish: theme reveal, clean header menu, and delete dialog'
   ).not.toContainText('切换浅色主题');
 });
 
+test('Pel English no-change and incomplete drafts use localized guidance', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.setItem(key, JSON.stringify(value));
+      sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+    },
+    {
+      key: PREFERENCES_KEY,
+      value: {
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        language: 'en',
+        navigation: {
+          catalog: {
+            categories: [{ id: 'work', name: 'Research', order: 0 }],
+            sites: [
+              {
+                id: 'github',
+                name: 'GitHub',
+                url: 'https://github.com/',
+                category: 'work',
+                order: 0,
+                logo: { type: 'brand', id: 'github' },
+              },
+            ],
+          },
+        },
+      },
+    },
+  );
+  const replies = [
+    {
+      message: 'I checked the Research category.',
+      draft: discuss(
+        intent({
+          action: 'match_site_icons',
+          target: '',
+          category: 'Research',
+        }),
+      ).draft,
+    },
+    {
+      message: 'I checked the current language.',
+      draft: {
+        status: 'complete',
+        missing: [],
+        unhandled: [],
+        settings: { language: 'en' },
+      },
+    },
+    {
+      message: 'I need one detail before proceeding.',
+      draft: {
+        status: 'incomplete',
+        missing: ['Which category should I use?'],
+        unhandled: ['Fetch titles from the web'],
+      },
+    },
+  ];
+  await mockDiscussion(page, () => replies.shift());
+  await page.goto('/');
+  const assistant = await open(page);
+  const read = () =>
+    page.evaluate((key) => localStorage.getItem(key), PREFERENCES_KEY);
+  const before = await read();
+  const result = assistant.getByLabel('Pel result').last();
+  const submit = async (text: string) => {
+    await assistant.getByLabel('Manage request', { exact: true }).fill(text);
+    await assistant
+      .getByRole('button', { name: 'Send request', exact: true })
+      .click();
+    await expect(result).toHaveAttribute('data-ai-state', 'ready');
+    await expect(result.getByRole('alert')).toHaveCount(0);
+    await expect(
+      result.getByRole('button', { name: 'Confirm and run', exact: true }),
+    ).toHaveCount(0);
+    await expect(result).not.toContainText('Operation failed. Try again.');
+  };
+  await submit('Match brand icons for Research');
+  await expect(result).toContainText(
+    'All sites in the selected scope already have icons. Existing icons were kept.',
+  );
+  await submit('Keep the interface in English');
+  await expect(result).toContainText(
+    'These settings are already active. No changes needed.',
+  );
+  await submit('Add the site and fetch its title from the web');
+  await expect(result).toContainText(
+    'Information needed: Which category should I use?',
+  );
+  await expect(result).toContainText(
+    'Unhandled request: Fetch titles from the web',
+  );
+  await expect(result).not.toContainText(
+    /待补充：|未处理要求：|草案操作数量：/u,
+  );
+  expect(await read()).toBe(before);
+});
+
 test('Pel match_site_icons previews matches with checkboxes, skips existing logos, and applies atomically', async ({
   page,
 }) => {

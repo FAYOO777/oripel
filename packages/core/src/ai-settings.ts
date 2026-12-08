@@ -32,6 +32,7 @@ import {
   validateWordmark,
   type WordmarkFontId,
 } from './identity';
+import { AiNoChangeError } from './ai-no-change';
 import { resolveLanguage, type AppLanguage } from './i18n';
 import {
   parseLayoutPreferences,
@@ -1578,12 +1579,7 @@ export function previewAiSettingsPlan(
   }
 
   if (!changes.length) {
-    throw new Error(
-      t(
-        '当前已经是这些设置，无需修改。',
-        'These settings are already active; no changes needed.',
-      ),
-    );
+    throw new AiNoChangeError('ai.noChange.settingsActive', undefined, lang);
   }
 
   return {

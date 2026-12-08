@@ -22,6 +22,7 @@ import {
 } from './ai-request-urls';
 import {
   AI_MULTI_MAX_STEPS,
+  AiNoChangeError,
   AI_SCHEMA,
   AiUnchangedOrderError,
   AI_CATALOG_CONTEXT_BYTES,
@@ -120,7 +121,7 @@ export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
           {
             type: 'object',
             additionalProperties: false,
-            required: ['status', 'missing', 'unhandled', 'steps'],
+            required: ['status', 'missing', 'unhandled'],
             properties: {
               status: {
                 type: 'string',
@@ -131,6 +132,10 @@ export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
               steps: {
                 type: 'array',
                 maxItems: AI_MULTI_MAX_STEPS,
+                description:
+                  language === 'en'
+                    ? 'Website, category, and bookmark operations. For a settings-only draft, omit steps or use [].'
+                    : '网站、分类与书签操作。纯设置草案可省略 steps 或传空数组 []。',
                 items: {
                   type: 'object',
                   additionalProperties: false,
@@ -142,7 +147,13 @@ export function discussionSchema(language: AppLanguage, learnHabits: boolean) {
                   },
                 },
               },
-              settings: AI_SETTINGS_SCHEMA,
+              settings: {
+                ...AI_SETTINGS_SCHEMA,
+                description:
+                  language === 'en'
+                    ? 'Use for theme, background, pattern, layout, language, wordmark, custom search engines, and greeting changes. Settings can be used without steps.'
+                    : '主题、背景、底纹、布局、语言、字标、自定义搜索引擎与问候语等变更填在此处，可单独使用而无需 steps。',
+              },
             },
           },
         ],
@@ -590,7 +601,11 @@ export function inspectDraft(
             });
         }
       } catch (error) {
-        if (error instanceof AiUnchangedOrderError) return null;
+        if (
+          error instanceof AiUnchangedOrderError ||
+          error instanceof AiNoChangeError
+        )
+          return null;
         const note = error instanceof Error ? error.message : '需要补充信息。';
         details.push(`待核对：${note}`);
         errors.push(`步骤 ${i + 1}：${note}`);
@@ -648,11 +663,13 @@ export function inspectDraft(
         const sp = previewAiSettingsPlan(d.settings, data.preferences);
         settingsLines.push(...sp.lines);
       } catch (error) {
-        const note =
-          error instanceof Error ? error.message : '设置参数需要补充或核对。';
-        errors.push(note);
-        feedback.push(note);
-        settingsLines.push(`待核对：${note}`);
+        if (!(error instanceof AiNoChangeError)) {
+          const note =
+            error instanceof Error ? error.message : '设置参数需要补充或核对。';
+          errors.push(note);
+          feedback.push(note);
+          settingsLines.push(`待核对：${note}`);
+        }
       }
     }
     if (errors.length) status = 'needs_info';
