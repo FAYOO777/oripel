@@ -177,7 +177,8 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 
 ## 2026-12-08 待修问题备忘
 
-- **Pel `create_*` 动作字段容错与确认前文案（实测 `1.3.5` 命中）**：`deepseek-flash` 看图批量建书签文件夹时将新文件夹名填入 `target` 而非 `name`，`parseAiIntent` 因 `unusedIntentFields` 静默丢弃 `target` 导致整批步骤报「请提供新书签文件夹名称」。后续一并修复三处（[ai.ts](../packages/core/src/ai.ts)）：① 对 `create_category` / `create_site` / `create_bookmark` / `create_bookmark_folder` 在 `name` 为空且 `target` 非空（非 `@step:`）时自动归一化回填到 `name`；② 补齐 `AI_SCHEMA` 中 `target` / `name` / `category` 描述，明确 `create_*` 新名称填 `name` 且 `create_bookmark_folder` / `move_bookmark_folder` 父目录填 `category`；③ 在 `planning` 提示词中禁止于用户点击确认前使用「已建好／已完成」等完成态表述。
-- **积压过期测试断言**：`tests/search-settings.spec.ts` 中 `custom engine preferences keep valid references across backup and Pel settings` 仍断言旧版 `toContain('"engine":"custom"')`，后续随代码迭代一并清理。
-- **「获取原站图标」抓取失败与图标选择器细节（实测 `1.3.5` 命中）**：[website-favicon.ts](../packages/ui/src/lib/website-favicon.ts) 中 `redirect: 'error'` 会拦死返回 `301/302` 的 `/favicon.ico` 或首页（如 `antigravity.google.com/favicon.ico` 返回 `302`），且 `<link rel="icon">` 仅限 `candidate.origin === homepage.origin` 过滤了 `gstatic.com` 等常见静态 CDN 图标；后续改为允许安全 `http/https` 重定向并放开无凭据跨源 HTTPS `<link rel="icon">` 尝试，同时将「图片与原站」中的原生 `<input type="file">` 改为统一样式按钮并稳住切换 Tab 时的弹窗方向／高度跳动。
-- **网站图标体验升级（本地 Lobe Icons 补充 + 透明图片跟随主题着墨）**：① 构建时将 `@lobehub/icons-static-svg`（MIT，340+ AI／工具单色矢量）并入 [brand-icons.ts](../tooling/brand-icons.ts) 按首字母分片懒加载管线，Simple Icons 优先保留、Lobe Icons 只补缺失品牌（清洗为纯 `<path>` + `viewBox` 白名单，首屏零增重、无联网请求）；② 解决纯 `grayscale(1)` 图片图标在浅色模式白底白图隐身（如 ChatGPT 原站白图标）及在 Tokyo Night／Gruvbox 等主题下呈中性死灰不融主题的问题——对带透明通道的轮廓图改用 `mask-image` + `currentColor` 随 12 套主题前景色着墨，无透明通道的实底方图保留圆角图渲染。
+- [x] **Pel 新建动作**：新建分类、网站、书签或书签文件夹时，从误填的 `target` 回填空 `name`，临时引用仍按原规则处理。工具说明明确字段用途，待确认回复使用草案措辞。
+- [x] **搜索设置回归**：自定义搜索引擎断言核对真实引擎 ID `custom:docs`。
+- [x] **原站图标与选择器**：允许无凭据的 HTTP(S) 重定向，先尝试同源图标，再尝试跨源 HTTPS 候选。上传使用统一按钮，选项卡共享稳定的弹层高度。
+- [x] **本地图标扩充**：Lobe Icons 的单色路径补入既有懒加载分片并附 MIT 许可。品牌库支持常用中文别名，通用库保留原有 ID，并补入表格、硬盘、网络、下载、钱包、仪表盘与视频。存在有效透明区域的图片按主题前景色着墨，历史图标在读取时识别。
+- **图标库覆盖缺口**：当前 Simple Icons 与 Lobe Icons 均无语雀、飞书、钉钉、京东的标识，仍可上传或抓取后本地保存。

@@ -63,3 +63,8 @@
 - **Orbitron**：`@fontsource/orbitron`（仅 Latin 子集，700 字重），SIL OFL 1.1。
 - **Audiowide**：`@fontsource/audiowide`（仅 Latin 子集，400 字重），SIL OFL 1.1。
 - 以上 6 款均随应用离线打包（`Vampiro One` 仍保留本地 `VampiroOne-Regular.ttf`），运行时不请求任何外部字体 CDN。
+
+### Lobe Icons 单色补充
+
+- 来源：[@lobehub/icons-static-svg 1.107.0](https://github.com/lobehub/lobe-icons/tree/979a584b5e04a0354532c3ec296092ce57d9a9c9)，仅作为构建依赖。
+- 许可：MIT，版权归 LobeHub。原始许可随两端产物输出到 `licenses/Lobe-Icons-LICENSE.md`。品牌及商标归各自权利人。

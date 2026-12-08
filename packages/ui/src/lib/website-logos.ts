@@ -1,5 +1,12 @@
 import {
   BookOpen,
+  Table2,
+  HardDrive,
+  Network,
+  Download,
+  Wallet,
+  LayoutDashboard,
+  Video,
   Sparkles,
   MessageSquare,
   Users,
@@ -49,7 +56,7 @@ import {
 } from 'lucide-react';
 import { isWebsiteIconId, type WebsiteIconId } from '@oripel/core/navigation';
 import type { BrandIndexEntry } from '@oripel/core/brand-match';
-import { loadBrandIcon } from 'virtual:oripel-brand-loader';
+import { loadBrandIcon, type BrandGeometry } from 'virtual:oripel-brand-loader';
 
 export const genericLogos = {
   globe: { title: '网站 / Globe', Icon: Globe },
@@ -100,12 +107,19 @@ export const genericLogos = {
   compass: { title: 'Explore', Icon: Compass },
   lock: { title: 'Lock', Icon: Lock },
   package: { title: 'Package', Icon: Package },
+  'table-2': { title: 'Table', Icon: Table2 },
+  'hard-drive': { title: 'Hard drive', Icon: HardDrive },
+  network: { title: 'Network', Icon: Network },
+  download: { title: 'Download', Icon: Download },
+  wallet: { title: 'Wallet', Icon: Wallet },
+  'layout-dashboard': { title: 'Dashboard', Icon: LayoutDashboard },
+  video: { title: 'Video', Icon: Video },
 } satisfies Record<WebsiteIconId, { title: string; Icon: LucideIcon }>;
 export function genericLogo(id: string) {
   return isWebsiteIconId(id) ? genericLogos[id] : undefined;
 }
-const brands = new Map<string, Promise<string | null>>();
-export function brandPath(id: string): Promise<string | null> {
+const brands = new Map<string, Promise<BrandGeometry | null>>();
+export function brandGeometry(id: string): Promise<BrandGeometry | null> {
   let promise = brands.get(id);
   if (!promise) {
     promise = loadBrandIcon(id).catch(() => {

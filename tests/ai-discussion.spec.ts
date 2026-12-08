@@ -257,6 +257,41 @@ test('Pel parser normalizes incidental fields, draft status and step aliases', (
   ).toBe('needs_info');
   expect(parseDiscussion({ draft: {} }).draft?.status).toBe('needs_info');
 });
+test('Pel planning instructs both languages to describe pending changes as drafts', async () => {
+  const previous = globalThis.fetch;
+  const prompts: string[] = [];
+  const service = createAiService({
+    read: async () => 'fake-discussion-key',
+    save: async () => {},
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init!.body));
+    prompts.push(body.messages[0].content);
+    return Response.json({
+      choices: [{ finish_reason: 'stop', message: { content: '准备好了。' } }],
+    });
+  };
+  try {
+    for (const language of ['zh-CN', 'en'] as const)
+      await service.discuss!(
+        'Prepare a site',
+        new AbortController().signal,
+        '',
+        undefined,
+        undefined,
+        language,
+      );
+    expect(prompts[0]).toContain('用户确认前不得声称「已建好」或「已完成」');
+    expect(prompts[1]).toContain(
+      'never claim the changes were created or completed before the user confirms',
+    );
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 test('discussion transport sends only current task summary and uses separate read-only tool', async () => {
   const old = globalThis.fetch;
   const c = new PlanningConversation();

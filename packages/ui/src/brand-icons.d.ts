@@ -3,5 +3,6 @@ declare module 'virtual:oripel-brand-index' {
   export default entries;
 }
 declare module 'virtual:oripel-brand-loader' {
-  export function loadBrandIcon(id: string): Promise<string | null>;
+  export type BrandGeometry = string | { viewBox: string; paths: string[] };
+  export function loadBrandIcon(id: string): Promise<BrandGeometry | null>;
 }

@@ -7,6 +7,32 @@ export const WEBSITE_ICON_LIMITS = {
   side: 128,
 };
 
+/** Look for both visible ink and a meaningful transparent area. */
+export function hasWebsiteIconTransparency(image: HTMLImageElement): boolean {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(
+    1,
+    WEBSITE_ICON_LIMITS.side /
+      Math.max(image.naturalWidth, image.naturalHeight),
+  );
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return false;
+  context.drawImage(image, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  let transparent = 0;
+  let visible = false;
+  for (let i = 3; i < data.length; i += 4) {
+    const alpha = data[i]!;
+    if (alpha <= 16) transparent++;
+    if (alpha >= 128) visible = true;
+  }
+  return visible && transparent >= width * height * 0.05;
+}
+
 export async function prepareWebsiteIcon(
   file: File,
   fromWebsite = false,

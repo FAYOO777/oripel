@@ -220,8 +220,11 @@ test('custom engine preferences keep valid references across backup and Pel sett
     parsePreferences(JSON.stringify({ ...parsed, customSearchEngines: [] }))
       .engine,
   ).toBe('google');
-  expect(buildSettingsContext(parsed)).toContain('"engine":"custom"');
-  expect(buildSettingsContext(parsed)).not.toContain('docs.example');
+  expect(JSON.parse(buildSettingsContext(parsed))).toMatchObject({
+    engine: custom.id,
+    enabledEngineIds: [custom.id, 'google'],
+    customSearchEngines: [custom],
+  });
   expect(
     applyAiSettingsPlan(
       previewAiSettingsPlan({ themeMode: 'light' }, parsed).plan,

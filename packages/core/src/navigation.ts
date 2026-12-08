@@ -47,6 +47,13 @@ export const WEBSITE_ICON_IDS = [
   'compass',
   'lock',
   'package',
+  'table-2',
+  'hard-drive',
+  'network',
+  'download',
+  'wallet',
+  'layout-dashboard',
+  'video',
 ] as const;
 export type WebsiteIconId = (typeof WEBSITE_ICON_IDS)[number];
 export type UploadedWebsiteLogo = { type: 'upload'; monochrome?: boolean } & (

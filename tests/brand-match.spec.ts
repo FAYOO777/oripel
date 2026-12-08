@@ -14,7 +14,10 @@ import {
 } from '../packages/core/src/ai';
 import { DEFAULT_PREFERENCES } from '../packages/core/src/preferences';
 import { compactNavigation } from './navigation-fixture';
-import { matchBrandIcon } from '../packages/core/src/brand-match';
+import {
+  matchBrandIcon,
+  matchesBrandQuery,
+} from '../packages/core/src/brand-match';
 
 test('Monochrome website logos: brand-match prioritizes product names and host labels before the parent brand', () => {
   const index = [
@@ -25,6 +28,7 @@ test('Monochrome website logos: brand-match prioritizes product names and host l
     siApplemusic,
     siDeepseek,
   ].map(({ slug, title }) => ({ id: slug, title }));
+  expect(matchesBrandQuery({ id: 'qwen', title: 'Qwen' }, '千问')).toBe(true);
   expect(matchBrandIcon('LINUX DO', 'https://linux.do/', index)).toBeNull();
   for (const [name, url, id] of [
     ['Gemini', 'https://gemini.google.com/', 'googlegemini'],
@@ -34,6 +38,7 @@ test('Monochrome website logos: brand-match prioritizes product names and host l
     ['Google Drive', 'https://gemini.google.com/', 'googledrive'],
     ['音乐', 'https://music.apple.com/', 'applemusic'],
     ['Chat', 'https://chat.deepseek.com/', 'deepseek'],
+    ['深度求索', 'https://example.com/', 'deepseek'],
   ] as const) {
     expect(matchBrandIcon(name, url, index)).toEqual({ type: 'brand', id });
   }
@@ -59,6 +64,7 @@ test('Monochrome website logos: Pel only applies suggestions from local icon cat
   for (const [icon, expected] of [
     ['googlegemini', { type: 'brand', id: 'googlegemini' }],
     ['message-square', { type: 'icon', id: 'message-square' }],
+    ['hard-drive', { type: 'icon', id: 'hard-drive' }],
     ['', null],
     ['not-in-the-catalog', null],
     [undefined, null],

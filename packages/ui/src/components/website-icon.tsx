@@ -2,7 +2,8 @@ import { Globe } from 'lucide-react';
 import type { Website } from '@oripel/core/navigation';
 import { isWebsiteLogo, websiteLogoImageId } from '@oripel/core/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { brandPath, genericLogo } from '../lib/website-logos';
+import { brandGeometry, genericLogo } from '../lib/website-logos';
+import type { BrandGeometry } from 'virtual:oripel-brand-loader';
 import { useWebsiteIcon } from '../hooks/use-website-icon';
 
 export function WebsiteIcon({
@@ -101,25 +102,31 @@ function BrandLogo({
   className: string;
   fallback: ReactNode;
 }) {
-  const [path, setPath] = useState('');
+  const [geometry, setGeometry] = useState<BrandGeometry | null>(null);
   useEffect(() => {
     let active = true;
-    void brandPath(id).then((value) => {
-      if (active) setPath(value ?? '');
+    void brandGeometry(id).then((value) => {
+      if (active) setGeometry(value);
     });
     return () => {
       active = false;
     };
   }, [id]);
-  return path ? (
+  return geometry ? (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={typeof geometry === 'string' ? '0 0 24 24' : geometry.viewBox}
       fill="currentColor"
       className={className}
       aria-hidden="true"
       data-website-logo={`brand:${id}`}
     >
-      <path d={path} />
+      {typeof geometry === 'string' ? (
+        <path d={geometry} />
+      ) : (
+        geometry.paths.map((path, index) => (
+          <path key={index} d={path} fillRule="evenodd" />
+        ))
+      )}
     </svg>
   ) : (
     fallback
@@ -139,7 +146,7 @@ function UploadedLogo({
 }) {
   const resource = useWebsiteIcon(id);
   if (!resource.url) return fallback;
-  if (monochrome)
+  if (monochrome || resource.hasTransparency)
     return (
       <span
         aria-hidden="true"
@@ -153,7 +160,7 @@ function UploadedLogo({
       src={resource.url}
       alt=""
       aria-hidden="true"
-      className={`${className} object-contain`}
+      className={`${className} rounded object-contain`}
       data-website-logo={`upload:${id}`}
     />
   );

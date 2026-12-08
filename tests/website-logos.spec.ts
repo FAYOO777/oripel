@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from './app-test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
@@ -86,16 +87,27 @@ async function assetCount(page: Page) {
     }
   });
 }
-async function picture(page: Page, mimeType = 'image/png') {
-  const base64 = await page.evaluate((type) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#c94e4e';
-    ctx.fillRect(16, 16, 224, 96);
-    return canvas.toDataURL(type).split(',')[1]!;
-  }, mimeType);
+async function picture(
+  page: Page,
+  mimeType = 'image/png',
+  transparent = false,
+) {
+  const base64 = await page.evaluate(
+    ({ type, transparent }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      if (!transparent) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, 256, 128);
+      }
+      ctx.fillStyle = '#c94e4e';
+      ctx.fillRect(16, 16, 224, 96);
+      return canvas.toDataURL(type).split(',')[1]!;
+    },
+    { type: mimeType, transparent },
+  );
   return {
     name: 'logo.png',
     mimeType,
@@ -860,12 +872,22 @@ test('Monochrome website logos: picker, same-origin favicon, and backup round-tr
         url.origin === 'https://www.figma.com' ? url.pathname : 'cross-origin',
       );
       sessionStorage.setItem('fixture-favicon-calls', JSON.stringify(calls));
-      if (init?.credentials !== 'omit' || init.redirect !== 'error')
-        throw Error('Favicon fetch must omit credentials and reject redirects');
+      if (
+        init?.credentials !== 'omit' ||
+        init.redirect !== 'follow' ||
+        init.referrerPolicy !== 'no-referrer'
+      )
+        throw Error('Favicon fetch must omit credentials and referrers');
+      function fixture(response: Response, finalUrl = url.href) {
+        Object.defineProperty(response, 'url', { value: finalUrl });
+        return response;
+      }
       if (url.pathname === '/')
-        return new Response(
-          '<link rel="icon" href="https://unrelated.example/icon.png"><link rel="icon" href="/logo.png">',
-          { headers: { 'content-type': 'text/html' } },
+        return fixture(
+          new Response(
+            '<link rel="icon" href="https://unrelated.example/icon.png"><link rel="icon" href="/logo.png">',
+            { headers: { 'content-type': 'text/html' } },
+          ),
         );
       if (url.pathname !== '/logo.png')
         return new Response(null, { status: 404 });
@@ -880,7 +902,10 @@ test('Monochrome website logos: picker, same-origin favicon, and backup round-tr
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve),
       );
-      return new Response(blob, { headers: { 'content-type': 'image/png' } });
+      return fixture(
+        new Response(blob, { headers: { 'content-type': 'image/png' } }),
+        'https://www.figma.com/redirected/logo.png',
+      );
     };
   });
   await page.goto('/');
@@ -1174,4 +1199,128 @@ test('v1.3.0 polish: brand empty state exposes fetch favicon shortcut and monoch
   await expect(
     panel.getByRole('button', { name: '获取原站图标', exact: true }),
   ).toBeVisible();
+});
+
+test('Lobe brands, Chinese aliases, stable picker and transparent icon inks', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await management(page);
+  const form = await editor(page);
+  const panel = await picker(page);
+  const search = panel.getByRole('textbox', { name: '搜索图标', exact: true });
+  const side = await panel.getAttribute('data-side');
+  const bounds = (await panel.boundingBox())!;
+  for (const [query, slug] of [
+    ['Antigravity', 'antigravity'],
+    ['深度求索', 'deepseek'],
+    ['月之暗面', 'kimi'],
+    ['千问', 'qwen'],
+    ['Cursor', 'cursor'],
+    ['豆包', 'doubao'],
+  ]) {
+    await search.fill(query!);
+    await expect(
+      panel.locator(`svg[data-website-logo="brand:${slug}"] path`).first(),
+    ).toHaveAttribute('d', /^M/i);
+  }
+  await panel.getByRole('tab', { name: '通用图标' }).click();
+  await expect(
+    panel.getByRole('button', { name: '选择 硬盘 图标' }),
+  ).toBeVisible();
+  await panel.getByRole('tab', { name: '首字徽章' }).click();
+  await expect(panel).toHaveAttribute('data-side', side!);
+  expect(
+    Math.abs((await panel.boundingBox())!.height - bounds.height),
+  ).toBeLessThan(2);
+  await panel.getByRole('tab', { name: '图片与原站' }).click();
+  const upload = panel.getByRole('button', { name: '上传网站图标' });
+  await upload.focus();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    upload.press('Enter'),
+  ]);
+  await chooser.setFiles(await picture(page, 'image/png', true));
+  await expect(panel.locator('[style*="mask-image"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  const saved = row(page).locator('[data-website-logo^="upload:"]');
+  await expect(saved).toHaveCSS('mask-image', /blob:/);
+  expect((await currentSite(page)).logo.monochrome).toBeUndefined();
+  await page.reload();
+  await management(page);
+  await expect(saved).toHaveCSS('mask-image', /blob:/);
+  const paints = await saved.evaluate((icon) => {
+    const root = document.documentElement;
+    return [
+      ['light', 'default'],
+      ['dark', 'tokyo-night'],
+      ['dark', 'gruvbox'],
+    ].map(([mode, palette]) => {
+      root.dataset.theme = mode;
+      root.dataset.themePalette = palette;
+      root.classList.toggle('dark', mode === 'dark');
+      const paint = getComputedStyle(icon);
+      return [paint.color, paint.backgroundColor];
+    });
+  });
+  for (const [color, ink] of paints) expect(ink).toBe(color);
+  expect(new Set(paints.map(([color]) => color)).size).toBe(3);
+});
+
+test('favicon discovery follows a redirect and reads HTTPS CDN links after same-origin candidates', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const image = (await picture(page)).buffer;
+  const calls: string[] = [];
+  const cors = { 'access-control-allow-origin': '*' };
+  const server = createServer((request, response) => {
+    const path = request.url!;
+    calls.push(path);
+    if (path === '/') {
+      response.writeHead(302, { ...cors, location: '/landing/' }).end();
+    } else if (path === '/landing/') {
+      response
+        .writeHead(200, { ...cors, 'content-type': 'text/html' })
+        .end(
+          '<link rel="icon" href="https://cdn-fixture.example/icon.png"><link rel="icon" href="local.png">',
+        );
+    } else {
+      response.writeHead(404, cors).end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string')
+    throw new Error('Fixture failed to listen');
+  try {
+    await page.route('https://cdn-fixture.example/icon.png', async (route) => {
+      calls.push('cdn');
+      await route.fulfill({
+        headers: cors,
+        contentType: 'image/png',
+        body: image,
+      });
+    });
+    const type = await page.evaluate(async (port) => {
+      const url = '/@fs/root/fff-start/packages/ui/src/lib/website-favicon.ts';
+      const { fetchWebsiteFavicon } = await import(/* @vite-ignore */ url);
+      const blob = await fetchWebsiteFavicon(
+        new URL(`http://127.0.0.1:${port}`),
+        AbortSignal.timeout(5000),
+      );
+      return blob.type;
+    }, address.port);
+    expect(type).toBe('image/png');
+    expect(calls.filter((path) => path !== '/favicon.ico')).toEqual([
+      '/',
+      '/landing/',
+      '/landing/local.png',
+      'cdn',
+    ]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

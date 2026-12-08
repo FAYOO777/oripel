@@ -6,6 +6,7 @@ import {
 } from '../packages/core/src/ai-discussion';
 import {
   applyAiPlan,
+  parseAiIntent,
   type AiIntent,
   type AiPlan,
 } from '../packages/core/src/ai';
@@ -68,6 +69,38 @@ const data = () => ({
   ready: false,
 });
 const compile = (d = draft(), ctx = data()) => compileDraft(d, ctx, new Set());
+test('Pel create names recover from target without treating references as names', () => {
+  for (const action of [
+    'create_bookmark_folder',
+    'create_category',
+    'create_site',
+    'create_bookmark',
+  ]) {
+    expect(
+      parseAiIntent({ action, name: '', target: ' 新名称 ' }),
+    ).toMatchObject({
+      name: '新名称',
+      target: '',
+    });
+    expect(
+      parseAiIntent({ action, name: '', target: '@step:s1' }),
+    ).toMatchObject({
+      name: '',
+      target: '',
+    });
+    expect(
+      parseAiIntent({ action, name: '明确名称', target: '无关名称' }),
+    ).toMatchObject({
+      name: '明确名称',
+      target: '',
+    });
+    expect(() => parseAiIntent({ action, target: 'a'.repeat(201) })).toThrow();
+    expect(() =>
+      parseAiIntent({ action, target: '新名称', bookmarkId: '1' }),
+    ).toThrow();
+  }
+});
+
 test('Plan conversion covers every step without linguistic sources, binds local IDs and stays pure', () => {
   const ctx = data(),
     before = JSON.stringify(ctx),

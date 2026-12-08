@@ -12,6 +12,41 @@ export interface BrandIndexEntry {
   title: string;
 }
 
+const aliases: Readonly<Partial<Record<string, readonly string[]>>> = {
+  bilibili: ['B站', '哔哩哔哩'],
+  zhihu: ['知乎'],
+  sinaweibo: ['微博', '新浪微博'],
+  xiaohongshu: ['小红书', 'RedNote'],
+  douban: ['豆瓣'],
+  juejin: ['掘金', '稀土掘金'],
+  wechat: ['微信', 'Weixin'],
+  taobao: ['淘宝'],
+  neteasecloudmusic: ['网易云', '网易云音乐'],
+  baidu: ['百度'],
+  alibabacloud: ['阿里云', 'Aliyun'],
+  tencentcloud: ['腾讯云'],
+  doubao: ['豆包'],
+  qwen: ['通义', '通义千问', '千问'],
+  zhipu: ['智谱', '清言', '智谱清言', 'ChatGLM'],
+  kimi: ['月之暗面'],
+  yuanbao: ['元宝', '腾讯元宝'],
+  deepseek: ['深度求索', '深度搜索'],
+};
+
+function brandAliases(id: string): readonly string[] {
+  return Object.hasOwn(aliases, id) ? (aliases[id] ?? []) : [];
+}
+
+export function matchesBrandQuery(
+  entry: BrandIndexEntry,
+  query: string,
+): boolean {
+  const term = query.trim().toLowerCase();
+  return [entry.id, entry.title, ...brandAliases(entry.id)].some((text) =>
+    text.toLowerCase().includes(term),
+  );
+}
+
 const MULTI_PART_TLDS = new Set([
   'com.cn',
   'net.cn',
@@ -62,6 +97,11 @@ export function matchBrandIcon(
   index: readonly BrandIndexEntry[],
 ): WebsiteLogo | null {
   if (!index.length) return null;
+  const alias = name.trim().toLowerCase();
+  const namedBrand = index.find((entry) =>
+    brandAliases(entry.id).some((text) => text.toLowerCase() === alias),
+  );
+  if (namedBrand) return { type: 'brand', id: namedBrand.id };
   const { stem, subdomain } = domainParts(url);
   const normalizedName = normalizeToken(name);
   const candidates = [
@@ -120,7 +160,7 @@ export function isUnsetWebsiteLogo(
   return !isWebsiteLogo(logo);
 }
 
-/** Pure local scan: matches existing sites against the built-in Simple Icons index. */
+/** Pure local scan: matches existing sites against the built-in brand icon index. */
 export function planWebsiteIconMatches(
   nav: NavigationPreferences,
   brandIndex: readonly BrandIndexEntry[],

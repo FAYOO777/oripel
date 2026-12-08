@@ -13,14 +13,23 @@ async function read(
   maxBytes: number,
   signal: AbortSignal,
   allowPrefix = false,
-): Promise<{ bytes: Blob; type: string }> {
+): Promise<{ bytes: Blob; type: string; finalUrl: URL }> {
   const response = await fetch(url, {
     signal,
     credentials: 'omit',
-    redirect: 'error',
+    redirect: 'follow',
     referrerPolicy: 'no-referrer',
   });
-  if (!response.ok || !response.body) throw new Error();
+  const finalUrl = URL.parse(response.url);
+  if (
+    !response.ok ||
+    !response.body ||
+    !finalUrl ||
+    (finalUrl.protocol !== 'http:' && finalUrl.protocol !== 'https:') ||
+    finalUrl.username ||
+    finalUrl.password
+  )
+    throw new Error();
   const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
@@ -42,6 +51,7 @@ async function read(
   }
   return {
     bytes: new Blob(chunks),
+    finalUrl,
     type: response.headers.get('content-type')?.split(';')[0]?.trim() ?? '',
   };
 }
@@ -75,29 +85,38 @@ export async function fetchWebsiteFavicon(
     signal.throwIfAborted();
   }
   const homepage = new URL('/', origin);
-  const { bytes, type } = await read(homepage, 1024 * 1024, signal, true);
+  const { bytes, type, finalUrl } = await read(
+    homepage,
+    1024 * 1024,
+    signal,
+    true,
+  );
   if (type !== 'text/html' && type !== 'application/xhtml+xml')
     throw new Error();
   const template = document.createElement('template');
-  // Template contents remain inert. Only same-origin icon URLs are fetched.
+  // Template contents remain inert. Cross-origin icon requests still use the browser’s permission and CORS checks.
   template.innerHTML = await bytes.text();
   const declaredBase = template.content
     .querySelector('base[href]')
     ?.getAttribute('href');
-  const base = declaredBase ? URL.parse(declaredBase, homepage) : homepage;
-  const candidates = new Set<string>();
+  const base = declaredBase ? URL.parse(declaredBase, finalUrl) : finalUrl;
+  const local = new Set<string>();
+  const remote = new Set<string>();
   for (const link of template.content.querySelectorAll('link[href]')) {
     if (!link.getAttribute('rel')?.toLowerCase().split(/\s+/u).includes('icon'))
       continue;
-    const candidate = URL.parse(link.getAttribute('href')!, base ?? homepage);
+    const candidate = URL.parse(link.getAttribute('href')!, base ?? finalUrl);
     if (
-      candidate?.origin === homepage.origin &&
-      !candidate.username &&
-      !candidate.password
+      !candidate ||
+      (candidate.protocol !== 'http:' && candidate.protocol !== 'https:') ||
+      candidate.username ||
+      candidate.password
     )
-      candidates.add(candidate.href);
+      continue;
+    if (candidate.origin === finalUrl.origin) local.add(candidate.href);
+    else if (candidate.protocol === 'https:') remote.add(candidate.href);
   }
-  for (const candidate of candidates) {
+  for (const candidate of [...local, ...remote]) {
     try {
       return await iconAt(new URL(candidate), signal);
     } catch {
