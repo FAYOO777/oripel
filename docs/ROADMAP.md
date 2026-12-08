@@ -174,3 +174,8 @@ Oripel 是本地优先的浏览器新标签页扩展（Extension-only），主�
 - Pel 输入上限统一为 8000 字符。多步计划最多 60 步，任务摘要上限为 64 KiB，单轮历史上限为 256 KiB。用户开启共享后，网站与书签目录各最多发送 500 和 600 条，分别受 48 KiB 上限约束。
 - 多步编译根据前序步骤的投影跳过已经满足的排序，保留其他可确认操作。只有无变化排序时，提示当前顺序已经符合要求。
 - 扩展新标签页按浏览器深浅配色选用透明底三花瓣 PNG。扩展管理页使用的图标沿用原资源。
+
+## 2026-12-08 待修问题备忘
+
+- **Pel `create_*` 动作字段容错与确认前文案（实测 `1.3.5` 命中）**：`deepseek-flash` 看图批量建书签文件夹时将新文件夹名填入 `target` 而非 `name`，`parseAiIntent` 因 `unusedIntentFields` 静默丢弃 `target` 导致整批步骤报「请提供新书签文件夹名称」。后续一并修复三处（[ai.ts](../packages/core/src/ai.ts)）：① 对 `create_category` / `create_site` / `create_bookmark` / `create_bookmark_folder` 在 `name` 为空且 `target` 非空（非 `@step:`）时自动归一化回填到 `name`；② 补齐 `AI_SCHEMA` 中 `target` / `name` / `category` 描述，明确 `create_*` 新名称填 `name` 且 `create_bookmark_folder` / `move_bookmark_folder` 父目录填 `category`；③ 在 `planning` 提示词中禁止于用户点击确认前使用「已建好／已完成」等完成态表述。
+- **积压过期测试断言**：`tests/search-settings.spec.ts` 中 `custom engine preferences keep valid references across backup and Pel settings` 仍断言旧版 `toContain('"engine":"custom"')`，后续随代码迭代一并清理。
