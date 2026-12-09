@@ -668,6 +668,8 @@ test('About and backup UI restore custom engines, preferences and images after r
         urlTemplate: 'https://docs.example/?q=%s',
       },
     ];
+    preferences.backgroundSettings.pattern = 'dashed-grid';
+    preferences.backgroundSettings.patternOpacity = 24;
     preferences.habits = ['书签标题用简短中文'];
     preferences.autoLearnHabits = false;
     preferences.engine = 'custom:docs';
@@ -764,6 +766,7 @@ test('About and backup UI restore custom engines, preferences and images after r
     const key = 'oripel:preferences:v2';
     const preferences = JSON.parse(localStorage.getItem(key)!);
     preferences.themeMode = 'light';
+    preferences.backgroundSettings.pattern = 'none';
     preferences.engine = 'google';
     preferences.customSearchEngines = [];
     preferences.enabledEngineIds = preferences.enabledEngineIds.filter(
@@ -894,6 +897,7 @@ test('About and backup UI restore custom engines, preferences and images after r
     ],
     enabledEngineIds: ['custom:docs', 'bing', 'google'],
     futureFeature: { intact: true },
+    backgroundSettings: { pattern: 'dashed-grid', patternOpacity: 24 },
     navigation: {
       openFolderIds: ['native:current-profile:456'],
       catalog: {
@@ -1317,16 +1321,26 @@ test('backup validation accepts valid or omitted background pattern/opacity and 
     wallpaperOverlay: 50,
     wallpaperBlur: 0,
   };
-  expect(() =>
-    validatePreferences(
-      {
-        ...base,
-        backgroundSettings: { ...bg, pattern: 'circuit', patternOpacity: 24 },
-      },
-      new Set(),
-      new Set(),
-    ),
-  ).not.toThrow();
+  for (const pattern of [
+    undefined,
+    'circuit',
+    'wiggle',
+    'cross',
+    'dashed-grid',
+  ])
+    expect(() =>
+      validatePreferences(
+        {
+          ...base,
+          backgroundSettings: {
+            ...bg,
+            ...(pattern ? { pattern, patternOpacity: 24 } : {}),
+          },
+        },
+        new Set(),
+        new Set(),
+      ),
+    ).not.toThrow();
   expect(() =>
     validatePreferences(
       { ...base, backgroundSettings: { ...bg, pattern: 'leopard' } },

@@ -5,7 +5,6 @@ import {
   endlessClouds,
   overlappingCircles,
   topography,
-  wiggle,
 } from 'hero-patterns/dist/hero-patterns.es.js';
 
 export function heroPatternStyle(
@@ -26,12 +25,7 @@ export function heroPatternStyle(
     case 'circuit':
       return {
         backgroundImage: circuitBoard(ink, 1),
-        backgroundSize: '304px 304px',
-      };
-    case 'wiggle':
-      return {
-        backgroundImage: wiggle(ink, 1),
-        backgroundSize: '52px 26px',
+        backgroundSize: '360px 360px',
       };
     case 'clouds':
       return {

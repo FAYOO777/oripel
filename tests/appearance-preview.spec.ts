@@ -291,6 +291,7 @@ test('category selection and live saved updates from another tab reach the previ
       const p = JSON.parse(localStorage.getItem(key)!);
       p.engine = 'bing';
       p.background = 'pine';
+      p.backgroundSettings = { pattern: 'cross', patternOpacity: 28 };
       p.navigation.catalog.sites.find(
         (s: { id: string }) => s.id === 'figma',
       ).name = 'Design updated in another tab';
@@ -301,6 +302,9 @@ test('category selection and live saved updates from another tab reach the previ
       'data-preview-background',
       'pine',
     );
+    await expect(
+      canvas(page).locator('[data-canvas-pattern="cross"]'),
+    ).toHaveCSS('opacity', '0.28');
     await expect(preview(page).locator('[data-preview-sites]')).toContainText(
       'Design updated in another tab',
     );

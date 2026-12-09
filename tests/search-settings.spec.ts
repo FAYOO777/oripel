@@ -194,6 +194,40 @@ test('previewAiSettingsPlan localizes labels and values by active language', () 
   });
 });
 
+test('canvas patterns survive v2 parsing and localize Pel plans', () => {
+  for (const [pattern, zh, en] of [
+    ['cross', '十字刻度', 'Crosshair'],
+    ['dashed-grid', '虚线格', 'Dashed grid'],
+  ] as const) {
+    for (const [language, label] of [
+      ['zh-CN', zh],
+      ['en', en],
+    ] as const) {
+      const preferences = parsePreferences(
+        JSON.stringify({
+          ...DEFAULT_PREFERENCES,
+          language,
+          backgroundSettings: { pattern: 'wiggle' },
+        }),
+      );
+      const preview = previewAiSettingsPlan(
+        { backgroundPattern: pattern },
+        preferences,
+      );
+      expect(preview.plan.items).toEqual([
+        expect.objectContaining({
+          from: language === 'en' ? 'Waves' : '波浪',
+          to: label,
+        }),
+      ]);
+      const saved = applyAiSettingsPlan(preview.plan, preferences);
+      expect(
+        parsePreferences(JSON.stringify(saved)).backgroundSettings?.pattern,
+      ).toBe(pattern);
+    }
+  }
+});
+
 test('custom engine preferences keep valid references across backup and Pel settings', () => {
   const custom = {
     id: 'custom:docs',

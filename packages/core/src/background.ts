@@ -11,6 +11,8 @@ export const BACKGROUND_PATTERNS = [
   'circuit',
   'wiggle',
   'clouds',
+  'cross',
+  'dashed-grid',
 ] as const;
 export type BackgroundPatternId = (typeof BACKGROUND_PATTERNS)[number];
 export const DEFAULT_PATTERN: BackgroundPatternId = 'none';

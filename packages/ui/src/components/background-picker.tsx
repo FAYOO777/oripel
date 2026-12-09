@@ -500,7 +500,12 @@ export function BackgroundPicker({
                     [
                       { id: 'none', name: t('background.patternNone') },
                       { id: 'dots', name: t('background.patternDots') },
+                      { id: 'cross', name: t('background.patternCross') },
                       { id: 'grid', name: t('background.patternGrid') },
+                      {
+                        id: 'dashed-grid',
+                        name: t('background.patternDashedGrid'),
+                      },
                       { id: 'diagonal', name: t('background.patternDiagonal') },
                       {
                         id: 'topography',

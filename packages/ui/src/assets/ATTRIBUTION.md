@@ -51,8 +51,9 @@
 
 # 纯色画布底纹
 
-- **点阵 / 网格 / 斜纹**：纯 CSS 渐变实现，参考 Pattern.css（Bansal），MIT License，https://github.com/bansal/pattern.css 。
-- **等高线 / 叠圆 / 电路 / 波浪 / 云纹**：通过 `hero-patterns` npm 包按需导入原版无缝矢量底纹（Steve Schoger，https://heropatterns.com/ ，CC BY 4.0）；所有 SVG 均在本地按当前画布反色动态着色，不发起任何外部请求。
+- **点阵 / 网格 / 斜纹**：内联 SVG，原有样式参考 Pattern.css（Bansal），MIT License，https://github.com/bansal/pattern.css 。
+- **波浪 / 十字刻度 / 虚线格**：Oripel 内联 SVG。
+- **等高线 / 叠圆 / 电路 / 云纹**：通过 `hero-patterns` npm 包按需导入无缝矢量底纹（Steve Schoger，https://heropatterns.com/ ，CC BY 4.0）。底纹 SVG 的颜色按本地画布亮度计算。
 
 # 字标离线字体
 

@@ -329,9 +329,17 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   expect((await frame.boundingBox())!.width).toBeLessThan(
     await previewCanvas.evaluate((node) => node.clientWidth),
   );
-  for (const [name, id, tile] of [
-    ['网格', 'grid', '24px 24px'],
-    ['斜纹', 'diagonal', '16.9706px 16.9706px'],
+  for (const [name, id, tile, path] of [
+    ['网格', 'grid', '24px 24px', 'M.5 24V0M0 .5H24'],
+    [
+      '斜纹',
+      'diagonal',
+      '16.9706px 16.9706px',
+      'M-1 1 1 -1M-1 13 13 -1M11 13 13 11',
+    ],
+    ['波浪', 'wiggle', '120px 44px', 'M0 22 Q30 10 60 22 T120 22'],
+    ['十字刻度', 'cross', '40px 40px', 'M20 15.5v9M15.5 20h9'],
+    ['虚线格', 'dashed-grid', '48px 48px', 'M48 0H0v48'],
   ] as const) {
     await page
       .getByRole('radio', { name: `使用${name}底纹`, exact: true })
@@ -347,16 +355,22 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
       return css;
     });
     expect(backgroundImage).toContain('data:image/svg+xml,');
+    expect(decodeURIComponent(backgroundImage)).toContain(`d="${path}"`);
+    if (id === 'dashed-grid')
+      expect(decodeURIComponent(backgroundImage)).toContain(
+        'stroke-dasharray="3 5"',
+      );
     await expect(home).toHaveCSS('background-image', backgroundImage);
     await frame.screenshot({
       path: testInfo.outputPath(`${id}-scaled-preview.png`),
     });
   }
 
+  expect(requestedHeroTiles).toBe(false);
+
   for (const [name, id, tile] of [
     ['等高线', 'topography', '600px 600px'],
     ['叠圆', 'circles', '80px 80px'],
-    ['波浪', 'wiggle', '52px 26px'],
     ['云纹', 'clouds', '56px 28px'],
   ] as const) {
     await page
@@ -380,7 +394,7 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   const circuitLayer = page.locator(
     '.start-page > [data-canvas-pattern="circuit"]',
   );
-  await expect(circuitLayer).toHaveCount(1);
+  await expect(circuitLayer).toHaveCSS('background-size', '360px 360px');
   expect(
     await circuitLayer.evaluate((el) => getComputedStyle(el).backgroundImage),
   ).toContain('data:image/svg+xml');
@@ -452,4 +466,75 @@ test('solid canvas patterns render seamlessly, auto-invert, adjust opacity witho
   await expect(
     page.locator('.start-page > [data-canvas-pattern="circuit"]'),
   ).toHaveCSS('opacity', '0.4');
+});
+
+test('English canvas patterns wrap on a narrow screen and restore an inline legacy wave', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          language: 'en',
+          themeMode: 'light',
+          backgroundSettings: { pattern: 'wiggle' },
+        }),
+      );
+  }, PREFERENCES_KEY);
+
+  const heroRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/hero-pattern-tiles.ts'))
+      heroRequests.push(request.url());
+  });
+  await page.goto('/');
+  const wave = page.locator('.start-page > [data-canvas-pattern="wiggle"]');
+  await expect(wave).toHaveCSS('background-size', '120px 44px');
+  await page
+    .getByRole('button', { name: 'Open resource navigation', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+
+  const choices = page.getByRole('radio', { name: /^Use .* pattern$/ });
+  await expect(choices).toHaveCount(11);
+  await page.getByRole('radio', { name: 'Use Crosshair pattern' }).click();
+  const cross = page.locator(
+    '.home-preview-canvas [data-canvas-pattern="cross"]',
+  );
+  await expect(cross).toHaveCSS('background-size', '40px 40px');
+  await expect(cross).toHaveCSS('background-image', /%23ffffff/);
+  await page
+    .getByRole('radio', { name: 'Use Follow theme background' })
+    .click();
+  await expect(cross).toHaveCSS('background-image', /%23000000/);
+  const bounds = await choices.evaluateAll((items) =>
+    items.map((item) => {
+      const { left, right, top } = item.getBoundingClientRect();
+      return { left, right, top };
+    }),
+  );
+  expect(new Set(bounds.map(({ top }) => top)).size).toBeGreaterThan(1);
+  expect(bounds.every(({ left, right }) => left >= 0 && right <= 390)).toBe(
+    true,
+  );
+
+  await page.getByRole('radio', { name: 'Use Dashed grid pattern' }).click();
+  const dashed = page.locator(
+    '.home-preview-canvas [data-canvas-pattern="dashed-grid"]',
+  );
+  await expect(dashed).toHaveCSS('background-size', '48px 48px');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          JSON.parse(localStorage.getItem(key)!).backgroundSettings.pattern,
+        PREFERENCES_KEY,
+      ),
+    )
+    .toBe('dashed-grid');
+  expect(heroRequests).toEqual([]);
 });
