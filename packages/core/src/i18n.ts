@@ -101,7 +101,7 @@ export const zhCN = {
   'theme.palette.one': '深空',
 
   'onboarding.welcomeTitle': '欢迎使用',
-  'onboarding.welcomeDescription': '搜索、常用网站和书签，都在新标签页。',
+  'onboarding.welcomeDescription': '低噪、低阻力的浏览器起始页。',
   'onboarding.continue': '继续',
   'onboarding.lookTitle': '选择你的外观',
   'onboarding.lookDescription': '之后也能在设置里改。',
@@ -1322,7 +1322,7 @@ const en: Record<MessageKey, string> = {
 
   'onboarding.welcomeTitle': 'Welcome to',
   'onboarding.welcomeDescription':
-    'Search, favorite sites, and bookmarks in every new tab.',
+    'A low-noise, low-friction browser start page.',
   'onboarding.continue': 'Continue',
   'onboarding.lookTitle': 'Choose your look',
   'onboarding.lookDescription': 'Change this anytime in Settings.',
