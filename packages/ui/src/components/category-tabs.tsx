@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { FavoriteCategory } from '@oripel/core/navigation';
+import { cancelLayoutRead, queueLayoutRead } from '../lib/frame-layout';
 import { useScrollEdges } from '../hooks/use-scroll-edges';
 import { TabsList } from './tabs';
 import { CategoryTab } from './navigation-presentation';
@@ -111,14 +112,21 @@ export function CategoryTabs({
         (max, tab) => Math.max(max, tab.offsetLeft + tab.offsetWidth),
         0,
       );
-      list.dataset.overflow = String(contentWidth > list.clientWidth + 1);
+      const overflow = String(contentWidth > list.clientWidth + 1);
+      return () => {
+        if (list.dataset.overflow !== overflow)
+          list.dataset.overflow = overflow;
+      };
     };
-    syncOverflow();
-    const observer = new ResizeObserver(syncOverflow);
+    syncOverflow()();
+    const observer = new ResizeObserver(() => queueLayoutRead(syncOverflow));
     observer.observe(list);
     for (const tab of list.querySelectorAll('[data-category]'))
       observer.observe(tab);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelLayoutRead(syncOverflow);
+    };
   }, [key, ref]);
 
   useLayoutEffect(() => {

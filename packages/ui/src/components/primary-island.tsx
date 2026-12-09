@@ -51,15 +51,29 @@ export function PrimaryIsland({
       if (playbackFrame.current !== null)
         cancelAnimationFrame(playbackFrame.current);
       playbackFrame.current = null;
+      // The destinations are independent of the moving shell. Read its
+      // current pose and all three anchors before clearing the settled pose.
       const from = node.getBoundingClientRect();
-      animation.current?.stop();
-      animation.current = null;
-      // Capture the settled viewport pose before releasing its CSS constraints.
-      node.removeAttribute('data-settings-settled');
-      node.removeAttribute('data-ai-settled');
       const homeBounds = anchor.getBoundingClientRect();
       const settingsBounds = target.getBoundingClientRect();
       const aiBounds = aiTarget.getBoundingClientRect();
+      const bounds =
+        mode === 'settings'
+          ? settingsBounds
+          : mode === 'ai'
+            ? aiBounds
+            : homeBounds;
+      const height = expanded
+        ? bounds.height
+        : Number.parseFloat(
+            getComputedStyle(node.querySelector('.search-island')!).minHeight,
+          );
+      const timing = motionTiming(node, 'island');
+
+      animation.current?.stop();
+      animation.current = null;
+      node.removeAttribute('data-settings-settled');
+      node.removeAttribute('data-ai-settled');
       node.style.setProperty('--ai-viewport-height', `${aiBounds.height}px`);
       node.style.setProperty('--ai-viewport-width', `${aiBounds.width}px`);
       node.style.setProperty('--home-width', `${homeBounds.width}px`);
@@ -73,17 +87,6 @@ export function PrimaryIsland({
         '--settings-viewport-height',
         `${settingsBounds.height}px`,
       );
-      const bounds =
-        mode === 'settings'
-          ? settingsBounds
-          : mode === 'ai'
-            ? aiBounds
-            : homeBounds;
-      const height = expanded
-        ? bounds.height
-        : Number.parseFloat(
-            getComputedStyle(node.querySelector('.search-island')!).minHeight,
-          );
       Object.assign(node.style, {
         position: 'fixed',
         left: `${from.x}px`,
@@ -94,7 +97,6 @@ export function PrimaryIsland({
       // Finish layout while both CSS layers still have their previous targets.
       // In Gecko, starting a CSS transition before these reads can backdate the
       // later WAAPI start and skip the beginning on its first visible frame.
-      const timing = motionTiming(node, 'island');
       void node.offsetHeight;
       const play = () => {
         if (sequence.current !== version) return;

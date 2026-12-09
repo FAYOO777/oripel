@@ -8,7 +8,8 @@ import {
 // the existing background clock; no idle polling or independent animation loop.
 export class GreetingContrast {
   private area: GreetingArea | null = null;
-  private dirty = true;
+  private geometryDirty = true;
+  private stylesDirty = true;
   private foreground: string | undefined;
   private sampled = false;
   private blur = 0;
@@ -25,8 +26,8 @@ export class GreetingContrast {
     light: boolean;
   };
   private invalidate = () => {
-    this.dirty = true;
-    this.request();
+    this.geometryDirty = true;
+    if (!this.moving) this.request();
   };
   private transition = (event: TransitionEvent) => {
     const { target, propertyName } = event;
@@ -53,7 +54,8 @@ export class GreetingContrast {
     this.resize.observe(canvas);
     if (this.greeting) this.resize.observe(this.greeting);
     this.root = new MutationObserver((records) => {
-      this.dirty = true;
+      this.stylesDirty = true;
+      this.geometryDirty = true;
       // Resolve themed overlays before View Transitions capture the new view.
       this.request(
         records.some(
@@ -83,12 +85,13 @@ export class GreetingContrast {
     return this.transitions.size > 0;
   }
   invalidateStyles() {
-    this.dirty = true;
+    this.stylesDirty = true;
+    this.geometryDirty = true;
   }
 
   // Called for all canvases before the scene writes any per-frame CSS values.
   measure() {
-    if (this.dirty || this.moving) {
+    if (this.stylesDirty) {
       const style = getComputedStyle(this.canvas);
       this.overlay =
         Math.max(
@@ -108,6 +111,11 @@ export class GreetingContrast {
         ),
       );
       this.light = !document.documentElement.classList.contains('dark');
+      this.stylesDirty = false;
+    }
+    // Width changes can resize the canvas on every frame. Retain the last
+    // sampling area until the final width, even while wallpaper colors blend.
+    if (this.geometryDirty && (!this.moving || !this.area)) {
       if (this.greeting) {
         const range = document.createRange();
         range.selectNodeContents(this.greeting);
@@ -129,15 +137,14 @@ export class GreetingContrast {
               }
             : null;
       }
-      this.dirty = false;
-      this.measured = {
-        area: this.area,
-        overlay: this.overlay,
-        blur: this.blur,
-        light: this.light,
-      };
+      this.geometryDirty = false;
     }
-    return this.measured;
+    this.measured = {
+      area: this.area,
+      overlay: this.overlay,
+      blur: this.blur,
+      light: this.light,
+    };
   }
 
   paint(layers: readonly SamplingLayer[], solid: string, wallpaper: boolean) {

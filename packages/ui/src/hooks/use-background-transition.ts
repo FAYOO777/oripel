@@ -108,7 +108,8 @@ export class BackgroundTransition {
   }
   private paint() {
     // Batch geometry/style reads before any background or greeting writes.
-    for (const contrast of this.canvases.values()) contrast.measure();
+    if (this.layers.some((layer) => layer.mode === 'wallpaper'))
+      for (const contrast of this.canvases.values()) contrast.measure();
     let color = '#151819';
     let wallpaper = 0;
     let custom = false;
@@ -166,10 +167,7 @@ export class BackgroundTransition {
   private run = (now: number) => {
     this.frame = null;
     this.advance(now);
-    if (
-      this.layers.some((layer) => layer.fade || layer.tint) ||
-      [...this.canvases.values()].some((contrast) => contrast.moving)
-    )
+    if (this.layers.some((layer) => layer.fade || layer.tint))
       this.frame = requestAnimationFrame(this.run);
   };
   update(surface: Surface, instant: boolean, retain: RetainWallpaper) {
@@ -196,10 +194,7 @@ export class BackgroundTransition {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
     this.paint();
-    if (
-      this.layers.some((layer) => layer.fade || layer.tint) ||
-      [...this.canvases.values()].some((contrast) => contrast.moving)
-    )
+    if (this.layers.some((layer) => layer.fade || layer.tint))
       this.frame = requestAnimationFrame(this.run);
   }
   dispose() {

@@ -65,6 +65,7 @@ import { navigationWidthTransition } from './hooks/use-navigation-expand-motion'
 import { useDailyGreeting } from './lib/use-daily-greeting';
 import { useI18n } from './lib/use-i18n';
 import { useReducedMotion } from './lib/category-motion';
+import { cancelLayoutRead, queueLayoutRead } from './lib/frame-layout';
 import {
   cancelFlip,
   playHorizontalFlip,
@@ -576,8 +577,7 @@ function StartPageContent({
   const settled = useCallback((view: IslandMode) => {
     if (modeRef.current === view) setBusy(false);
   }, []);
-  useLayoutEffect(() => {
-    if (busy) return;
+  const measureSettledFlip = useCallback(() => {
     const settledIsland = document.querySelector<HTMLElement>(
       '.primary-island[data-settings-settled]',
     );
@@ -590,7 +590,12 @@ function StartPageContent({
       document.querySelector<HTMLElement>("[data-slot='sidebar-container']"),
       settledIsland ?? homeMain,
     ]);
-  }, [mode, busy]);
+  }, []);
+  useLayoutEffect(() => {
+    if (busy) return;
+    queueLayoutRead(measureSettledFlip);
+    return () => cancelLayoutRead(measureSettledFlip);
+  }, [mode, busy, measureSettledFlip]);
   useEffect(() => {
     if (busy) return;
     if (mode === 'home' && searchSelection.current) {

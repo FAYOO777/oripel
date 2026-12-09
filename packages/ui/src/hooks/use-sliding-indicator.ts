@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useReducedMotion } from '../lib/category-motion';
 import { motionTiming } from '../lib/motion';
+import { cancelLayoutRead, queueLayoutRead } from '../lib/frame-layout';
 
 export function useSlidingIndicator(
   container: RefObject<HTMLElement | null>,
@@ -13,6 +14,7 @@ export function useSlidingIndicator(
     forceMove?: RefObject<boolean>;
     skipObserver?: RefObject<boolean>;
     itemsKey?: string;
+    batchMovement?: boolean;
   } = {},
 ) {
   const pill = useRef<HTMLSpanElement>(null);
@@ -20,9 +22,9 @@ export function useSlidingIndicator(
   const target = useRef<readonly [number, number, number, number] | null>(null);
   const previous = useRef(value);
   const reduce = useReducedMotion();
-  const { scaled, drag, forceMove, skipObserver } = options;
+  const { scaled, drag, forceMove, skipObserver, batchMovement } = options;
   const itemKey = options.itemsKey ?? items;
-  const align = useCallback(
+  const measure = useCallback(
     (move = false) => {
       const node = container.current;
       const indicator = pill.current;
@@ -56,8 +58,10 @@ export function useSlidingIndicator(
       )
         return;
 
-      const current = getComputedStyle(indicator);
-      const from = {
+      const timing =
+        move && !reduce ? motionTiming(indicator, 'content') : null;
+      const current = timing ? getComputedStyle(indicator) : null;
+      const from = current && {
         transform: current.transform,
         width: current.width,
         height: current.height,
@@ -68,30 +72,54 @@ export function useSlidingIndicator(
         width: `${width}px`,
         height: `${height}px`,
       };
-      animation.current?.cancel();
-      animation.current = null;
-      target.current = geometry;
-      Object.assign(indicator.style, to);
-      if (move && !reduce)
-        animation.current = indicator.animate(
-          [from, to],
-          motionTiming(indicator, 'content'),
-        );
+      return () => {
+        animation.current?.cancel();
+        animation.current = null;
+        target.current = geometry;
+        Object.assign(indicator.style, to);
+        if (timing && from)
+          animation.current = indicator.animate([from, to], timing);
+      };
     },
     [active, container, reduce, scaled],
   );
+  const align = useCallback((move = false) => measure(move)?.(), [measure]);
 
-  const alignRef = useRef(align);
+  const measureRef = useRef(measure);
+  const pendingMove = useRef(false);
+  const read = useCallback(() => {
+    if (skipObserver?.current && !pendingMove.current) return;
+    const move = pendingMove.current;
+    pendingMove.current = false;
+    return measureRef.current(move);
+  }, [skipObserver]);
   useLayoutEffect(() => {
-    alignRef.current = align;
-  }, [align]);
+    measureRef.current = measure;
+  }, [measure]);
 
   useLayoutEffect(() => {
     const move = previous.current !== value;
-    if (move || reduce || !skipObserver?.current)
+    if (move && batchMovement && !reduce && !forceMove?.current) {
+      // Read following the island's synchronous FLIP preparation, before
+      // the next paint. Keep the indicator's own 450ms animation.
+      pendingMove.current = true;
+      queueLayoutRead(read);
+    } else if (move || reduce || !skipObserver?.current) {
+      pendingMove.current = false;
       align(move && !drag?.current?.started);
+    }
     previous.current = value;
-  }, [align, value, reduce, drag, skipObserver, itemKey]);
+  }, [
+    align,
+    value,
+    reduce,
+    drag,
+    skipObserver,
+    itemKey,
+    batchMovement,
+    forceMove,
+    read,
+  ]);
 
   // A parent may request a forced alignment by mutating a ref without changing
   // the value. Keep this cheap effect separate so ordinary renders do not read
@@ -104,12 +132,13 @@ export function useSlidingIndicator(
     const node = container.current;
     if (!node) return;
     const observer = new ResizeObserver(() => {
-      if (!skipObserver?.current) alignRef.current();
+      if (!skipObserver?.current) queueLayoutRead(read);
     });
     observer.observe(node);
     for (const item of node.querySelectorAll(items)) observer.observe(item);
     return () => observer.disconnect();
-  }, [container, items, itemKey, skipObserver]);
+  }, [container, items, itemKey, skipObserver, read]);
+  useLayoutEffect(() => () => cancelLayoutRead(read), [read]);
   useLayoutEffect(() => () => animation.current?.cancel(), []);
   return { pill, align };
 }

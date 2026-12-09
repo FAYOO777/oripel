@@ -61,7 +61,8 @@ export function NavigationModeSwitch({
     }
     // React can reorder the keyed buttons before this effect. Explicit grid
     // placement keeps their old visual order until after the live snapshot.
-    node.dataset.mirrored = String(mirrored);
+    if (node.dataset.mirrored !== String(mirrored))
+      node.dataset.mirrored = String(mirrored);
   });
   const { pill, align } = useSlidingIndicator(
     list,
@@ -70,6 +71,7 @@ export function NavigationModeSwitch({
     '[data-sidebar=menu-button][data-active=true]',
     {
       scaled: !onModeChange,
+      batchMovement: Boolean(onModeChange),
       forceMove,
       skipObserver: flipping,
     },

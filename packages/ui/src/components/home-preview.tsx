@@ -107,8 +107,12 @@ function HomePreviewView({
   previewMode?: 'home' | 'ai';
 }) {
   const { t, language } = useI18n();
-  const navigationViewing = useNavigationViewing();
-  const category = categoryProp ?? navigationViewing?.viewing ?? '';
+  const viewing = useNavigationViewing(visible && categoryProp === undefined);
+  const [lastCategory, setLastCategory] = useState('');
+  const category = visible
+    ? (categoryProp ?? viewing?.viewing ?? '')
+    : lastCategory;
+  if (visible && category !== lastCategory) setLastCategory(category);
   const layout = parseLayoutPreferences(preferences.layout);
   const aiSize: AiIslandSize = layout.aiSize;
   const targetSearchWidth =

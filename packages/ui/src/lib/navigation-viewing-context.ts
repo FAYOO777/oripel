@@ -1,18 +1,25 @@
-import {
-  createContext,
-  useContext,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
-export interface NavigationViewingValue {
-  viewing: string;
-  setViewing: Dispatch<SetStateAction<string>>;
+interface NavigationViewingStore {
+  getSnapshot: () => string;
+  subscribe: (listener: () => void) => () => void;
+  setViewing: (id: string) => void;
 }
 
 export const NavigationViewingContext =
-  createContext<NavigationViewingValue | null>(null);
+  createContext<NavigationViewingStore | null>(null);
 
-export function useNavigationViewing() {
-  return useContext(NavigationViewingContext);
+const unsubscribe = () => () => {};
+const noSelection = () => undefined;
+
+export function useNavigationViewing(subscribed = true) {
+  const store = useContext(NavigationViewingContext);
+  const viewing = useSyncExternalStore(
+    subscribed && store ? store.subscribe : unsubscribe,
+    subscribed && store ? store.getSnapshot : noSelection,
+    noSelection,
+  );
+  return store && viewing !== undefined
+    ? { viewing, setViewing: store.setViewing }
+    : null;
 }

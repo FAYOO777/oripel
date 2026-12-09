@@ -167,9 +167,9 @@ test('settings contents exit before entry, settle on the latest target and retai
   await expectContentHandoff({
     root: page.locator('.settings-content'),
     panels: '.settings-page',
-    trigger: page.getByRole('button', { name: '数据与备份', exact: true }),
+    trigger: page.getByRole('button', { name: '通用', exact: true }),
     from: 'appearance',
-    to: 'data',
+    to: 'general',
   });
   await page.getByRole('button', { name: '书签', exact: true }).click();
   await page.getByRole('button', { name: '主题与布局', exact: true }).click();
@@ -184,7 +184,7 @@ test('settings contents exit before entry, settle on the latest target and retai
     'data-retained',
     'yes',
   );
-  await page.getByRole('button', { name: '数据与备份', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
   await page.getByRole('button', { name: '书签', exact: true }).click();
   await expect(page.locator('.settings-content')).toHaveAttribute(
     'data-content-phase',
@@ -196,7 +196,16 @@ test('settings contents exit before entry, settle on the latest target and retai
   await expect(
     page.getByRole('list', { name: '书签管理树', exact: true }),
   ).toBeVisible();
+  const preview = page.getByTestId('home-preview');
+  const previewCategory = preview.locator('[role=tab][data-state=active]');
+  const previousCategory = await previewCategory.textContent();
   await returnHome(page);
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
+  await expect(previewCategory).toHaveText(previousCategory!);
+  await enterSettings(page);
+  await page.getByRole('button', { name: '主题与布局', exact: true }).click();
+  await expect(previewCategory).toHaveText('设计');
+  await expect(preview).toHaveAttribute('data-retained', 'yes');
 });
 
 test('category cleanup retains its carrier, font metrics and the clear final pose', async ({

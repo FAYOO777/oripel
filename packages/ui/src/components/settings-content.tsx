@@ -794,4 +794,11 @@ function SettingsContentView({
   );
 }
 
-export const SettingsContent = memo(SettingsContentView);
+export const SettingsContent = memo(
+  SettingsContentView,
+  (previous, next) =>
+    (!previous.visible && !next.visible) ||
+    (Object.keys(next) as (keyof typeof next)[]).every((key) =>
+      Object.is(previous[key], next[key]),
+    ),
+);

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { cancelLayoutRead, queueLayoutRead } from '../lib/frame-layout';
 
 // Masks follow actual overflow. Only vertical wheel input on the horizontal strip is animated.
 export function useScrollEdges<T extends HTMLElement>(
@@ -44,35 +45,43 @@ export function useScrollEdges<T extends HTMLElement>(
       lastWritten = element.scrollLeft;
       frame = finished ? 0 : requestAnimationFrame(animate);
     }
-    function update() {
+    function measure() {
       if (!element) return;
       const offset = axis === 'x' ? element.scrollLeft : element.scrollTop;
       const total = axis === 'x' ? element.scrollWidth : element.scrollHeight;
       const size = axis === 'x' ? element.clientWidth : element.clientHeight;
-      element.dataset.before = String(offset > 1);
-      element.dataset.after = String(total - size - offset > 1);
-      if (axis === 'x') {
-        // Fade strength follows the last 12px of travel, rather than switching off at the edge.
-        const opacity = (distance: number) =>
-          String(1 - Math.min(1, Math.max(0, distance) / 12));
-        element.style.setProperty('--nav-fade-before-opacity', opacity(offset));
-        element.style.setProperty(
-          '--nav-fade-after-opacity',
-          opacity(total - size - offset),
-        );
-      }
+      const remaining = total - size - offset;
+      return () => {
+        const before = String(offset > 1);
+        const after = String(remaining > 1);
+        if (element.dataset.before !== before) element.dataset.before = before;
+        if (element.dataset.after !== after) element.dataset.after = after;
+        if (axis === 'x') {
+          // Fade strength follows the last 12px of travel.
+          const opacity = (distance: number) =>
+            String(1 - Math.min(1, Math.max(0, distance) / 12));
+          element.style.setProperty(
+            '--nav-fade-before-opacity',
+            opacity(offset),
+          );
+          element.style.setProperty(
+            '--nav-fade-after-opacity',
+            opacity(remaining),
+          );
+        }
+      };
     }
     function resized() {
-      stop();
-      update();
+      if (frame) stop();
+      queueLayoutRead(measure);
     }
     const resize = new ResizeObserver(resized);
     function observe() {
-      stop();
+      if (frame) stop();
       resize.disconnect();
       resize.observe(element!);
       for (const child of element!.children) resize.observe(child);
-      update();
+      queueLayoutRead(measure);
     }
     const mutations = new MutationObserver(observe);
     mutations.observe(element, { childList: true });
@@ -128,13 +137,14 @@ export function useScrollEdges<T extends HTMLElement>(
     }
     function scrolled() {
       if (frame && Math.abs(element!.scrollLeft - lastWritten) > 1) stop();
-      update();
+      queueLayoutRead(measure);
     }
     function motionChanged() {
       if (reducedMotion.matches && frame) element!.scrollLeft = target;
       stop();
     }
     observe();
+    measure()?.();
     element.addEventListener('scroll', scrolled, { passive: true });
     if (axis === 'x') {
       element.addEventListener('wheel', wheel, { passive: false });
@@ -145,6 +155,7 @@ export function useScrollEdges<T extends HTMLElement>(
     }
     return () => {
       stop();
+      cancelLayoutRead(measure);
       resize.disconnect();
       mutations.disconnect();
       element.removeEventListener('scroll', scrolled);

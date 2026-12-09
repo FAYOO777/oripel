@@ -342,7 +342,7 @@ test('appearance sections, primary settings pages and round trips retain one pre
     );
     expect(await preview(page).boundingBox()).toEqual(bounds);
   }
-  for (const name of ['网站与分类', '书签', '数据与备份', '主题与布局'])
+  for (const name of ['网站与分类', '书签', '通用', '主题与布局'])
     await navigation(page).getByRole('button', { name, exact: true }).click();
   expect(await preview(page).evaluate((n, old) => n === old, original)).toBe(
     true,
