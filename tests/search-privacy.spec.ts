@@ -55,7 +55,7 @@ test('privacy switch defaults on, persists off across reload/tabs and preserves 
   const toggle = await general(page);
   await expect(toggle).toBeChecked();
   await expect(toggle).toHaveAccessibleDescription(
-    '开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。',
+    '开启后，搜索词可能发给建议服务。关闭后只显示本地建议。',
   );
   await toggle.focus();
   await page.keyboard.press('Space');

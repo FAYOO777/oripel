@@ -152,7 +152,7 @@ test.describe('system preference follows the browser language', () => {
       ).toBeVisible();
       await expect(
         englishWelcome.getByText(
-          'A low-noise, low-friction browser start page.',
+          'Search, favorite sites, and bookmarks in every new tab.',
         ),
       ).toBeVisible();
       await expect(input(page)).toHaveAttribute(
@@ -222,7 +222,7 @@ test.describe('system preference follows the browser language', () => {
         page.getByRole('dialog', { name: '欢迎使用 Oripel' }),
       ).toBeVisible();
       await expect(
-        chineseWelcome.getByText('低噪、低阻力的浏览器起始页。'),
+        chineseWelcome.getByText('搜索、常用网站和书签，都在新标签页。'),
       ).toBeVisible();
       await expect(input(page)).toHaveAttribute(
         'placeholder',

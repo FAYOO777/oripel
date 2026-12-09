@@ -101,10 +101,10 @@ export const zhCN = {
   'theme.palette.one': '深空',
 
   'onboarding.welcomeTitle': '欢迎使用',
-  'onboarding.welcomeDescription': '低噪、低阻力的浏览器起始页。',
+  'onboarding.welcomeDescription': '搜索、常用网站和书签，都在新标签页。',
   'onboarding.continue': '继续',
   'onboarding.lookTitle': '选择你的外观',
-  'onboarding.lookDescription': '随时可在设置中更改',
+  'onboarding.lookDescription': '之后也能在设置里改。',
   'onboarding.themeGroup': '外观模式',
   'onboarding.paletteGroup': '精选配色',
   'onboarding.directStart': '直接开始',
@@ -116,16 +116,16 @@ export const zhCN = {
   'onboarding.finish': '开始使用',
   'onboarding.step1.title': '搜索岛',
   'onboarding.step1.description':
-    '切换搜索引擎后输入关键词，或直接输入网址跳转。',
+    '选个搜索引擎，输入关键词。也可以直接输入网址。',
   'onboarding.step2.title': '导航岛与展开看板',
   'onboarding.step2.description':
-    '在这里收纳常用网站分类和浏览器原生书签。点击导航岛顶部的展开按钮，即可打开半屏全分类看板。',
+    '常用网站和书签都在这里。点顶部的展开按钮，就能看到所有分类。',
   'onboarding.step3.title': '外观与设置',
   'onboarding.step3.description':
-    '12 套配色、底纹、壁纸与左右布局均可实时预览；也支持导出与一键恢复备份。',
+    '配色、底纹、壁纸和布局都能边试边看。也能在设置里备份或恢复。',
   'onboarding.step4.title': 'Pel 助手',
   'onboarding.step4.description':
-    '你的起始页助手。接入云端或本机模型后，可用对话或截图帮你添加网站、整理书签与调整外观。',
+    '连上云端或本机模型后，发消息或截图，请 Pel 添加网站、整理书签或调整外观。',
 
   'settings.section.personalization': '个性化',
   'settings.section.preferences': '使用偏好',
@@ -171,14 +171,14 @@ export const zhCN = {
   'settings.preview.aiChipLayout': '调整起始页布局',
   'settings.preview.aiChipBookmarks': '查找我的书签',
   'settings.general.title': '通用',
-  'settings.general.description': '界面语言与初次使用引导等全局选项。',
+  'settings.general.description': '调整界面语言、重看引导或管理备份。',
   'settings.general.onboardingTitle': '初次使用引导',
   'settings.general.onboardingDescription':
-    '回到起始页，重看搜索、导航、设置与 Pel 的简短导览。',
+    '回到首页，再走一遍搜索、导航、设置和 Pel 的导览。',
   'settings.general.replayOnboarding': '重新查看引导',
   'settings.general.aboutTitle': '关于',
   'settings.general.aboutDescription':
-    '低噪、低阻力的浏览器起始页，搜索、网站与书签，以及助手 Pel。',
+    '在新标签页搜索、打开常用网站，或请 Pel 整理书签。',
   'settings.general.aboutRepository': '开源仓库',
   'settings.general.aboutIssues': '问题反馈',
   'settings.general.aboutLicense': 'MIT 开源许可',
@@ -197,7 +197,7 @@ export const zhCN = {
   'background.useWallpaper': '使用壁纸 {name}',
   'background.deleteWallpaper': '删除壁纸 {name}',
   'background.emptyTitle': '还没有添加壁纸',
-  'background.emptyDescription': '上传一张喜欢的图片，打造自己的起始页。',
+  'background.emptyDescription': '上传图片作为壁纸。',
   'background.uploadFile': '上传壁纸文件',
   'background.processing': '正在处理…',
   'background.uploadAndSave': '上传并保存壁纸',
@@ -283,26 +283,26 @@ export const zhCN = {
   'notice.retry': '重试',
   'data.title': '数据与备份',
   'data.fullBackup': '完整备份',
-  'data.fullBackupDescription': '导出 .oripelbackup 文件，用于恢复或迁移。',
+  'data.fullBackupDescription': '导出 .oripelbackup 文件，留作恢复或迁移。',
   'data.exportBackup': '导出完整备份',
   'data.inspectTitle': '检查或恢复备份',
-  'data.inspectDescription': '先检查备份文件并查看摘要，确认后即可恢复。',
+  'data.inspectDescription': '选择文件查看备份内容，再决定是否恢复。',
   'data.inspect': '选择文件',
   'data.chooseFile': '选择备份文件',
   'data.checking': '正在检查备份文件…',
   'data.exporting': '正在生成完整备份…',
   'data.exported':
-    '已生成备份（{size}）。请确认文件已下载并妥善保管，其中包含网站和图片等个人数据。',
+    '备份已生成（{size}）。文件含网站和图片等个人数据，请妥善保管。',
   'data.failed': '文件处理失败，请重试。',
   'data.inspectPassed': '备份检查通过',
-  'data.inspectDescriptionDetail': '仅完成文件验证，尚未恢复任何数据。',
+  'data.inspectDescriptionDetail': '检查通过，尚未恢复备份。',
   'data.restoreScope':
-    '恢复将覆盖本地网站、分类、偏好设置、壁纸与上传图标。浏览器原生书签及 Pel 密钥、历史和用量统计会保留。',
+    '恢复会覆盖本地网站、分类、偏好、壁纸和上传图标。浏览器书签、Pel 密钥、历史和用量统计会保留。',
   'data.restore': '恢复此备份',
   'data.restoring': '正在恢复备份…',
   'data.restored': '备份已恢复。',
   'data.restoreBusy':
-    '当前页面或其他标签页仍在写入或有未保存的修改，请稍后重试。',
+    '还有改动正在保存或尚未保存。等当前页和其他标签页保存完再试。',
   'data.restoreDatabaseError': '无法写入图片与兼容设置，恢复未完成。',
   'data.restorePreferencesError': '无法读取或写入偏好，恢复未完成。',
   'data.restoreRollbackError': '偏好写入失败，且无法还原之前的图片数据。',
@@ -405,8 +405,7 @@ export const zhCN = {
   'search.settings.customEdit': '编辑自定义引擎',
   'search.settings.customEditNamed': '编辑 {name}',
   'search.settings.customDeleteNamed': '删除 {name}',
-  'search.settings.customDescription':
-    '用 %s 表示搜索词，搜索时会替换网址中的每一处 %s。',
+  'search.settings.customDescription': '网址里每个 %s 都会换成搜索词。',
   'search.settings.customName': '名称',
   'search.settings.customNameExample': '例如：技术文档',
   'search.settings.customNameInvalid': '请输入 1 至 {count} 个字符的名称。',
@@ -429,7 +428,7 @@ export const zhCN = {
   'search.settings.onlineAria': '在线搜索建议设置',
   'search.settings.online': '在线搜索建议',
   'search.settings.onlineDescription':
-    '开启后，输入的搜索内容可能发送至搜索建议服务；关闭后仅显示本地建议。',
+    '开启后，搜索词可能发给建议服务。关闭后只显示本地建议。',
   'search.settings.enabledAria': '已启用搜索引擎',
   'search.settings.reorder': '调整 {name} 顺序',
   'search.settings.defaultKeepsEnabled': '{name} 默认引擎保持启用',
@@ -449,7 +448,7 @@ export const zhCN = {
   'sites.tabWebsites': '网站管理',
   'sites.saved': '已保存。',
   'sites.saveFailed': '保存失败，请重试。',
-  'sites.iconAllSet': '当前分类下的网站均已设置图标，无需补配。',
+  'sites.iconAllSet': '这个分类的网站都有图标，无需补配。',
   'sites.iconNoMatch': '当前分类未设图标的网站暂未在本地图标库中匹配到结果。',
   'sites.iconLoadFailed': '加载本地品牌图标库失败，请重试。',
   'sites.selectAll': '全选当前列表',
@@ -505,13 +504,13 @@ export const zhCN = {
   'sites.deleteWebsiteTitle': '删除网站',
   'sites.itemMissing': '该项目已被删除。',
   'sites.categoryDeleteWithSites':
-    '「{name}」包含 {count} 个网站。请先在网站管理中将它们移动到其他分类，再删除此分类。',
-  'sites.deleteConfirm': '确定删除「{name}」吗？此操作无法撤销。',
+    '「{name}」还有 {count} 个网站。先在网站管理中移走它们，再删除分类。',
+  'sites.deleteConfirm': '删除「{name}」后无法撤销。',
   'sites.manageCategorySites': '管理分类中的网站',
   'sites.confirmDelete': '确认删除',
   'sites.websiteList': '网站列表',
   'sites.emptyCategoryTitle': '该分类还没有网站',
-  'sites.emptyCategoryDescription': '点击右上角「新增网站」添加常用链接。',
+  'sites.emptyCategoryDescription': '选「新增网站」，把常用链接放进来。',
   'sites.editWebsiteAria': '编辑网站 {name}',
   'sites.deleteWebsiteAria': '删除网站 {name}',
   'sites.batchDeleteSites': '批量删除网站',
@@ -544,8 +543,8 @@ export const zhCN = {
   'logo.useMonogram': '使用首字徽章',
   'logo.fetchFavicon': '获取原站图标',
   'logo.faviconAddress': '请先填写有效的网站网址。',
-  'logo.faviconPermission': '未授权访问该网站，无法获取图标。',
-  'logo.faviconFailed': '未找到可用的原站图标，可以粘贴或上传图片。',
+  'logo.faviconPermission': '获取图标需要访问该网站。重试时请允许访问。',
+  'logo.faviconFailed': '没找到可用的原站图标。可粘贴或上传图片。',
   'logo.colorStyle': '图标颜色',
   'logo.style.monochrome': '单色',
   'logo.style.grayscale': '灰度',
@@ -613,14 +612,13 @@ export const zhCN = {
   'logo.localLibrary': '本地图标库',
   'logo.chooseItem': '选择 {name} 图标',
   'logo.loading': '正在加载本地图标库…',
-  'logo.noMatch': '未找到图标，可尝试英文品牌名或上传图片。',
+  'logo.noMatch': '没找到图标。试试英文品牌名，或上传图片。',
   'logo.showMore': '显示更多（{shown}/{total}）',
   'logo.retry': '重试加载',
-  'logo.uploadHint':
-    '可粘贴或上传 PNG、WebP、JPG 图片，最大 2 MiB、400 万像素。',
+  'logo.uploadHint': '粘贴或上传 PNG、WebP 或 JPG。上限 2 MiB、400 万像素。',
   'logo.upload': '上传网站图标',
   'logo.processing': '正在处理图片…',
-  'logo.processFailed': '图片处理失败。',
+  'logo.processFailed': '无法处理这张图片，请换一张。',
   'logo.restoreDefault': '恢复默认',
   'bookmarks.workspace.title': 'Oripel 专属书签空间',
   'bookmarks.workspace.description':
@@ -630,7 +628,7 @@ export const zhCN = {
   'bookmarks.workspace.organize':
     '自由新建、重命名和整理分组，也可以请 Pel 帮忙。',
   'bookmarks.workspace.portable':
-    '可将现有书签复制到「其他书签 / Oripel」。原书签保留在原处，换浏览器导入后也可接续使用。',
+    '可把书签复制到「其他书签 / Oripel」，原件留在原处。换浏览器时，导入后还能接着用。',
   'bookmarks.workspace.copy': '同时复制现有浏览器书签到 Oripel 空间',
   'bookmarks.workspace.enable': '启用 Oripel 专属书签空间',
   'bookmarks.workspace.recommended': '启用 Oripel 专属书签空间（推荐）',
@@ -669,7 +667,7 @@ export const zhCN = {
   'bookmarks.manage.loadingDescription': '请稍候…',
   'bookmarks.manage.unavailableDescription':
     '浏览器书签仅在扩展中可用，Web 版无法读取。',
-  'bookmarks.manage.emptyDescription': '当前浏览器中没有可显示的书签。',
+  'bookmarks.manage.emptyDescription': '可在这里新增书签或文件夹。',
   'bookmarks.manage.up': '上移 {name}',
   'bookmarks.manage.upTitle': '上移；聚焦排序按钮后可按 ↑ ↓',
   'bookmarks.manage.down': '下移 {name}',
@@ -865,16 +863,15 @@ export const zhCN = {
     '通常填写到 /v1 即可。Pel 会自动拼接 /chat/completions 和 /models。',
   'ai.settings.privacyTitle': '数据与隐私',
   'data.marginNote':
-    '完整备份包含本地网站、分类、偏好设置和已保存的图片资源。Pel API Key 和浏览器原生书签不包含在内。',
-  'search.settings.marginNote': '自定义引擎的搜索网址用 %s 代表关键词。',
+    '备份包含网站、分类、偏好和图片。浏览器原生书签和 Pel 密钥不在备份里。',
+  'search.settings.marginNote': '搜索时，网址里的 %s 会换成搜索词。',
   'search.settings.behaviorMarginNote':
-    '在线建议仅适用于支持联想词的内置引擎。',
-  'ai.settings.privacyMarginNote':
-    '已保存的习惯会随对话发给所选服务商，用于调整回复。',
+    '只有支持在线建议的内置引擎会发送搜索词。',
+  'ai.settings.privacyMarginNote': '已保存的习惯也会随对话发给服务商。',
   'ai.habits.title': '习惯与偏好',
   'ai.habits.auto': '自动总结习惯',
   'ai.habits.marginNote':
-    'Pel 会在正常对话中记住长期偏好。你可以随时编辑，当前对话中的明确要求始终优先。',
+    'Pel 会从对话中记住长期偏好。偏好随时可改，以这次对话的要求为准。',
   'ai.habits.addField': '新习惯',
   'ai.habits.editField': '编辑习惯',
   'ai.habits.placeholder': '例如：书签标题用简短中文',
@@ -889,32 +886,31 @@ export const zhCN = {
   'ai.action.reorder_bookmark_folder': '重排书签与文件夹',
   'ai.preview.newOrder': '新顺序',
   'ai.settings.privacyDescription':
-    'Pel 完全可选。发送请求时会直连 {provider}（{host}），提交已配置的 API Key、请求内容与必要的会话和设置摘要。你明确请求的本地查询结果可能用于后续对话。测试连接会发送一条固定测试请求。',
+    '对话会直连 {provider}（{host}），发送已配置的 API Key、消息和必要的会话与设置摘要。你要求查询的本地结果可能随下一轮发送。测试连接会单独发一条固定消息。',
   'ai.settings.shareCatalog': '允许 Pel 读取分类与网站',
   'ai.settings.shareCatalogDescription':
-    '开启后，Pel 可参考你的分类和常用网站（最多 500 个网站或 48 KiB）来自动归类与查重。此开关只共享网站目录，包含网站名称、链接与分类。',
+    '对话可附上网站名称、链接和分类，方便归类或查重。最多 500 个网站或 48 KiB。',
   'ai.settings.shareBookmarks': '共享书签目录给 Pel',
   'ai.settings.shareBookmarksDescription':
-    '开启并授予书签权限后，发送消息时会附带书签文件夹路径、标题与网址摘要（最多 600 条或 48 KiB），用于书签整理、重命名、去重与跨空间互导；不会自动联网抓取，也不会发送 API Key。',
+    '授权后，对话可附上书签路径、标题和网址，最多 600 条或 48 KiB。书签摘要不含 API Key，Pel 不会访问书签指向的网站。',
   'ai.settings.shareBookmarksNeedPermission':
-    '尚未授予浏览器书签权限，开启前请先授权以读取书签目录。',
+    '先授权读取浏览器书签，再开启共享。',
   'ai.settings.grantBookmarksPermission': '授权书签权限',
   'ai.settings.historyLoading': '正在读取历史会话…',
   'ai.settings.historyCount': '历史会话：{count} 条',
   'ai.settings.clearAll': '清空全部会话',
   'ai.settings.clearTitle': '清空全部会话',
-  'ai.settings.clearDescription':
-    '此操作将删除本机的全部 Pel 会话记录，无法撤销。',
+  'ai.settings.clearDescription': '本机的 Pel 会话将全部删除，无法撤销。',
   'ai.settings.clearing': '正在清空…',
   'ai.settings.confirmClear': '确认清空',
   'ai.settings.detailsSummary':
-    'Key 和会话记录保存在本机。请求会发送给 {provider}，修改需要你确认。',
+    '密钥和会话保存在本机。请求发给 {provider}，改动由你确认。',
   'ai.settings.viewDetails': '查看详情',
   'ai.settings.detailsKey':
     'API Key 和历史会话只保存在本机，不会进入备份或同步。',
   'ai.settings.detailsSend':
     '对话时仅发送当前问题和必要上下文，不会上传全部书签或完整记录。',
-  'ai.settings.detailsConfirm': '所有修改都必须由你点击确认后才会生效。',
+  'ai.settings.detailsConfirm': 'Pel 会等你确认后再修改。',
   'ai.slash.site.command': '/新增网站',
   'ai.slash.site.template': '新增网站：',
   'ai.slash.site.description': '在指定分类添加一个网站',
@@ -1008,8 +1004,8 @@ export const zhCN = {
   'ai.assistant.state.cancelled': '已取消',
   'ai.assistant.state.unconfirmed': '未确认',
   'ai.assistant.state.notRun': '未执行',
-  'ai.assistant.savedMessage': '全部修改已核验保存。',
-  'ai.assistant.failedMessage': '未全部核验成功，不得当作全部完成。',
+  'ai.assistant.savedMessage': '修改已保存。',
+  'ai.assistant.failedMessage': '有些改动未确认完成，请查看结果。',
   'ai.assistant.stepLabel': '步骤 {step}：{state} {message}',
   'ai.assistant.planOnlyBlocked': '你已要求只规划，当前计划不会执行。',
   'ai.assistant.cancelledNewRequest': '已取消，已发送新请求。',
@@ -1024,24 +1020,22 @@ export const zhCN = {
   'ai.assistant.archived': '已归档，未执行。',
   'ai.assistant.keyChanged': '连接设置已变化，请重新发送请求。',
   'ai.assistant.keyChangedPlan': '连接设置已变化，请重新生成计划。',
-  'ai.assistant.retrySaved': '修改已通过重试保存；此计划已处理，请勿重复执行。',
-  'ai.assistant.stalePlan':
-    '数据已变化，当前计划已过期；请继续对话生成更新后的最终计划。',
-  'ai.assistant.planExpired': '数据已变化，计划已过期，请重新生成。',
-  'ai.assistant.discussionDraft': '讨论草案，尚不具备执行条件。',
+  'ai.assistant.retrySaved': '重试后已保存，无需再执行。',
+  'ai.assistant.stalePlan': '数据变了，计划已过期。请让 Pel 重新生成。',
+  'ai.assistant.planExpired': '数据变了，计划已过期。请重新生成。',
+  'ai.assistant.discussionDraft': '草案还不能执行。',
   'ai.assistant.discussionItem': '讨论回复，不涉及业务修改。',
   'ai.assistant.exploringBookmarks': '正在查看本地书签…',
   'ai.assistant.exploringCategories': '正在查看本地分类…',
   'ai.assistant.exploringSites': '正在查看本地网站…',
   'ai.assistant.planningAfterExplore': '正在生成整理方案…',
   'ai.assistant.exploredCount': '已查看本地数据（{count} 次）',
-  'ai.assistant.previewPending':
-    '计划预览 · 尚未执行。请核对全部步骤，确认后按序执行。',
-  'ai.assistant.runningSteps': '正在逐项执行与核验，请勿关闭或刷新页面。',
+  'ai.assistant.previewPending': '计划预览 · 尚未执行。确认后会按顺序执行。',
+  'ai.assistant.runningSteps': '正在逐项执行。请保持此页打开。',
   'ai.assistant.cancelledNoSteps': '已取消，全部步骤未执行。',
   'ai.assistant.stoppedCheck': '执行已停止，请核查各步骤的实际结果。',
   'ai.assistant.processing': '正在处理请求…',
-  'ai.assistant.savedSuccess': '执行成功，修改已保存。',
+  'ai.assistant.savedSuccess': '改动已保存。',
   'ai.saved.settings': '已更新 {count} 项设置并保存。',
   'ai.saved.settingsValue': '{label}改为{value}',
   'ai.saved.settingsDetails': '已更新设置：{details}。',
@@ -1063,14 +1057,13 @@ export const zhCN = {
   'ai.saved.settingsSkipped': '设置调整未执行。',
   'ai.saved.navigationProgress': '已完成 {done}/{total} 项导航操作。',
   'ai.assistant.unsavedWarning':
-    '保存失败：修改已应用到本页但尚未保存，请处理未保存提示，勿重复执行。',
+    '改动暂时只在本页生效。请重试保存，别再执行一次。',
   'ai.assistant.failedCheck': '执行失败，请检查当前数据后重新生成计划。',
   'ai.assistant.requestFailed': '请求失败。',
   'ai.assistant.cancelledUnchanged': '已取消，未修改数据。',
   'ai.assistant.cancelledRequest': '请求已取消。',
   'ai.assistant.runningNoRepeat': '正在执行，请勿重复提交。',
-  'ai.assistant.pendingConfirm':
-    '执行状态：尚未执行 · 待确认。请核对目标和修改内容。',
+  'ai.assistant.pendingConfirm': '请核对改动，再确认执行。',
   'ai.assistant.noChanges': '本条未执行修改。',
   'ai.assistant.queryDone': '查询完成。',
   'ai.image.select': '选择图片文件',
@@ -1084,7 +1077,7 @@ export const zhCN = {
   'ai.image.defaultPrompt':
     '请识别这张图片，帮我整理其中的网站，或根据图片推荐 Oripel 主题配色。',
   'ai.image.requestFailed':
-    '模型未接受这次图片请求。请检查配置，或切换到支持图片的模型。',
+    '模型拒绝了这次图片请求。请检查设置，或换个支持图片的模型。',
   'ai.assistant.needKey': '请先配置 {provider} API Key。',
   'ai.assistant.switchModel': '切换模型，当前 {model}',
   'ai.assistant.keyReadError': '无法读取本地 API Key，请重试。',
@@ -1151,12 +1144,11 @@ export const zhCN = {
   'ai.draft.check': '待核对：{detail}',
   'ai.draft.settings': '设置变更',
   'ai.draft.navigation': '导航／书签步骤',
-  'ai.noChange.iconsPresent':
-    '所选范围内的网站均已设置图标，无需补配（已设图标默认保留）。',
-  'ai.noChange.noSites': '当前没有可匹配图标的网站。',
+  'ai.noChange.iconsPresent': '这批网站都有图标，已保留原样。',
+  'ai.noChange.noSites': '这个范围内没有网站可匹配。',
   'ai.noChange.noIconMatches':
-    '本地图标库未匹配到这 {count} 个未设图标的网站，已保持原样。',
-  'ai.noChange.settingsActive': '当前已经是这些设置，无需修改。',
+    '本地图标库没匹配到这 {count} 个网站，已保留原样。',
+  'ai.noChange.settingsActive': '已经是这些设置了。',
   'ai.assistant.removePlanOnly': '解除只规划限制（不执行）',
   'ai.assistant.dependency': '依赖：',
   'ai.assistant.multiPlan': '多步骤计划',
@@ -1214,10 +1206,10 @@ export const zhCN = {
   'ai.assistant.moreAria': '更多 Pel 选项',
   'ai.error.authentication': '认证失败，请检查 API Key。',
   'ai.error.providerPermission':
-    '未授予连接 {provider} 的权限。请在浏览器提示中允许后重试。',
+    '还不能连接 {provider}。重试时请在浏览器提示中允许连接。',
   'ai.error.missingKey': '请先保存 {provider} API Key。',
   'ai.error.sensitiveInput': '请勿在管理请求中包含 API Key。',
-  'ai.error.malformedResponse': '模型本次返回格式异常，请重新发送重试。',
+  'ai.error.malformedResponse': 'Pel 没能读懂模型的回复，请再发一次。',
   'settings.managementPreview.title': '导航岛预览',
   'settings.managementPreview.sites': '可切换分类 · 其他入口仅展示',
   'settings.managementPreview.bookmarks':
@@ -1330,10 +1322,10 @@ const en: Record<MessageKey, string> = {
 
   'onboarding.welcomeTitle': 'Welcome to',
   'onboarding.welcomeDescription':
-    'A low-noise, low-friction browser start page.',
+    'Search, favorite sites, and bookmarks in every new tab.',
   'onboarding.continue': 'Continue',
   'onboarding.lookTitle': 'Choose your look',
-  'onboarding.lookDescription': 'You can change this anytime in Settings',
+  'onboarding.lookDescription': 'Change this anytime in Settings.',
   'onboarding.themeGroup': 'Appearance mode',
   'onboarding.paletteGroup': 'Featured palettes',
   'onboarding.directStart': 'Start now',
@@ -1345,16 +1337,16 @@ const en: Record<MessageKey, string> = {
   'onboarding.finish': 'Get started',
   'onboarding.step1.title': 'Search island',
   'onboarding.step1.description':
-    'Switch search engines, type a keyword, or enter a URL to jump straight there.',
+    'Pick a search engine and enter a search term, or type a URL to open it.',
   'onboarding.step2.title': 'Navigation island and board',
   'onboarding.step2.description':
-    'Keep favorite site categories and native browser bookmarks here. Expand the navigation island to open the half-screen category board.',
+    'Find your sites and bookmarks here. Use the expand button at the top to see all categories.',
   'onboarding.step3.title': 'Appearance and settings',
   'onboarding.step3.description':
-    'Preview 12 palettes, textures, wallpapers, and left/right layouts live, or export and restore a backup anytime.',
+    'Preview colors, patterns, wallpapers, and layout as you go. Back up or restore your setup in Settings.',
   'onboarding.step4.title': 'Pel assistant',
   'onboarding.step4.description':
-    'Your start-page assistant. Connect a cloud or local model to add sites, organize bookmarks, or adjust appearance with text or a screenshot.',
+    'Connect a cloud or local model, then send a message or screenshot to add sites, tidy bookmarks, or change the look.',
 
   'settings.section.personalization': 'Personalization',
   'settings.section.preferences': 'Preferences',
@@ -1401,14 +1393,14 @@ const en: Record<MessageKey, string> = {
   'settings.preview.aiChipBookmarks': 'Find my bookmarks',
   'settings.general.title': 'General',
   'settings.general.description':
-    'Global options such as interface language and onboarding.',
+    'Change your language, replay the tour, or manage backups.',
   'settings.general.onboardingTitle': 'Onboarding',
   'settings.general.onboardingDescription':
-    'Return to the start page and replay the short tour of search, navigation, settings, and Pel.',
+    'Return home for a quick tour of search, navigation, settings, and Pel.',
   'settings.general.replayOnboarding': 'Replay onboarding',
   'settings.general.aboutTitle': 'About',
   'settings.general.aboutDescription':
-    'A low-noise, low-friction start page: search, sites, bookmarks, and Pel.',
+    'Search, open your favorite sites, or ask Pel to tidy your bookmarks from a new tab.',
   'settings.general.aboutRepository': 'Source repository',
   'settings.general.aboutIssues': 'Report an issue',
   'settings.general.aboutLicense': 'MIT license',
@@ -1428,8 +1420,7 @@ const en: Record<MessageKey, string> = {
   'background.useWallpaper': 'Use wallpaper {name}',
   'background.deleteWallpaper': 'Delete wallpaper {name}',
   'background.emptyTitle': 'No wallpapers yet',
-  'background.emptyDescription':
-    'Upload an image you like to make the start page your own.',
+  'background.emptyDescription': 'Upload an image to use as wallpaper.',
   'background.uploadFile': 'Upload wallpaper file',
   'background.processing': 'Processing…',
   'background.uploadAndSave': 'Upload and save wallpaper',
@@ -1524,28 +1515,28 @@ const en: Record<MessageKey, string> = {
   'data.title': 'Data & backup',
   'data.fullBackup': 'Full backup',
   'data.fullBackupDescription':
-    'Export an .oripelbackup file to restore or move your data.',
+    'Save an .oripelbackup file to restore here or move to another device.',
   'data.exportBackup': 'Export full backup',
   'data.inspectTitle': 'Inspect or restore a backup',
   'data.inspectDescription':
-    'Verify the backup and review its summary before choosing whether to restore.',
+    "Choose a file to see what's inside before restoring it.",
   'data.inspect': 'Choose file',
   'data.chooseFile': 'Choose backup file',
   'data.checking': 'Inspecting backup…',
   'data.exporting': 'Creating a full backup…',
   'data.exported':
-    'Backup created ({size}). Make sure the file has downloaded and is stored safely; it contains personal data such as sites and images.',
+    'Backup created ({size}). Keep it somewhere safe. It contains personal data, including sites and images.',
   'data.failed': 'File processing failed. Try again.',
   'data.inspectPassed': 'Backup check passed',
   'data.inspectDescriptionDetail':
-    'Only file verification is complete. No data has been restored.',
+    "The backup passed the check. It hasn't been restored yet.",
   'data.restoreScope':
-    'Restoring replaces local sites, categories, preferences, wallpapers, and uploaded icons. Native browser bookmarks and your Pel key, history, and usage statistics are kept.',
+    'Restoring replaces local sites, categories, preferences, wallpapers, and uploaded icons. Browser bookmarks, Pel keys, chat history, and usage stats stay as they are.',
   'data.restore': 'Restore this backup',
   'data.restoring': 'Restoring backup…',
   'data.restored': 'Backup restored.',
   'data.restoreBusy':
-    'This tab or another tab is saving or has unsaved changes. Try again in a moment.',
+    'Changes are still saving or unsaved. Finish saving in this tab and any other tabs, then try again.',
   'data.restoreDatabaseError':
     'Images and compatibility settings could not be saved. Restore did not complete.',
   'data.restorePreferencesError':
@@ -1661,7 +1652,7 @@ const en: Record<MessageKey, string> = {
   'search.settings.customEditNamed': 'Edit {name}',
   'search.settings.customDeleteNamed': 'Delete {name}',
   'search.settings.customDescription':
-    'Use %s for the search term. Each %s in the URL is replaced when you search.',
+    'Each %s in the URL is replaced with your search terms.',
   'search.settings.customName': 'Name',
   'search.settings.customNameExample': 'For example, Tech Docs',
   'search.settings.customNameInvalid':
@@ -1686,7 +1677,7 @@ const en: Record<MessageKey, string> = {
   'search.settings.onlineAria': 'Online suggestion settings',
   'search.settings.online': 'Online search suggestions',
   'search.settings.onlineDescription':
-    'When enabled, typing requests suggestions from the search engine. When disabled, only local sites and bookmarks are matched.',
+    'Search terms may be sent to the suggestion service. Turn this off to see local suggestions only.',
   'search.settings.enabledAria': 'Enabled search engines',
   'search.settings.reorder': 'Reorder {name}',
   'search.settings.defaultKeepsEnabled':
@@ -1708,7 +1699,7 @@ const en: Record<MessageKey, string> = {
   'sites.tabWebsites': 'Sites',
   'sites.saved': 'Saved.',
   'sites.saveFailed': 'Save failed. Try again.',
-  'sites.iconAllSet': 'Every site in this category already has an icon.',
+  'sites.iconAllSet': 'All sites in this category already have icons.',
   'sites.iconNoMatch':
     'No local brand icons matched the sites without icons in this category.',
   'sites.iconLoadFailed': 'Could not load the local brand icon library.',
@@ -1766,14 +1757,13 @@ const en: Record<MessageKey, string> = {
   'sites.deleteWebsiteTitle': 'Delete site',
   'sites.itemMissing': 'This item has been deleted.',
   'sites.categoryDeleteWithSites':
-    '“{name}” contains {count} sites. Move them to another category in Site management before deleting this category.',
-  'sites.deleteConfirm': 'Delete “{name}”? This cannot be undone.',
+    '“{name}” still has {count} sites. Move them to another category in site settings, then delete this category.',
+  'sites.deleteConfirm': "Deleting “{name}” can't be undone.",
   'sites.manageCategorySites': 'Manage sites in category',
   'sites.confirmDelete': 'Delete',
   'sites.websiteList': 'Site list',
   'sites.emptyCategoryTitle': 'No sites in this category',
-  'sites.emptyCategoryDescription':
-    'Use “Add site” in the top right to add a favorite link.',
+  'sites.emptyCategoryDescription': 'Select Add site to save a link here.',
   'sites.editWebsiteAria': 'Edit site {name}',
   'sites.deleteWebsiteAria': 'Delete site {name}',
   'sites.batchDeleteSites': 'Delete sites',
@@ -1808,9 +1798,10 @@ const en: Record<MessageKey, string> = {
   'logo.useMonogram': 'Use monogram',
   'logo.fetchFavicon': 'Get website icon',
   'logo.faviconAddress': 'Enter a valid website URL first.',
-  'logo.faviconPermission': 'Allow access to this website to get its icon.',
+  'logo.faviconPermission':
+    'Getting the icon requires access to the site. Try again and allow access when prompted.',
   'logo.faviconFailed':
-    'No usable website icon was found. Paste or upload an image.',
+    'No usable icon found on the site. Paste or upload an image instead.',
   'logo.colorStyle': 'Icon colors',
   'logo.style.monochrome': 'Monochrome',
   'logo.style.grayscale': 'Grayscale',
@@ -1879,14 +1870,14 @@ const en: Record<MessageKey, string> = {
   'logo.chooseItem': 'Choose {name} icon',
   'logo.loading': 'Loading local icon library…',
   'logo.noMatch':
-    'No icons found. Try an English brand name or upload an image.',
+    "No icons found. Try the brand's English name or upload an image.",
   'logo.showMore': 'Show more ({shown}/{total})',
   'logo.retry': 'Retry loading',
   'logo.uploadHint':
-    'Paste or upload PNG, WebP, or JPG images up to 2 MiB and 4 megapixels.',
+    'Paste or upload a PNG, WebP, or JPG up to 2 MiB and 4 million pixels.',
   'logo.upload': 'Upload website icon',
   'logo.processing': 'Processing image…',
-  'logo.processFailed': 'Image processing failed.',
+  'logo.processFailed': "Couldn't process this image. Try a different one.",
   'logo.restoreDefault': 'Restore default',
   'bookmarks.workspace.title': 'Oripel bookmark workspace',
   'bookmarks.workspace.description':
@@ -1896,7 +1887,7 @@ const en: Record<MessageKey, string> = {
   'bookmarks.workspace.organize':
     'Create, rename and organize groups freely, with help from Pel.',
   'bookmarks.workspace.portable':
-    'Copy your existing bookmarks to Other Bookmarks / Oripel. The originals stay in place, and the workspace can be found again after importing into another browser.',
+    'Copy bookmarks to Other Bookmarks / Oripel and keep the originals. Import them to pick up in another browser.',
   'bookmarks.workspace.copy':
     'Also copy existing bookmarks into the Oripel workspace',
   'bookmarks.workspace.enable': 'Enable Oripel workspace',
@@ -1939,7 +1930,7 @@ const en: Record<MessageKey, string> = {
   'bookmarks.manage.unavailableDescription':
     'Browser bookmarks are available only in the extension, not the web version.',
   'bookmarks.manage.emptyDescription':
-    'This browser has no bookmarks to display.',
+    'Add a bookmark or folder to get started.',
   'bookmarks.manage.up': 'Move {name} up',
   'bookmarks.manage.upTitle': 'Move up; focus the sort button and press ↑ or ↓',
   'bookmarks.manage.down': 'Move {name} down',
@@ -2161,17 +2152,16 @@ const en: Record<MessageKey, string> = {
     'The base URL usually ends in /v1. Pel appends /chat/completions and /models.',
   'ai.settings.privacyTitle': 'Data and privacy',
   'data.marginNote':
-    'A full backup includes local sites, categories, preferences, and saved images. Pel API keys and native browser bookmarks are excluded.',
-  'search.settings.marginNote':
-    'Use %s in a custom engine’s search URL for the query.',
+    'Backups include sites, categories, preferences, and images. Browser bookmarks and Pel API keys stay out.',
+  'search.settings.marginNote': 'Your search terms replace %s in the URL.',
   'search.settings.behaviorMarginNote':
-    'Online suggestions apply only to supported built-in engines.',
+    'Only built-in engines with online suggestions send search terms for suggestions.',
   'ai.settings.privacyMarginNote':
-    'Saved habits are sent to the selected provider with your messages to help tailor replies.',
+    'Saved habits go to your provider with each chat request.',
   'ai.habits.title': 'Habits and preferences',
   'ai.habits.auto': 'Learn habits automatically',
   'ai.habits.marginNote':
-    'Pel remembers lasting preferences during conversations. Edit them anytime. Your current instructions always take priority.',
+    'Pel picks up lasting preferences as you chat. Edit them anytime. What you ask for now takes priority.',
   'ai.habits.addField': 'New habit',
   'ai.habits.editField': 'Edit habit',
   'ai.habits.placeholder': 'Example: Keep bookmark titles short',
@@ -2187,33 +2177,33 @@ const en: Record<MessageKey, string> = {
   'ai.action.reorder_bookmark_folder': 'Reorder bookmarks and folders',
   'ai.preview.newOrder': 'New order',
   'ai.settings.privacyDescription':
-    'Pel is entirely optional. Requests connect directly to {provider} ({host}) and send your API key if configured, request content, and necessary conversation and setting summaries. Local query results you explicitly request may be used in follow-up turns. The connection test sends one fixed test request.',
+    'Pel sends your configured API key, message, and relevant chat and settings summaries directly to {provider} ({host}). Local results you asked for may be sent in a follow-up. Connection tests send a separate, preset message.',
   'ai.settings.shareCatalog': 'Allow Pel to read categories and sites',
   'ai.settings.shareCatalogDescription':
-    'When enabled, Pel can reference your categories and up to 500 favorite sites (48 KiB) for categorization and duplicate checks. Only the site catalog is shared, including names, links, and categories.',
+    'Pel can send site names, links, and categories to help group sites or find duplicates. Up to 500 sites or 48 KiB.',
   'ai.settings.shareBookmarks': 'Share bookmark catalog with Pel',
   'ai.settings.shareBookmarksDescription':
-    'When enabled and bookmarks permission is granted, requests include a capped summary of bookmark folder paths, titles, and URLs (up to 600 items or 48 KiB) for organizing, renaming, deduplicating, and cross-space importing. Never fetches web pages or sends your API key.',
+    "With permission, Pel can send bookmark paths, titles, and URLs, up to 600 entries or 48 KiB. The bookmark summary excludes your API key. Pel doesn't visit the bookmarked sites.",
   'ai.settings.shareBookmarksNeedPermission':
-    'Browser bookmarks permission is not granted yet. Grant permission so Pel can read your bookmark catalog.',
+    'Allow browser bookmark access before turning on sharing.',
   'ai.settings.grantBookmarksPermission': 'Grant bookmarks permission',
   'ai.settings.historyLoading': 'Reading conversation history…',
   'ai.settings.historyCount': 'Conversations: {count}',
   'ai.settings.clearAll': 'Clear all conversations',
   'ai.settings.clearTitle': 'Clear all conversations',
   'ai.settings.clearDescription':
-    'This deletes every local Pel conversation and cannot be undone.',
+    'This permanently deletes all Pel chats on this device.',
   'ai.settings.clearing': 'Clearing…',
   'ai.settings.confirmClear': 'Clear all',
   'ai.settings.detailsSummary':
-    'Keys and conversation history stay on this device. Requests go to {provider}, and changes need your confirmation.',
+    'Your key and chat history are stored on this device. Requests go to {provider}. You confirm changes.',
   'ai.settings.viewDetails': 'View details',
   'ai.settings.detailsKey':
     'API keys and conversation history stay on this device and are never included in backups or sync.',
   'ai.settings.detailsSend':
     'Only the current question and necessary context are sent; full bookmarks and complete history are never uploaded.',
   'ai.settings.detailsConfirm':
-    'Every change takes effect only after you confirm it.',
+    'Pel waits for your confirmation before making changes.',
   'ai.slash.site.command': '/add-site',
   'ai.slash.site.template': 'Add a site: ',
   'ai.slash.site.description': 'Add a site to a chosen category',
@@ -2311,9 +2301,9 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.state.cancelled': 'Cancelled',
   'ai.assistant.state.unconfirmed': 'Unconfirmed',
   'ai.assistant.state.notRun': 'Not run',
-  'ai.assistant.savedMessage': 'All changes were verified and saved.',
+  'ai.assistant.savedMessage': 'Changes saved.',
   'ai.assistant.failedMessage':
-    'Not everything was verified. Do not treat this as complete.',
+    "Some changes couldn't be verified. Check the results.",
   'ai.assistant.stepLabel': 'Step {step}: {state} {message}',
   'ai.assistant.planOnlyBlocked':
     'You asked to plan only. This plan will not execute.',
@@ -2334,12 +2324,11 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.keyChangedPlan':
     'The connection settings changed. Generate the plan again.',
   'ai.assistant.retrySaved':
-    'Changes were saved on retry. This plan was already handled; do not run it again.',
+    'Changes saved on retry. No need to run the plan again.',
   'ai.assistant.stalePlan':
-    'Data changed and this plan is stale. Continue the conversation to generate an updated final plan.',
-  'ai.assistant.planExpired':
-    'Data changed and the plan expired. Generate it again.',
-  'ai.assistant.discussionDraft': 'Discussion draft; not ready to execute.',
+    'The data has changed. Ask Pel for an updated plan.',
+  'ai.assistant.planExpired': 'The data has changed. Generate a new plan.',
+  'ai.assistant.discussionDraft': "This draft isn't ready to run.",
   'ai.assistant.discussionItem': 'Discussion reply with no business changes.',
   'ai.assistant.exploringBookmarks': 'Checking local bookmarks…',
   'ai.assistant.exploringCategories': 'Checking local categories…',
@@ -2347,14 +2336,14 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.planningAfterExplore': 'Preparing plan…',
   'ai.assistant.exploredCount': 'Checked local data ({count})',
   'ai.assistant.previewPending':
-    'Plan preview · not run. Review every step, then confirm to run in order.',
+    "Review the steps. They'll run in order after you confirm.",
   'ai.assistant.runningSteps':
-    'Running and verifying each step. Do not close or refresh the page.',
+    'Running the steps in order. Keep this page open.',
   'ai.assistant.cancelledNoSteps': 'Cancelled; no steps were run.',
   'ai.assistant.stoppedCheck':
     'Execution stopped. Check the actual result of each step.',
   'ai.assistant.processing': 'Processing request…',
-  'ai.assistant.savedSuccess': 'Completed and saved.',
+  'ai.assistant.savedSuccess': 'Changes saved.',
   'ai.saved.settings': 'Settings updated and saved ({count}).',
   'ai.saved.settingsValue': '{label} changed to {value}',
   'ai.saved.settingsDetails': 'Settings updated: {details}.',
@@ -2380,7 +2369,7 @@ const en: Record<MessageKey, string> = {
   'ai.saved.navigationProgress':
     'Navigation operations completed: {done} of {total}.',
   'ai.assistant.unsavedWarning':
-    'Save failed: changes are applied on this page but not saved. Resolve the unsaved notice and do not run again.',
+    "Changes are visible here but aren't saved. Retry saving without running the plan again.",
   'ai.assistant.failedCheck':
     'Execution failed. Check current data and generate the plan again.',
   'ai.assistant.requestFailed': 'Request failed.',
@@ -2388,8 +2377,7 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.cancelledRequest': 'Request cancelled.',
   'ai.assistant.runningNoRepeat':
     'Running. Do not submit the same request again.',
-  'ai.assistant.pendingConfirm':
-    'Status: not run · awaiting confirmation. Review the target and changes.',
+  'ai.assistant.pendingConfirm': 'Review the changes before confirming.',
   'ai.assistant.noChanges': 'No changes were made.',
   'ai.assistant.queryDone': 'Query complete.',
   'ai.image.select': 'Choose an image file',
@@ -2403,7 +2391,7 @@ const en: Record<MessageKey, string> = {
   'ai.image.defaultPrompt':
     'Look at this image and help organize any sites it shows, or recommend an Oripel theme and color palette based on it.',
   'ai.image.requestFailed':
-    'The model rejected the image request. Check its configuration or try a model that supports images.',
+    'The model rejected the image request. Check your settings or choose a model that accepts images.',
   'ai.assistant.needKey': 'Configure your {provider} API key first.',
   'ai.assistant.switchModel': 'Switch model, current {model}',
   'ai.assistant.keyReadError': 'Could not read the local API key. Try again.',
@@ -2476,12 +2464,11 @@ const en: Record<MessageKey, string> = {
   'ai.draft.settings': 'Settings changes',
   'ai.draft.navigation': 'Site and bookmark steps',
   'ai.noChange.iconsPresent':
-    'All sites in the selected scope already have icons. Existing icons were kept.',
-  'ai.noChange.noSites': 'There are no sites in the selected scope to match.',
+    'These sites already have icons. Nothing changed.',
+  'ai.noChange.noSites': 'There are no sites to match here.',
   'ai.noChange.noIconMatches':
-    'No local brand icons matched the {count} sites without icons. The sites were left unchanged.',
-  'ai.noChange.settingsActive':
-    'These settings are already active. No changes needed.',
+    'No local icons matched these {count} sites. Nothing changed.',
+  'ai.noChange.settingsActive': 'These settings are already in use.',
   'ai.assistant.removePlanOnly': 'Remove planning-only limit (does not run)',
   'ai.assistant.dependency': 'Depends on: ',
   'ai.assistant.multiPlan': 'Multi-step plan',
@@ -2545,11 +2532,11 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.moreAria': 'More Pel options',
   'ai.error.authentication': 'Authentication failed. Check the API key.',
   'ai.error.providerPermission':
-    'Connection to {provider} was not authorized. Allow it in the browser prompt and try again.',
+    "Pel can't connect to {provider} yet. Try again and allow access when prompted.",
   'ai.error.missingKey': 'Save your {provider} API key first.',
   'ai.error.sensitiveInput': 'Keep API keys out of Pel requests.',
   'ai.error.malformedResponse':
-    'The model returned a malformed response. Please send again.',
+    "Pel couldn't read the model's reply. Send your message again.",
   'settings.managementPreview.title': 'Navigation island preview',
   'settings.managementPreview.sites':
     'Switch categories · other entries are display-only',

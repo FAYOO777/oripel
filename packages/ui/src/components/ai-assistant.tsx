@@ -1839,7 +1839,7 @@ function AiAssistantView({
               ? {
                   ...item,
                   state: 'cancelled',
-                  note: '已被新版草案替代，未执行。',
+                  note: t('ai.assistant.superseded'),
                 }
               : item,
         ),
@@ -2599,7 +2599,7 @@ function AiAssistantView({
         (item.result?.settingsPlan && staleSettings(item.result.settingsPlan)),
       );
       return planStale
-        ? '数据已变化，计划已过期，请重新生成。'
+        ? t('ai.assistant.planExpired')
         : t('ai.assistant.pendingConfirm');
     }
     if (item.result?.title === '需要补充信息')

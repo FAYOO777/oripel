@@ -977,11 +977,9 @@ test('Pel normalizes tool replies with content fallback and incidental intent fi
       reply([call('{"draft":"' + key)], '先按用途分组。');
     await expect(ask()).rejects.toThrow('结构校验');
     globalThis.fetch = async () => reply([call('{"draft":')], '');
-    await expect(ask()).rejects.toThrow(
-      '模型本次返回格式异常，请重新发送重试。',
-    );
+    await expect(ask()).rejects.toThrow('Pel 没能读懂模型的回复，请再发一次。');
     await expect(ask('en')).rejects.toThrow(
-      'The model returned a malformed response. Please send again.',
+      "Pel couldn't read the model's reply. Send your message again.",
     );
     globalThis.fetch = async () =>
       reply([call(JSON.stringify(raw)), call('{}')], '');

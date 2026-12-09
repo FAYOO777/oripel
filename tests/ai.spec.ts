@@ -861,7 +861,7 @@ test('Pel create_site confirmation card supports empty-category fallback and inl
   await expect(dialog).toBeHidden();
 
   await page.getByRole('button', { name: '确认并执行', exact: true }).click();
-  await expect(page.getByText('执行成功，修改已保存。').first()).toBeVisible();
+  await expect(page.getByText('改动已保存。').first()).toBeVisible();
 
   const stored = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!),
@@ -3066,13 +3066,9 @@ test('chat polish menu preserves draft, focus and zero writes', async ({
   await expect(
     settingsArea.getByRole('heading', { name: '数据与隐私' }),
   ).toBeVisible();
-  await expect(
-    settingsArea.getByText('所有修改都必须由你点击确认后才会生效。'),
-  ).toBeHidden();
+  await expect(settingsArea.getByText('Pel 会等你确认后再修改。')).toBeHidden();
   await settingsArea.getByRole('button', { name: '查看详情' }).click();
-  await expect(settingsArea).toContainText(
-    '所有修改都必须由你点击确认后才会生效。',
-  );
+  await expect(settingsArea).toContainText('Pel 会等你确认后再修改。');
   await openAiFromSettings(page);
   await expect(page.getByLabel('管理请求')).toHaveValue(
     '我有哪些开发工具网站？',
@@ -3546,11 +3542,9 @@ test('AI layout keeps config actions and failed connection feedback visible', as
   await within(area.getByRole('alert'));
   await expect(testButton).toBeFocused();
   await expect(area).toContainText('已保存 Key');
-  await expect(
-    area.getByText('所有修改都必须由你点击确认后才会生效。'),
-  ).toBeHidden();
+  await expect(area.getByText('Pel 会等你确认后再修改。')).toBeHidden();
   await area.getByRole('button', { name: '查看详情' }).click();
-  await expect(area).toContainText('所有修改都必须由你点击确认后才会生效。');
+  await expect(area).toContainText('Pel 会等你确认后再修改。');
   await expect(area.getByRole('button', { name: '查看详情' })).toHaveAttribute(
     'aria-expanded',
     'true',
@@ -4454,7 +4448,7 @@ test('Pel Stage 1: catalog privacy toggle, gentle guidance, protocol-less URLs, 
   });
 });
 
-test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
+test('Pel Stage 4: interactive previews and cold-start slash commands', async ({
   page,
 }) => {
   await fixture(page, true);
@@ -4563,16 +4557,19 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
   const assistant = await open(page);
   await save(page);
 
-  // 1. Cold-start quick prompt pill only fills input without sending
-  const quickPill = assistant.getByRole('button', {
-    name: '加一个 GitHub 网站',
-    exact: true,
-  });
-  await expect(quickPill).toBeVisible();
-  await quickPill.click();
-  await expect(page.getByLabel('管理请求')).toHaveValue('加一个 GitHub 网站');
-  await expect(page.getByLabel('管理请求')).toBeFocused();
+  // 1. Selecting a cold-start shortcut prepares the request without sending it.
+  const input = page.getByLabel('管理请求');
+  await input.fill('/新增网站');
+  const option = assistant.getByTestId('ai-slash-commands').getByRole('option');
+  await expect(option).toHaveCount(1);
+  await option.click();
+  const chip = assistant.getByTestId('ai-slash-chip');
+  await expect(chip).toContainText('/新增网站');
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
   expect(requests).toBe(0);
+  await input.press('Backspace');
+  await expect(chip).toHaveCount(0);
 
   // 2. Interactive create_site category switching in preview card
   await ask(page, '加一个 GitHub 网站');
@@ -4609,7 +4606,7 @@ test('Pel Stage 4: interactive previews and cold-start quick prompts', async ({
     settingsCard.getByTestId('ai-settings-preview-card'),
   ).toBeVisible();
   await expect(settingsCard).toContainText('待确认');
-  await expect(settingsCard).not.toContainText('执行状态：尚未执行 · 待确认');
+  await expect(settingsCard).not.toContainText('请核对改动，再确认执行。');
   await expect(settingsCard).not.toContainText('查询完成。');
   const searchWidthBox = settingsCard.getByRole('checkbox', {
     name: '启用 搜索岛宽度',
@@ -5066,12 +5063,10 @@ test('Pel English no-change and incomplete drafts use localized guidance', async
   };
   await submit('Match brand icons for Research');
   await expect(result).toContainText(
-    'All sites in the selected scope already have icons. Existing icons were kept.',
+    'These sites already have icons. Nothing changed.',
   );
   await submit('Keep the interface in English');
-  await expect(result).toContainText(
-    'These settings are already active. No changes needed.',
-  );
+  await expect(result).toContainText('These settings are already in use.');
   await submit('Add the site and fetch its title from the web');
   await expect(result).toContainText(
     'Information needed: Which category should I use?',
@@ -5535,7 +5530,7 @@ test('Pel UI supports multi-step local deletes with destructive warning, depende
   await expect(confirmBtn).toBeEnabled();
   await confirmBtn.click();
 
-  await expect(assistant).toContainText('执行成功，修改已保存');
+  await expect(assistant).toContainText('改动已保存');
   const finalNav = await persistedNavigation(page);
   expect(
     finalNav.catalog!.sites.some(
@@ -5618,7 +5613,7 @@ test('Pel UI supports 6-step plans in ScrollArea and executes single-step when o
   await expect(confirmBtn).toHaveAttribute('data-variant', 'default');
   await confirmBtn.click();
 
-  await expect(assistant).toContainText('执行成功，修改已保存');
+  await expect(assistant).toContainText('改动已保存');
   const finalNav = await persistedNavigation(page);
   expect(
     finalNav.catalog!.categories.some(

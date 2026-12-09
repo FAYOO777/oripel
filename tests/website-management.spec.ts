@@ -119,7 +119,7 @@ test('populated category deletion is blocked until websites are moved, without l
     .getByRole('button', { name: '删除分类 工作', exact: true })
     .click();
   const dialog = page.getByRole('dialog', { name: '删除分类' });
-  await expect(dialog).toContainText('包含 3 个网站');
+  await expect(dialog).toContainText('还有 3 个网站');
   await expect(
     dialog.getByRole('button', { name: '确认删除', exact: true }),
   ).toBeDisabled();
@@ -984,5 +984,5 @@ test('website management local icon matcher skips existing logos, previews match
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.locator('#settings-page-sites .management-notice'),
-  ).toContainText('当前分类下的网站均已设置图标，无需补配。');
+  ).toContainText('这个分类的网站都有图标，无需补配。');
 });

@@ -640,6 +640,8 @@ test('About and backup UI restore custom engines, preferences and images after r
   page,
   context,
 }) => {
+  // Give the settings container room for its two-column margin notes.
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await fixture(page);
   await page.evaluate(async () => {
     const path = '/@fs/root/fff-start/packages/core/src/storage.ts';
@@ -701,12 +703,15 @@ test('About and backup UI restore custom engines, preferences and images after r
     name: '数据与备份',
     exact: true,
   });
-  const backupNote = backupSection.locator('..').getByRole('complementary');
-  await expect(backupNote).toContainText('浏览器原生书签不包含在内');
+  const backupNote = backupSection.getByRole('complementary');
+  const backupControls = backupSection.locator('.settings-group');
+  await expect(backupNote).toContainText(
+    '浏览器原生书签和 Pel 密钥不在备份里。',
+  );
   await expect(backupNote).toHaveCSS('border-inline-start-width', '1px');
+  const controlsBounds = (await backupControls.boundingBox())!;
   expect((await backupNote.boundingBox())!.x).toBeGreaterThan(
-    (await backupSection.boundingBox())!.x +
-      (await backupSection.boundingBox())!.width,
+    controlsBounds.x + controlsBounds.width,
   );
   const exportButton = backupSection.getByRole('button', {
     name: '导出完整备份',
@@ -810,7 +815,7 @@ test('About and backup UI restore custom engines, preferences and images after r
   await picker.setInputFiles(selected);
   const dialog = page.getByRole('dialog', { name: '备份检查通过' });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('尚未恢复任何数据');
+  await expect(dialog).toContainText('检查通过，尚未恢复备份。');
   await expect(dialog).toContainText('2 个');
   expect(await fingerprint(page)).toEqual(before);
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();

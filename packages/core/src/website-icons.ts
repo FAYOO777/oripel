@@ -60,7 +60,7 @@ export async function prepareWebsiteIcon(
         : file.type === 'image/webp' &&
           String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
           String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP');
-  if (!valid) throw new Error('仅支持内容有效的 PNG、WebP、JPG 图片。');
+  if (!valid) throw new Error('这张图片读不了，请换一张 PNG、WebP 或 JPG。');
   // Basic WebP containers do not carry VP8X dimensions; reject large lossless
   // or lossy frames before handing compressed data to the browser decoder.
   if (file.type === 'image/webp') {
@@ -94,7 +94,7 @@ export async function prepareWebsiteIcon(
   try {
     image = await decodeImage(file);
   } catch {
-    throw new Error('图片损坏或无法解码，未保存。');
+    throw new Error('没能读取这张图片。请换一张再试。');
   }
   if (
     !image.naturalWidth ||
