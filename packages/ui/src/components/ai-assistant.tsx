@@ -1,3 +1,8 @@
+import {
+  resolveLanguage,
+  translate,
+  type AppLanguage,
+} from '@oripel/core/i18n';
 import { normalizeAiHabits, parseLearnedHabit } from '@oripel/core/ai-habits';
 import { aiUsageFormat } from '../lib/ai-usage-format';
 import {
@@ -355,21 +360,55 @@ function singleIntentPhrase(intent: AiPlan['intent']): string {
   }
 }
 
-function summarizeSavedTurn(item: Turn): string {
+function summarizeSavedTurn(item: Turn, language: AppLanguage): string {
   const settingsPlan = item.result?.settingsPlan;
   const plan = item.result?.plan;
   const steps = item.draft?.steps ?? [];
   const resultSteps = item.result?.steps ?? [];
 
+  if (settingsPlan) {
+    const count = settingsPlan.changes.length;
+    if (resultSteps.length)
+      return translate(language, 'ai.saved.settingsAndNavigation', {
+        count,
+        operations: resultSteps.length,
+      });
+    if (plan) {
+      if (language === 'zh-CN')
+        return translate(language, 'ai.saved.settingsAndAction', {
+          count,
+          action: singleIntentPhrase(plan.intent),
+        });
+      return plan.bookmark
+        ? translate(language, 'ai.saved.settingsAndBookmark', { count })
+        : translate(language, 'ai.saved.settingsAndNavigation', {
+            count,
+            operations: 1,
+          });
+    }
+    const items = settingsPlan.items;
+    // Preview values are frozen in the language that rendered the confirmation.
+    // Use counts in English to avoid carrying labels across a language change.
+    if (language === 'en' || !items.length)
+      return translate(language, 'ai.saved.settings', { count });
+    const details = items
+      .slice(0, 3)
+      .map(({ label, to }) =>
+        translate(language, 'ai.saved.settingsValue', { label, value: to }),
+      )
+      .join('、');
+    return translate(
+      language,
+      items.length <= 3 ? 'ai.saved.settingsDetails' : 'ai.saved.settingsMore',
+      { details, count: items.length },
+    );
+  }
+
   if (resultSteps.length > 0) {
     const createSites = steps.filter(
       (step) => step.intent.action === 'create_site',
     );
-    if (
-      !settingsPlan &&
-      createSites.length === steps.length &&
-      createSites.length > 0
-    ) {
+    if (createSites.length === steps.length && createSites.length > 0) {
       const cat = createSites[0]!.intent.category;
       if (cat && createSites.every((s) => s.intent.category === cat)) {
         const names = createSites.map((s) => s.intent.name).filter(Boolean);
@@ -380,31 +419,10 @@ function summarizeSavedTurn(item: Turn): string {
         }
       }
     }
-    if (settingsPlan) {
-      return `已更新 ${settingsPlan.changes.length} 项设置，并完成 ${resultSteps.length} 项导航操作。`;
-    }
     return `已完成 ${resultSteps.length} 项修改并保存。`;
   }
 
-  if (plan && settingsPlan) {
-    return `已更新 ${settingsPlan.changes.length} 项设置，并${singleIntentPhrase(plan.intent)}。`;
-  }
-  if (plan) {
-    return `已${singleIntentPhrase(plan.intent)}。`;
-  }
-  if (settingsPlan) {
-    const items = settingsPlan.items;
-    if (items.length > 0) {
-      const text = items
-        .slice(0, 3)
-        .map((entry) => `${entry.label}改为${entry.to}`)
-        .join('、');
-      return items.length <= 3
-        ? `已更新设置：${text}。`
-        : `已更新设置：${text} 等 ${items.length} 项。`;
-    }
-    return `已更新 ${settingsPlan.changes.length} 项设置并保存。`;
-  }
+  if (plan) return `已${singleIntentPhrase(plan.intent)}。`;
   return `已完成 ${item.result?.total ?? 1} 项修改并保存。`;
 }
 
@@ -517,7 +535,12 @@ function archiveTurns(items: Turn[], note: string): Turn[] {
   );
 }
 
+function currentSummaryLanguage() {
+  return resolveLanguage(readPreferences().language, navigator.language);
+}
+
 function toHistoryInputs(items: Turn[]) {
+  const language = currentSummaryLanguage();
   return items.map(({ image, ...item }) => ({
     ...item,
     ...(image ? { hasImage: true as const } : {}),
@@ -528,7 +551,7 @@ function toHistoryInputs(items: Turn[]) {
         Boolean(item.result?.plan) ||
         Boolean(item.result?.settingsPlan) ||
         Boolean(item.draftVersion))
-        ? summarizeSavedTurn(item)
+        ? summarizeSavedTurn(item, language)
         : undefined,
   }));
 }
@@ -1968,6 +1991,7 @@ function AiAssistantView({
             : entry,
         ),
       );
+      let partialError: string | undefined;
       try {
         await historyRef.current.flush();
         if (!isJob(running)) return;
@@ -1986,18 +2010,19 @@ function AiAssistantView({
                 settingsPlan,
                 running.controller.signal,
               );
-              note = saved
-                ? `已完成：1 项原生书签操作与设置调整（${settingsPlan.changes.length} 项）。`
-                : `原生书签已完成；设置调整待保存（${settingsPlan.changes.length} 项）。`;
+              if (!saved)
+                note = t('ai.saved.settingsPendingAfterBookmark', {
+                  count: settingsPlan.changes.length,
+                });
             } catch (settingsCause) {
-              throw new Error(
-                `原生书签已完成，但设置调整失败：${
-                  settingsCause instanceof Error
-                    ? settingsCause.message
-                    : '请重新生成计划。'
-                }`,
-                { cause: settingsCause },
-              );
+              partialError = t('ai.saved.settingsFailedAfterBookmark', {
+                reason: localizedError(
+                  settingsCause,
+                  language,
+                  t('ai.assistant.failedRetry'),
+                ),
+              });
+              throw settingsCause;
             }
           } else {
             saved = await executeAiCombinedPlan(
@@ -2005,18 +2030,16 @@ function AiAssistantView({
               settingsPlan,
               running.controller.signal,
             );
-            note = saved
-              ? `已完成：设置调整（${settingsPlan.changes.length} 项）与 1 项导航操作。`
-              : `待保存：设置调整（${settingsPlan.changes.length} 项）与 1 项导航操作。`;
+            if (!saved)
+              note = t('ai.saved.mixedPending', {
+                count: settingsPlan.changes.length,
+              });
           }
         } else if (settingsPlan) {
           saved = await applyAiSettings(
             settingsPlan,
             running.controller.signal,
           );
-          note = saved
-            ? `已完成：设置调整（${settingsPlan.changes.length} 项）。`
-            : '';
         } else {
           saved = plan!.bookmark
             ? await bookmarks
@@ -2029,6 +2052,8 @@ function AiAssistantView({
               : '';
           }
         }
+        if (settingsPlan && saved)
+          note = summarizeSavedTurn(item, currentSummaryLanguage());
         if (job.current === running) {
           if (shouldRevealTheme && revealTheme) {
             applyDocumentTheme(
@@ -2072,13 +2097,12 @@ function AiAssistantView({
                     ...entry,
                     state: 'failed',
                     error:
-                      cause instanceof Error
-                        ? localizedError(
-                            cause,
-                            language,
-                            t('ai.assistant.failedRetry'),
-                          )
-                        : '操作失败，请重新生成计划。',
+                      partialError ??
+                      localizedError(
+                        cause,
+                        language,
+                        t('ai.assistant.failedRetry'),
+                      ),
                   }
                 : entry,
             ),
@@ -2170,7 +2194,11 @@ function AiAssistantView({
               })
             : undefined,
         );
+        const operations = result.outcomes.filter(
+          (step) => step.state === 'completed',
+        ).length;
         if (result.complete && settingsPlan) {
+          const count = settingsPlan.changes.length;
           try {
             const saved = await applyAiSettings(
               settingsPlan,
@@ -2193,17 +2221,25 @@ function AiAssistantView({
             update(
               result.outcomes,
               saved ? 'saved' : 'unsaved',
-              `${result.message}；设置调整已完成（${settingsPlan.changes.length} 项）。`,
+              saved
+                ? summarizeSavedTurn(item, currentSummaryLanguage())
+                : t('ai.saved.settingsPendingAfterNavigation', {
+                    count,
+                    operations,
+                  }),
             );
           } catch (settingsCause) {
             update(
               result.outcomes,
               'failed',
-              `${result.message}；但设置调整失败：${
-                settingsCause instanceof Error
-                  ? settingsCause.message
-                  : '请重新生成计划。'
-              }`,
+              t('ai.saved.settingsFailedAfterNavigation', {
+                operations,
+                reason: localizedError(
+                  settingsCause,
+                  language,
+                  t('ai.assistant.failedRetry'),
+                ),
+              }),
             );
           }
         } else {
@@ -2211,7 +2247,7 @@ function AiAssistantView({
             result.outcomes,
             result.complete ? 'saved' : 'failed',
             settingsPlan
-              ? `${result.message}；设置调整未执行。`
+              ? `${language === 'zh-CN' ? result.message : t('ai.saved.navigationProgress', { done: operations, total: result.outcomes.length })} ${t('ai.saved.settingsSkipped')}`
               : result.message,
           );
         }
@@ -2229,8 +2265,8 @@ function AiAssistantView({
                           language,
                           t('ai.assistant.failedRetry'),
                         )
-                      : '结果未确认，请核查实际数据。') +
-                    (settingsPlan ? '（设置调整未执行）' : ''),
+                      : t('ai.assistant.resultUnconfirmed')) +
+                    (settingsPlan ? ` ${t('ai.saved.settingsSkipped')}` : ''),
                   multiOutcomes: entry.multiOutcomes?.map((step) =>
                     step.state === 'waiting'
                       ? { ...step, state: 'not_run' }
@@ -4382,7 +4418,9 @@ function AiAssistantView({
                                       <span className="sr-only">
                                         {t('ai.assistant.savedSuccess')}
                                       </span>
-                                      <span>{summarizeSavedTurn(item)}</span>
+                                      <span>
+                                        {summarizeSavedTurn(item, language)}
+                                      </span>
                                     </div>
                                   ) : (
                                     <div

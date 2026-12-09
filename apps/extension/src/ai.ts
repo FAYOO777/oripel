@@ -4,36 +4,86 @@ import { createAiService } from '@oripel/core/ai';
 import {
   aiHostPermission,
   DEFAULT_AI_PROVIDER,
+  type AiProviderId,
 } from '@oripel/core/ai-providers';
 import { aiKeyStorageKey } from './ai-key-storage';
+
+type FirefoxPermissions = {
+  origins?: string[];
+  data_collection?: string[];
+};
+
+const dataCollection = [
+  'authenticationInfo',
+  'personalCommunications',
+  'bookmarksInfo',
+  'browsingActivity',
+];
+
+export function createAiAuthorizer(
+  permissions: typeof browser.permissions,
+  firefox: boolean,
+  hasUserActivation = () => navigator.userActivation.isActive,
+) {
+  let firefoxSnapshot: FirefoxPermissions | undefined;
+  let snapshotRevision = 0;
+  async function readFirefoxPermissions() {
+    const revision = ++snapshotRevision;
+    const granted: FirefoxPermissions | undefined = await permissions
+      .getAll()
+      .catch(() => undefined);
+    if (revision === snapshotRevision) firefoxSnapshot = granted;
+    return granted;
+  }
+  const hasDataConsent = (granted?: FirefoxPermissions) =>
+    dataCollection.every((name) => granted?.data_collection?.includes(name));
+  if (firefox) {
+    const refresh = () => {
+      firefoxSnapshot = undefined;
+      void readFirefoxPermissions();
+    };
+    permissions.onAdded.addListener(refresh);
+    permissions.onRemoved.addListener(refresh);
+    refresh();
+  }
+
+  return async (
+    provider: AiProviderId = DEFAULT_AI_PROVIDER,
+    baseUrl?: string,
+  ) => {
+    const origin = aiHostPermission(provider, baseUrl, firefox);
+    if (!origin && provider !== DEFAULT_AI_PROVIDER) return false;
+    const origins = origin ? { origins: [origin] } : {};
+    if (!firefox) {
+      return (
+        !origin ||
+        (await permissions.contains(origins)) ||
+        permissions.request(origins)
+      );
+    }
+
+    // Gecko requires request() before the first await of the input handler.
+    // The snapshot only decides whether to prompt. Actual consent is checked below.
+    const consent = { ...origins, data_collection: dataCollection };
+    const checked = permissions.contains(consent).catch(() => false);
+    const knownGranted =
+      hasDataConsent(firefoxSnapshot) &&
+      (!origin || firefoxSnapshot?.origins?.includes(origin));
+    if (!knownGranted && hasUserActivation()) {
+      if (!(await permissions.request(consent))) return false;
+      return hasDataConsent(await readFirefoxPermissions());
+    }
+    return (await checked) && hasDataConsent(await readFirefoxPermissions());
+  };
+}
 
 // Dedicated extension-local secret; never enters preferences, sync or backups.
 export const aiService = createAiService(
   {
-    authorize: (provider = DEFAULT_AI_PROVIDER, baseUrl) => {
-      const firefox = import.meta.env.BROWSER === 'firefox';
-      const origin = aiHostPermission(provider, baseUrl, firefox);
-      if (!origin && provider !== DEFAULT_AI_PROVIDER)
-        return Promise.resolve(false);
-      const origins = origin ? { origins: [origin] } : {};
-      if (!firefox)
-        return origin
-          ? browser.permissions.request(origins)
-          : Promise.resolve(true);
-      // WXT's common Permissions type omits Firefox's documented consent field.
-      const consent: Parameters<typeof browser.permissions.request>[0] & {
-        data_collection: string[];
-      } = {
-        ...origins,
-        data_collection: [
-          'authenticationInfo',
-          'personalCommunications',
-          'bookmarksInfo',
-          'browsingActivity',
-        ],
-      };
-      return browser.permissions.request(consent);
-    },
+    authorize: createAiAuthorizer(
+      browser?.permissions,
+      import.meta.env?.BROWSER === 'firefox',
+    ),
     async read(provider = DEFAULT_AI_PROVIDER) {
       try {
         const key = aiKeyStorageKey(provider);

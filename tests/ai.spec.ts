@@ -7205,6 +7205,79 @@ test('Pel applies custom hex background, pattern, and navigationSide with swatch
   expect(prefs.layout.navigationSide).toBe('right');
 });
 
+test('Pel English settings completion summaries cover pure and mixed plans', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        language: 'en',
+      }),
+    );
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+  }, PREFERENCES_KEY);
+  const drafts = [
+    { status: 'complete', settings: { greetingNickname: 'Sam' } },
+    {
+      status: 'complete',
+      settings: { backgroundPattern: 'grid' },
+      steps: ['Reading', 'Reference'].map((name, i) => ({
+        key: `s${i + 1}`,
+        intent: intent({
+          action: 'create_category',
+          scope: 'categories',
+          name,
+          target: '',
+        }),
+      })),
+    },
+  ];
+  await mockDiscussion(page, () => ({
+    message: 'The draft is ready.',
+    draft: drafts.shift(),
+  }));
+  await page.goto('/');
+  const assistant = await open(page);
+  const card = assistant.getByLabel('Pel result').last();
+  for (const [prompt, summary] of [
+    ['Set my nickname to Sam', 'Settings updated and saved (1).'],
+    [
+      'Use the grid pattern and add Reading and Reference categories',
+      'Settings updated and saved (1). Navigation operations completed (2).',
+    ],
+  ] as const) {
+    await page.getByLabel('Manage request', { exact: true }).fill(prompt);
+    await page
+      .getByRole('button', { name: 'Send request', exact: true })
+      .click();
+    await expect(card).toHaveAttribute('data-ai-state', 'pending');
+    await card
+      .getByRole('button', { name: 'Confirm and run', exact: true })
+      .click();
+    await expect(card).toHaveAttribute('data-ai-state', 'saved');
+    const completion = card.getByText(summary, { exact: true });
+    await expect(completion).toBeVisible();
+    await expect(completion).not.toContainText(/\p{Script=Han}/u);
+    await expect
+      .poll(async () => {
+        const state = await page.evaluate(() =>
+          JSON.parse(localStorage.getItem('test-only-history') || '{}'),
+        );
+        return state.sessions
+          ?.flatMap((session: { entries: { note?: string }[] }) =>
+            session.entries.map((entry) => entry.note),
+          )
+          .at(-1);
+      })
+      .toBe(summary);
+  }
+});
+
 test('Pel validates wordmark and applies identity and language settings', async ({
   page,
 }) => {
@@ -7267,10 +7340,9 @@ test('Pel validates wordmark and applies identity and language settings', async 
   await expect(preview).toContainText('English');
 
   await card.getByRole('button', { name: '确认并执行', exact: true }).click();
-  await expect(assistant.getByLabel('Pel result').last()).toHaveAttribute(
-    'data-ai-state',
-    'saved',
-  );
+  const savedCard = assistant.getByLabel('Pel result').last();
+  await expect(savedCard).toHaveAttribute('data-ai-state', 'saved');
+  await expect(savedCard).toContainText('Settings updated and saved (5).');
   await expect.poll(() => page.title()).toBe('My Studio');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 

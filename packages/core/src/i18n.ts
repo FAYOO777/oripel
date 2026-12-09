@@ -1042,6 +1042,26 @@ export const zhCN = {
   'ai.assistant.stoppedCheck': '执行已停止，请核查各步骤的实际结果。',
   'ai.assistant.processing': '正在处理请求…',
   'ai.assistant.savedSuccess': '执行成功，修改已保存。',
+  'ai.saved.settings': '已更新 {count} 项设置并保存。',
+  'ai.saved.settingsValue': '{label}改为{value}',
+  'ai.saved.settingsDetails': '已更新设置：{details}。',
+  'ai.saved.settingsMore': '已更新设置：{details} 等 {count} 项。',
+  'ai.saved.settingsAndAction': '已更新 {count} 项设置，并{action}。',
+  'ai.saved.settingsAndNavigation':
+    '已更新 {count} 项设置，并完成 {operations} 项导航操作。',
+  'ai.saved.settingsAndBookmark':
+    '已更新 {count} 项设置，并完成 1 项原生书签操作。',
+  'ai.saved.settingsPendingAfterBookmark':
+    '原生书签已完成；设置调整待保存（{count} 项）。',
+  'ai.saved.mixedPending': '待保存：设置调整（{count} 项）与 1 项导航操作。',
+  'ai.saved.settingsPendingAfterNavigation':
+    '已完成 {operations} 项导航操作；设置调整待保存（{count} 项）。',
+  'ai.saved.settingsFailedAfterBookmark':
+    '原生书签已完成，但设置调整失败：{reason}',
+  'ai.saved.settingsFailedAfterNavigation':
+    '已完成 {operations} 项导航操作，但设置调整失败：{reason}',
+  'ai.saved.settingsSkipped': '设置调整未执行。',
+  'ai.saved.navigationProgress': '已完成 {done}/{total} 项导航操作。',
   'ai.assistant.unsavedWarning':
     '保存失败：修改已应用到本页但尚未保存，请处理未保存提示，勿重复执行。',
   'ai.assistant.failedCheck': '执行失败，请检查当前数据后重新生成计划。',
@@ -2335,6 +2355,30 @@ const en: Record<MessageKey, string> = {
     'Execution stopped. Check the actual result of each step.',
   'ai.assistant.processing': 'Processing request…',
   'ai.assistant.savedSuccess': 'Completed and saved.',
+  'ai.saved.settings': 'Settings updated and saved ({count}).',
+  'ai.saved.settingsValue': '{label} changed to {value}',
+  'ai.saved.settingsDetails': 'Settings updated: {details}.',
+  'ai.saved.settingsMore':
+    'Settings updated: {details} ({count} changes in total).',
+  'ai.saved.settingsAndAction':
+    'Settings updated and saved ({count}). {action}.',
+  'ai.saved.settingsAndNavigation':
+    'Settings updated and saved ({count}). Navigation operations completed ({operations}).',
+  'ai.saved.settingsAndBookmark':
+    'Settings updated and saved ({count}). One native bookmark operation completed.',
+  'ai.saved.settingsPendingAfterBookmark':
+    'The native bookmark operation completed. Settings are still pending save ({count}).',
+  'ai.saved.mixedPending':
+    'Pending save: settings changes ({count}) and one navigation operation.',
+  'ai.saved.settingsPendingAfterNavigation':
+    'Navigation operations completed ({operations}). Settings are still pending save ({count}).',
+  'ai.saved.settingsFailedAfterBookmark':
+    'The native bookmark operation completed. Settings could not be updated: {reason}',
+  'ai.saved.settingsFailedAfterNavigation':
+    'Navigation operations completed ({operations}). Settings could not be updated: {reason}',
+  'ai.saved.settingsSkipped': 'Settings changes were skipped.',
+  'ai.saved.navigationProgress':
+    'Navigation operations completed: {done} of {total}.',
   'ai.assistant.unsavedWarning':
     'Save failed: changes are applied on this page but not saved. Resolve the unsaved notice and do not run again.',
   'ai.assistant.failedCheck':
