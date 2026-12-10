@@ -28,6 +28,7 @@ import {
   type AiSettingsPlan,
 } from './ai-settings';
 import {
+  matchBrandIcon,
   planWebsiteIconMatches,
   type BrandIndexEntry,
   type WebsiteIconMatchPlan,
@@ -54,6 +55,8 @@ import {
   applyWebsiteIconMatches,
   favoriteCatalog,
   validateWebsiteUrl,
+  isReservedCategoryName,
+  ReservedCategoryNameError,
   type WebsiteIconMatchUpdate,
 } from './favorite-catalog';
 import {
@@ -94,8 +97,8 @@ export const AI_ENDPOINT = AI_PROVIDERS.deepseek.chatEndpoint;
 export const AI_MODEL = AI_PROVIDERS.deepseek.defaultModel;
 
 const planningPacing = {
-  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，可按主题、分类或文件夹分组；填写 overview 时（包括分组概览），message 只写 1–2 句核心判断，不用项目符号重列其中条目。metrics 最多 3 项，只填有诊断价值的精简数字（如书签 17、长标题 4、重复 0），不填重复项、凑数项或技术限制。items.badge 只标注重复、标题过长等值得关注的异常，不给整组机械重复贴「内网」「内部」等标签。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。用 options 讨论整理方向时省略 overview.groups，仅在用户明确要求盘点、查看条目或需要展示分组明细时填写。有 options 时省略 suggestions；没有 options 时，只有确有可执行的下一步或有价值的延伸操作才提供 suggestions，最多三个短标签，每项配一条自然的后续请求。避免用「查看全部明细／列表」等按钮重复前文结论。没有对应内容就省略这些字段。用户明确要求修改任何 Oripel 设置或网站、分类、书签时，必须调用 discuss_navigation 返回 draft。已拍板且信息完整时用 status="complete"。纯设置修改写入 draft.settings，draft.steps 可省略或为 []。不要只用普通文本声称草案已准备好。确认草案的 message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。返回待确认草案时，只说明已准备好待确认的草案，用户确认前不得声称「已建好」或「已完成」。`,
-  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with optional topic, category, or folder groups. When supplying overview, including groups, give only one or two sentences of diagnosis in message. Do not repeat its entries in a bulleted list. Use up to three concise, diagnostic counts in metrics (e.g. 17 bookmarks, 4 long titles, 0 duplicates). Skip filler, redundant counts, and technical limitations. Use items.badge only for issues worth flagging, such as duplicates or long titles. Do not repeat labels such as “Intranet” or “Internal” across a group. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When discussing approaches through options, omit overview.groups unless the user asks to take inventory, see the available entries, or needs group details. When returning options, omit suggestions. Without options, offer up to three short suggestions only for actionable next steps or worthwhile follow-ups. Skip buttons like “View all details” or “Show the full list” when they only repeat the preceding answer. Omit unused fields. For any explicit request to change Oripel settings, sites, categories, or bookmarks, call discuss_navigation with a draft. When the approach is agreed and details are complete, use status="complete". For settings-only changes, fill draft.settings and omit draft.steps or set it to []. Do not just claim in plain text that a draft is ready. Use exactly one sentence in a confirmation draft’s message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry. Describe a pending draft as ready for confirmation and never claim the changes were created or completed before the user confirms.`,
+  'zh-CN': `探索方向或尚未对齐整理标准时省略 draft，提供简洁建议。盘点网站或书签时，用已知本地数据填 overview，可按主题、分类或文件夹分组；填写 overview 时（包括分组概览），message 只写 1–2 句核心判断，不用项目符号重列其中条目。metrics 最多 3 项，只填有诊断价值的精简数字（如书签 17、长标题 4、重复 0），不填重复项、凑数项或技术限制。items.badge 只标注重复、标题过长等值得关注的异常，不给整组机械重复贴「内网」「内部」等标签。多个合理方案用 options（最多 3 张），每张写一句摘要，点击后发送的请求要写明选择和关键范围；省去长篇列表和连续追问。用 options 讨论整理方向时省略 overview.groups，仅在用户明确要求盘点、查看条目或需要展示分组明细时填写。有 options 时省略 suggestions；没有 options 时，只有确有可执行的下一步或有价值的延伸操作才提供 suggestions，最多三个短标签，每项配一条自然的后续请求。避免用「查看全部明细／列表」等按钮重复前文结论。批量新增只缺个别网站网址时，若没有 options，可给一条「先跳过该项」建议，让用户请求生成排除缺网址网站的草案。网站分类名称必须唯一，不提议新建同名分组；「全部」（All）是系统保留名称。没有对应内容就省略这些字段。用户明确要求修改任何 Oripel 设置或网站、分类、书签时，必须调用 discuss_navigation 返回 draft。已拍板且信息完整时用 status="complete"。纯设置修改写入 draft.settings，draft.steps 可省略或为 []。不要只用普通文本声称草案已准备好。确认草案的 message 严格只用一句话说明核心结论或范围，不重复步骤、不提醒点击确认、不附客套收尾。返回待确认草案时，只说明已准备好待确认的草案，用户确认前不得声称「已建好」或「已完成」。`,
+  en: `For exploration or undecided criteria, omit draft and give concise guidance. When auditing sites or bookmarks, use known local data in overview with optional topic, category, or folder groups. When supplying overview, including groups, give only one or two sentences of diagnosis in message. Do not repeat its entries in a bulleted list. Use up to three concise, diagnostic counts in metrics (e.g. 17 bookmarks, 4 long titles, 0 duplicates). Skip filler, redundant counts, and technical limitations. Use items.badge only for issues worth flagging, such as duplicates or long titles. Do not repeat labels such as “Intranet” or “Internal” across a group. When there are several viable approaches, use up to three options with a one-sentence summary and a follow-up request that names the choice and scope; skip lengthy lists and strings of questions. When discussing approaches through options, omit overview.groups unless the user asks to take inventory, see the available entries, or needs group details. When returning options, omit suggestions. Without options, offer up to three short suggestions only for actionable next steps or worthwhile follow-ups. Skip buttons like “View all details” or “Show the full list” when they only repeat the preceding answer. If a bulk add is missing only a few URLs and there are no options, you can offer “Skip the missing sites” to request a revised draft. Website category names must be unique. Do not suggest another category with the same name. “All” (全部) is reserved. Omit unused fields. For any explicit request to change Oripel settings, sites, categories, or bookmarks, call discuss_navigation with a draft. When the approach is agreed and details are complete, use status="complete". For settings-only changes, fill draft.settings and omit draft.steps or set it to []. Do not just claim in plain text that a draft is ready. Use exactly one sentence in a confirmation draft’s message for the main outcome or scope. Do not repeat the steps, tell the user to click Confirm, or add a closing pleasantry. Describe a pending draft as ready for confirmation and never claim the changes were created or completed before the user confirms.`,
 } satisfies Record<AppLanguage, string>;
 
 const reorderInstruction = {
@@ -173,7 +176,7 @@ export const AI_SCHEMA = {
     icon: {
       type: 'string',
       description:
-        'create_site/edit_site: Local brand icon slug (github, googlegemini, antigravity) or built-in icon ID (message-square, server, terminal, book-open). Leave empty to use initials.',
+        'create_site/edit_site: Local brand icon slug (github, googlegemini, antigravity) or built-in icon ID (message-square, server, terminal, book-open). New sites auto-match a local brand before falling back to a generic icon or initials.',
     },
     order: {
       type: 'array',
@@ -802,6 +805,12 @@ export function createAiService(
           : '以下历史习惯仅作参考，当前对话中用户的明确要求始终优先。历史习惯：') +
         JSON.stringify(habits)
       : '';
+    const habitInstruction =
+      planning && discussionOptions?.autoLearnHabits === false
+        ? language === 'en'
+          ? 'Automatic habit learning is off. Do not claim that you saved a preference or will remember it automatically. If asked to remember a preference, point to Settings → Pel to enable automatic learning or add it manually.'
+          : '自动学习习惯已关闭。不要声称「已记下」或承诺以后会自动记住。用户要求记住偏好时，提示可在「设置 → Pel」开启自动学习或手动添加习惯。'
+        : '';
     const thinking =
       provider.supportsDeepSeekThinking &&
       planning &&
@@ -884,7 +893,7 @@ ${planningPacing[language]}
 • 缺少必要信息时聚焦需要补充的内容。仅在需要本地查找时返回只读 query：若只是回答纯查询问题（如“我有哪些 AI 网站？”），直接返回 query（省略 continueAfterQuery 或设为 false）即可；若需要先查清本地网站、分类或书签现状再制定整理、去重或修改方案，且当前上下文缺少所需明细时，可返回 query 并设 continueAfterQuery=true，系统会自动执行只读查询并将结果带回下一轮，让你直接给出最终答复或确认草案（最多自动续跑 2 次）。使用已共享的目录判断归类、重名与重复网址；需要书签目录才能整理时，可提示在「Pel 设置」开启「共享书签目录」并授权。保留用户原样输入的名称，不虚构网址或本地数据。
 • draft 和 query 不用则省略。首轮可加简短会话 title。更新 draft 必须完整替换并保留未取消的要求；取消整份时返回 status="suggestion" 和空 steps。步骤从 s1 连续编号，dependsOn 仅引用前序。可按唯一名称或完整路径引用前序新建分类或文件夹，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。不确定指代先问；已明确的操作交给本地核对目标。用户要求只规划时，只能通过界面解除限制。
 • 每批最多 ${AI_MULTI_MAX_STEPS} 步；超过时生成第一批完整草案并说明可继续下一批。支持本地网站与分类增删改移，原生书签和文件夹的新建、重命名、移动与删除，按主题归类、批量精简标题、按规范化网址去重及双向互导。Oripel 中每个网站都必须归属一个分类（没有未分类）；用户未指定分类时，结合共享目录挑选最匹配的现有分类或建议新建分类，不要提交空分类的 create_site。删非空文件夹或分类时，先逐条删除内容，最后删空容器并依赖前序删除步骤。跨空间互导先创建目标分类或文件夹，再批量添加条目。书签使用用户给出或目录中已有的网址；提到常见知名网站或口语别名（如把 Wallhaven 叫成 wallpaper haven）时，可直接给出最可能对应的知名官方名称与 HTTPS 网址供用户核对，仅对不了解的冷门或内网站点索要网址。无关字段留空，emptyOnly=false。
-• 新建或编辑网站时，icon 遵循三级策略：有明确品牌标填本地品牌库 slug（如 github、googlegemini、antigravity）；无对应品牌标时优先挑贴切的内置通用图标（如 message-square、users、server、terminal、book-open、code、sparkles、image、palette、globe、wrench、cloud、play、music、mail、shield、hard-drive、table-2），或留空由 Oripel 自动生成单色首字徽章，绝不强套无关品牌。match_site_icons 使用本地品牌库，为未设图标的网站补充图标。匹配全部时 target 和 category 留空；按分类填 category，按网站填 target。手动选图标可前往「网站与分类 → 网站管理」。
+• 新建或编辑网站时，icon 遵循三级策略：有明确品牌标填本地品牌库 slug（如 github、googlegemini、antigravity）；无对应品牌标时优先挑贴切的内置通用图标（如 message-square、users、server、terminal、book-open、code、sparkles、image、palette、globe、wrench、cloud、play、music、mail、shield、hard-drive、table-2），或留空由 Oripel 自动生成单色首字徽章，绝不强套无关品牌。match_site_icons 使用本地品牌库。批量匹配只补未设图标的网站；匹配全部时 target 和 category 留空，按分类填 category。用户要求单个网站恢复品牌图标时，填 target，可替换该站现有图标。明确要求改为通用图标时用 edit_site 和 icon。手动选图标可前往「网站与分类 → 网站管理」。
 • 常用设置写入 draft.settings，可与导航步骤合并。支持主题（深色、浅色、跟随系统）、主题配色（${PALETTE_NAMES_TEXT}）、预设背景与自定义纯色（backgroundCustomColor，#RRGGBB Hex 色值）、画布底纹、搜索岛和导航岛宽度、导航岛左右位置（navigationSide）、Pel 岛大小、界面语言（language）、标签页标题（tabTitle，空串恢复默认）、导航岛字标（wordmark，仅限英文字母和空格，空串恢复默认）、字标字体（wordmarkFont，7 套离线字体）、字标颜色（wordmarkColor，#RRGGBB 或 null 恢复跟随主题）、默认搜索引擎（${ENGINE_NAMES_TEXT} 及已有或新增自定义引擎）、自定义搜索引擎增删（addCustomSearchEngines 需含 %s 占位符的 http/https 网址并可设 setAsDefault / deleteCustomSearchEngines）、搜索引擎启停（enableSearchEngines / disableSearchEngines，至少保留 1 个启用）、打开方式、在线建议、问候语（开关、模式、自定义文案、昵称、时段问候）。若当前设置中填写了用户昵称（greetingNickname），在打招呼、用户问起或合适场合可自然称呼，无需每句刻意重复。使用工具 schema 中的字段与枚举。联网抓取、死链检测、API Key、共享目录/书签开关、浏览器权限、备份导出恢复、恢复全部默认、壁纸文件上传与特效等不支持，简洁说明；明确请求中的不支持项放入 unhandled，返回 incomplete。`
                   : multi
                     ? `你是Oripel（Pel）只读多步骤规划器，只返回一个preview_navigation_steps工具调用；不执行写入。完整覆盖原指令中全部操作，按顺序生成2至${AI_MULTI_MAX_STEPS}步。支持本地网站、分类与原生书签／书签文件夹的增删改移及跨空间互导（create_category、rename_category、delete_category、create_site、edit_site、move_site、delete_site、create_bookmark、edit_bookmark、move_bookmark、delete_bookmark、create_bookmark_folder、rename_bookmark_folder、move_bookmark_folder、delete_bookmark_folder、reorder_category、reorder_site、reorder_bookmark_folder）；不支持联网抓取。清空并删除分类或书签文件夹时，须先逐个删除内部网站/书签再删除空分类/空文件夹并声明dependsOn前置删除步骤。超出范围、超步数、缺少必要信息时complete=false并在unhandled列出全部问题，不得裁掉部分操作后声称完整。每步key按s1至s${AI_MULTI_MAX_STEPS}编号；source逐字引用其完整原始分句，共同处理多个目标的步骤可引用相同分句；dependsOn只列前面步骤。前序新建分类或文件夹可用唯一名称或完整路径，也可用 @step:sN 并声明依赖；新建网站和书签用 @step:sN 并声明依赖。目标分类或文件夹用 category，操作对象用 target。已有对象只用用户提供的名称或网址，不猜测任何真实ID。每步intent仍遵循工具内字段的用途和无关字段留空规则，emptyOnly=false。可以使用所附有效类型占位符，不得把计划中的新对象当作已存在。`
@@ -897,7 +906,8 @@ ${planningPacing[language]}
                     : '\nThe Oripel bookmark workspace is active. Organize its folders and bookmarks. To create a top-level folder or bookmark, leave category empty or use Oripel. User-created groups inside the workspace can be renamed.'
                   : '') +
                 (visionInstruction ? `\n\n${visionInstruction}` : '') +
-                (habitContext ? `\n${habitContext}` : ''),
+                (habitContext ? `\n${habitContext}` : '') +
+                (habitInstruction ? `\n${habitInstruction}` : ''),
             },
             ...(summary
               ? [
@@ -1414,6 +1424,8 @@ export interface AiBindings {
 }
 export interface AiPreviewOptions {
   brandIndex?: readonly BrandIndexEntry[];
+  autoMatchNewSiteIcon?: boolean;
+  language?: AppLanguage;
   userUrls?: ReadonlySet<string>;
   defaultCategoryId?: string;
   bookmarkWorkspaceId?: string | undefined;
@@ -1868,9 +1880,16 @@ export function previewAiIntent(
       {
         ...(targetCategory ? { categoryId: targetCategory.id } : {}),
         ...(targetSite ? { siteId: targetSite.id } : {}),
-        onlyUnset: true,
+        onlyUnset: !targetSite,
       },
     );
+    const matched = matchPlan.matches[0]?.logo;
+    if (
+      targetSite?.logo?.type === 'brand' &&
+      matched?.type === 'brand' &&
+      targetSite.logo.id === matched.id
+    )
+      throw new AiNoChangeError('ai.noChange.iconAlreadyMatched');
     if (!matchPlan.matches.length) {
       if (
         matchPlan.scannedUnsetCount === 0 &&
@@ -2020,11 +2039,10 @@ export function previewAiIntent(
   if (i.action.endsWith('category')) {
     if (i.action !== 'delete_category') {
       name(80);
-      if (
-        i.name === '全部' ||
-        categories.some((c) => fold(c.name) === fold(i.name))
-      )
-        throw new Error('分类名称已存在或不可用。');
+      if (isReservedCategoryName(i.name))
+        throw new ReservedCategoryNameError(options.language);
+      if (categories.some((c) => fold(c.name) === fold(i.name)))
+        throw new Error('已有同名分类，请换一个名称。');
     }
     if (i.action === 'create_category') {
       lines.push(`分类名称：${i.name}`, '预计影响：新增 1 个分类');
@@ -2080,21 +2098,24 @@ export function previewAiIntent(
         !includesRequestUrl(options.userUrls, normalizedUrl),
       );
       const icon = i.icon ?? '';
-      const suggestedLogo: WebsiteLogo | null = options.brandIndex?.some(
+      const index = options.brandIndex ?? [];
+      const brandLogo: WebsiteLogo | null = index.some(
         (entry) => entry.id === icon,
       )
         ? { type: 'brand', id: icon }
-        : isWebsiteIconId(icon)
-          ? { type: 'icon', id: icon }
+        : i.action === 'create_site' && options.autoMatchNewSiteIcon !== false
+          ? matchBrandIcon(i.name, normalizedUrl, index)
           : null;
-      if (i.icon !== undefined) plan.logo = suggestedLogo;
-      const matchedLogo =
-        i.icon === undefined ? (target?.logo ?? null) : suggestedLogo;
+      const suggestedLogo =
+        brandLogo ??
+        (isWebsiteIconId(icon) ? { type: 'icon' as const, id: icon } : null);
+      if (i.action === 'create_site' || i.icon !== undefined)
+        plan.logo = suggestedLogo;
       sitePreview = {
         name: i.name || target!.name,
         url: normalizedUrl,
         suggestedUrl,
-        logo: matchedLogo,
+        logo: plan.logo === undefined ? (target?.logo ?? null) : plan.logo,
       };
       lines.push(`网站名称：${siteName}`, `网址：${normalizedUrl}`);
     }

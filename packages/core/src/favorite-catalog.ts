@@ -1,3 +1,4 @@
+import { translate, type AppLanguage } from './i18n';
 import {
   FAVORITE_CATEGORIES,
   FAVORITES,
@@ -86,6 +87,16 @@ export function parseFavoriteCatalog(
   return { ...record, categories, sites };
 }
 
+export function isReservedCategoryName(name: string): boolean {
+  return /^(?:全部|all)$/iu.test(name.trim());
+}
+
+export class ReservedCategoryNameError extends Error {
+  constructor(language: AppLanguage = 'zh-CN') {
+    super(translate(language, 'sites.categoryReserved'));
+  }
+}
+
 function categoryName(
   input: string,
   catalog: FavoriteCatalog,
@@ -94,7 +105,7 @@ function categoryName(
   const name = input.trim();
   if (!name || name.length > 80)
     throw new Error('分类名称需要为 1–80 个字符。');
-  if (name === '全部') throw new Error('不能使用「全部」作为分类名称。');
+  if (isReservedCategoryName(name)) throw new ReservedCategoryNameError();
   if (catalog.categories.some((c) => c.id !== except && c.name === name))
     throw new Error('已有同名分类，请换一个名称。');
   return name;

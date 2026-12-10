@@ -224,6 +224,7 @@ interface Turn {
   multiBaseNavigation?: string | undefined;
   multiCandidateSteps?: NonNullable<AiPreview['steps']> | undefined;
   multiSelectedKeys?: string[] | undefined;
+  siteIconPicked?: boolean;
   settingsCandidates?: AiSettingsPlanItem[] | undefined;
   settingsBasePatch?: AiSettingsPatch | undefined;
 }
@@ -950,7 +951,9 @@ function AiAssistantView({
   const hasSitePreview =
     active && turns.some((item) => item.result?.sitePreview);
   const navigationViewing = useNavigationViewing();
-  const previewOptions = () => ({
+  const previewOptions = (siteIconPicked = false) => ({
+    language,
+    autoMatchNewSiteIcon: !siteIconPicked,
     brandIndex: brandIndexRef.current,
     ...(navigationViewing?.viewing
       ? { defaultCategoryId: navigationViewing.viewing }
@@ -1156,11 +1159,12 @@ function AiAssistantView({
         { key: 's1', dependsOn: [], intent: { ...step.intent, ...patch } },
       ],
     };
+    const siteIconPicked = item.siteIconPicked || patch.icon !== undefined;
     const compiled = compileDraft(
       nextDraft,
       contextData(),
       planning.current.urls,
-      previewOptions(),
+      previewOptions(siteIconPicked),
     );
     compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
     planning.current.draft = nextDraft;
@@ -1170,6 +1174,7 @@ function AiAssistantView({
           ? {
               ...entry,
               draft: nextDraft,
+              siteIconPicked,
               result: compiled,
               multiPlan: getAiMultiPlan(compiled),
               error: '',
@@ -1254,7 +1259,7 @@ function AiAssistantView({
           nextDraft,
           contextData(),
           planning.current.urls,
-          previewOptions(),
+          previewOptions(item.siteIconPicked),
         );
         compiled.title = `最终计划 v${item.draftVersion} · ${compiled.title}`;
         planning.current.draft = nextDraft;
@@ -1505,8 +1510,6 @@ function AiAssistantView({
       job.current ||
       !active ||
       historyRef.current.isRemoving() ||
-      (prompt !== undefined &&
-        turnsRef.current.some((item) => item.state === 'pending')) ||
       (historyRef.current.enabled &&
         (!historyRef.current.data || historyRef.current.error))
     )
@@ -3433,7 +3436,7 @@ function AiAssistantView({
                                         ? t('ai.assistant.resultUnconfirmed')
                                         : entry.state === 'unsaved'
                                           ? t('ai.assistant.appliedUnsaved')
-                                          : t('ai.assistant.state.failed')}
+                                          : entryBadge?.label}
                                     </p>
                                   </div>
                                   {entryBadge && (
@@ -4382,7 +4385,9 @@ function AiAssistantView({
                           {!!item.options?.length && (
                             <AiOptionCards
                               options={item.options}
-                              disabled={busy || pending}
+                              disabled={
+                                !active || busy || item.id !== turns.at(-1)?.id
+                              }
                               onSend={(prompt) => void ask(prompt)}
                             />
                           )}
@@ -4468,11 +4473,10 @@ function AiAssistantView({
                           </div>
                           {!item.options?.length &&
                             item.suggestions &&
-                            item.id === turns.at(-1)?.id &&
-                            !busy &&
-                            !pending && (
+                            item.id === turns.at(-1)?.id && (
                               <AiSuggestionChips
                                 suggestions={item.suggestions}
+                                disabled={!active || busy}
                                 onSend={(prompt) => void ask(prompt)}
                               />
                             )}

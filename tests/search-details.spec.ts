@@ -357,3 +357,79 @@ test('becoming an address prefix aborts an in-flight keyword request and ignores
     page.getByRole('option', { name: 'GitHub github.com', exact: true }),
   ).toBeVisible();
 });
+
+test('favorite search results render saved brand, generic, upload and initials icons', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'oripel:preferences:v2',
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        onlineSuggestions: false,
+        navigation: {
+          catalog: {
+            categories: [{ id: 'icons', name: '图标', order: 0 }],
+            sites: [
+              { name: 'Icon GitHub', logo: { type: 'brand', id: 'github' } },
+              {
+                name: 'Icon Antigravity',
+                logo: { type: 'brand', id: 'antigravity' },
+              },
+              { name: 'Icon Terminal', logo: { type: 'icon', id: 'terminal' } },
+              {
+                name: 'Icon Upload',
+                logo: {
+                  type: 'upload',
+                  imageId: 'search-icon-test',
+                  monochrome: true,
+                },
+              },
+              { name: 'Icon Initials' },
+            ].map((site, order) => ({
+              ...site,
+              id: `site-${order}`,
+              url: `https://icon-test.example/${order}`,
+              category: 'icons',
+              order,
+            })),
+          },
+        },
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const modulePath = '/@fs/root/fff-start/packages/core/src/storage.ts';
+    const { db } = await import(/* @vite-ignore */ modulePath);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    canvas.getContext('2d')!.fillRect(4, 4, 8, 8);
+    const blob = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob!)),
+    );
+    await db.websiteIcons.put({ id: 'search-icon-test', blob });
+  });
+  const input = page.getByRole('combobox', { name: '搜索或输入网址' });
+  await input.fill('Icon');
+  const favorites = page.getByRole('group', { name: '常用网站', exact: true });
+  for (const logo of [
+    'brand:github',
+    'brand:antigravity',
+    'icon:terminal',
+    'upload:search-icon-test',
+    'monogram',
+  ]) {
+    await expect(
+      favorites.locator(`[data-website-logo="${logo}"]`),
+    ).toBeVisible();
+  }
+  await expect(favorites.locator('.lucide-globe')).toHaveCount(0);
+  await input.press('ArrowDown');
+  await expect(input).not.toHaveAttribute('aria-activedescendant', '');
+  await expect(favorites.getByRole('option').first()).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});

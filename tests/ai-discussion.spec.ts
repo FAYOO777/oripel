@@ -299,6 +299,7 @@ test('Pel accepts a settings-only draft without navigation steps', () => {
 test('Pel planning instructs both languages to describe pending changes as drafts', async () => {
   const previous = globalThis.fetch;
   const prompts: string[] = [];
+  const tools: string[] = [];
   const service = createAiService({
     read: async () => 'fake-discussion-key',
     save: async () => {},
@@ -308,6 +309,7 @@ test('Pel planning instructs both languages to describe pending changes as draft
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init!.body));
     prompts.push(body.messages[0].content);
+    tools.push(JSON.stringify(body.tools));
     return Response.json({
       choices: [{ finish_reason: 'stop', message: { content: '准备好了。' } }],
     });
@@ -321,9 +323,22 @@ test('Pel planning instructs both languages to describe pending changes as draft
         undefined,
         undefined,
         language,
+        undefined,
+        { autoLearnHabits: false, habits: ['Use short names'] },
       );
       expect(reply).toMatchObject({ message: '准备好了。', draft: null });
     }
+    expect(tools.every((schema) => !schema.includes('learnedHabit'))).toBe(
+      true,
+    );
+    expect(prompts[0]).toContain('自动学习习惯已关闭');
+    expect(prompts[0]).toContain('先跳过该项');
+    expect(prompts[0]).toContain('网站分类名称必须唯一');
+    expect(prompts[1]).toContain('Automatic habit learning is off');
+    expect(prompts[1]).toContain('Settings → Pel');
+    expect(prompts[1]).toContain('Website category names must be unique');
+    expect(prompts[1]).toContain('Skip the missing sites');
+    expect(prompts[1]).toContain('Use short names');
     expect(prompts[0]).toContain('必须调用 discuss_navigation 返回 draft');
     expect(prompts[0]).toContain('draft.steps 可省略或为 []');
     expect(prompts[1]).toContain('call discuss_navigation with a draft');

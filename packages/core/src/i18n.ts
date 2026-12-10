@@ -500,6 +500,7 @@ export const zhCN = {
     '空分类会保留在设置中心，添加网站后显示在首页。',
   'sites.siteName': '网站名称',
   'sites.categoryName': '分类名称',
+  'sites.categoryReserved': '「全部」（All）是系统保留名称，请换一个分类名称。',
   'sites.siteUrl': '网站网址',
   'sites.categoryLabel': '所属分类',
   'sites.deleteCategoryTitle': '删除分类',
@@ -1148,6 +1149,7 @@ export const zhCN = {
   'ai.draft.navigation': '导航／书签步骤',
   'ai.noChange.iconsPresent': '这批网站都有图标，已保留原样。',
   'ai.noChange.noSites': '这个范围内没有网站可匹配。',
+  'ai.noChange.iconAlreadyMatched': '这个网站已经在使用对应的品牌图标。',
   'ai.noChange.noIconMatches':
     '本地图标库没匹配到这 {count} 个网站，已保留原样。',
   'ai.noChange.settingsActive': '已经是这些设置了。',
@@ -1755,6 +1757,8 @@ const en: Record<MessageKey, string> = {
     'Empty categories stay in settings and appear on home once they contain sites.',
   'sites.siteName': 'Site name',
   'sites.categoryName': 'Category name',
+  'sites.categoryReserved':
+    '“All” is reserved for the system. Choose a different category name.',
   'sites.siteUrl': 'Site URL',
   'sites.categoryLabel': 'Category',
   'sites.deleteCategoryTitle': 'Delete category',
@@ -2470,6 +2474,8 @@ const en: Record<MessageKey, string> = {
   'ai.noChange.iconsPresent':
     'These sites already have icons. Nothing changed.',
   'ai.noChange.noSites': 'There are no sites to match here.',
+  'ai.noChange.iconAlreadyMatched':
+    'This site already uses its matching brand icon.',
   'ai.noChange.noIconMatches':
     'No local icons matched these {count} sites. Nothing changed.',
   'ai.noChange.settingsActive': 'These settings are already in use.',

@@ -7882,3 +7882,213 @@ test('Pel multi-hop exploration aborts cleanly when user clicks Stop mid-flight'
   ).toBeHidden();
   expect(calls).toBe(2);
 });
+
+test('Pel local icon priority applies real brands and restores one site without touching other sites', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(
+    (key) => sessionStorage.setItem('test-only-ai-key', key),
+    secret,
+  );
+  const sites = [
+    ['OpenCode', 'https://opencode.ai/', 'opencode'],
+    ['Hermes Agent', 'https://hermesagent.com/', 'hermesagent'],
+    ['Antigravity', 'https://antigravity.google.com/', 'antigravity'],
+  ] as const;
+  const match = intent({ action: 'match_site_icons', target: 'OpenCode' });
+  const replies = [
+    ...sites.map(([name, url]) =>
+      discuss(
+        intent({
+          action: 'create_site',
+          target: '',
+          name,
+          url,
+          icon: 'terminal',
+          category: '工作',
+        }),
+      ),
+    ),
+    discuss(match),
+    discuss(match),
+    { message: '图标整理完成。' },
+  ];
+  await mockDiscussion(page, () => replies.shift());
+  await page.goto('/');
+  const assistant = await open(page);
+  const result = assistant.getByLabel('Pel 结果').last();
+  const confirm = result.getByRole('button', {
+    name: '确认并执行',
+    exact: true,
+  });
+  for (const [name, url, id] of sites) {
+    await ask(page, `添加 ${name} ${url} 到工作分类`);
+    await expect(result).toHaveAttribute('data-ai-state', 'pending');
+    await expect(
+      result.locator(`[data-website-logo="brand:${id}"]`),
+    ).toBeVisible();
+    if (id === 'opencode') {
+      await result.getByTestId('ai-site-preview-icon-button').click();
+      const dialog = page.getByRole('dialog', {
+        name: '选择网站图标',
+        exact: true,
+      });
+      await dialog.getByRole('tab', { name: '通用图标', exact: true }).click();
+      await dialog
+        .getByRole('button', { name: '选择 音乐 图标', exact: true })
+        .click();
+      await expect(
+        result.locator('[data-website-logo="icon:music"]'),
+      ).toBeVisible();
+    }
+    await confirm.click();
+    await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  }
+  const logos = async () =>
+    (await persistedNavigation(page)).catalog.sites
+      .filter((site: { name: string }) =>
+        sites.some(([name]) => name === site.name),
+      )
+      .map((site: { logo: unknown }) => site.logo);
+  expect(await logos()).toEqual([
+    { type: 'icon', id: 'music' },
+    { type: 'brand', id: 'hermesagent' },
+    { type: 'brand', id: 'antigravity' },
+  ]);
+  await ask(page, '将 OpenCode 恢复为品牌图标');
+  await expect(
+    result.getByRole('checkbox', { name: '应用 OpenCode 图标' }),
+  ).toBeChecked();
+  await confirm.click();
+  await expect(result).toHaveAttribute('data-ai-state', 'saved');
+  expect(await logos()).toEqual(
+    sites.map(([, , id]) => ({ type: 'brand', id })),
+  );
+
+  await ask(page, '检查 OpenCode 的品牌图标');
+  await expect(result).toHaveAttribute('data-ai-state', 'ready');
+  await expect(result).toContainText('这个网站已经在使用对应的品牌图标');
+  await expect(confirm).toHaveCount(0);
+  await ask(page, '先继续讨论图标');
+  await expect(result).toContainText('图标整理完成。');
+  await returnToSearch(page);
+  await page.reload();
+  await open(page);
+  const history = page.getByLabel('历史消息').filter({
+    hasText: '检查 OpenCode 的品牌图标',
+  });
+  await expect(history).toContainText('这个网站已经在使用对应的品牌图标');
+  await expect(history).not.toContainText('执行失败');
+});
+
+test('Pel quick replies stay usable over an old pending card and read-only history stays neutral', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(
+    (key) => sessionStorage.setItem('test-only-ai-key', key),
+    secret,
+  );
+  const replies = [
+    discuss(
+      intent({
+        action: 'create_category',
+        scope: 'categories',
+        name: '方案测试',
+      }),
+    ),
+    {
+      message: '可以先整理工作分组。',
+      options: [
+        {
+          title: '按用途整理',
+          summary: '保留工作分组。',
+          prompt: '按用途整理工作分组。',
+        },
+      ],
+    },
+    {
+      message: '也可以先跳过缺少网址的网站。',
+      suggestions: [{ label: '先跳过该项', prompt: '先跳过缺少网址的网站。' }],
+    },
+    {
+      message: '还缺一个网址。',
+      draft: {
+        status: 'incomplete',
+        missing: ['补充网站网址'],
+        steps: [
+          {
+            key: 's1',
+            intent: intent({
+              action: 'create_site',
+              name: '待核对网站',
+              category: '工作',
+              target: '',
+            }),
+          },
+        ],
+      },
+    },
+    { message: '已了解。' },
+  ];
+  await mockDiscussion(page, () => replies.shift());
+  await page.goto('/');
+  const assistant = await open(page);
+  const results = assistant.getByLabel('Pel 结果');
+  const before = await persistedNavigation(page);
+  await ask(page, '新建方案测试分类');
+  await expect(results.last()).toHaveAttribute('data-ai-state', 'pending');
+  await ask(page, '还有哪些整理方案？');
+  const option = results.last().getByRole('button', { name: /按用途整理/u });
+  await expect(option).toBeEnabled();
+  await expect(results.first()).toHaveAttribute('data-ai-state', 'pending');
+  await option.click();
+  const suggestion = results
+    .last()
+    .getByRole('button', { name: '先跳过该项', exact: true });
+  await expect(suggestion).toBeEnabled();
+  await expect(results.first()).toHaveAttribute('data-ai-state', 'pending');
+  await expect(
+    assistant.getByRole('button', { name: /按用途整理/u }),
+  ).toBeDisabled();
+  await suggestion.click();
+  await expect(results.last()).toHaveAttribute('data-ai-state', 'ready');
+  await expect(results.last()).toContainText('补充网站网址');
+  await ask(page, '先继续讨论');
+  await expect(results.last()).toContainText('已了解。');
+  await expect(results).toHaveCount(5);
+  await expect(results.nth(3)).toHaveAttribute('data-ai-state', 'ready');
+  await expect(results.nth(3)).not.toContainText('执行失败');
+  expect(await persistedNavigation(page)).toEqual(before);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const data = JSON.parse(
+          localStorage.getItem('test-only-history') ?? 'null',
+        );
+        return data?.sessions
+          .flatMap(
+            (session: { entries: { message?: string }[] }) => session.entries,
+          )
+          .find(
+            (entry: { message?: string }) => entry.message === '还缺一个网址。',
+          );
+      }),
+    )
+    .toMatchObject({ state: 'ready', operation: false });
+
+  await returnToSearch(page);
+  await page.reload();
+  await open(page);
+  const history = page
+    .getByLabel('历史消息')
+    .filter({ hasText: '还缺一个网址。' });
+  await expect(history).toBeVisible();
+  await expect(history).not.toContainText('执行失败');
+  await expect(
+    history.getByRole('button', { name: '确认并执行', exact: true }),
+  ).toHaveCount(0);
+});

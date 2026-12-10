@@ -30,7 +30,6 @@ type Input = {
   error: string;
   note: string;
   summary?: string | undefined;
-  draftVersion?: number | undefined;
   confirmedAt?: number;
   verifiedAt?: number;
   multiOutcomes?: MultiStepOutcome[] | undefined;
@@ -235,8 +234,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
           operation:
             item.result?.kind === 'multi' ||
             Boolean(item.result?.plan) ||
-            Boolean(item.result?.settingsPlan) ||
-            Boolean(item.draftVersion),
+            Boolean(item.result?.settingsPlan),
           ...(item.message !== undefined ? { message: item.message } : {}),
           ...(item.reasoning
             ? { reasoning: item.reasoning.slice(0, AI_HISTORY_REASONING_LIMIT) }

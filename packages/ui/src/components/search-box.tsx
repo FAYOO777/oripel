@@ -17,7 +17,7 @@ import {
   type KeyboardEvent,
   type ComponentProps,
 } from 'react';
-import { Bookmark, Check, Globe, Search, X } from 'lucide-react';
+import { Bookmark, Check, Search, X } from 'lucide-react';
 import {
   SEARCH_ENGINES,
   findSearchEngine,
@@ -37,6 +37,7 @@ import {
 import { useOnlineSuggestions } from '../hooks/use-online-suggestions';
 import { useI18n } from '../lib/use-i18n';
 import { engineDisplayName } from '../lib/engine-display';
+import { WebsiteIcon } from './website-icon';
 import { SearchEngineIcon } from './search-engine-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 import { Command, CommandGroup, CommandItem, CommandList } from './command';
@@ -646,12 +647,14 @@ export function SearchBox({
                       className="p-2 [&_[cmdk-group-heading]]:px-1"
                     >
                       {group.items.map((item) => {
-                        const Icon =
-                          item.kind === 'search'
-                            ? Search
-                            : item.kind === 'favorite'
-                              ? Globe
-                              : Bookmark;
+                        const site =
+                          item.kind === 'favorite'
+                            ? sites.find(
+                                (site) =>
+                                  site.url === item.value &&
+                                  site.name === item.label,
+                              )
+                            : undefined;
                         return (
                           <CommandItem
                             key={item.id}
@@ -676,7 +679,15 @@ export function SearchBox({
                               }}
                               onKeyDown={handleResultKeyDown}
                             >
-                              <Icon />
+                              {item.kind === 'favorite' ? (
+                                <WebsiteIcon
+                                  site={site ?? { name: item.label }}
+                                />
+                              ) : item.kind === 'bookmark' ? (
+                                <Bookmark aria-hidden="true" />
+                              ) : (
+                                <Search aria-hidden="true" />
+                              )}
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate">
                                   {item.label}

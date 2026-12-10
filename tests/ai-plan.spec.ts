@@ -579,3 +579,130 @@ test('Plan allows trusted local bookmark/site URLs without chat repetition and c
   expect(compiled.kind).toBe('multi');
   expect(compiled.steps).toHaveLength(2);
 });
+
+test('Pel category plans explain the reserved name in both languages', () => {
+  for (const [language, name, error] of [
+    ['zh-CN', '全部', /「全部」.*系统保留名称/u],
+    ['en', 'all', /“All” is reserved/u],
+  ] as const) {
+    for (const action of ['create_category', 'rename_category'] as const) {
+      expect(() =>
+        compileDraft(
+          {
+            ...draft(),
+            steps: [
+              {
+                key: 's1',
+                dependsOn: [],
+                intent: intent({ action, name, target: '开发' }),
+              },
+            ],
+          },
+          data(),
+          new Set(),
+          { language },
+        ),
+      ).toThrow(error);
+    }
+  }
+  expect(() =>
+    compileDraft(
+      {
+        ...draft(),
+        steps: [{ key: 's1', dependsOn: [], intent: intent({ name: '开发' }) }],
+      },
+      data(),
+      new Set(),
+    ),
+  ).toThrow('已有同名分类');
+});
+
+test('Pel site icon plans prioritize brand matches and protect batch custom icons', () => {
+  const brandIndex = [
+    { id: 'opencode', title: 'OpenCode' },
+    { id: 'hermesagent', title: 'Hermes Agent' },
+    { id: 'antigravity', title: 'Antigravity' },
+  ];
+  const source = data();
+  const compile = (patch: Partial<AiIntent>) =>
+    compileDraft(
+      {
+        ...draft(),
+        steps: [
+          {
+            key: 's1',
+            dependsOn: [],
+            intent: intent({ scope: 'sites', ...patch }),
+          },
+        ],
+      },
+      source,
+      new Set(),
+      { brandIndex },
+    );
+  for (const [name, url, id] of [
+    ['OpenCode', 'https://opencode.ai/', 'opencode'],
+    ['Hermes Agent', 'https://hermesagent.com/', 'hermesagent'],
+    ['Antigravity', 'https://antigravity.google.com/', 'antigravity'],
+  ] as const) {
+    const preview = compile({
+      action: 'create_site',
+      name,
+      url,
+      icon: 'terminal',
+      category: '开发',
+    });
+    const logo = { type: 'brand', id };
+    expect(preview.sitePreview?.logo).toEqual(logo);
+    source.navigation = applyAiPlan(preview.plan!, source.navigation);
+    expect(
+      source.navigation.catalog!.sites.find((site) => site.name === name)?.logo,
+    ).toEqual(logo);
+  }
+  expect(
+    compile({
+      action: 'create_site',
+      name: 'Other',
+      url: 'https://other.test',
+      icon: 'sparkles',
+    }).plan?.logo,
+  ).toEqual({ type: 'icon', id: 'sparkles' });
+  expect(
+    compile({
+      action: 'create_site',
+      name: 'Unmatched',
+      url: 'https://unmatched.test',
+    }).plan?.logo,
+  ).toBeNull();
+  expect(
+    compile({
+      action: 'create_site',
+      name: 'OpenCode docs',
+      url: 'https://opencode.ai/docs',
+      icon: 'antigravity',
+    }).plan?.logo,
+  ).toEqual({ type: 'brand', id: 'antigravity' });
+
+  const edit = compile({
+    action: 'edit_site',
+    target: 'OpenCode',
+    name: '',
+    icon: 'terminal',
+  });
+  expect(edit.plan?.logo).toEqual({ type: 'icon', id: 'terminal' });
+  source.navigation = applyAiPlan(edit.plan!, source.navigation);
+  const match = { action: 'match_site_icons', name: '' } as const;
+  expect(() => compile(match)).toThrow();
+  expect(
+    source.navigation.catalog!.sites.find((site) => site.name === 'OpenCode')
+      ?.logo,
+  ).toEqual({ type: 'icon', id: 'terminal' });
+  const restore = compile({ ...match, target: 'OpenCode' });
+  expect(restore.iconMatchPreview?.matches.map(({ logo }) => logo)).toEqual([
+    { type: 'brand', id: 'opencode' },
+  ]);
+  source.navigation = applyAiPlan(restore.plan!, source.navigation);
+  expect(() => compile({ ...match, target: 'OpenCode' })).toThrow(
+    '已经在使用对应的品牌图标',
+  );
+});
