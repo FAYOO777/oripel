@@ -6,6 +6,7 @@ import {
   openAiFromSettings,
 } from './ai-ui-actions';
 import { expect, test, type Page, type Route } from './app-test';
+import { observeContentMotion } from './content-motion-helpers';
 import {
   AI_PROMPT_MAX_LENGTH,
   AiAuthenticationError,
@@ -1990,6 +1991,149 @@ test('polish keeps focus after card actions and rejects blank or repeated sends'
   );
   await expect(input).toBeFocused();
   await expect(page.getByRole('button', { name: '确认并执行' })).toHaveCount(0);
+});
+
+test('Pel settings preserves the model card through page and island exits', async ({
+  page,
+}) => {
+  await fixture(page, true, false, true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript((key) => {
+    sessionStorage.setItem('test-only-ai-key', key);
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://api.deepseek.com/'))
+        init?.signal?.addEventListener('abort', () => {
+          document.documentElement.setAttribute(
+            url.endsWith('/models')
+              ? 'data-models-aborted'
+              : 'data-test-aborted',
+            '',
+          );
+        });
+      return fetch(input, init);
+    };
+  }, secret);
+  let requests = 0;
+  await page.route('https://api.deepseek.com/**', () => {
+    requests++;
+  });
+  await page.goto('/');
+  let area = await openAiSettings(page);
+  const panel = page.locator('[data-settings-page="ai"]');
+  const modelCard = panel.locator('[data-ai-provider-transition="model"]');
+  const model = modelCard.locator('#ai-model');
+  const modelHeight = async () => (await modelCard.boundingBox())!.height;
+  const html = page.locator('html');
+
+  const probe = await observeContentMotion(
+    page.locator('.settings-content'),
+    '.settings-page',
+  );
+  await area.getByRole('button', { name: '更换 Key', exact: true }).click();
+  await area
+    .getByLabel('DeepSeek API Key', { exact: true })
+    .fill('unsaved-key');
+  await area.getByRole('button', { name: '手动输入', exact: true }).click();
+  await area.getByLabel('模型 ID', { exact: true }).fill('unsaved-model');
+  await area.getByRole('button', { name: '刷新模型列表', exact: true }).click();
+  await expect.poll(() => requests).toBe(1);
+  const pageExitHeight = await modelHeight();
+
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  expect(await probe.sample(0, 0.5)).toMatchObject({
+    owner: 'ai',
+    phase: 'exiting',
+    duration: 225,
+  });
+  await expect(model).toBeVisible();
+  expect(await modelHeight()).toBeCloseTo(pageExitHeight, 1);
+  await probe.finish(0);
+  await probe.sample(1, 0.5);
+  await probe.finish(1);
+  await expect(model).toHaveCount(0);
+  await expect(html).toHaveAttribute('data-models-aborted', '');
+  await probe.stop();
+
+  for (const [target, button] of [
+    ['home', '搜索'],
+    ['ai', 'Pel'],
+  ] as const) {
+    area = await openAiSettings(page);
+    await expect(
+      area.getByRole('combobox', { name: '使用模型', exact: true }),
+    ).toBeEnabled();
+    await expect(area.getByLabel('模型 ID', { exact: true })).toBeHidden();
+    await expect(
+      area.getByLabel('DeepSeek API Key', { exact: true }),
+    ).toBeHidden();
+    await area.getByRole('button', { name: '更换 Key', exact: true }).click();
+    const key = area.getByLabel('DeepSeek API Key', { exact: true });
+    await expect(key).toHaveValue('');
+    await key.fill('another-unsaved-key');
+    await area.getByRole('button', { name: '测试连接', exact: true }).click();
+    const requestCount = target === 'home' ? 2 : 3;
+    await expect.poll(() => requests).toBe(requestCount);
+    const islandExitHeight = await modelHeight();
+
+    const layer = page.locator('.primary-settings');
+    await layer.evaluate((layer) => {
+      layer.addEventListener('transitionrun', function pauseExit(event) {
+        if (
+          !(event instanceof TransitionEvent) ||
+          event.target !== layer ||
+          event.propertyName !== 'opacity'
+        )
+          return;
+        layer.removeEventListener('transitionrun', pauseExit);
+        const fade = layer
+          .getAnimations()
+          .find(
+            (effect) =>
+              effect instanceof CSSTransition &&
+              effect.transitionProperty === 'opacity',
+          )!;
+        fade.pause();
+        fade.currentTime = Number(fade.effect!.getTiming().duration) / 2;
+      });
+    });
+    await page
+      .locator('[data-mode-switch]')
+      .getByRole('button', {
+        name: button,
+        exact: true,
+      })
+      .click();
+    await expect(layer).toHaveCSS('opacity', '0.5');
+    await expect(layer).toHaveAttribute('inert', '');
+    await expect(model).toBeVisible();
+    expect(await modelHeight()).toBeCloseTo(islandExitHeight, 1);
+    await layer.evaluate((layer) => {
+      layer
+        .getAnimations()
+        .find(
+          (effect) =>
+            effect instanceof CSSTransition &&
+            effect.transitionProperty === 'opacity',
+        )!
+        .finish();
+    });
+    const island = page.getByTestId('primary-island');
+    await expect(island).toHaveAttribute('data-mode', target);
+    await expect(island).toHaveAttribute('data-morphing', 'false');
+    await expect(model).toHaveCount(0);
+    await expect(html).toHaveAttribute('data-test-aborted', '');
+    await html.evaluate((html) => html.removeAttribute('data-test-aborted'));
+    expect(requests).toBe(requestCount);
+  }
+  area = await openAiSettings(page);
+  await expect(
+    area.getByRole('button', { name: '测试连接', exact: true }),
+  ).toBeEnabled();
+  await expect(
+    area.getByRole('combobox', { name: '使用模型', exact: true }),
+  ).toBeEnabled();
 });
 
 test('polish restores configuration focus without stealing it and reports cancelled tests', async ({

@@ -6,7 +6,7 @@ import { cn } from 'cn';
 import { PanelLeftIcon } from 'lucide-react';
 import { Slot } from 'radix-ui';
 
-import { useIsMobile } from '@oripel/ui/hooks/use-mobile';
+import { DESKTOP_MEDIA_QUERY, useIsMobile } from '@oripel/ui/hooks/use-mobile';
 import { Button } from '@oripel/ui/components/button';
 import { Input } from '@oripel/ui/components/input';
 import { Separator } from '@oripel/ui/components/separator';
@@ -72,7 +72,7 @@ function SidebarProvider({
 
   React.useEffect(() => {
     // Keep the drawer closed when returning from desktop to mobile.
-    const media = window.matchMedia('(min-width: 768px)');
+    const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
     const closeOnDesktop = (event: MediaQueryListEvent) => {
       if (event.matches) setOpenMobile(false);
     };

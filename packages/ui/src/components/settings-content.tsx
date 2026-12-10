@@ -360,6 +360,7 @@ function SettingsContentView({
   habitFocusRequest,
   active,
   visible,
+  displayed,
   preferences,
   mirrored,
   onBackgroundChange,
@@ -381,6 +382,7 @@ function SettingsContentView({
   habitFocusRequest: number;
   active: boolean;
   visible: boolean;
+  displayed: boolean;
   preferences: Pick<
     Preferences,
     | 'layout'
@@ -722,7 +724,12 @@ function SettingsContentView({
                           history={aiHistory}
                           usage={aiUsage}
                           configuration={aiConfiguration}
-                          visible={visible && page === 'ai'}
+                          active={
+                            active &&
+                            page === 'ai' &&
+                            content.displayed === 'ai'
+                          }
+                          displayed={displayed && content.displayed === 'ai'}
                           habitFocusRequest={
                             active &&
                             content.displayed === 'ai' &&
@@ -797,7 +804,7 @@ function SettingsContentView({
 export const SettingsContent = memo(
   SettingsContentView,
   (previous, next) =>
-    (!previous.visible && !next.visible) ||
+    (!previous.displayed && !next.displayed) ||
     (Object.keys(next) as (keyof typeof next)[]).every((key) =>
       Object.is(previous[key], next[key]),
     ),

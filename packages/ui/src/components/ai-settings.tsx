@@ -103,14 +103,16 @@ export function AiSettings({
   history,
   usage,
   configuration,
-  visible,
+  active,
+  displayed,
   habitFocusRequest,
 }: {
   service: AiService | undefined;
   history: ReturnType<typeof useAiHistory>;
   usage?: AiUsageService | undefined;
   configuration: AiConfiguration;
-  visible: boolean;
+  active: boolean;
+  displayed: boolean;
   habitFocusRequest: number;
 }) {
   const { t, language } = useI18n();
@@ -124,7 +126,7 @@ export function AiSettings({
   useLayoutEffect(() => {
     const changed = previousProvider.current !== providerId;
     previousProvider.current = providerId;
-    if (!visible || !changed || reduceMotion) return;
+    if (!active || !changed || reduceMotion) return;
     const nodes = [
       connectionRegion.current,
       modelRegion.current,
@@ -144,7 +146,7 @@ export function AiSettings({
         : [],
     );
     return () => animations.forEach((animation) => animation.cancel());
-  }, [providerId, reduceMotion, visible]);
+  }, [providerId, reduceMotion, active]);
 
   const aiThinking = usePreferencesSelector(
     (prefs) => prefs.aiThinking !== false,
@@ -183,21 +185,21 @@ export function AiSettings({
   const busy = Boolean(mutation) || testing;
 
   const [scope, setScope] = useState({
-    visible,
+    displayed,
     service,
     providerId,
     revision: configuration.revision,
     baseUrl,
   });
   if (
-    scope.visible !== visible ||
+    scope.displayed !== displayed ||
     scope.service !== service ||
     scope.providerId !== providerId ||
     scope.baseUrl !== baseUrl ||
     scope.revision !== configuration.revision
   ) {
     setScope({
-      visible,
+      displayed,
       service,
       providerId,
       revision: configuration.revision,
@@ -206,7 +208,7 @@ export function AiSettings({
     setTestResult(null);
     setTesting(false);
     if (
-      !visible ||
+      !displayed ||
       scope.service !== service ||
       scope.providerId !== providerId ||
       scope.revision !== configuration.revision
@@ -215,21 +217,21 @@ export function AiSettings({
       setReplacing(false);
       setKeyError('');
       setDeleteKeyOpen(false);
-      if (!visible) setClearOpen(false);
+      if (!displayed) setClearOpen(false);
     }
   }
 
   useLayoutEffect(() => {
-    if (!visible) restoreFocus.current = null;
     return () => {
       activeTest.current?.abort();
       activeTest.current = null;
     };
-  }, [configuration.revision, providerId, baseUrl, visible, service]);
+  }, [configuration.revision, providerId, baseUrl, displayed, service]);
 
   useLayoutEffect(() => {
+    if (!active) restoreFocus.current = null;
     const request = restoreFocus.current;
-    if (!visible || busy || !request) return;
+    if (!active || busy || !request) return;
     const target = {
       input: keyInput.current,
       replace: replaceButton.current,
@@ -263,7 +265,7 @@ export function AiSettings({
     action: 'save' | 'delete',
     from: HTMLElement | null,
   ) {
-    if (!service || changingKey.current || activeTest.current || !visible)
+    if (!service || changingKey.current || activeTest.current || !active)
       return;
     const focus: FocusRequest = {
       from,
@@ -294,7 +296,7 @@ export function AiSettings({
       !ready ||
       changingKey.current ||
       activeTest.current ||
-      !visible
+      !active
     )
       return;
     const controller = new AbortController();
@@ -753,7 +755,7 @@ export function AiSettings({
           data-ai-provider-transition="model"
           className="settings-group"
         >
-          {visible && (
+          {displayed && (
             <AiModelSettings
               key={JSON.stringify([
                 providerId,
@@ -762,6 +764,7 @@ export function AiSettings({
               ])}
               configuration={configuration}
               service={service}
+              interactive={active}
             />
           )}
           {provider.supportsDeepSeekThinking ? (
@@ -878,7 +881,7 @@ export function AiSettings({
                     : t('ai.settings.historyCount', { count: sessionCount })}
                 </p>
                 <Dialog
-                  open={visible && clearOpen}
+                  open={active && clearOpen}
                   onOpenChange={(open) => {
                     if (!clearing) setClearOpen(open);
                   }}
@@ -967,14 +970,14 @@ export function AiSettings({
   return (
     <div className="settings-margin-layout space-y-7">
       {sections.service}
-      <Dialog open={visible && deleteKeyOpen} onOpenChange={setDeleteKeyOpen}>
+      <Dialog open={active && deleteKeyOpen} onOpenChange={setDeleteKeyOpen}>
         <DialogContent
           showCloseButton={false}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const confirmedProvider = deleteOnClose.current;
             deleteOnClose.current = null;
-            if (!visible) return;
+            if (!active) return;
             moreButton.current?.focus();
             if (confirmedProvider === providerId)
               void updateKey('delete', moreButton.current);
@@ -1004,7 +1007,7 @@ export function AiSettings({
       <AiHabitsSettings focusRequest={habitFocusRequest} />
       {usage && (
         <SettingsMarginRow>
-          <AiUsageSettings service={usage} visible={visible} />
+          <AiUsageSettings service={usage} visible={active} />
         </SettingsMarginRow>
       )}
       <SettingsMarginRow>{sections.privacy}</SettingsMarginRow>
@@ -1151,9 +1154,11 @@ function AiBaseUrlSettings({
 function AiModelSettings({
   configuration,
   service,
+  interactive,
 }: {
   configuration: AiConfiguration;
   service: AiService | undefined;
+  interactive: boolean;
 }) {
   const { t, language } = useI18n();
   const { providerId, model, models, rememberModels, baseUrl, canConnect } =
@@ -1173,7 +1178,7 @@ function AiModelSettings({
   );
 
   async function refresh() {
-    if (!service || active.current) return;
+    if (!interactive || !service || active.current) return;
     const controller = new AbortController();
     active.current = controller;
     setStatus('loading');

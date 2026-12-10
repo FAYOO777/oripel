@@ -470,6 +470,7 @@ function StartPageContent({
   const settings = mode === 'settings';
   const [hasQuery, setHasQuery] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [settingsDisplayed, setSettingsDisplayed] = useState(false);
   const [habitFocusRequest, setHabitFocusRequest] = useState(0);
   const firstRun = usePreferencesSelector(
     ({ onboardingCompleted }) => onboardingCompleted === false,
@@ -544,6 +545,7 @@ function StartPageContent({
           captureExpandMotion.current?.();
         setNavigationExpanded(false);
       }
+      if (next === 'settings') setSettingsDisplayed(true);
       modeRef.current = next;
       setBusy(true);
       setMode(next);
@@ -575,7 +577,10 @@ function StartPageContent({
     [requestMode],
   );
   const settled = useCallback((view: IslandMode) => {
-    if (modeRef.current === view) setBusy(false);
+    if (modeRef.current !== view) return;
+    setBusy(false);
+    // The settings layer may still be fading out after the target mode changes.
+    if (view !== 'settings') setSettingsDisplayed(false);
   }, []);
   const measureSettledFlip = useCallback(() => {
     const settledIsland = document.querySelector<HTMLElement>(
@@ -777,6 +782,7 @@ function StartPageContent({
                     habitFocusRequest={habitFocusRequest}
                     active={settings && !busy}
                     visible={settings}
+                    displayed={settingsDisplayed}
                     preferences={preferences}
                     mirrored={mirrored}
                     wallpaperUrl={wallpaper.url}

@@ -478,3 +478,50 @@ for (const theme of ['light', 'dark'] as const)
       await expect(active.locator('svg')).toHaveCSS('color', normal.icon);
     }
   });
+
+test('desktop navigation recovers across a fractional mobile breakpoint', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const matchMedia = window.matchMedia.bind(window);
+    // Use the 767px integer viewport as a stand-in for 767.5 CSS pixels:
+    // innerWidth still reads 767, but neither of the old media queries matches.
+    window.matchMedia = (query) =>
+      matchMedia(query === '(max-width: 767px)' ? '(max-width: 766px)' : query);
+  });
+  await page.setViewportSize({ width: 960, height: 800 });
+  await page.goto('/');
+  const desktop = page.locator('[data-slot="sidebar-container"]');
+  const trigger = page.getByRole('button', {
+    name: '打开资源导航',
+    exact: true,
+  });
+  const sheet = page.getByRole('dialog', { name: 'Oripel', exact: true });
+  await expect(desktop).toBeVisible();
+  await expect(trigger).toBeHidden();
+
+  await page.setViewportSize({ width: 760, height: 800 });
+  await expect(desktop).toHaveCount(0);
+  await trigger.click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(sheet).toBeVisible();
+
+  await page.setViewportSize({ width: 767, height: 800 });
+  await expect(sheet).toBeVisible();
+  await expect(desktop).toHaveCount(0);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect(desktop).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeHidden();
+
+  await page.setViewportSize({ width: 720, height: 800 });
+  await expect(trigger).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await page.setViewportSize({ width: 960, height: 800 });
+  await expect(desktop).toBeVisible();
+  await expect(trigger).toBeHidden();
+});

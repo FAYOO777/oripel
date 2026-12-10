@@ -2629,7 +2629,7 @@
     padding: 16px 20px;
   }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   :root[data-navigation-side='right'] .home-save-notice {
     right: auto;
     left: 16px;
@@ -3330,7 +3330,7 @@ html[data-theme-reveal]::view-transition-new(root) {
   opacity: 0;
   transition-delay: 0s;
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .ai-destination,
   .primary-island[data-ai-settled] {
     width: calc(100vw - 2rem);
