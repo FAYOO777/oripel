@@ -1126,7 +1126,7 @@ export const zhCN = {
   'ai.assistant.running': '正在执行…',
   'ai.assistant.historyUnsaved': '历史未保存：{error} 实际业务结果以卡片为准。',
   'ai.assistant.retryHistory': '重试保存历史',
-  'ai.assistant.clearHistory': '清理历史',
+  'ai.assistant.openHistorySettings': '前往设置清理',
   'ai.assistant.deleteTitle': '删除会话',
   'ai.assistant.deleteDescription': '确定删除「{title}」吗？此操作无法撤销。',
   'ai.assistant.newSessionTitle': '新会话',
@@ -2469,7 +2469,7 @@ const en: Record<MessageKey, string> = {
   'ai.assistant.historyUnsaved':
     'History not saved: {error} Trust the result cards for actual business results.',
   'ai.assistant.retryHistory': 'Retry saving history',
-  'ai.assistant.clearHistory': 'Clear history',
+  'ai.assistant.openHistorySettings': 'Open settings to clear history',
   'ai.assistant.deleteTitle': 'Delete conversation',
   'ai.assistant.deleteDescription': 'Delete “{title}”? This cannot be undone.',
   'ai.assistant.newSessionTitle': 'New conversation',

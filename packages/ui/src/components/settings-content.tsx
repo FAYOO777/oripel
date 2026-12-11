@@ -350,6 +350,11 @@ function useManagementPreviewMotion(
   );
 }
 
+export interface AiSettingsFocusRequest {
+  section: 'habits' | 'history';
+  revision: number;
+}
+
 function SettingsContentView({
   page: requestedPage,
   aiService,
@@ -357,7 +362,7 @@ function SettingsContentView({
   aiHistory,
   aiUsage,
   aiConfiguration,
-  habitFocusRequest,
+  aiSettingsFocus,
   active,
   visible,
   displayed,
@@ -379,7 +384,7 @@ function SettingsContentView({
   aiHistory: ReturnType<typeof useAiHistory>;
   aiUsage: AiUsageService | undefined;
   aiConfiguration: AiConfiguration;
-  habitFocusRequest: number;
+  aiSettingsFocus: AiSettingsFocusRequest | null;
   active: boolean;
   visible: boolean;
   displayed: boolean;
@@ -488,18 +493,18 @@ function SettingsContentView({
     onLayoutChange(patch);
   };
   if (visible && personalPage && !previewVisited) setPreviewVisited(true);
-  const handledHabitFocus = useRef(0);
+  const handledAiFocus = useRef<AiSettingsFocusRequest | null>(null);
   useEffect(() => {
     if (!active || content.displayed !== page || content.phase !== 'idle')
       return;
-    if (page === 'ai' && habitFocusRequest !== handledHabitFocus.current) {
-      handledHabitFocus.current = habitFocusRequest;
+    if (page === 'ai' && aiSettingsFocus !== handledAiFocus.current) {
+      handledAiFocus.current = aiSettingsFocus;
       return;
     }
     ref.current
       ?.querySelector<HTMLElement>(`#settings-page-${CSS.escape(page)} h1`)
       ?.focus({ preventScroll: true });
-  }, [page, active, content.displayed, content.phase, habitFocusRequest]);
+  }, [page, active, content.displayed, content.phase, aiSettingsFocus]);
   return (
     <div
       ref={ref}
@@ -730,12 +735,12 @@ function SettingsContentView({
                             content.displayed === 'ai'
                           }
                           displayed={displayed && content.displayed === 'ai'}
-                          habitFocusRequest={
+                          focusRequest={
                             active &&
                             content.displayed === 'ai' &&
                             content.phase === 'idle'
-                              ? habitFocusRequest
-                              : 0
+                              ? aiSettingsFocus
+                              : null
                           }
                         />
                       )}

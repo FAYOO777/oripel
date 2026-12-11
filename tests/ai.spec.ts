@@ -1,3 +1,7 @@
+import {
+  AI_HISTORY_KEY,
+  type HistoryData,
+} from '../packages/core/src/ai-history';
 import { AI_USAGE_KEY, type AiUsageData } from '../packages/core/src/ai-usage';
 import {
   returnToSearch,
@@ -395,7 +399,7 @@ test('local AI queries and previews never mutate navigation; targets and URLs ar
 
 async function fixture(
   page: Page,
-  history = false,
+  history: boolean | string = false,
   sharedKey = false,
   usage = false,
   bookmarkKind: 'mock' | 'extension' = 'mock',
@@ -420,7 +424,8 @@ const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai
       body:
         (history
           ? `import {createHistoryRepository} from '/@fs/root/fff-start/packages/core/src/ai-history.ts';
-const historyListeners=new Set();window.addEventListener('storage',event=>{if(event.key==='test-only-history')historyListeners.forEach(fn=>fn());});const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem('test-only-history')||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');if(window.holdVerifiedHistory&&d.sessions.some(s=>s.entries.some(e=>e.state==='saved')))await new Promise(resolve=>{window.releaseVerifiedHistory=resolve;});localStorage.setItem('test-only-history',JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
+const testHistoryKey=${JSON.stringify(typeof history === 'string' ? history : 'test-only-history')};
+const historyListeners=new Set();window.addEventListener('storage',event=>{if(event.key===testHistoryKey)historyListeners.forEach(fn=>fn());});const historyRequest=createHistoryRepository({read:async()=>JSON.parse(localStorage.getItem(testHistoryKey)||'null')??undefined,write:async d=>{if(window.historyFail)throw Error('历史保存失败');if(window.holdVerifiedHistory&&d.sessions.some(s=>s.entries.some(e=>e.state==='saved')))await new Promise(resolve=>{window.releaseVerifiedHistory=resolve;});localStorage.setItem(testHistoryKey,JSON.stringify(d));queueMicrotask(()=>historyListeners.forEach(fn=>fn()));},key:async()=>sessionStorage.getItem('test-only-ai-key')||''});const testHistory={request:historyRequest,subscribe:fn=>{historyListeners.add(fn);return()=>historyListeners.delete(fn);}};
 `
           : '') +
         usageSetup +
@@ -2343,6 +2348,195 @@ test('history restores readonly after close and refresh; sessions can be deleted
     await page.evaluate(() => sessionStorage.getItem('test-only-ai-key')),
   ).toBe(secret);
 });
+
+test('Pel history retention saves a 51st image conversation and a subsequent text conversation', async ({
+  page,
+}) => {
+  await fixture(page, AI_HISTORY_KEY);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const sessions: HistoryData['sessions'] = Array.from(
+    { length: 50 },
+    (_, i) => ({
+      id: 'history-' + i,
+      owner: 'fixture',
+      revision: 1,
+      title: '已存会话 ' + i,
+      createdAt: i + 1,
+      updatedAt: i + 1,
+      archived: true,
+      entries: [],
+    }),
+  );
+  await page.addInitScript(
+    ({ key, sessions, secret }) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({ version: 1, epoch: 'fixture', sessions, deleted: [] }),
+      );
+      sessionStorage.setItem('test-only-ai-key', secret);
+    },
+    { key: AI_HISTORY_KEY, sessions, secret },
+  );
+  const prompts: unknown[] = [];
+  await page.route('https://api.deepseek.com/**', (route) => {
+    prompts.push(route.request().postDataJSON().messages.at(-1).content);
+    return route.fulfill({
+      json: completion({ message: '新会话已回复。', draft: null }),
+    });
+  });
+  const read = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!) as HistoryData,
+      AI_HISTORY_KEY,
+    );
+  await page.goto('/');
+  const assistant = await open(page);
+  await newSession(page);
+  const message = '只看图片配色，保留原来的设置';
+  const png = await page.evaluate(
+    () =>
+      document.createElement('canvas').toDataURL('image/png').split(',')[1]!,
+  );
+  const input = assistant.getByLabel('管理请求', { exact: true });
+  await input.fill(message);
+  await input.evaluate((node, data) => {
+    const files = new DataTransfer();
+    files.items.add(
+      new File(
+        [Uint8Array.from(atob(data), (char) => char.charCodeAt(0))],
+        'color.png',
+        { type: 'image/png' },
+      ),
+    );
+    const event = new ClipboardEvent('paste', {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, 'clipboardData', { value: files });
+    node.dispatchEvent(event);
+  }, png);
+  await expect(assistant.locator('[data-ai-image-preview]')).toBeVisible();
+  await expect(input).toHaveValue(message);
+  await assistant
+    .getByRole('button', { name: '发送请求', exact: true })
+    .click();
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
+    '新会话已回复。',
+  );
+  await expect
+    .poll(async () => (await read()).sessions[0]?.entries[0])
+    .toMatchObject({
+      text: message,
+      hasImage: true,
+      state: 'ready',
+    });
+  expect(prompts[0]).toEqual([
+    { type: 'text', text: message },
+    {
+      type: 'image_url',
+      image_url: { url: expect.stringMatching(/^data:image\//u) },
+    },
+  ]);
+  let stored = await read();
+  expect(stored.sessions.slice(1).map(({ id }) => id)).toEqual(
+    sessions
+      .slice(1)
+      .reverse()
+      .map(({ id }) => id),
+  );
+  const imageSessionId = stored.sessions[0]!.id;
+  expect(JSON.stringify(stored)).not.toContain('data:image/');
+  await newSession(page);
+  await ask(page, '纯文字新会话');
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
+    '新会话已回复。',
+  );
+  await expect
+    .poll(async () => (await read()).sessions[0]?.entries[0])
+    .toMatchObject({
+      text: '纯文字新会话',
+      state: 'ready',
+    });
+  stored = await read();
+  expect(stored.sessions.map(({ id }) => id).slice(1)).toEqual([
+    imageSessionId,
+    ...sessions
+      .slice(2)
+      .reverse()
+      .map(({ id }) => id),
+  ]);
+  expect(prompts[1]).toBe('纯文字新会话');
+  await expect(assistant.getByRole('alert')).toHaveCount(0);
+});
+
+for (const [language, link, clear, cancel, confirm, alert] of [
+  ['zh-CN', '前往设置清理', '清空全部会话', '取消', '确认清空', /无法读取历史/],
+  [
+    'en',
+    'Open settings to clear history',
+    'Clear all conversations',
+    'Cancel',
+    'Clear all',
+    /unavailable|couldn.t/i,
+  ],
+] as const) {
+  test(`Pel damaged history preserves the record and opens the cleanup setting (${language})`, async ({
+    page,
+  }) => {
+    await fixture(page, AI_HISTORY_KEY);
+    const broken = JSON.stringify({
+      version: 1,
+      epoch: 'broken',
+      sessions: [null],
+      deleted: [],
+    });
+    await page.addInitScript(
+      ({ key, broken, language, preferenceKey, secret }) => {
+        localStorage.setItem(key, broken);
+        const prefs = JSON.parse(localStorage.getItem(preferenceKey) ?? '{}');
+        localStorage.setItem(
+          preferenceKey,
+          JSON.stringify({ ...prefs, language, onboardingCompleted: true }),
+        );
+        sessionStorage.setItem('test-only-ai-key', secret);
+      },
+      {
+        key: AI_HISTORY_KEY,
+        broken,
+        language,
+        preferenceKey: PREFERENCES_KEY,
+        secret,
+      },
+    );
+    const raw = () =>
+      page.evaluate((key) => localStorage.getItem(key), AI_HISTORY_KEY);
+    await page.goto('/');
+    const assistant = await open(page);
+    const banner = assistant.getByRole('alert').filter({ hasText: alert });
+    await expect(banner).toBeVisible();
+    expect(await raw()).toBe(broken);
+    await banner.getByRole('button', { name: link, exact: true }).click();
+    const clearButton = page.getByRole('button', { name: clear, exact: true });
+    await expect(clearButton).toBeFocused();
+    await expect(clearButton).toBeInViewport();
+    const dialog = page.getByRole('dialog', { name: clear, exact: true });
+    await expect(dialog).toBeHidden();
+    expect(await raw()).toBe(broken);
+    await clearButton.click();
+    await dialog.getByRole('button', { name: cancel, exact: true }).click();
+    expect(await raw()).toBe(broken);
+    await clearButton.click();
+    await dialog.getByRole('button', { name: confirm, exact: true }).click();
+    await expect
+      .poll(async () => JSON.parse((await raw())!))
+      .toMatchObject({
+        version: 1,
+        sessions: [],
+        deleted: [],
+      });
+    expect(JSON.parse((await raw())!).epoch).not.toBe('broken');
+  });
+}
 
 test('history failure blocks inference and retry never repeats business or model calls', async ({
   page,

@@ -36,6 +36,7 @@ import { HomeCanvas, HomeGreeting } from './components/home-canvas';
 import {
   SettingsContent,
   type SettingsPage,
+  type AiSettingsFocusRequest,
 } from './components/settings-content';
 import { PrimaryIsland, type IslandMode } from './components/primary-island';
 import { SearchBox } from './components/search-box';
@@ -471,7 +472,8 @@ function StartPageContent({
   const [hasQuery, setHasQuery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [settingsDisplayed, setSettingsDisplayed] = useState(false);
-  const [habitFocusRequest, setHabitFocusRequest] = useState(0);
+  const [aiSettingsFocus, setAiSettingsFocus] =
+    useState<AiSettingsFocusRequest | null>(null);
   const firstRun = usePreferencesSelector(
     ({ onboardingCompleted }) => onboardingCompleted === false,
   );
@@ -505,14 +507,18 @@ function StartPageContent({
   const pendingMode = useRef<{
     mode: IslandMode;
     page?: SettingsPage;
-    focusHabits: boolean;
+    focus?: AiSettingsFocusRequest['section'];
   } | null>(null);
   const requestMode = useCallback(
-    (next: IslandMode, destination?: SettingsPage, focusHabits = false) => {
+    (
+      next: IslandMode,
+      destination?: SettingsPage,
+      focus?: AiSettingsFocusRequest['section'],
+    ) => {
       if (composing.current) {
         pendingMode.current = {
           mode: next,
-          focusHabits,
+          ...(focus ? { focus } : {}),
           ...(destination ? { page: destination } : {}),
         };
         return;
@@ -525,7 +531,11 @@ function StartPageContent({
       )
         return;
       if (destination) setPage(destination);
-      if (focusHabits) setHabitFocusRequest((request) => request + 1);
+      if (focus)
+        setAiSettingsFocus((request) => ({
+          section: focus,
+          revision: (request?.revision ?? 0) + 1,
+        }));
       if (next === modeRef.current) return;
       if (next === 'ai') {
         setAiVisited(true);
@@ -573,7 +583,11 @@ function StartPageContent({
     [requestMode],
   );
   const openAiHabits = useCallback(
-    () => requestMode('settings', 'ai', true),
+    () => requestMode('settings', 'ai', 'habits'),
+    [requestMode],
+  );
+  const openAiHistorySettings = useCallback(
+    () => requestMode('settings', 'ai', 'history'),
     [requestMode],
   );
   const settled = useCallback((view: IslandMode) => {
@@ -705,7 +719,7 @@ function StartPageContent({
               if (next !== null)
                 queueMicrotask(() => {
                   if (pendingMode.current === next)
-                    requestMode(next.mode, next.page, next.focusHabits);
+                    requestMode(next.mode, next.page, next.focus);
                 });
             }}
           >
@@ -742,6 +756,7 @@ function StartPageContent({
                         configuration={aiConfiguration}
                         onRequestSettings={openAiSettings}
                         onRequestHabits={openAiHabits}
+                        onRequestHistorySettings={openAiHistorySettings}
                         revealTheme={revealTheme}
                       />
                     )}
@@ -779,7 +794,7 @@ function StartPageContent({
                     aiHistory={history}
                     aiUsage={aiUsage}
                     aiConfiguration={aiConfiguration}
-                    habitFocusRequest={habitFocusRequest}
+                    aiSettingsFocus={aiSettingsFocus}
                     active={settings && !busy}
                     visible={settings}
                     displayed={settingsDisplayed}

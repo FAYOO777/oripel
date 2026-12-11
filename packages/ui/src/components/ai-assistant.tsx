@@ -651,6 +651,7 @@ function AiAssistantView({
   configuration,
   onRequestSettings,
   onRequestHabits,
+  onRequestHistorySettings,
   revealTheme,
   ref,
 }: {
@@ -661,6 +662,7 @@ function AiAssistantView({
   configuration: AiConfiguration;
   onRequestSettings: () => void;
   onRequestHabits: () => void;
+  onRequestHistorySettings: () => void;
   revealTheme?: (origin: HTMLElement | null, apply: () => void) => void;
   ref?: Ref<AiAssistantHandle>;
 }) {
@@ -3082,9 +3084,9 @@ function AiAssistantView({
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={onRequestSettings}
+                onClick={onRequestHistorySettings}
               >
-                {t('ai.assistant.clearHistory')}
+                {t('ai.assistant.openHistorySettings')}
               </Button>
             </div>
           </div>

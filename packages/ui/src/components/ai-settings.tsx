@@ -1,8 +1,9 @@
 import { AiHabitsSettings } from './ai-habits-settings';
+import type { AiSettingsFocusRequest } from './settings-content';
 import { SettingsMarginRow } from './settings-margin-note';
 import type { AiUsageService } from '@oripel/core/ai-usage';
 import { AiUsageSettings } from './ai-usage-chart';
-import { useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { motionTiming } from '../lib/motion';
 import { useReducedMotion } from '../lib/category-motion';
 import {
@@ -105,7 +106,7 @@ export function AiSettings({
   configuration,
   active,
   displayed,
-  habitFocusRequest,
+  focusRequest,
 }: {
   service: AiService | undefined;
   history: ReturnType<typeof useAiHistory>;
@@ -113,7 +114,7 @@ export function AiSettings({
   configuration: AiConfiguration;
   active: boolean;
   displayed: boolean;
-  habitFocusRequest: number;
+  focusRequest: AiSettingsFocusRequest | null;
 }) {
   const { t, language } = useI18n();
   const { providerId } = configuration;
@@ -123,6 +124,20 @@ export function AiSettings({
   const modelRegion = useRef<HTMLDivElement>(null);
   const guideRegion = useRef<HTMLDivElement>(null);
   const previousProvider = useRef(providerId);
+  const clearHistoryButton = useRef<HTMLButtonElement>(null);
+  const handledHistoryFocus = useRef(0);
+  useEffect(() => {
+    if (
+      focusRequest?.section !== 'history' ||
+      handledHistoryFocus.current === focusRequest.revision
+    )
+      return;
+    const button = clearHistoryButton.current;
+    if (!button) return;
+    handledHistoryFocus.current = focusRequest.revision;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: 'nearest' });
+  }, [focusRequest]);
   useLayoutEffect(() => {
     const changed = previousProvider.current !== providerId;
     previousProvider.current = providerId;
@@ -888,6 +903,7 @@ export function AiSettings({
                 >
                   <DialogTrigger asChild>
                     <Button
+                      ref={clearHistoryButton}
                       variant="outline"
                       size="sm"
                       disabled={
@@ -1004,7 +1020,11 @@ export function AiSettings({
         </DialogContent>
       </Dialog>
       <SettingsMarginRow>{sections.model}</SettingsMarginRow>
-      <AiHabitsSettings focusRequest={habitFocusRequest} />
+      <AiHabitsSettings
+        focusRequest={
+          focusRequest?.section === 'habits' ? focusRequest.revision : 0
+        }
+      />
       {usage && (
         <SettingsMarginRow>
           <AiUsageSettings service={usage} visible={active} />

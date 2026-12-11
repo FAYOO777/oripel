@@ -8,6 +8,7 @@ import {
   createHistoryRepository,
   parseHistory,
   parseHistorySession,
+  type HistoryData,
   type HistorySession,
 } from '../packages/core/src/ai-history';
 const sample = (): HistorySession => ({
@@ -109,28 +110,108 @@ test('history preserves corrupt data and enforces size limits without truncation
   expect(parseHistory(raw).sessions).toHaveLength(0);
 });
 
-test('history bounds session count and leaves running/unsaved states truthful', async () => {
-  let raw: unknown;
+test('history evicts the oldest session at 50 and keeps the current write under clock skew', async () => {
+  const sessions = Array.from({ length: 50 }, (_, index) => {
+    const s = { ...sample(), updatedAt: index + 1 };
+    s.entries[0]!.state = index === 1 ? 'running' : 'unsaved';
+    return s;
+  });
+  const deleted = [crypto.randomUUID()];
+  let raw: HistoryData = {
+    version: 1,
+    epoch: crypto.randomUUID(),
+    sessions,
+    deleted,
+  };
   const repo = createHistoryRepository({
     read: async () => raw,
-    write: async (d) => {
-      raw = structuredClone(d);
+    write: async (data) => {
+      raw = structuredClone(data);
     },
     key: async () => '',
   });
-  const d = await repo({ action: 'read' });
-  for (let i = 0; i < 50; i++) {
-    const s = sample();
-    s.entries[0]!.state = i === 0 ? 'running' : 'unsaved';
-    await repo({ action: 'put', epoch: d.epoch, session: s, create: true });
-  }
+  const current = { ...sample(), updatedAt: 0 };
+  const result = await repo({
+    action: 'put',
+    epoch: raw.epoch,
+    session: current,
+    create: true,
+  });
+  expect(parseHistory(raw)).toEqual(result);
+  expect(result.deleted).toEqual(deleted);
+  expect(result.sessions.map((s) => s.id)).toEqual([
+    ...sessions
+      .slice(1)
+      .reverse()
+      .map((s) => s.id),
+    current.id,
+  ]);
+  expect(result.sessions.at(-2)?.entries[0]?.state).toBe('running');
+  expect(result.sessions[0]?.entries[0]?.state).toBe('unsaved');
+  // The reader still rejects externally supplied over-limit history.
+  expect(() =>
+    parseHistory({ ...raw, sessions: [...raw.sessions, sessions[0]] }),
+  ).toThrow('历史数据无法识别');
+});
+
+test('history fits the byte budget by evicting oldest sessions and leaves storage intact when the current session alone is too large', async () => {
+  const sessions = Array.from({ length: 10 }, (_, index) => {
+    const s = { ...sample(), updatedAt: index + 1 };
+    s.entries[0]!.lines = ['长'.repeat(63_000)];
+    return s;
+  });
+  let raw: HistoryData = {
+    version: 1,
+    epoch: crypto.randomUUID(),
+    sessions,
+    deleted: [crypto.randomUUID()],
+  };
+  const repo = createHistoryRepository({
+    read: async () => raw,
+    write: async (data) => {
+      raw = structuredClone(data);
+    },
+    key: async () => '',
+  });
+  const makeLargeSession = (entries: number) => ({
+    ...sample(),
+    updatedAt: 0,
+    entries: Array.from({ length: entries }, () => ({
+      ...sample().entries[0]!,
+      lines: ['大'.repeat(70_000)],
+    })),
+  });
+  const current = makeLargeSession(2);
+  const before = parseHistory(raw);
+  const result = await repo({
+    action: 'put',
+    epoch: raw.epoch,
+    session: current,
+    create: true,
+  });
+  expect(parseHistory(raw)).toEqual(result);
+  expect(Buffer.byteLength(JSON.stringify(raw))).toBeLessThanOrEqual(
+    2 * 1024 * 1024,
+  );
+  expect(result.sessions.map((s) => s.id)).toEqual([
+    ...sessions
+      .slice(2)
+      .reverse()
+      .map((s) => s.id),
+    current.id,
+  ]);
+  expect(result.sessions.at(-1)?.entries).toEqual(current.entries);
+  expect(result.deleted).toEqual(before.deleted);
+  const saved = raw;
   await expect(
-    repo({ action: 'put', epoch: d.epoch, session: sample(), create: true }),
-  ).rejects.toThrow();
-  expect(parseHistory(raw).sessions).toHaveLength(50);
-  expect(
-    parseHistory(raw).sessions.some((s) => s.entries[0]!.state === 'running'),
-  ).toBe(true);
+    repo({
+      action: 'put',
+      epoch: raw.epoch,
+      session: makeLargeSession(11),
+      create: true,
+    }),
+  ).rejects.toThrow('当前会话超过 2 MiB');
+  expect(raw).toBe(saved);
 });
 
 test('consent is prepared in the gesture without sending an API request', async () => {

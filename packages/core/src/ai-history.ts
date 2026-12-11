@@ -91,6 +91,8 @@ export interface AiHistoryService {
 const fail = () => {
   throw new Error('历史数据无法识别，已保留原记录；可确认清空后重新开始。');
 };
+const MAX_HISTORY_SESSIONS = 50;
+const MAX_HISTORY_BYTES = 2 * 1024 * 1024;
 const bytes = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value)).length;
 function object(
@@ -264,7 +266,7 @@ export function parseHistory(value: unknown): HistoryData {
   if (
     d.version !== 1 ||
     !Array.isArray(d.sessions) ||
-    d.sessions.length > 50 ||
+    d.sessions.length > MAX_HISTORY_SESSIONS ||
     !Array.isArray(d.deleted)
   )
     return fail();
@@ -277,7 +279,7 @@ export function parseHistory(value: unknown): HistoryData {
     sessions,
     deleted: d.deleted.map(id),
   };
-  if (bytes(data) > 2 * 1024 * 1024)
+  if (bytes(data) > MAX_HISTORY_BYTES)
     throw new Error('历史超过 2MiB，请先清理记录。');
   return data;
 }
@@ -402,6 +404,19 @@ export function createHistoryRepository(historyStorage: {
         ...data.sessions.filter((item) => item.id !== s.id),
         s,
       ].sort((a, b) => b.updatedAt - a.updatedAt);
+      let size = bytes(data);
+      while (
+        data.sessions.length > MAX_HISTORY_SESSIONS ||
+        size > MAX_HISTORY_BYTES
+      ) {
+        const last = data.sessions.length - 1;
+        const oldest = data.sessions[last]!.id === s.id ? last - 1 : last;
+        if (oldest < 0)
+          throw new Error('当前会话超过 2 MiB，无法保存；原历史未被删除。');
+        const [evicted] = data.sessions.splice(oldest, 1);
+        // Every removed session also removes one comma from the JSON array.
+        size -= bytes(evicted!) + 1;
+      }
     } else return fail();
     const checked = parseHistory(data);
     await historyStorage.write(checked);
