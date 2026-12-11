@@ -398,6 +398,7 @@ async function fixture(
   history = false,
   sharedKey = false,
   usage = false,
+  bookmarkKind: 'mock' | 'extension' = 'mock',
 ) {
   await useNavigationFixture(page, compactNavigation);
   await page.route('**/src/main.tsx*', async (route) => {
@@ -427,7 +428,7 @@ const historyListeners=new Set();window.addEventListener('storage',event=>{if(ev
         source.replace(
           /suggestionTransport:\s*["']same-origin["']/u,
           (match) =>
-            `${match}, aiService:testAi, ${history ? 'aiHistory:testHistory,' : ''} ${usage ? 'aiUsage:testUsage,' : ''} bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
+            `${match}, aiService:testAi, ${history ? 'aiHistory:testHistory,' : ''} ${usage ? 'aiUsage:testUsage,' : ''} bookmarkSource:Object.assign(${mockBookmarkSource(BOOKMARK_FOLDERS)},{kind:'${bookmarkKind}',writer:Object.fromEntries(['create','update','remove','removeTree','move'].map(name=>[name,async()=>{window.aiBookmarkWrites=(window.aiBookmarkWrites||0)+1;throw Error('Unexpected bookmark write');}]))})`,
         ),
     });
   });
@@ -6958,6 +6959,7 @@ test('Pel vision and provider motion send one compressed image and restore only 
       assistant.getByRole('button', { name, exact: true }),
     ).toHaveCount(0);
   await expect(preview).toContainText('clipboard.png');
+  await expect(field).toHaveValue('');
   const chooser = page.waitForEvent('filechooser');
   await assistant
     .getByRole('button', { name: '上传图片', exact: true })
@@ -7012,6 +7014,35 @@ test('Pel vision and provider motion send one compressed image and restore only 
     content: '继续聊聊这个配色',
   });
   expect(JSON.stringify(requests[1])).not.toContain('data:image/');
+  const customPrompt = '只提取设计参考色，不要添加网站';
+  await field.fill(customPrompt);
+  await assistant
+    .locator('input[type=file][accept*="image/png"]')
+    .setInputFiles({
+      name: 'with-text.png',
+      mimeType: 'image/png',
+      buffer,
+    });
+  await expect(preview).toContainText('with-text.png');
+  await expect(field).toHaveValue(customPrompt);
+  await assistant
+    .getByRole('button', { name: '发送请求', exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]?.at(-1)).toEqual({
+    role: 'user',
+    content: [
+      { type: 'text', text: customPrompt },
+      {
+        type: 'image_url',
+        image_url: { url: expect.stringMatching(/^data:image\//u) },
+      },
+    ],
+  });
+  await expect(assistant.getByLabel('Pel 结果').last()).toContainText(
+    '可以继续整理。',
+  );
+
   const readHistory = () =>
     page.evaluate(() => localStorage.getItem('test-only-history') ?? '');
   await expect.poll(readHistory).toContain('"hasImage":true');
@@ -7021,11 +7052,12 @@ test('Pel vision and provider motion send one compressed image and restore only 
   await returnToSearch(page);
   await page.reload();
   await open(page);
-  await expect(
-    page
-      .getByRole('region', { name: '聊天历史' })
-      .getByText('已附图片', { exact: true }),
-  ).toBeVisible();
+  const markers = page
+    .getByRole('region', { name: '聊天历史' })
+    .getByText('已附图片', { exact: true });
+  await expect(markers).toHaveCount(2);
+  await expect(markers.first()).toBeVisible();
+  await expect(markers.last()).toBeVisible();
   await expect(page.getByRole('img', { name: '已附图片' })).toHaveCount(0);
 });
 
@@ -7414,6 +7446,78 @@ test('Pel English settings completion summaries cover pure and mixed plans', asy
           .at(-1);
       })
       .toBe(summary);
+  }
+});
+
+test('Pel English mixed confirmation cards localize sections and bookmark fields', async ({
+  page,
+}) => {
+  await fixture(page, true, false, false, 'extension');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        language: 'en',
+      }),
+    );
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+  }, PREFERENCES_KEY);
+  const operations = [
+    intent({
+      action: 'create_bookmark_folder',
+      name: 'Archive',
+      category: '工作空间',
+    }),
+    intent({ action: 'create_category', name: 'Reference' }),
+  ];
+  await mockDiscussion(page, () => ({
+    message: 'Review these changes.',
+    draft: {
+      status: 'complete',
+      settings: { greetingNickname: 'Sam' },
+      steps: [{ key: 's1', intent: operations.shift() }],
+    },
+  }));
+  await page.goto('/');
+  const assistant = await open(page);
+  for (const [kind, labels] of [
+    [
+      'bookmarks',
+      [
+        'Settings changes:',
+        'Bookmark actions:',
+        'Folder name:',
+        'Target folder:',
+      ],
+    ],
+    [
+      'navigation',
+      ['Settings changes:', 'Navigation actions:', 'Category name:'],
+    ],
+  ] as const) {
+    await assistant
+      .getByLabel('Manage request', { exact: true })
+      .fill('Update my settings and ' + kind);
+    await assistant
+      .getByRole('button', { name: 'Send request', exact: true })
+      .click();
+    const card = assistant.getByLabel('Pel result').last();
+    await expect(card).toHaveAttribute('data-ai-state', 'pending');
+    await expect(
+      card.getByRole('heading', {
+        name: 'Combined changes (settings and ' + kind + ')',
+      }),
+    ).toBeVisible();
+    for (const label of labels)
+      await expect(card.getByText(label, { exact: true })).toBeVisible();
+    // The bookmark path itself is stored user data and is displayed verbatim.
+    await expect(card).not.toContainText(
+      /组合调整|设置调整|书签操作|导航操作|文件夹名称|目标文件夹|分类名称/u,
+    );
+    await card.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
 });
 

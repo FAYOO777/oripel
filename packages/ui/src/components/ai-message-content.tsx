@@ -6,7 +6,7 @@ import type { AiExplorationStep } from '@oripel/core/ai-discussion';
 import { Button } from './button';
 import { WebsiteIcon } from './website-icon';
 import { useI18n } from '../lib/use-i18n';
-import type { MessageKey } from '@oripel/core/i18n';
+import { translate, type MessageKey } from '@oripel/core/i18n';
 import {
   Collapsible,
   CollapsibleContent,
@@ -229,6 +229,23 @@ export function AiMessageLines({
     const keys: Record<string, MessageKey> = {
       网址: 'ai.message.url',
       网站名称: 'ai.message.siteName',
+      文件夹名称: 'ai.message.folderName',
+      目标文件夹: 'ai.message.targetFolder',
+      文件夹: 'ai.message.folder',
+      所在路径: 'ai.message.folderPath',
+      来源路径: 'ai.message.sourcePath',
+      删除文件夹: 'ai.message.deleteFolder',
+      目标书签: 'ai.message.targetBookmark',
+      原网址: 'ai.message.originalUrl',
+      所在文件夹: 'ai.message.currentFolder',
+      书签名称: 'ai.message.bookmarkName',
+      目标网站: 'ai.message.targetSite',
+      来源分类: 'ai.message.sourceCategory',
+      目标分类: 'ai.message.targetCategory',
+      所属分类: 'sites.categoryLabel',
+      分类名称: 'sites.categoryName',
+      分类: 'ai.preview.category',
+      删除分类: 'ai.message.deleteCategory',
     };
     return Object.hasOwn(keys, label) ? t(keys[label]!) : label;
   };
@@ -247,6 +264,15 @@ export function AiMessageLines({
                   : 'ai.draft.check';
             return t(key, { detail: issue[2]! });
           }
+          const section = (
+            [
+              'ai.message.settingsSection',
+              'ai.message.bookmarksSection',
+              'ai.message.navigationSection',
+              'ai.assistant.bookmarksSyncNote',
+            ] as const
+          ).find((key) => translate('zh-CN', key) === text);
+          if (section) return t(section);
           if (text === '设置变更：') return t('ai.draft.settings');
           if (text === '导航／书签步骤：') return t('ai.draft.navigation');
           return text;
@@ -281,7 +307,8 @@ export function AiMessageLines({
             className="grid grid-cols-1 gap-x-3 gap-y-0.5 @[22rem]/fields:grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]"
           >
             <dt className="type-meta leading-[1.5714285714] text-muted-foreground">
-              {labelText(label)}：
+              {labelText(label)}
+              {language === 'en' ? ':' : '：'}
             </dt>
             <dd className="min-w-0 type-body whitespace-pre-wrap [overflow-wrap:anywhere]">
               {label === '网站名称' && sitePreview ? (

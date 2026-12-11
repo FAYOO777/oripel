@@ -660,7 +660,11 @@ export function inspectDraft(
     const settingsLines: string[] = [];
     if (d.settings && data.preferences) {
       try {
-        const sp = previewAiSettingsPlan(d.settings, data.preferences);
+        const sp = previewAiSettingsPlan(
+          d.settings,
+          data.preferences,
+          options.language,
+        );
         settingsLines.push(...sp.lines);
       } catch (error) {
         if (!(error instanceof AiNoChangeError)) {

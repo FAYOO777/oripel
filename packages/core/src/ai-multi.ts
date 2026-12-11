@@ -10,6 +10,8 @@ import {
   AiUnchangedOrderError,
   parseAiIntent,
   isAiReorder,
+  matchingAiBookmarkFolders,
+  matchingAiSites,
   type AiPlan,
   parseAiMultiIntent,
   parseAiExecutionSteps,
@@ -398,13 +400,11 @@ function compileSteps(
         if (!data.ready)
           throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
         if (kind === 'folders') {
-          const matches = bmEntries.filter(
-            (e) =>
-              e.node.kind === 'folder' &&
-              (id
-                ? e.node.id === id
-                : fold(e.node.name) === fold(selector) ||
-                  fold(e.path) === fold(selector)),
+          const matches = matchingAiBookmarkFolders(
+            bmEntries,
+            selector,
+            data.bookmarkWorkspaceId,
+            id,
           );
           if (matches.length !== 1)
             throw new Error(
@@ -450,15 +450,19 @@ function compileSteps(
           ...(bm.parentId ? { parentId: bm.parentId } : {}),
         };
       }
-      const items = kind === 'sites' ? catalog.sites : catalog.categories;
-      const matches = items.filter(
-        (n) =>
-          (id
-            ? n.id === id
-            : fold(n.name) === fold(selector) ||
-              ('url' in n && n.url === selector)) &&
-          (!filter || ('category' in n && n.category === filter)),
-      );
+      const matches =
+        kind === 'sites'
+          ? matchingAiSites(catalog.sites, selector, {
+              id,
+              categoryId: filter,
+              intent: i,
+            })
+          : catalog.categories.filter((category) =>
+              id
+                ? category.id === id
+                : category.id === selector ||
+                  fold(category.name) === fold(selector),
+            );
       if (matches.length !== 1)
         throw new Error(
           `步骤 ${index + 1} 的${kind === 'sites' ? '网站' : '分类'}${matches.length ? '有重名，请补充来源分类或完整网址' : '不存在或未指定，请补充准确目标'}；整份计划未生成。`,
@@ -687,7 +691,9 @@ function compileSteps(
       const n = resolve(
         kind,
         i.target,
-        i.action === 'edit_site' ? bindings.categoryId : undefined,
+        i.action === 'edit_site' || i.action === 'delete_site'
+          ? bindings.categoryId
+          : undefined,
       );
       bindings.targetId = n.id;
       i = { ...i, target: n.url ?? n.name };

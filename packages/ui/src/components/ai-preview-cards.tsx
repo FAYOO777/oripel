@@ -642,7 +642,11 @@ const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   delete_bookmark_folder: 'ai.action.delete_bookmark_folder',
 };
 
-const ACTION_TITLE_KEYS = Object.values(ACTION_LABEL_KEYS);
+const ACTION_TITLE_KEYS: MessageKey[] = [
+  ...Object.values(ACTION_LABEL_KEYS),
+  'ai.preview.mixedBookmarks',
+  'ai.preview.mixedNavigation',
+];
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function localizedActionTitle(
@@ -695,7 +699,7 @@ export function AiCompactStepRow({
     action === 'delete_category' ||
     action === 'delete_bookmark' ||
     action === 'delete_bookmark_folder';
-  const actionLabel = customActionLabel || aiActionLabel(action, t, title);
+  const actionLabel = aiActionLabel(action, t, customActionLabel || title);
   const renameParts =
     step.renameFrom !== undefined && step.renameTo !== undefined
       ? ([step.renameFrom, step.renameTo] as const)

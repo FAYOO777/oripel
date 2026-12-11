@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { compileDraft } from '../packages/core/src/ai-plan';
 import {
+  inspectDraft,
   PlanningConversation,
   type Draft,
 } from '../packages/core/src/ai-discussion';
@@ -705,4 +706,213 @@ test('Pel site icon plans prioritize brand matches and protect batch custom icon
   expect(() => compile({ ...match, target: 'OpenCode' })).toThrow(
     '已经在使用对应的品牌图标',
   );
+});
+
+test('Pel binds projected nested bookmark folders by workspace path or unique name', () => {
+  const ctx = {
+    ...data(),
+    ready: true,
+    bookmarkWorkspaceId: 'oripel',
+    bookmarks: convertBookmarks([
+      {
+        id: 'root',
+        title: '',
+        children: [
+          {
+            id: 'other',
+            title: '其他书签',
+            parentId: 'root',
+            children: [
+              {
+                id: 'oripel',
+                title: 'Oripel',
+                parentId: 'other',
+                children: [
+                  {
+                    id: 'projects',
+                    title: '项目',
+                    parentId: 'oripel',
+                    children: [
+                      {
+                        id: 'existing',
+                        title: '已有工具',
+                        parentId: 'projects',
+                        children: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]),
+  };
+  const steps = (destination: string, name = 'AI工具'): Draft['steps'] => [
+    {
+      key: 's1',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_bookmark_folder',
+        name: '归档',
+        category: 'Oripel',
+      }),
+    },
+    {
+      key: 's2',
+      dependsOn: [],
+      intent: intent({
+        action: 'create_bookmark_folder',
+        name,
+        category: '归档',
+      }),
+    },
+    {
+      key: 's3',
+      dependsOn: destination === '@step:s2' ? ['s2'] : [],
+      intent: intent({
+        action: 'create_bookmark',
+        name: 'Imported',
+        url: 'https://example.com/0',
+        category: destination,
+      }),
+    },
+  ];
+  for (const selector of [
+    '归档/AI工具',
+    'Oripel / 归档 / AI工具',
+    '其他书签/Oripel / 归档/ AI工具',
+    'AI工具',
+    '@step:s2',
+  ]) {
+    const nested = { ...draft(), steps: steps(selector) };
+    expect(
+      inspectDraft({ message: '', query: null, draft: nested }, ctx).status,
+    ).toBe('validated');
+    const result = compileDraft(nested, ctx, new Set());
+    expect(result.steps?.map((step) => step.dependsOn)).toEqual([
+      [],
+      ['s1'],
+      ['s2'],
+    ]);
+    const multi = getAiMultiPlan(result)!;
+    const [archive, tools, link] = multi.steps;
+    expect(tools?.bookmark?.command).toMatchObject({
+      parentId: archive?.createdId,
+    });
+    expect(link?.bookmark?.command).toMatchObject({
+      parentId: tools?.createdId,
+    });
+    expect(() =>
+      validateAiMultiPlan(multi, ctx.navigation, ctx.bookmarks),
+    ).not.toThrow();
+  }
+  expect(() =>
+    compileDraft(
+      { ...draft(), steps: steps('已有工具', '已有工具') },
+      ctx,
+      new Set(),
+    ),
+  ).toThrow('不唯一');
+  expect(
+    compileDraft(
+      { ...draft(), steps: steps('归档 / 已有工具', '已有工具') },
+      ctx,
+      new Set(),
+    ).steps?.[2]?.dependsOn,
+  ).toEqual(['s2']);
+});
+
+test('Pel disambiguates duplicate site names by source category and canonical URL', () => {
+  const ctx = data();
+  const catalog = ctx.navigation.catalog!;
+  catalog.categories.push({ id: 'home', name: 'Home', order: 1 });
+  for (const [id, category, url] of [
+    ['first', 'dev', 'https://first.example/'],
+    ['second', 'dev', 'https://second.example/Path'],
+    ['third', 'home', 'https://third.example/'],
+  ] as const)
+    catalog.sites.push({
+      id,
+      category,
+      url,
+      name: 'Docs',
+      mark: 'D',
+      tone: 'blue',
+      order: catalog.sites.length,
+    });
+
+  const target = (patch: Partial<AiIntent>, multi = true) => {
+    const step = {
+      key: 's1',
+      dependsOn: [],
+      intent: intent({ target: 'Docs', name: '', ...patch }),
+    };
+    const result = compileDraft(
+      {
+        ...draft(),
+        steps: multi
+          ? [
+              step,
+              { key: 's2', dependsOn: [], intent: intent({ name: 'Archive' }) },
+            ]
+          : [step],
+      },
+      ctx,
+      new Set(),
+    );
+    const plan = multi ? getAiMultiPlan(result)!.steps[0]! : result.plan!;
+    applyAiPlan(plan, ctx.navigation);
+    return plan.targetId;
+  };
+  expect(target({ action: 'delete_site', category: 'Home' })).toBe('third');
+  expect(
+    target({ action: 'delete_site', url: 'https://FIRST.example:443' }),
+  ).toBe('first');
+  expect(
+    target({ action: 'edit_site', category: 'home', name: 'Renamed' }),
+  ).toBe('third');
+  expect(
+    target({
+      action: 'edit_site',
+      category: 'dev',
+      url: 'https://SECOND.example:443/Path',
+      name: 'Renamed',
+    }),
+  ).toBe('second');
+  expect(
+    target({
+      action: 'move_site',
+      category: 'Home',
+      url: 'https://FIRST.example',
+    }),
+  ).toBe('first');
+  expect(target({ action: 'delete_site', category: 'home' }, false)).toBe(
+    'third',
+  );
+  expect(
+    target(
+      {
+        action: 'edit_site',
+        target: 'https://SECOND.example:443/Path',
+        name: 'Renamed',
+      },
+      false,
+    ),
+  ).toBe('second');
+  expect(() => target({ action: 'delete_site' })).toThrow('有重名');
+  expect(() =>
+    target({
+      action: 'delete_site',
+      category: 'Home',
+      url: 'https://first.example/',
+    }),
+  ).toThrow('不存在');
+  expect(() =>
+    target({ action: 'edit_site', url: 'https://new.example/' }),
+  ).toThrow('有重名');
+  expect(() =>
+    target({ action: 'edit_site', category: 'dev', name: 'Renamed' }),
+  ).toThrow('有重名');
 });

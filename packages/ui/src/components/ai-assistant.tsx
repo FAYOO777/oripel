@@ -1517,7 +1517,8 @@ function AiAssistantView({
     const attachment = prompt === undefined ? image : null;
     if (prompt === undefined && imagePreparing) return;
     const rawText = text.trim();
-    const imagePrompt = attachment ? t('ai.image.defaultPrompt') : '';
+    const imagePrompt =
+      attachment && !rawText ? t('ai.image.defaultPrompt') : '';
     const instruction =
       prompt ??
       (slashCommand
@@ -3920,9 +3921,13 @@ function AiAssistantView({
                                         type="checkbox"
                                         aria-label={t('ai.preview.enableStep', {
                                           step: index + 1,
-                                          label: cleanAiDisplayText(
-                                            step.title,
-                                            language,
+                                          label: aiActionLabel(
+                                            step.action,
+                                            t,
+                                            cleanAiDisplayText(
+                                              step.title,
+                                              language,
+                                            ),
                                           ),
                                         })}
                                         checked={stepChecked}
@@ -3942,9 +3947,12 @@ function AiAssistantView({
                                         <span className="rounded-md border border-border/80 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
                                           {t('ai.assistant.dependency')}
                                           {step.dependsOn
-                                            .map(
-                                              (key) =>
-                                                `步骤 ${stepNumbers.get(key)}`,
+                                            .map((key) =>
+                                              t('ai.preview.stepNumber', {
+                                                step:
+                                                  stepNumbers.get(key) ??
+                                                  key.slice(1),
+                                              }),
                                             )
                                             .join('、')}
                                         </span>
@@ -4028,9 +4036,12 @@ function AiAssistantView({
                                           <p className="pl-6 type-meta text-muted-foreground">
                                             {t('ai.preview.depCancelled', {
                                               deps: unmetDeps
-                                                .map(
-                                                  (key) =>
-                                                    `步骤 ${key.slice(1)}`,
+                                                .map((key) =>
+                                                  t('ai.preview.stepNumber', {
+                                                    step:
+                                                      stepNumbers.get(key) ??
+                                                      key.slice(1),
+                                                  }),
                                                 )
                                                 .join('、'),
                                             })}

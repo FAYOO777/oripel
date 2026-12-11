@@ -126,6 +126,11 @@ test('populated category deletion is blocked until websites are moved, without l
   await dialog
     .getByRole('button', { name: '管理分类中的网站', exact: true })
     .click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('tab', { name: '工作', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(sites(page).getByRole('link')).toHaveCount(3);
   for (const name of ['GitHub', 'Notion', 'Vercel']) {
     await choose(page, '管理分类', '工作');
     await page

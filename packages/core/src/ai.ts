@@ -64,6 +64,7 @@ import {
   orderedCategories,
   categorySites,
   mergeCategoryOrder,
+  type FavoriteWebsite,
   type NavigationPreferences,
   type WebsiteLogo,
 } from './navigation';
@@ -171,7 +172,8 @@ export const AI_SCHEMA = {
     },
     url: {
       type: 'string',
-      description: '用户提供的新网址；未指定留空，禁止编造',
+      description:
+        '新增或编辑用的新网址；删除或移动网站时可提供目标现有完整网址消歧。编辑网站如需区分同名目标，优先把原网址填入 target。禁止编造。',
     },
     icon: {
       type: 'string',
@@ -223,8 +225,8 @@ const unusedIntentFields: Partial<
   reorder_site: ['target', 'name', 'url'],
   reorder_bookmark_folder: ['target', 'name', 'url'],
   create_site: ['target'],
-  move_site: ['name', 'url'],
-  delete_site: ['name', 'url'],
+  move_site: ['name'],
+  delete_site: ['name'],
   match_site_icons: ['name', 'url'],
   create_bookmark: ['target', 'sourceFolder'],
   edit_bookmark: ['category'],
@@ -1462,6 +1464,75 @@ export interface AiPreview {
   settingsPlan?: AiSettingsPlan;
 }
 const fold = (s: string) => s.toLocaleLowerCase();
+
+function canonicalSiteUrl(url: string) {
+  return isHttpBookmark(url) ? new URL(url).href : undefined;
+}
+
+export function matchingAiSites(
+  sites: readonly FavoriteWebsite[],
+  selector: string,
+  {
+    id,
+    categoryId,
+    intent,
+  }: {
+    id?: string | undefined;
+    categoryId?: string | undefined;
+    intent: Pick<AiIntent, 'action' | 'url'>;
+  },
+) {
+  const targetUrl = canonicalSiteUrl(selector);
+  const matches = sites.filter(
+    (site) =>
+      (!categoryId || site.category === categoryId) &&
+      (id
+        ? site.id === id
+        : targetUrl
+          ? canonicalSiteUrl(site.url) === targetUrl
+          : fold(site.name) === fold(selector)),
+  );
+  const urlHint = canonicalSiteUrl(intent.url);
+  if (!urlHint) return matches;
+  // For move/delete the URL identifies the existing site. For edit it may
+  // instead be a new value, so use it only to break a tie on the old name.
+  if (intent.action === 'move_site' || intent.action === 'delete_site')
+    return matches.filter((site) => canonicalSiteUrl(site.url) === urlHint);
+  if (intent.action === 'edit_site' && matches.length > 1) {
+    const matchingUrl = matches.filter(
+      (site) => canonicalSiteUrl(site.url) === urlHint,
+    );
+    if (matchingUrl.length) return matchingUrl;
+  }
+  return matches;
+}
+
+export function matchingAiBookmarkFolders(
+  entries: ReturnType<typeof bookmarkWorkspaceEntries>,
+  selector: string,
+  workspaceId?: string,
+  id?: string,
+) {
+  const normalizePath = (path: string) =>
+    fold(path.trim().replace(/\s*\/\s*/gu, '/'));
+  const wanted = normalizePath(selector);
+  const workspace = workspaceId
+    ? entries.find(({ node }) => node.id === workspaceId)
+    : undefined;
+  return entries.filter(({ node, path }) => {
+    if (node.kind !== 'folder') return false;
+    if (id) return node.id === id;
+    if (fold(node.name) === fold(selector) || normalizePath(path) === wanted)
+      return true;
+    if (!workspace || !path.startsWith(workspace.path + ' / ')) return false;
+    const relative = normalizePath(path.slice(workspace.path.length + 3));
+    return (
+      relative === wanted ||
+      normalizePath(workspace.node.name) + '/' + relative === wanted
+    );
+  });
+}
+
 function unique<T>(items: T[], label: string): T {
   if (!items.length) throw new Error(`${label}不存在，请提供准确名称或网址。`);
   if (items.length > 1)
@@ -1521,6 +1592,7 @@ function previewBookmarkIntent(
   ready: boolean,
   bindings: AiBindings,
   workspaceId?: string,
+  language: AppLanguage = 'zh-CN',
 ): AiPreview {
   if (!ready)
     throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
@@ -1528,12 +1600,11 @@ function previewBookmarkIntent(
   const folder = (selector: string, id?: string) => {
     if (!selector)
       throw new Error('请提供一个现有书签文件夹的名称或完整路径。');
-    const matches = entries.filter(
-      (e) =>
-        e.node.kind === 'folder' &&
-        (!id || e.node.id === id) &&
-        (fold(e.node.name) === fold(selector) ||
-          fold(e.path) === fold(selector)),
+    const matches = matchingAiBookmarkFolders(
+      entries,
+      selector,
+      workspaceId,
+      id,
     );
     if (matches.length !== 1)
       throw new Error(
@@ -1802,12 +1873,13 @@ function previewBookmarkIntent(
     ? [
         `目标书签：${original.name}`,
         `原网址：${original.url}`,
-        `所在文件夹：${parent?.path ?? '未知文件夹'}`,
+        `所在文件夹：${parent?.path ?? translate(language, 'ai.message.unknownFolder')}`,
       ]
     : [];
   if (command.type === 'create' || command.type === 'update') {
+    const untitled = translate(language, 'ai.message.untitled');
     lines.push(
-      `书签名称：${original ? `${(original.nativeTitle ?? original.name) || '（无标题）'} → ` : ''}${command.title || '（无标题）'}`,
+      `书签名称：${original ? `${(original.nativeTitle ?? original.name) || untitled} → ` : ''}${command.title || untitled}`,
       `网址：${original ? `${original.url} → ` : ''}${command.url ?? original?.url}`,
     );
   }
@@ -1836,27 +1908,30 @@ export function previewAiIntent(
   bindings: AiBindings = {},
   options: AiPreviewOptions = {},
 ): AiPreview {
-  const i = parseAiIntent(raw);
+  let i = parseAiIntent(raw);
   const { categories, sites } = favoriteCatalog(navigation);
   const category = (name: string) =>
     unique(
       categories.filter(
         (c) =>
-          fold(c.name) === fold(name) &&
+          (c.id === name || fold(c.name) === fold(name)) &&
           (!bindings.categoryId || c.id === bindings.categoryId),
       ),
       '分类',
     );
+  if (i.scope === 'sites' && i.category) {
+    i = { ...i, category: category(i.category).name };
+  }
   const site = () =>
     unique(
-      sites.filter(
-        (s) =>
-          (!bindings.targetId || s.id === bindings.targetId) &&
-          (fold(s.name) === fold(i.target) || s.url === i.target) &&
-          (!i.category ||
-            i.action === 'move_site' ||
-            s.category === category(i.category).id),
-      ),
+      matchingAiSites(sites, i.target, {
+        id: bindings.targetId,
+        categoryId:
+          i.category && i.action !== 'move_site'
+            ? category(i.category).id
+            : undefined,
+        intent: i,
+      }),
       '网站',
     );
   if (i.action === 'unsupported')
@@ -1870,6 +1945,7 @@ export function previewAiIntent(
       bookmarksReady,
       bindings,
       options.bookmarkWorkspaceId,
+      options.language,
     );
   if (i.action === 'match_site_icons') {
     const targetCategory = i.category ? category(i.category) : undefined;
@@ -2073,10 +2149,11 @@ export function previewAiIntent(
     const target = i.action === 'create_site' ? undefined : site();
     if (target) {
       plan.targetId = target.id;
+      plan.intent = { ...plan.intent, target: target.url };
       lines.push(
         `目标网站：${target.name}`,
         `原网址：${target.url}`,
-        `来源分类：${categories.find((c) => c.id === target.category)?.name ?? '未知分类'}`,
+        `来源分类：${categories.find((c) => c.id === target.category)?.name ?? translate(options.language ?? 'zh-CN', 'ai.message.unknownCategory')}`,
       );
     }
     if (i.action === 'create_site' || i.action === 'edit_site') {

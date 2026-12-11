@@ -9,7 +9,8 @@ import {
   type AiPreview,
   type AiPreviewOptions,
 } from './ai';
-import { previewAiStructuredSteps } from './ai-multi';
+import { getAiMultiPlan, previewAiStructuredSteps } from './ai-multi';
+import { translate } from './i18n';
 import type { AiContextData } from './ai-context';
 
 /** Compile every structured step, never a subset or model-provided business ID.
@@ -63,7 +64,11 @@ export function compileDraft(
           throw Error('当前无法读取设置上下文，请重试。');
         }
         try {
-          return previewAiSettingsPlan(draft.settings, data.preferences);
+          return previewAiSettingsPlan(
+            draft.settings,
+            data.preferences,
+            options.language,
+          );
         } catch (error) {
           if (error instanceof AiNoChangeError && draft.steps.length)
             return null;
@@ -121,16 +126,25 @@ export function compileDraft(
     throw error;
   }
   if (!settingsPreview) return navPreview;
-  const hasBookmark = Boolean(navPreview.plan?.bookmark);
+  const hasBookmark = Boolean(
+    navPreview.plan?.bookmark ||
+    getAiMultiPlan(navPreview)?.steps.some((step) => step.bookmark),
+  );
   // Mutate in-place so WeakMap-keyed multi-step approvals remain associated with navPreview.
   navPreview.settingsPlan = settingsPreview.plan;
-  navPreview.title = hasBookmark
-    ? '组合调整（设置与书签）'
-    : '组合调整（设置与导航）';
+  navPreview.title = translate(
+    options.language ?? 'zh-CN',
+    hasBookmark ? 'ai.preview.mixedBookmarks' : 'ai.preview.mixedNavigation',
+  );
   navPreview.lines = [
-    '设置调整：',
+    translate('zh-CN', 'ai.message.settingsSection'),
     ...settingsPreview.lines,
-    hasBookmark ? '书签操作：' : '导航操作：',
+    translate(
+      'zh-CN',
+      hasBookmark
+        ? 'ai.message.bookmarksSection'
+        : 'ai.message.navigationSection',
+    ),
     ...navPreview.lines,
   ];
   navPreview.total =

@@ -1372,7 +1372,7 @@ function DeleteConfirmation({
           {t('common.cancel')}
         </Button>
         {count > 0 && (
-          <Button variant="outline" onClick={() => onManage(editor.id!)}>
+          <Button onClick={() => onManage(editor.id!)}>
             {t('sites.manageCategorySites')}
           </Button>
         )}
