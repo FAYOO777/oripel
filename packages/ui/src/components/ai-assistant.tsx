@@ -1055,6 +1055,7 @@ function AiAssistantView({
       navigation: preferences.navigation,
       bookmarks: latest.nodes,
       ready: latest.status === 'ready',
+      language,
       bookmarkWorkspaceId:
         preferences.bookmarkWorkspace === 'oripel'
           ? findOripelWorkspaceFolder(
@@ -1622,6 +1623,7 @@ function AiAssistantView({
           ? buildBookmarkContext(
               currentBookmarks.current.nodes,
               bookmarkWorkspaceId,
+              language,
             )
           : null;
       const settingsContext = buildSettingsContext(preferences);

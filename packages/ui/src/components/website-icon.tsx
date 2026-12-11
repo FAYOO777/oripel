@@ -160,7 +160,7 @@ function UploadedLogo({
       src={resource.url}
       alt=""
       aria-hidden="true"
-      className={`${className} rounded object-contain`}
+      className={`${className} box-border rounded object-contain p-px`}
       data-website-logo={`upload:${id}`}
     />
   );

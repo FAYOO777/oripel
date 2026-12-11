@@ -1403,4 +1403,6 @@ test('480px icon picker tabs fit and transparent badge pixels follow the chosen 
   const saved = row(page).locator('img[data-website-logo^="upload:"]');
   await expect(saved).toBeVisible();
   await expect(saved).toHaveCSS('mask-image', 'none');
+  await expect(saved).toHaveCSS('padding', '1px');
+  await expect(saved).toHaveCSS('box-sizing', 'border-box');
 });

@@ -262,7 +262,6 @@ export function CategoryTabs({
       asChild
       className={`nav-scroll category-tabs relative h-8 shrink-0 justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-lg bg-transparent p-0 group-data-[orientation=horizontal]/tabs:h-8 ${className}`}
       data-axis="x"
-      tabIndex={-1}
       aria-label={ariaLabel ?? t('nav.categoriesAria')}
       onFocus={(event) => {
         // During a drag, keep focus on the strip instead of scrolling to the active tab.

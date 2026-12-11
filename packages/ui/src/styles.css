@@ -1720,6 +1720,11 @@
   border-color: transparent !important;
   box-shadow: none;
 }
+.settings-tab-trigger:focus-visible,
+.navigation-category-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .settings-subpanels {
   position: relative;
   display: grid;
@@ -2871,14 +2876,11 @@
     display: none;
   }
 }
-.bookmark-management
-  [aria-label='书签管理树']
-  > :first-child
-  .bookmark-manage-row {
+.bookmark-management [data-bookmark-tree] > :first-child .bookmark-manage-row {
   border-top-width: 0;
 }
 .bookmark-management
-  [aria-label='书签管理树']
+  [data-bookmark-tree]
   > :first-child
   .bookmark-reveal
   .bookmark-manage-row {
@@ -2944,15 +2946,23 @@
   animation-duration: var(--motion-island);
   animation-timing-function: var(--motion-ease);
 }
+[data-sidebar='sidebar'][data-mobile='true'] {
+  --drawer-offset: calc(-100% - 8px);
+  inset-block: 8px;
+  left: 8px;
+  height: auto;
+  width: min(var(--sidebar-width), calc(100% - 16px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+}
+[data-sidebar='sidebar'][data-mobile='true'][data-side='right'] {
+  --drawer-offset: calc(100% + 8px);
+  left: auto;
+  right: 8px;
+}
 @media (prefers-reduced-motion: no-preference) {
-  [data-sidebar='sidebar'][data-mobile='true'] {
-    --drawer-offset: -0.75rem;
-    transform-origin: top left;
-  }
-  [data-sidebar='sidebar'][data-mobile='true'][data-side='right'] {
-    --drawer-offset: 0.75rem;
-    transform-origin: top right;
-  }
   [data-sidebar='sidebar'][data-mobile='true'][data-state='open'] {
     animation-name: resource-drawer-open;
   }
@@ -2963,13 +2973,13 @@
 @keyframes resource-drawer-open {
   from {
     opacity: 0;
-    transform: translate(var(--drawer-offset), -0.5rem) scale(0.96);
+    transform: translateX(var(--drawer-offset));
   }
 }
 @keyframes resource-drawer-close {
   to {
     opacity: 0;
-    transform: translate(var(--drawer-offset), -0.5rem) scale(0.96);
+    transform: translateX(var(--drawer-offset));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3152,20 +3162,11 @@ html[data-theme-reveal]::view-transition-new(root) {
   height: 34px;
   gap: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: transparent;
   overflow: hidden;
   isolation: isolate;
-}
-.appearance-segments::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  border: 1px solid var(--border);
-  border-radius: inherit;
-  pointer-events: none;
 }
 .dark .appearance-segments {
   --segment-track: color-mix(in oklab, var(--background) 45%, transparent);

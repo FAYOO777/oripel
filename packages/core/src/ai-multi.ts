@@ -369,7 +369,11 @@ function compileSteps(
     for (const key of skippedReorders) deps.delete(key);
     const catalog = favoriteCatalog(virtual);
     const bmEntries = data.ready
-      ? bookmarkWorkspaceEntries(virtualBookmarks, data.bookmarkWorkspaceId)
+      ? bookmarkWorkspaceEntries(
+          virtualBookmarks,
+          data.bookmarkWorkspaceId,
+          options.language ?? data.language ?? 'zh-CN',
+        )
       : [];
     let i: AiIntent = { ...step.intent };
     const bindings: AiBindings = {};
@@ -508,6 +512,7 @@ function compileSteps(
           bindings,
           {
             ...options,
+            language: options.language ?? data.language ?? 'zh-CN',
             bookmarkWorkspaceId: data.bookmarkWorkspaceId,
           },
         );

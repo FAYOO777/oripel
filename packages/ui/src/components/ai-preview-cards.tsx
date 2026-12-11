@@ -421,7 +421,7 @@ export function AiSettingsPreviewCard({
                     type="checkbox"
                     aria-label={t('ai.preview.enable', {
                       label: item.detail
-                        ? `${item.label} ${item.from !== '未创建' ? item.from : item.to}`
+                        ? `${item.label} ${item.key === 'addCustomSearchEngines' ? item.to : item.from}`
                         : item.label,
                     })}
                     checked={checked}

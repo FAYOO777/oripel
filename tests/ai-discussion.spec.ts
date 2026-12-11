@@ -3,6 +3,7 @@ import {
   PlanningConversation,
   DISCUSSION_BYTES,
   buildCatalogContext,
+  buildBookmarkContext,
   discussionSchema,
   parseDiscussion,
   inspectDraft,
@@ -12,6 +13,10 @@ import {
   parsePreferences,
 } from '../packages/core/src/preferences';
 import { compileDraft } from '../packages/core/src/ai-plan';
+import {
+  bookmarkEntries,
+  convertBookmarks,
+} from '../packages/core/src/bookmarks';
 import { favoriteCatalog } from '../packages/core/src/favorite-catalog';
 import {
   AI_MULTI_MAX_STEPS,
@@ -875,4 +880,59 @@ test('Pel shared catalog sends up to 500 compact sites within 48 KiB', () => {
   });
   expect(Buffer.byteLength(context.json)).toBeGreaterThan(16 * 1024);
   expect(Buffer.byteLength(context.json)).toBeLessThanOrEqual(48 * 1024);
+});
+
+test('untitled native bookmark folders keep an empty title and use the current Pel language', () => {
+  const nodes = convertBookmarks([
+    {
+      id: 'root',
+      title: '',
+      children: [
+        {
+          id: 'other',
+          parentId: 'root',
+          title: 'Other',
+          children: [
+            { id: 'untitled', parentId: 'other', title: '', children: [] },
+          ],
+        },
+      ],
+    },
+  ]);
+  const raw = bookmarkEntries(nodes).find(
+    ({ node }) => node.id === 'untitled',
+  )!;
+  expect(raw.node.name).toBe('');
+  expect(buildBookmarkContext(nodes, undefined, 'en').json).toContain(
+    'Other / Untitled folder',
+  );
+  expect(buildBookmarkContext(nodes, undefined, 'zh-CN').json).toContain(
+    'Other / 未命名文件夹',
+  );
+  const draft = parseDiscussion({
+    message: 'Rename the folder.',
+    draft: {
+      status: 'complete',
+      steps: [
+        {
+          key: 's1',
+          intent: {
+            action: 'rename_bookmark_folder',
+            target: 'Other / Untitled folder',
+            name: 'Reference',
+          },
+        },
+      ],
+    },
+  });
+  const preview = compileDraft(
+    draft.draft!,
+    { ...data(), bookmarks: nodes, ready: true, language: 'en' },
+    new Set(),
+  );
+  expect(preview.plan?.bookmark?.command).toEqual({
+    type: 'update',
+    id: 'untitled',
+    title: 'Reference',
+  });
 });

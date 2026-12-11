@@ -508,6 +508,36 @@ test('480px Pel sizes keep one reachable resource navigation trigger on either s
         patch: layout,
       },
     );
+  const verifyDrawerSlide = async (direction: -1 | 1) => {
+    const pose = await sheet.evaluate(async (element) => {
+      const [animation] = element.getAnimations();
+      animation!.pause();
+      await animation!.ready;
+      animation!.currentTime = 0;
+      const start = new DOMMatrix(getComputedStyle(element).transform);
+      animation!.currentTime = 300;
+      const middle = new DOMMatrix(getComputedStyle(element).transform);
+      animation!.finish();
+      const bounds = element.getBoundingClientRect();
+      return {
+        start: [start.a, start.d, start.e, start.f],
+        middleX: middle.e,
+        x: bounds.x,
+        right: innerWidth - bounds.right,
+        y: bounds.y,
+        bottom: innerHeight - bounds.bottom,
+      };
+    });
+    expect(pose.start).toEqual([1, 1, direction * 296, 0]);
+    expect(pose.middleX * direction).toBeGreaterThan(0);
+    expect(pose.middleX * direction).toBeLessThan(296);
+    expect(pose.y).toBe(8);
+    expect(pose.bottom).toBe(8);
+    expect(direction < 0 ? pose.x : pose.right).toBe(8);
+    await expect(sheet).toHaveCSS('border-top-width', '1px');
+    await expect(sheet).not.toHaveCSS('border-top-left-radius', '0px');
+    await expect(sheet).not.toHaveCSS('box-shadow', 'none');
+  };
   await updateLayout({ aiSize: 'large' });
   await expect(floating).toBeVisible();
   await expect(floating.locator('svg path[fill="currentColor"]')).toHaveCount(
@@ -518,7 +548,7 @@ test('480px Pel sizes keep one reachable resource navigation trigger on either s
   await trigger.click();
   await expect(sheet).toHaveCSS('animation-name', 'resource-drawer-open');
   await expect(sheet).toHaveCSS('animation-duration', '0.6s');
-  await expect(sheet).toHaveCSS('transform-origin', '0px 0px');
+  await verifyDrawerSlide(-1);
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCSS('animation-name', 'resource-drawer-close');
   await expect(sheet).toBeHidden();
@@ -554,9 +584,11 @@ test('480px Pel sizes keep one reachable resource navigation trigger on either s
     .toBeCloseTo(448, 0);
   await trigger.click();
   await expect(sheet).toHaveAttribute('data-side', 'right');
-  await expect(sheet).toHaveCSS('transform-origin', '288px 0px');
+  await verifyDrawerSlide(1);
   await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCSS('animation-name', 'resource-drawer-close');
   await expect(sheet).toBeHidden();
+  await expect(floating).toBeFocused();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await updateLayout({ aiSize: 'max' });

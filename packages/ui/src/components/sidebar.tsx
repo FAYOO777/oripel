@@ -25,6 +25,8 @@ import {
   TooltipTrigger,
 } from '@oripel/ui/components/tooltip';
 
+import { useI18n } from '../lib/use-i18n';
+
 const SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = '16rem';
@@ -152,7 +154,7 @@ function Sidebar({
   variant = 'sidebar',
   collapsible = 'offcanvas',
   temporaryOverlay = false,
-  mobileLabel = '资源导航',
+  mobileLabel = 'Oripel',
   className,
   children,
   ...props
@@ -165,6 +167,8 @@ function Sidebar({
 }) {
   const { isMobile, state, openMobile, setOpenMobile, mobileTriggerRef } =
     useSidebar();
+
+  const { t } = useI18n();
 
   if (collapsible === 'none') {
     return (
@@ -193,7 +197,8 @@ function Sidebar({
           data-slot="sidebar"
           data-mobile="true"
           data-side={side}
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          className="bg-sidebar p-0 text-sidebar-foreground"
+          showCloseButton={false}
           style={
             {
               '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -203,7 +208,7 @@ function Sidebar({
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{mobileLabel}</SheetTitle>
-            <SheetDescription>常用网站与书签</SheetDescription>
+            <SheetDescription>{t('nav.mobileDescription')}</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>

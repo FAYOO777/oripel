@@ -13,6 +13,7 @@ import {
 import { favoriteCatalog } from './favorite-catalog';
 import { bookmarkWorkspaceEntries, type BookmarkNode } from './bookmarks';
 import type { NavigationPreferences } from './navigation';
+import type { AppLanguage } from './i18n';
 import type { Preferences } from './preferences';
 
 type Kind = 'sites' | 'categories' | 'bookmarks' | 'folders';
@@ -25,6 +26,7 @@ export interface AiContextData {
   navigation: NavigationPreferences;
   bookmarks: readonly BookmarkNode[];
   ready: boolean;
+  language?: AppLanguage;
   preferences?: Preferences;
   bookmarkWorkspaceId?: string | undefined;
 }
@@ -66,7 +68,11 @@ function candidates(data: AiContextData): Candidate[] {
       version: JSON.stringify(n),
     })),
     ...(data.ready
-      ? bookmarkWorkspaceEntries(data.bookmarks, data.bookmarkWorkspaceId)
+      ? bookmarkWorkspaceEntries(
+          data.bookmarks,
+          data.bookmarkWorkspaceId,
+          data.language ?? 'zh-CN',
+        )
           .filter((e) => e.node.kind !== 'separator')
           .map((e) => ({
             kind:
@@ -74,7 +80,7 @@ function candidates(data: AiContextData): Candidate[] {
                 ? ('folders' as const)
                 : ('bookmarks' as const),
             id: e.node.id,
-            name: e.node.name,
+            name: e.name,
             url: e.node.kind === 'bookmark' ? e.node.url : '',
             parent: e.node.parentId ?? '',
             path: e.path,
@@ -455,7 +461,10 @@ export class AiConversation {
         data.bookmarks,
         data.ready,
         bindings,
-        { bookmarkWorkspaceId: data.bookmarkWorkspaceId },
+        {
+          bookmarkWorkspaceId: data.bookmarkWorkspaceId,
+          language: data.language ?? 'zh-CN',
+        },
       );
       if (i.action === 'query' && !matched && i.target) {
         const terms = fold(i.target).split(/\s+/u).filter(Boolean);

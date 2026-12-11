@@ -402,6 +402,7 @@ export function inspectDraft(
     lines: string[];
   };
 } {
+  const language = options.language ?? data.language ?? 'zh-CN';
   const lines = [reply.message];
   const local: string[] = [];
   const feedback: string[] = [];
@@ -417,7 +418,7 @@ export function inspectDraft(
         data.bookmarks,
         data.ready,
         {},
-        { bookmarkWorkspaceId: data.bookmarkWorkspaceId },
+        { bookmarkWorkspaceId: data.bookmarkWorkspaceId, language },
       );
       const queryTitle = q.title.replace(/^本地查询：/u, '');
       local.push(...q.lines.slice(0, 10));
@@ -512,7 +513,7 @@ export function inspectDraft(
                 expectedScope === 'folders' ||
                 expectedScope === 'bookmarks'
               ) {
-                const entry = bookmarkEntries(bm).find(
+                const entry = bookmarkEntries(bm, language).find(
                   (e) => e.node.id === out.id,
                 );
                 if (!entry) throw Error('临时目标未找到。');
@@ -533,7 +534,7 @@ export function inspectDraft(
             } else {
               bindings.categoryId = out.id;
               if (expectedScope === 'folders') {
-                const entry = bookmarkEntries(bm).find(
+                const entry = bookmarkEntries(bm, language).find(
                   (e) => e.node.id === out.id,
                 );
                 if (!entry) throw Error('临时目标文件夹未找到。');
@@ -551,6 +552,7 @@ export function inspectDraft(
           throw Error('此项仅供讨论，尚非已验证修改。');
         const p = previewAiIntent(intent, nav, bm, data.ready, bindings, {
           ...options,
+          language,
           bookmarkWorkspaceId: data.bookmarkWorkspaceId,
           ...(allowedUrls ? { userUrls: allowedUrls } : {}),
         });
@@ -974,13 +976,14 @@ const BOOKMARK_CONTEXT_MAX_FOLDERS = 150;
 export function buildBookmarkContext(
   nodes: readonly BookmarkNode[],
   workspaceId?: string,
+  language: AppLanguage = 'zh-CN',
 ): {
   json: string;
   truncated: boolean;
   totalBookmarks: number;
   includedBookmarks: number;
 } {
-  const entries = bookmarkWorkspaceEntries(nodes, workspaceId);
+  const entries = bookmarkWorkspaceEntries(nodes, workspaceId, language);
   const pathById = new Map<string, string>();
   type FolderItem = {
     path: string;

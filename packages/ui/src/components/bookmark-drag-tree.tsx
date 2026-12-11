@@ -24,6 +24,7 @@ import { Folder, GripVertical, Link } from 'lucide-react';
 import {
   bookmarkDropCommand,
   bookmarkEntries,
+  bookmarkDisplayName,
   type BookmarkMutation,
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
@@ -49,7 +50,7 @@ export function BookmarkDragTree({
     dragging: boolean;
   }) => ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
@@ -217,7 +218,9 @@ export function BookmarkDragTree({
               ) : (
                 <Link className="size-4 shrink-0" />
               )}
-              <span className="min-w-0 truncate">{source.name}</span>
+              <span className="min-w-0 truncate">
+                {bookmarkDisplayName(source, language)}
+              </span>
             </div>
           ) : null}
         </DragOverlay>,
@@ -244,7 +247,7 @@ function BookmarkDragRow({
   hover: Edge | undefined;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const {
     setNodeRef: setDragNode,
     setActivatorNodeRef,
@@ -280,7 +283,9 @@ function BookmarkDragRow({
           disabled={!enabled || (dragging && !source)}
           {...attributes}
           {...listeners}
-          aria-label={t('bookmarks.manage.dragAria', { name: node.name })}
+          aria-label={t('bookmarks.manage.dragAria', {
+            name: bookmarkDisplayName(node, language),
+          })}
           title={t('bookmarks.manage.dragTitle')}
         >
           <GripVertical className="size-3.5" />

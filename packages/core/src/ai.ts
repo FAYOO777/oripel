@@ -38,6 +38,7 @@ import {
   bookmarkDescendants,
   bookmarkEntries,
   bookmarkWorkspaceEntries,
+  bookmarkDisplayName,
   bookmarkPlanVersion,
   bookmarkSortChildren,
   isHttpBookmark,
@@ -1526,10 +1527,10 @@ export function matchingAiBookmarkFolders(
   const workspace = workspaceId
     ? entries.find(({ node }) => node.id === workspaceId)
     : undefined;
-  return entries.filter(({ node, path }) => {
+  return entries.filter(({ node, name, path }) => {
     if (node.kind !== 'folder') return false;
     if (id) return node.id === id;
-    if (fold(node.name) === fold(selector) || normalizePath(path) === wanted)
+    if (fold(name) === fold(selector) || normalizePath(path) === wanted)
       return true;
     if (!workspace || !path.startsWith(workspace.path + ' / ')) return false;
     const relative = normalizePath(path.slice(workspace.path.length + 3));
@@ -1603,7 +1604,7 @@ function previewBookmarkIntent(
 ): AiPreview {
   if (!ready)
     throw new Error('原生书签尚不可用，请先在书签页面授权并完成加载。');
-  const entries = bookmarkWorkspaceEntries(nodes, workspaceId);
+  const entries = bookmarkWorkspaceEntries(nodes, workspaceId, language);
   const folder = (selector: string, id?: string) => {
     if (!selector)
       throw new Error('请提供一个现有书签文件夹的名称或完整路径。');
@@ -1639,7 +1640,13 @@ function previewBookmarkIntent(
       bookmarkEntries(nodes),
       parent.node.id,
     );
-    const requested = resolveSiblingOrder(movable, i.order!);
+    const requested = resolveSiblingOrder(
+      movable.map((node) => ({
+        ...node,
+        name: bookmarkDisplayName(node, language),
+      })),
+      i.order!,
+    );
     const movableIds = new Set(movable.map((node) => node.id));
     let index = 0;
     const next = children.map((node) =>
@@ -1652,7 +1659,7 @@ function previewBookmarkIntent(
       order: next.map((node) => node.id),
     };
     const names = next.flatMap((node) =>
-      node.kind === 'separator' ? [] : [node.name],
+      node.kind === 'separator' ? [] : [bookmarkDisplayName(node, language)],
     );
     return {
       kind: 'plan',
@@ -1712,7 +1719,7 @@ function previewBookmarkIntent(
         };
         label = '重命名';
         lines.push(
-          `文件夹：${targetFolder!.node.name} → ${i.name.trim()}`,
+          `文件夹：${targetFolder!.name} → ${i.name.trim()}`,
           `所在路径：${targetFolder!.path}`,
           '预计影响：重命名 1 个书签文件夹',
         );
@@ -1734,7 +1741,7 @@ function previewBookmarkIntent(
         };
         label = '移动';
         lines.push(
-          `文件夹：${targetFolder!.node.name}`,
+          `文件夹：${targetFolder!.name}`,
           `来源路径：${targetFolder!.path}`,
           `目标文件夹：${destFolder!.path}`,
           '预计影响：移动 1 个书签文件夹',
@@ -2024,16 +2031,17 @@ export function previewAiIntent(
       const entries = bookmarkWorkspaceEntries(
         bookmarks,
         options.bookmarkWorkspaceId,
+        options.language ?? 'zh-CN',
       );
       const sourceId = i.sourceFolder
         ? unique(
-            entries.filter(
-              (e) =>
-                e.node.kind === 'folder' &&
-                (!bindings.sourceFolderId ||
-                  e.node.id === bindings.sourceFolderId) &&
-                (fold(e.node.name) === fold(i.sourceFolder!) ||
-                  fold(e.path) === fold(i.sourceFolder!)),
+            matchingAiBookmarkFolders(
+              entries,
+              i.sourceFolder,
+              options.bookmarkWorkspaceId,
+            ).filter(
+              ({ node }) =>
+                !bindings.sourceFolderId || node.id === bindings.sourceFolderId,
             ),
             '来源文件夹',
           ).node.id

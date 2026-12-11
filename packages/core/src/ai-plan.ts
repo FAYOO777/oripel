@@ -21,6 +21,7 @@ export function compileDraft(
   urls: ReadonlySet<string>,
   options: AiPreviewOptions = {},
 ): AiPreview {
+  const language = options.language ?? data.language ?? 'zh-CN';
   let draft: Draft;
   try {
     draft = parseDiscussion({ message: '', query: null, draft: raw }).draft!;
@@ -67,7 +68,7 @@ export function compileDraft(
           return previewAiSettingsPlan(
             draft.settings,
             data.preferences,
-            options.language,
+            language,
           );
         } catch (error) {
           if (error instanceof AiNoChangeError && draft.steps.length)
@@ -78,6 +79,7 @@ export function compileDraft(
     : null;
   const previewOptions: AiPreviewOptions = {
     ...options,
+    language,
     userUrls: allowedUrls,
     bookmarkWorkspaceId: data.bookmarkWorkspaceId,
   };
@@ -133,7 +135,7 @@ export function compileDraft(
   // Mutate in-place so WeakMap-keyed multi-step approvals remain associated with navPreview.
   navPreview.settingsPlan = settingsPreview.plan;
   navPreview.title = translate(
-    options.language ?? 'zh-CN',
+    language,
     hasBookmark ? 'ai.preview.mixedBookmarks' : 'ai.preview.mixedNavigation',
   );
   navPreview.lines = [

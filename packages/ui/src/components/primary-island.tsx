@@ -3,6 +3,7 @@ import type { NavigationSide } from '@oripel/core/preferences';
 import { animate } from 'motion/mini';
 import { motionCurve, motionTiming } from '../lib/motion';
 import { createPortal } from 'react-dom';
+import { useI18n } from '../lib/use-i18n';
 import { useReducedMotion } from '../lib/category-motion';
 
 export type IslandMode = 'home' | 'settings' | 'ai';
@@ -27,6 +28,7 @@ export function PrimaryIsland({
   settings: ReactNode;
   ai: ReactNode;
 }) {
+  const { t } = useI18n();
   const expanded = mode !== 'home';
   const slot = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -305,7 +307,7 @@ export function PrimaryIsland({
             aria-hidden={mode !== 'settings' || undefined}
             inert={mode !== 'settings' || busy}
             role="region"
-            aria-label="设置中心"
+            aria-label={t('settings.regionLabel')}
           >
             {settings}
           </div>

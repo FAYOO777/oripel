@@ -8390,3 +8390,51 @@ test('Pel quick replies stay usable over an old pending card and read-only histo
     history.getByRole('button', { name: '确认并执行', exact: true }),
   ).toHaveCount(0);
 });
+
+test('Pel English custom engine checkboxes name the engine being added', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        language: 'en',
+      }),
+    );
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+  }, PREFERENCES_KEY);
+  await mockDiscussion(page, () => ({
+    message: 'Add MDN as a search engine.',
+    draft: {
+      status: 'complete',
+      settings: {
+        greetingNickname: 'Sam',
+        addCustomSearchEngines: [
+          {
+            name: 'MDN',
+            urlTemplate: 'https://developer.mozilla.org/search?q=%s',
+          },
+        ],
+      },
+    },
+  }));
+  await page.goto('/');
+  const assistant = await open(page);
+  await assistant
+    .getByLabel('Manage request', { exact: true })
+    .fill('Add MDN at https://developer.mozilla.org/search?q=%s');
+  await assistant
+    .getByRole('button', { name: 'Send request', exact: true })
+    .click();
+  const card = assistant.getByTestId('ai-settings-preview-card');
+  await expect(
+    card.getByRole('checkbox', {
+      name: 'Enable Add custom engine MDN',
+      exact: true,
+    }),
+  ).toBeChecked();
+});

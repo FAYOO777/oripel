@@ -1,4 +1,5 @@
 import {
+  bookmarkDisplayName,
   bookmarkFolderKey,
   canOpenBookmark,
   type BookmarkDirectory,
@@ -146,12 +147,14 @@ export function BookmarkFolderItem({
     renderActions,
     onFolderSelect,
   } = props;
+  const { language } = useI18n();
+  const name = bookmarkDisplayName(folder, language);
   const key = bookmarkFolderKey(scope, folder.id);
   const open = openFolders.has(key);
   const label = (
     <>
       <Folder className="shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
       <ChevronRight
         data-open={open}
         className="bookmark-chevron ml-auto shrink-0 text-muted-foreground"
@@ -161,13 +164,13 @@ export function BookmarkFolderItem({
   const trigger =
     readOnly && !onFolderSelect ? (
       <SidebarMenuButton asChild className="min-w-0 font-medium">
-        <span title={folder.name}>{label}</span>
+        <span title={name}>{label}</span>
       </SidebarMenuButton>
     ) : (
       <CollapsibleTrigger asChild>
         <SidebarMenuButton
-          aria-label={folder.name}
-          title={folder.name}
+          aria-label={name}
+          title={name}
           className={
             renderActions ? 'min-w-0 flex-1 font-medium' : 'min-w-0 font-medium'
           }

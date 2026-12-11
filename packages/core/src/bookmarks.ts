@@ -1,3 +1,5 @@
+import { translate, type AppLanguage } from './i18n';
+
 /** Native browser nodes remain the only source of bookmark content. */
 export interface NativeBookmark {
   id: string;
@@ -324,11 +326,21 @@ export function applyBookmarkCommand(
   return next;
 }
 
+export function bookmarkDisplayName(node: BookmarkNode, language: AppLanguage) {
+  return node.kind === 'folder' && !node.name
+    ? translate(language, 'bookmarks.untitledFolder')
+    : node.name;
+}
+
 // Capabilities derive from actual ancestry/metadata, never browser-specific IDs.
-export function bookmarkEntries(nodes: readonly BookmarkNode[]) {
+export function bookmarkEntries(
+  nodes: readonly BookmarkNode[],
+  language?: AppLanguage,
+) {
   const entries: {
     node: BookmarkNode;
     depth: number;
+    name: string;
     path: string;
     protected: boolean;
     editable: boolean;
@@ -348,14 +360,16 @@ export function bookmarkEntries(nodes: readonly BookmarkNode[]) {
       roots.has(node.id) ||
       roots.has(node.parentId ?? '') ||
       Boolean(node.folderType);
+    const name = language ? bookmarkDisplayName(node, language) : node.name;
     const nextPath = roots.has(node.id)
       ? ''
       : path
-        ? `${path} / ${node.name}`
-        : node.name;
+        ? `${path} / ${name}`
+        : name;
     entries.push({
       node,
       depth,
+      name,
       path: nextPath,
       protected: readOnly || system,
       editable: !readOnly && !system && node.kind !== 'separator',
@@ -400,13 +414,16 @@ export function isHttpBookmark(url: string) {
 export function bookmarkMoveTargets(
   nodes: readonly BookmarkNode[],
   id: string,
+  language?: AppLanguage,
 ) {
   const node = bookmarkEntries(nodes).find(
     (entry) => entry.node.id === id,
   )?.node;
   if (!node) return [];
   const excluded = new Set([id, node.parentId, ...bookmarkDescendants(node)]);
-  return bookmarkFolders(nodes).filter((entry) => !excluded.has(entry.node.id));
+  return bookmarkFolders(nodes, language).filter(
+    (entry) => !excluded.has(entry.node.id),
+  );
 }
 
 /** Resolve a visual drop to native IDs, never a stale numeric index. */
@@ -807,7 +824,7 @@ export function convertBookmarks(
       const children: BookmarkNode[] = [];
       into.push({
         ...base,
-        name: title || '未命名文件夹',
+        name: title,
         kind: 'folder',
         children,
       });
@@ -932,8 +949,9 @@ export function visibleSidebarBookmarks(
 export function bookmarkWorkspaceEntries(
   nodes: readonly BookmarkNode[],
   workspaceId?: string,
+  language?: AppLanguage,
 ) {
-  const entries = bookmarkEntries(nodes);
+  const entries = bookmarkEntries(nodes, language);
   if (!workspaceId) return entries;
   const included = new Set([workspaceId]);
   return entries.flatMap((entry) => {
@@ -1003,9 +1021,12 @@ export async function setupOripelBookmarkWorkspace(
   return statistics;
 }
 
-export function bookmarkFolders(nodes: readonly BookmarkNode[]) {
+export function bookmarkFolders(
+  nodes: readonly BookmarkNode[],
+  language?: AppLanguage,
+) {
   const entries = new Map(
-    bookmarkEntries(nodes).map((entry) => [entry.node.id, entry]),
+    bookmarkEntries(nodes, language).map((entry) => [entry.node.id, entry]),
   );
   const result: ReturnType<typeof bookmarkEntries> = [];
   const pending = [...bookmarkRoots(nodes, true)].reverse();

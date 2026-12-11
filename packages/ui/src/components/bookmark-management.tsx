@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   bookmarkDescendants,
+  bookmarkDisplayName,
   bookmarkDefaultFolder,
   bookmarkWorkspaceEntries,
   bookmarkFolderKey,
@@ -109,7 +110,11 @@ export function BookmarkManagement({
   const sortFocus = useRef<{ id: string; direction: -1 | 1 } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const entries = bookmarkWorkspaceEntries(bookmarks.nodes, workspace?.id);
+  const entries = bookmarkWorkspaceEntries(
+    bookmarks.nodes,
+    workspace?.id,
+    language,
+  );
   const entriesById = new Map(entries.map((entry) => [entry.node.id, entry]));
   const siblingLists = new Map<string, BookmarkNode[]>();
   for (const entry of entries)
@@ -117,14 +122,14 @@ export function BookmarkManagement({
       siblingLists.set(entry.node.id, entry.node.children);
   const targets =
     editor?.type === 'move' && editor.id
-      ? bookmarkMoveTargets(bookmarks.nodes, editor.id)
+      ? bookmarkMoveTargets(bookmarks.nodes, editor.id, language)
           .filter((e) => entriesById.has(e.node.id))
           .map((e) => ({
             node: e.node as BookmarkDirectory,
             path: e.path,
           }))
       : [];
-  const folders = bookmarkFolders(bookmarks.nodes)
+  const folders = bookmarkFolders(bookmarks.nodes, language)
     .filter((e) => entriesById.has(e.node.id))
     .map((e) => ({
       node: e.node as BookmarkDirectory,
@@ -620,7 +625,7 @@ function BookmarkActions({
   onReorder: (direction: -1 | 1) => void;
   onOpen: (type: Editor['type'], element: HTMLElement) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const trigger = useRef<HTMLButtonElement>(null);
   const opening = useRef(false);
   const openEditor = (type: Editor['type']) => {
@@ -653,7 +658,9 @@ function BookmarkActions({
             size="icon-sm"
             data-reorder="-1"
             disabled={busy || !canUp}
-            aria-label={t('bookmarks.manage.up', { name: item.name })}
+            aria-label={t('bookmarks.manage.up', {
+              name: bookmarkDisplayName(item, language),
+            })}
             title={t('bookmarks.manage.upTitle')}
             onClick={() => onReorder(-1)}
           >
@@ -664,7 +671,9 @@ function BookmarkActions({
             size="icon-sm"
             data-reorder="1"
             disabled={busy || !canDown}
-            aria-label={t('bookmarks.manage.down', { name: item.name })}
+            aria-label={t('bookmarks.manage.down', {
+              name: bookmarkDisplayName(item, language),
+            })}
             title={t('bookmarks.manage.downTitle')}
             onClick={() => onReorder(1)}
           >
@@ -680,7 +689,9 @@ function BookmarkActions({
             variant="ghost"
             size="icon-sm"
             disabled={busy}
-            aria-label={t('bookmarks.manage.more', { name: item.name })}
+            aria-label={t('bookmarks.manage.more', {
+              name: bookmarkDisplayName(item, language),
+            })}
           >
             <MoreHorizontal className="size-4" />
           </Button>
@@ -736,7 +747,7 @@ function BookmarkMove({
   onCancel: () => void;
   onSave: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [target, setTarget] = useState('');
   return (
     <form
@@ -757,9 +768,11 @@ function BookmarkMove({
           {node
             ? node.kind === 'folder'
               ? t('bookmarks.manage.moveFolderDescription', {
-                  name: node.name,
+                  name: bookmarkDisplayName(node, language),
                 })
-              : t('bookmarks.manage.moveDescription', { name: node.name })
+              : t('bookmarks.manage.moveDescription', {
+                  name: bookmarkDisplayName(node, language),
+                })
             : t('bookmarks.manage.itemDeleted')}
         </DialogDescription>
       </DialogHeader>
@@ -1000,7 +1013,7 @@ function BookmarkDelete({
   onCancel: () => void;
   onConfirm: (ids: string[]) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [confirmed, setConfirmed] = useState<string[] | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -1023,10 +1036,12 @@ function BookmarkDelete({
             ? t('bookmarks.manage.itemDeleted')
             : recursive
               ? t('bookmarks.manage.deleteFolderDescription', {
-                  name: node.name,
+                  name: bookmarkDisplayName(node, language),
                   count: descendants.length,
                 })
-              : t('bookmarks.manage.deleteConfirm', { name: node.name })}
+              : t('bookmarks.manage.deleteConfirm', {
+                  name: bookmarkDisplayName(node, language),
+                })}
         </DialogDescription>
       </DialogHeader>
       {error && (
