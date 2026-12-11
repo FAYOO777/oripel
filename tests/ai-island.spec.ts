@@ -132,7 +132,7 @@ test('settings and AI switch directly and retain the settings section', async ({
   await settled(page, 'settings');
   await page
     .getByRole('navigation', { name: '设置导航' })
-    .getByRole('button', { name: '数据与备份', exact: true })
+    .getByRole('button', { name: '通用', exact: true })
     .click();
   await expect(
     page.getByRole('heading', { name: '数据与备份', exact: true }),
@@ -157,7 +157,7 @@ test('settings and AI switch directly and retain the settings section', async ({
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await settled(page, 'settings');
   await expect(
-    page.getByRole('heading', { name: '数据与备份', exact: true }),
+    page.getByRole('heading', { name: '通用', exact: true, level: 1 }),
   ).toBeFocused();
   await openAi(page);
   await returnToSearch(page);
@@ -482,4 +482,94 @@ test('Pel loads each view on demand and the large island expands at 2560px', asy
   await expect(
     ai(page).getByRole('heading', { name: 'Pel', exact: true }),
   ).toBeFocused();
+});
+
+test('480px Pel sizes keep one reachable resource navigation trigger on either side', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 824 });
+  await page.goto('/');
+  const trigger = page.getByRole('button', {
+    name: '打开资源导航',
+    exact: true,
+  });
+  const floating = page.locator('.mobile-navigation-launcher button');
+  const sheet = page.getByRole('dialog', { name: 'Oripel', exact: true });
+  const updateLayout = (layout: Record<string, string | boolean>) =>
+    page.evaluate(
+      async ({ path, patch }) => {
+        const { updatePreferences } = await import(path);
+        updatePreferences((current: { layout?: object }) => ({
+          layout: { ...current.layout, ...patch },
+        }));
+      },
+      {
+        path: '/@fs/root/fff-start/packages/ui/src/lib/use-preferences.ts',
+        patch: layout,
+      },
+    );
+  await updateLayout({ aiSize: 'large' });
+  await expect(floating).toBeVisible();
+  await expect(floating.locator('svg path[fill="currentColor"]')).toHaveCount(
+    3,
+  );
+  await expect(floating).not.toHaveCSS('box-shadow', 'none');
+  expect((await floating.boundingBox())!.x).toBeCloseTo(16, 0);
+  await trigger.click();
+  await expect(sheet).toHaveCSS('animation-name', 'resource-drawer-open');
+  await expect(sheet).toHaveCSS('animation-duration', '0.6s');
+  await expect(sheet).toHaveCSS('transform-origin', '0px 0px');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCSS('animation-name', 'resource-drawer-close');
+  await expect(sheet).toBeHidden();
+  await expect(floating).toBeFocused();
+
+  await openAi(page);
+  await expect(ai(page)).toBeVisible();
+  await expect(trigger).toHaveCount(1);
+  await expect(floating).toBeVisible();
+  await expect
+    .poll(async () => (await shell(page).boundingBox())!.width)
+    .toBeCloseTo(448, 0);
+  const button = (await floating.boundingBox())!;
+  expect((await shell(page).boundingBox())!.y).toBeGreaterThan(
+    button.y + button.height,
+  );
+  await trigger.click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: '关闭资源导航' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(floating).toBeFocused();
+
+  await updateLayout({
+    aiSize: 'medium',
+    navigationSide: 'right',
+    mirrorRightLayout: true,
+  });
+  expect(
+    (await floating.boundingBox())!.x + (await floating.boundingBox())!.width,
+  ).toBeCloseTo(464, 0);
+  await expect
+    .poll(async () => (await shell(page).boundingBox())!.width)
+    .toBeCloseTo(448, 0);
+  await trigger.click();
+  await expect(sheet).toHaveAttribute('data-side', 'right');
+  await expect(sheet).toHaveCSS('transform-origin', '288px 0px');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await updateLayout({ aiSize: 'max' });
+  await expect(floating).toBeHidden();
+  await expect(
+    ai(page).getByRole('button', { name: '打开资源导航' }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await shell(page).boundingBox())!.width)
+    .toBeCloseTo(464, 0);
+  await trigger.click();
+  await expect(sheet).toHaveCSS('animation-name', 'none');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
 });

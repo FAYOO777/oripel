@@ -146,7 +146,7 @@ function UploadedLogo({
 }) {
   const resource = useWebsiteIcon(id);
   if (!resource.url) return fallback;
-  if (monochrome || resource.hasTransparency)
+  if (monochrome)
     return (
       <span
         aria-hidden="true"

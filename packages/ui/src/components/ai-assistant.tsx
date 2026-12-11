@@ -127,6 +127,7 @@ import {
 } from 'lucide-react';
 import { cn } from 'cn';
 import { SidebarTrigger, useSidebar } from './sidebar';
+import { OripelLogo } from './navigation-presentation';
 import {
   AI_PROMPT_MAX_LENGTH,
   AiAuthenticationError,
@@ -647,6 +648,7 @@ function AiAssistantView({
   service,
   history: h,
   active,
+  showNavigationTrigger,
   onRequestClose,
   configuration,
   onRequestSettings,
@@ -658,6 +660,7 @@ function AiAssistantView({
   service?: AiService | undefined;
   history: ReturnType<typeof useAiHistory>;
   active: boolean;
+  showNavigationTrigger: boolean;
   onRequestClose: () => void;
   configuration: AiConfiguration;
   onRequestSettings: () => void;
@@ -2907,10 +2910,14 @@ function AiAssistantView({
       )}
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="ai-header flex h-12 shrink-0 items-center gap-2 px-4 sm:px-5">
-          <SidebarTrigger
-            aria-label={t('ai.assistant.openNav')}
-            className="ai-resource-trigger md:hidden"
-          />
+          {showNavigationTrigger && (
+            <SidebarTrigger
+              aria-label={t('ai.assistant.openNav')}
+              className="md:hidden"
+            >
+              <OripelLogo />
+            </SidebarTrigger>
+          )}
           {h.enabled && (
             <Button
               size="icon-sm"

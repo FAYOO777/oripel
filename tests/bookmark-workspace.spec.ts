@@ -335,3 +335,59 @@ test('Bookmark drag and sort preserve the management tree and restore row focus'
   await expect(down).toBeFocused();
   expect(errors).toEqual([]);
 });
+
+test('480px bookmark management keeps both creation controls aligned without horizontal overflow', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 480, height: 820 });
+  await page.route('**/src/main.tsx*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body:
+        "import { aiBookmarkFixture } from '/@fs/root/fff-start/tests/ai-bookmark-fixture.ts';\n" +
+        (await response.text()).replace(
+          /suggestionTransport:\s*["']same-origin["']/u,
+          '$&, bookmarkSource: aiBookmarkFixture().source',
+        ),
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await enterSettings(page);
+  await page.getByRole('button', { name: '打开设置导航', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '设置导航' })
+    .getByRole('button', { name: '书签', exact: true })
+    .click();
+  const toolbar = page.locator('.bookmark-management .management-toolbar');
+  const folder = toolbar.getByRole('button', {
+    name: '新增文件夹',
+    exact: true,
+  });
+  const bookmark = toolbar.getByRole('button', {
+    name: '新增书签',
+    exact: true,
+  });
+  await expect(folder).toBeEnabled();
+  await expect(bookmark).toBeEnabled();
+  const bounds = (await toolbar.boundingBox())!;
+  const a = (await folder.boundingBox())!;
+  const b = (await bookmark.boundingBox())!;
+  expect(a.y).toBeCloseTo(b.y, 0);
+  expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8);
+  expect(b.x + b.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  expect(
+    await toolbar.evaluate((node) => node.scrollWidth),
+  ).toBeLessThanOrEqual(Math.ceil(bounds.width));
+  await folder.click();
+  await expect(
+    page.getByRole('dialog', { name: '新增文件夹', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await bookmark.click();
+  await expect(
+    page.getByRole('dialog', { name: '新增书签', exact: true }),
+  ).toBeVisible();
+});

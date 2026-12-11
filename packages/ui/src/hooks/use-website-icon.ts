@@ -1,9 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { db, liveQuery } from '@oripel/core/storage';
 
-import { hasWebsiteIconTransparency } from '@oripel/core/website-icons';
-
-const empty = { url: '', error: '', hasTransparency: false };
+const empty = { url: '', error: '' };
 type Entry = {
   snapshot: typeof empty;
   listeners: Set<() => void>;
@@ -60,15 +58,7 @@ function subscribe(id: string, listener: () => void) {
           () => {
             pending.delete(url);
             if (!active || generation !== revision) URL.revokeObjectURL(url);
-            else {
-              let hasTransparency = false;
-              try {
-                hasTransparency = hasWebsiteIconTransparency(image);
-              } catch {
-                // A decoded image can still be displayed if sampling fails.
-              }
-              publish({ url, error: '', hasTransparency });
-            }
+            else publish({ url, error: '' });
           },
           () => {
             pending.delete(url);

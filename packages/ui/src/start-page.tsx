@@ -43,6 +43,7 @@ import { SearchBox } from './components/search-box';
 import { PreferenceSaveNotice } from './components/preference-save-notice';
 import { ResourceLayout } from './components/resource-sidebar';
 import { SidebarTrigger } from './components/sidebar';
+import { OripelLogo } from './components/navigation-presentation';
 import { NavigationModeSwitch } from './components/navigation-mode-switch';
 import {
   equalPreferenceValues,
@@ -431,6 +432,8 @@ function StartPageContent({
     });
   }, [wallpaper.missingId]);
   const [mode, setMode] = useState<IslandMode>('home');
+  const showFloatingNavigation =
+    mode === 'home' || (mode === 'ai' && aiSize !== 'max');
   const modeRef = useRef<IslandMode>('home');
   const ai = useRef<AiAssistantHandle>(null);
   const [aiVisited, setAiVisited] = useState(false);
@@ -693,18 +696,20 @@ function StartPageContent({
         >
           {!settings && <PreferenceSaveNotice className="home-save-notice" />}
           <div
-            aria-hidden={mode !== 'home' || undefined}
-            inert={mode !== 'home'}
+            aria-hidden={!showFloatingNavigation || undefined}
+            inert={!showFloatingNavigation}
             className={cn(
-              'absolute top-[max(1rem,env(safe-area-inset-top))] md:hidden',
+              'mobile-navigation-launcher absolute z-30 md:hidden',
               navigationSide === 'right' ? 'right-4' : 'left-4',
-              mode !== 'home' && 'invisible',
+              !showFloatingNavigation && 'invisible',
             )}
           >
             <SidebarTrigger
               aria-label={t('nav.open')}
-              className="size-9 border bg-sidebar shadow-sm"
-            />
+              className="size-11 rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground shadow-(--island-shadow) hover:bg-sidebar-accent"
+            >
+              <OripelLogo className="size-5" />
+            </SidebarTrigger>
           </div>
           <div
             ref={stage}
@@ -752,6 +757,7 @@ function StartPageContent({
                         service={aiService}
                         history={history}
                         active={mode === 'ai' && !busy}
+                        showNavigationTrigger={aiSize === 'max'}
                         onRequestClose={closeAi}
                         configuration={aiConfiguration}
                         onRequestSettings={openAiSettings}

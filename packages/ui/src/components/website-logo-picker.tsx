@@ -13,7 +13,6 @@ import {
 } from '@oripel/core/brand-match';
 import { validateWebsiteUrl } from '@oripel/core/favorite-catalog';
 import {
-  hasWebsiteIconTransparency,
   prepareWebsiteIcon,
   styleWebsiteIcon,
   type WebsiteIconStyle,
@@ -291,7 +290,7 @@ export function WebsiteLogoPicker({
               }}
               className="min-h-0 flex-1 gap-3"
             >
-              <TabsList className="grid h-auto w-full shrink-0 grid-cols-2 sm:grid-cols-4">
+              <TabsList className="grid w-full shrink-0 auto-rows-[minmax(2rem,auto)] grid-cols-2 group-data-[orientation=horizontal]/tabs:h-auto sm:grid-cols-4 [&>button]:h-auto">
                 <TabsTrigger value="library">
                   {t('logo.tabLibrary')}
                 </TabsTrigger>
@@ -569,33 +568,23 @@ function DraftImage({ blob, monochrome }: { blob: Blob; monochrome: boolean }) {
   const [preview, setPreview] = useState<{
     blob: Blob;
     url: string;
-    hasTransparency: boolean;
   }>();
   useEffect(() => {
     let active = true;
     const url = URL.createObjectURL(blob);
     const image = new Image();
     image.src = url;
-    void image
-      .decode()
-      .then(() => {
-        if (active)
-          setPreview({
-            blob,
-            url,
-            hasTransparency: hasWebsiteIconTransparency(image),
-          });
-      })
-      .catch(() => {
-        if (active) setPreview({ blob, url, hasTransparency: false });
-      });
+    const show = () => {
+      if (active) setPreview({ blob, url });
+    };
+    void image.decode().then(show, show);
     return () => {
       active = false;
       URL.revokeObjectURL(url);
     };
   }, [blob]);
   if (preview?.blob !== blob) return <span className="size-6" />;
-  return monochrome || preview.hasTransparency ? (
+  return monochrome ? (
     <span
       aria-hidden="true"
       className="inline-block size-6 bg-current text-muted-foreground mask-contain mask-center mask-no-repeat"

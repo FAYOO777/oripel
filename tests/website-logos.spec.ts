@@ -1242,12 +1242,14 @@ test('Lobe brands, Chinese aliases, stable picker and transparent icon inks', as
     upload.press('Enter'),
   ]);
   await chooser.setFiles(await picture(page, 'image/png', true));
+  await expect(panel.locator('img[src^="blob:"]')).toBeVisible();
+  await panel.getByRole('radio', { name: '单色', exact: true }).click();
   await expect(panel.locator('[style*="mask-image"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await form.getByRole('button', { name: '保存', exact: true }).click();
   const saved = row(page).locator('[data-website-logo^="upload:"]');
   await expect(saved).toHaveCSS('mask-image', /blob:/);
-  expect((await currentSite(page)).logo.monochrome).toBeUndefined();
+  expect((await currentSite(page)).logo.monochrome).toBe(true);
   await page.reload();
   await management(page);
   await expect(saved).toHaveCSS('mask-image', /blob:/);
@@ -1323,4 +1325,82 @@ test('favicon discovery follows a redirect and reads HTTPS CDN links after same-
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test('480px icon picker tabs fit and transparent badge pixels follow the chosen style', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await management(page);
+  const form = await editor(page);
+  await page.setViewportSize({ width: 480, height: 840 });
+  const panel = await picker(page);
+  const tabs = panel.getByRole('tab');
+  const tablist = panel.getByRole('tablist');
+  await expect(tabs).toHaveCount(4);
+  const first = (await tabs.first().boundingBox())!;
+  const third = (await tabs.nth(2).boundingBox())!;
+  expect(third.y).toBeGreaterThanOrEqual(first.y + first.height);
+  for (const tab of await tabs.all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    const list = (await tablist.boundingBox())!;
+    const item = (await tab.boundingBox())!;
+    const content = (await panel.getByRole('tabpanel').boundingBox())!;
+    expect(item.y + item.height).toBeLessThanOrEqual(list.y + list.height);
+    expect(content.y).toBeGreaterThanOrEqual(list.y + list.height);
+    expect(item.x).toBeGreaterThanOrEqual(0);
+    expect(item.x + item.width).toBeLessThanOrEqual(480);
+  }
+  const badge = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#148648';
+    ctx.beginPath();
+    ctx.arc(32, 32, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(26, 26, 12, 12);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await panel.getByLabel('上传网站图标', { exact: true }).setInputFiles({
+    name: 'badge.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(badge, 'base64'),
+  });
+  const preview = panel.locator('img[src^="blob:"]');
+  const pixels = () =>
+    preview.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, 64, 64);
+      return {
+        corner: ctx.getImageData(0, 0, 1, 1).data[3],
+        badge: [...ctx.getImageData(20, 32, 1, 1).data].slice(0, 3),
+        glyph: [...ctx.getImageData(32, 32, 1, 1).data].slice(0, 3),
+      };
+    });
+  await expect(preview).toBeVisible();
+  const gray = await pixels();
+  expect(gray.corner).toBe(0);
+  expect(new Set(gray.badge).size).toBe(1);
+  expect(gray.glyph).toEqual([255, 255, 255]);
+  expect(gray.badge[0]).toBeLessThan(gray.glyph[0]!);
+  const graySrc = await preview.getAttribute('src');
+  await panel.getByRole('radio', { name: '原彩', exact: true }).click();
+  await expect(preview).not.toHaveAttribute('src', graySrc!);
+  const original = await pixels();
+  expect(original.corner).toBe(0);
+  expect(original.badge[1]).toBeGreaterThan(original.badge[0]!);
+  expect(original.badge[1]).toBeGreaterThan(original.badge[2]!);
+  expect(original.glyph).toEqual([255, 255, 255]);
+
+  await page.keyboard.press('Escape');
+  await form.getByRole('button', { name: '保存', exact: true }).click();
+  const saved = row(page).locator('img[data-website-logo^="upload:"]');
+  await expect(saved).toBeVisible();
+  await expect(saved).toHaveCSS('mask-image', 'none');
 });

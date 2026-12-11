@@ -1,3 +1,4 @@
+import { OripelLogo } from './navigation-presentation';
 import type { AiUsageService } from '@oripel/core/ai-usage';
 import {
   lazy,
@@ -541,7 +542,9 @@ function SettingsContentView({
                 <SidebarTrigger
                   className="md:hidden"
                   aria-label={t('settings.openNav')}
-                />
+                >
+                  <OripelLogo />
+                </SidebarTrigger>
                 <h1
                   id={`settings-title-${item.id}`}
                   tabIndex={-1}

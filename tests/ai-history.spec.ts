@@ -1367,3 +1367,67 @@ test('Pel habits exclude short private and loopback IPv4 addresses', () => {
     '默认用简短的中文标题',
   );
 });
+
+test('Pel icon prompts explain manual custom images and favicons in both languages', async () => {
+  const { createAiService } = await import('../packages/core/src/ai');
+  const service = createAiService({
+    read: async () => 'fixture-only-prompt-key',
+    save: async () => {},
+    remove: async () => {},
+    subscribe: () => () => {},
+  });
+  const prompts: string[] = [];
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (_input, init) => {
+    prompts.push(JSON.parse(String(init?.body)).messages[0].content);
+    return Response.json({
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            tool_calls: [
+              {
+                type: 'function',
+                function: {
+                  name: 'discuss_navigation',
+                  arguments: JSON.stringify({
+                    message: 'Open the icon picker.',
+                  }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+  try {
+    for (const language of ['zh-CN', 'en'] as const)
+      await service.discuss(
+        'Use my favicon',
+        new AbortController().signal,
+        '{}',
+        undefined,
+        undefined,
+        language,
+      );
+    expect(prompts[0]).toContain('Oripel 支持使用自定义图片和原站图标');
+    expect(prompts[0]).toContain(
+      '设置 → 网站与分类 → 编辑网站 → 更换图标 → 图片与原站',
+    );
+    expect(prompts[0]).toContain(
+      'Pel 工具暂不能把聊天附图或外部 favicon 链接直接写成网站图标',
+    );
+    expect(prompts[1]).toContain(
+      'Oripel supports custom images and site favicons',
+    );
+    expect(prompts[1]).toContain(
+      'Settings → Sites & categories → Edit site → Change icon → Image & Site',
+    );
+    expect(prompts[1]).toContain(
+      'Pel tools cannot directly set a website icon from a chat attachment or an external favicon URL',
+    );
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
