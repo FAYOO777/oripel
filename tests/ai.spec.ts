@@ -2565,6 +2565,9 @@ test('history failure blocks inference and retry never repeats business or model
   await page.evaluate(() => Reflect.set(window, 'historyFail', true));
   await ask(page, '新建历史分类');
   await expect(page.getByRole('alert').first()).toContainText('历史');
+  await expect(
+    page.getByRole('button', { name: '新建会话', exact: true }),
+  ).toBeDisabled();
   expect(requests).toBe(0);
   await page.evaluate(() => Reflect.set(window, 'historyFail', false));
   await page.getByRole('button', { name: '重试保存历史' }).click();
@@ -4017,6 +4020,9 @@ test('AI layout handles empty history, confirmation return and compact empty scr
   await showHistory(page);
   const trigger = page.getByRole('button', { name: '新建会话', exact: true });
   await trigger.click();
+  await expect(
+    page.getByText('放弃待确认计划并切换会话？旧计划将不可执行。'),
+  ).toBeVisible();
   await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '展开会话列表', exact: true }),
@@ -4189,6 +4195,10 @@ test('chat sidebar continues the same history without reviving old cards or uplo
   );
   await page.getByLabel('管理请求', { exact: true }).fill('保留新草稿');
   await page.setViewportSize({ width: 390, height: 620 });
+  await expect(
+    page.getByRole('button', { name: '展开会话列表' }),
+  ).toBeVisible();
+  await showHistory(page);
   await page.getByRole('button', { name: '关闭会话列表', exact: true }).click();
   await expect(
     page.getByRole('complementary', { name: '会话列表' }),
@@ -5290,6 +5300,7 @@ test('Pel batch 2 UX polish: theme reveal, clean header menu, and delete dialog'
   expect(revealCalls).toBeGreaterThanOrEqual(1);
 
   // 3. Deleting a session opens centered Dialog; Cancel keeps, Confirm removes
+  await showHistory(page);
   const sessionRow = assistant
     .locator('nav[aria-label="历史会话"] > div')
     .first();
@@ -5544,7 +5555,7 @@ test('Pel match_site_icons previews matches with checkboxes, skips existing logo
   });
 });
 
-test('Pel first-message send animates sidebar auto-expand and composer FLIP when motion is enabled', async ({
+test('Pel first-message send keeps history closed and animates composer FLIP when motion is enabled', async ({
   page,
 }) => {
   await fixture(page, true);
@@ -5578,8 +5589,8 @@ test('Pel first-message send animates sidebar auto-expand and composer FLIP when
 
   await ask(page, '你好 Pel');
 
-  await expect(assistant).toHaveAttribute('data-sidebar-open', 'true');
-  await expect(assistant).toHaveAttribute('data-sidebar-animated', 'true');
+  await expect(assistant).toHaveAttribute('data-sidebar-open', 'false');
+  await expect(assistant).not.toHaveAttribute('data-sidebar-animated');
   const flips = await page.evaluate(
     () =>
       (window as unknown as { __composerFlips?: number }).__composerFlips ?? 0,
@@ -5690,6 +5701,7 @@ test('session switch animates message flow and empty state smoothly without repl
     )
     .toBe(true);
 
+  await showHistory(page);
   // 4. New session -> saved history conversation animates message-flow (240ms).
   await assistant
     .getByRole('button', { name: '会话动效测试', exact: true })
@@ -8527,11 +8539,14 @@ test('Pel English navigation summaries, exploration and v1 history use localized
   await mockDiscussion(page, () => responses.shift());
   await page.goto('/');
   const assistant = await open(page);
+  await assistant
+    .getByRole('button', { name: 'Expand conversation list' })
+    .click();
   const legacy = assistant.getByLabel('History messages').first();
   await expect(
     assistant
-      .getByRole('navigation', { name: 'Conversations' })
-      .getByTitle('New conversation'),
+      .getByRole('navigation', { name: 'Session history' })
+      .getByTitle('New session'),
   ).toBeAttached();
   await legacy.getByRole('button', { name: 'Details' }).click();
   await expect(legacy).toContainText('Step 2: Edit bookmark');
@@ -8539,7 +8554,7 @@ test('Pel English navigation summaries, exploration and v1 history use localized
   await expect(legacy).toContainText('Status: Completed and verified');
   await expect(legacy).not.toContainText(/\p{Script=Han}/u);
   await assistant
-    .getByRole('button', { name: 'New conversation', exact: true })
+    .getByRole('button', { name: 'New session', exact: true })
     .first()
     .click();
   const card = assistant.getByLabel('Pel result').last();
@@ -8584,4 +8599,149 @@ test('Pel English navigation summaries, exploration and v1 history use localized
     await expect(entry).not.toContainText(/\p{Script=Han}/u);
   }
   await expect(restored.last()).toContainText('Operation details · 2');
+});
+
+test('Pel session entry protects drafts and remembers only desktop toggles', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(
+    ({ secret, key }) => {
+      sessionStorage.setItem('test-only-ai-key', secret);
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            schemaVersion: 2,
+            onboardingCompleted: true,
+            habits: ['偏好简短回复'],
+          }),
+        );
+    },
+    { secret, key: PREFERENCES_KEY },
+  );
+  let release!: () => void;
+  const wait = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route('https://api.deepseek.com/**', async (route) => {
+    await wait;
+    await route.fulfill({
+      json: completion({ message: '你好。', draft: null }),
+    });
+  });
+  await page.goto('/');
+  const a = await open(page);
+  const field = a.locator('#ai-request');
+  const fresh = a.getByRole('button', { name: '新建会话', exact: true });
+  const shortcut = a.locator('header').getByTitle('新建会话');
+  const confirm = a.getByRole('button', { name: '确认', exact: true });
+  const discard = a.getByText('放弃未发送的草稿并新建会话？');
+  await expect(shortcut.locator('svg.lucide-square-pen')).toBeVisible();
+  await fresh.click();
+  await expect(field).toBeFocused();
+  await field.fill('保留');
+  await fresh.click();
+  await expect(discard).toBeVisible();
+  await a.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(field).toHaveValue('保留');
+  await fresh.click();
+  await confirm.click();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
+  await a.locator('input[type=file][accept*="image/png"]').setInputFiles({
+    name: 'draft.png',
+    mimeType: 'image/png',
+    buffer: await field.screenshot(),
+  });
+  await expect(a.locator('[data-ai-image-preview]')).toBeVisible();
+  await fresh.click();
+  await expect(discard).toBeVisible();
+  await confirm.click();
+  await expect(a.locator('[data-ai-image-preview]')).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('test-only-history') || 'null')
+          ?.sessions.length ?? 0,
+    ),
+  ).toBe(0);
+  await ask(page, '你好');
+  await expect(fresh).toBeDisabled();
+  release();
+  await expect(a.getByLabel('Pel 结果').last()).toContainText('你好。');
+  await page.reload();
+  await open(page);
+  await expect(shortcut).toBeVisible();
+  await expect(a.getByRole('region', { name: '聊天历史' })).toBeVisible();
+  await showHistory(page);
+  await expect(shortcut).toHaveCount(0);
+  await expect(fresh).toHaveCount(1);
+  await field.fill('下一轮');
+  await fresh.click();
+  await expect(discard).toBeVisible();
+  await confirm.click();
+  await expect(field).toBeFocused();
+  await expect(a).toHaveAttribute('data-sidebar-open', 'true');
+  await ask(page, '再次你好');
+  await expect(a.getByLabel('Pel 结果').last()).toContainText('你好。');
+  await fresh.click();
+  await expect(field).toBeFocused();
+  await expect(a.getByText('想整理什么？')).toBeVisible();
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).habits,
+      PREFERENCES_KEY,
+    ),
+  ).toContain('偏好简短回复');
+  await page.reload();
+  await open(page);
+  await expect(a).toHaveAttribute('data-sidebar-open', 'true');
+  for (const [width, size] of [
+    [360, 'max'],
+    [390, 'large'],
+    [480, 'medium'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.evaluate(
+      ({ key, size }) => {
+        const data = JSON.parse(localStorage.getItem(key)!);
+        localStorage.setItem(
+          key,
+          JSON.stringify({ ...data, layout: { ...data.layout, aiSize: size } }),
+        );
+      },
+      { key: PREFERENCES_KEY, size },
+    );
+    await page.reload();
+    await page
+      .getByRole('button', { name: '打开资源导航', exact: true })
+      .click();
+    await open(page);
+    await expect(page.locator('html')).toHaveAttribute('data-ai-size', size);
+    await expect(shortcut).toBeVisible();
+    expect(
+      await a
+        .locator('.ai-header')
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            [...el.children].every(
+              (child) =>
+                child.getBoundingClientRect().right <=
+                el.getBoundingClientRect().right + 1,
+            ),
+        ),
+    ).toBe(true);
+    await showHistory(page);
+    await expect(shortcut).toHaveCount(0);
+    await a.getByRole('button', { name: '关闭会话列表' }).click();
+  }
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await a.getByRole('button', { name: '收起会话列表' }).click();
+  await page.reload();
+  await open(page);
+  await expect(shortcut).toBeVisible();
+  await expect(a).toHaveAttribute('data-sidebar-open', 'false');
 });

@@ -126,6 +126,7 @@ import {
   MoreHorizontal,
   Square,
   PanelLeft,
+  SquarePen,
   Trash2,
   MessageSquare,
   Plus,
@@ -684,6 +685,8 @@ function AiReplyUsage({ metrics }: { metrics: AiReplyMetrics }) {
   );
 }
 
+const historySidebarKey = 'oripel:pel-history-sidebar:v1';
+
 function AiAssistantView({
   service,
   history: h,
@@ -727,35 +730,33 @@ function AiAssistantView({
     historyRef.current = h;
   });
   const [sessionFocus, setSessionFocus] = useState(0);
-  const [historyView, setHistoryView] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(() => {
+    try {
+      return localStorage.getItem(historySidebarKey) === 'open';
+    } catch {
+      return false;
+    }
+  });
+  const [drawer, setDrawer] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarAnimated, setSidebarAnimated] = useState(false);
-  const sidebarTouched = useRef(false);
-  const setSidebarOpen = useCallback(
-    (next: boolean | ((open: boolean) => boolean)) => {
-      sidebarTouched.current = true;
-      setSidebarAnimated(true);
-      setHistoryView(next);
-    },
-    [],
-  );
-  const hasSavedSessions = Boolean(h.enabled && h.data?.sessions.length);
-  const initialSavedSessions = useRef<boolean | null>(null);
+  const historyView = drawer ? drawerOpen : desktopOpen;
   useLayoutEffect(() => {
-    if (!h.enabled || !h.data) return;
-    if (initialSavedSessions.current === null) {
-      initialSavedSessions.current = h.data.sessions.length > 0;
+    if (!active || !drawer) setDrawerOpen(false);
+  }, [active, drawer]);
+  function toggleHistory() {
+    setSidebarAnimated(true);
+    if (drawer) {
+      setDrawerOpen(!drawerOpen);
+      return;
     }
-  }, [h.enabled, h.data]);
-  useLayoutEffect(() => {
-    if (!hasSavedSessions || sidebarTouched.current) return;
-    if (window.innerWidth >= 1100) {
-      sidebarTouched.current = true;
-      if (initialSavedSessions.current === false) {
-        setSidebarAnimated(true);
-      }
-      setHistoryView(true);
+    setDesktopOpen(!desktopOpen);
+    try {
+      localStorage.setItem(historySidebarKey, desktopOpen ? 'closed' : 'open');
+    } catch {
+      // Keep the toggle usable when local storage is unavailable.
     }
-  }, [hasSavedSessions]);
+  }
   const [confirmation, setConfirmation] = useState<{
     action: 'new' | 'select' | 'delete';
     id?: string;
@@ -2407,6 +2408,8 @@ function AiAssistantView({
   const menuLatest = useRef(false);
   const pending = turns.some((item) => item.state === 'pending');
   const busy = Boolean(task);
+  const newSessionDisabled =
+    busy || Boolean(h.error) || h.saving || !h.data || imagePreparing;
   const historyQuickReply =
     !turns.length && configured && service && h.data && !h.error
       ? pastEntries.at(-1)
@@ -2430,14 +2433,14 @@ function AiAssistantView({
         ?.focus({ preventScroll: true });
   }, [service]);
   const closeSidebar = useCallback(() => {
-    setSidebarOpen(false);
+    setDrawerOpen(false);
     const trigger = root.current?.querySelector<HTMLButtonElement>(
       'button.ai-session-action',
     );
     if (trigger && !trigger.disabled && trigger.getClientRects().length)
       trigger.focus({ preventScroll: true });
     else focusInitial();
-  }, [focusInitial, setSidebarOpen]);
+  }, [focusInitial]);
   const historyEpoch = useRef(h.data?.epoch);
   const observedEpoch = h.data?.epoch;
   useLayoutEffect(() => {
@@ -2532,7 +2535,12 @@ function AiAssistantView({
   }, [active, turns, pastEntries, t]);
   useEffect(() => {
     if (!active) return;
-    const resize = new ResizeObserver(() => {
+    const resize = new ResizeObserver((entries) => {
+      // Match the ai-workspace container query, including fractional widths.
+      for (const entry of entries) {
+        if (entry.target === root.current)
+          setDrawer(entry.contentRect.width < 800);
+      }
       if (
         viewport.current?.clientHeight &&
         (turnsRef.current.length || pastEntries.length)
@@ -2586,7 +2594,7 @@ function AiAssistantView({
       )
         return;
       event.preventDefault();
-      if (historyView && root.current && root.current.clientWidth < 800) {
+      if (historyView && drawer) {
         closeSidebar();
         return;
       }
@@ -2594,7 +2602,7 @@ function AiAssistantView({
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
-  }, [active, closeSidebar, onRequestClose, historyView]);
+  }, [active, closeSidebar, onRequestClose, historyView, drawer]);
 
   useEffect(() => {
     // Freeze each recovered card's outcome. A later write failure must not make
@@ -2687,16 +2695,26 @@ function AiAssistantView({
     if (action === 'select' && id === h.selected?.id && !h.readonly) {
       return;
     }
-    if (!confirmed && (action === 'delete' || pending)) {
+    const hasDraft = Boolean(text.trim() || image);
+    if (action === 'new' && !hasMessages && !hasDraft && !pending) {
+      setDrawerOpen(false);
+      focusInitial();
+      return;
+    }
+    if (
+      !confirmed &&
+      (action === 'delete' || pending || (action === 'new' && hasDraft))
+    ) {
       confirmationTrigger.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
-      if (root.current && root.current.clientWidth < 800) {
-        setSidebarOpen(false);
-        confirmationTrigger.current = root.current.querySelector<HTMLElement>(
-          'button.ai-session-action',
-        );
+      if (drawer && drawerOpen) {
+        setDrawerOpen(false);
+        confirmationTrigger.current =
+          root.current?.querySelector<HTMLElement>(
+            'button.ai-session-action',
+          ) ?? null;
       }
       setConfirmation(id ? { action, id } : { action });
       return;
@@ -2742,8 +2760,7 @@ function AiAssistantView({
             setText('');
             clearImage();
             setSlashCommand(null);
-            if (root.current && root.current.clientWidth < 800)
-              setSidebarOpen(false);
+            setDrawerOpen(false);
             setVisibleCount(20);
             setSessionFocus((n) => n + 1);
             following.current = true;
@@ -2761,8 +2778,7 @@ function AiAssistantView({
         clearImage();
         setSlashCommand(null);
         h.select(target);
-        if (root.current && root.current.clientWidth < 800)
-          setSidebarOpen(false);
+        setDrawerOpen(false);
         setSessionFocus((n) => n + 1);
         following.current = true;
         setVisibleCount(20);
@@ -2873,7 +2889,7 @@ function AiAssistantView({
                   size="sm"
                   aria-label={t('ai.assistant.newSession')}
                   className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-sidebar-foreground"
-                  disabled={busy || Boolean(h.error) || h.saving || !h.data}
+                  disabled={newSessionDisabled}
                   onClick={() => historyAction('new')}
                 >
                   <Plus className="size-4 text-muted-foreground" />
@@ -2977,7 +2993,7 @@ function AiAssistantView({
         </>
       )}
       <div className="ai-chat-pane flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="ai-header flex h-12 shrink-0 items-center gap-2 px-4 sm:px-5">
+        <header className="ai-header flex h-12 shrink-0 items-center gap-1 px-2 sm:gap-2 sm:px-5">
           {showNavigationTrigger && (
             <SidebarTrigger
               aria-label={t('ai.assistant.openNav')}
@@ -3003,10 +3019,22 @@ function AiAssistantView({
                   : t('ai.assistant.expandHistory')
               }
               disabled={busy}
-              onClick={() => setSidebarOpen((v) => !v)}
+              onClick={toggleHistory}
             >
               <PanelLeft className="hidden md:block" />
               <MessageSquare className="md:hidden" />
+            </Button>
+          )}
+          {h.enabled && !historyView && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('ai.assistant.newSession')}
+              title={t('ai.assistant.newSession')}
+              disabled={newSessionDisabled}
+              onClick={() => historyAction('new')}
+            >
+              <SquarePen />
             </Button>
           )}
           <h1
@@ -3023,7 +3051,7 @@ function AiAssistantView({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="min-w-0 max-w-[44%] gap-1 text-muted-foreground sm:max-w-52"
+                  className="min-w-0 shrink max-w-[44%] gap-1 text-muted-foreground sm:max-w-52"
                   aria-label={t('ai.assistant.switchModel', {
                     model: configuration.model,
                   })}
@@ -3212,7 +3240,13 @@ function AiAssistantView({
               'settings-group my-4 space-y-3 p-4 type-body',
             )}
           >
-            <p>{t('ai.assistant.discardPlan')}</p>
+            <p>
+              {t(
+                pending
+                  ? 'ai.assistant.discardPlan'
+                  : 'ai.assistant.discardDraft',
+              )}
+            </p>
             <div className="flex gap-2">
               <Button
                 size="sm"
