@@ -1,3 +1,9 @@
+import {
+  translate,
+  type AppLanguage,
+  type MessageKey,
+} from '@oripel/core/i18n';
+import { localizedError } from './localized-error';
 import { applyAiPlan } from '@oripel/core/ai';
 import {
   materializeAiMultiStep,
@@ -29,13 +35,21 @@ export interface MultiExecutionResult {
   message: string;
   complete: boolean;
 }
+class ExecutionError extends Error {}
 const attempted = new WeakSet<AiMultiExecutionPlan>();
 /** Caller holds the existing AI navigation lock for the entire run. */
 export async function runAiMulti(
   plan: AiMultiExecutionPlan,
   signal: AbortSignal,
   io: MultiExecutionIo,
+  language: AppLanguage = 'zh-CN',
 ): Promise<MultiExecutionResult> {
+  const t = (key: MessageKey, params?: Record<string, string | number>) =>
+    translate(language, key, params);
+  const explain = (error: unknown, key: MessageKey) =>
+    error instanceof ExecutionError
+      ? error.message
+      : localizedError(error, language, t(key));
   const outcomes: MultiStepOutcome[] = plan.steps.map(() => ({
     state: 'waiting',
     at: null,
@@ -49,31 +63,30 @@ export async function runAiMulti(
     });
     return {
       outcomes,
-      message: `已完成 ${done()}/${outcomes.length} 项。${message}`,
+      message: t('ai.multi.progress', {
+        done: done(),
+        total: outcomes.length,
+        message,
+      }),
       complete: done() === outcomes.length,
     };
   };
-  if (attempted.has(plan)) return finish('该计划已处理，不会重复执行。');
+  if (attempted.has(plan)) return finish(t('ai.multi.repeat'));
   attempted.add(plan);
   let expected: NavigationPreferences;
   try {
     signal.throwIfAborted();
-    if (!io.writable())
-      throw new Error('当前偏好存在未保存或读取异常，请先处理后重新生成计划。');
+    if (!io.writable()) return finish(t('ai.multi.unsaved'));
     expected = read();
     const bm = io.bookmarks?.();
     if (
       plan.steps.some((s) => Boolean(s.bookmark)) &&
       (!bm || !bm.canWrite || !bm.ready)
     )
-      throw new Error(
-        '原生书签尚不可用或未授权，请先在书签页面授权并完成加载。',
-      );
+      return finish(t('ai.multi.permission'));
     validateAiMultiPlan(plan, expected, bm?.nodes);
   } catch (error) {
-    return finish(
-      error instanceof Error ? error.message : '执行前校验失败，未执行。',
-    );
+    return finish(explain(error, 'ai.multi.validation'));
   }
   const outputs = new Map<string, string>();
 
@@ -85,7 +98,7 @@ export async function runAiMulti(
       try {
         signal.throwIfAborted();
         if (!bmIo || !bmIo.canWrite || !bmIo.ready)
-          throw new Error('原生书签尚不可用或已撤销授权，停止后续步骤。');
+          throw new ExecutionError(t('ai.multi.revoked'));
         step = materializeAiMultiStep(template, read(), outputs, bmIo.nodes);
         outcome.state = 'running';
         outcome.at = Date.now();
@@ -93,32 +106,25 @@ export async function runAiMulti(
         signal.throwIfAborted();
       } catch (error) {
         outcome.state = 'failed';
-        outcome.message =
-          error instanceof Error ? error.message : '书签步骤未能开始。';
-        return finish(
-          '已停止。' + outcome.message + ' 已完成修改保留，不会回滚或重试。',
-        );
+        outcome.message = explain(error, 'ai.multi.bookmarkStart');
+        return finish(t('ai.multi.stopReason', { reason: outcome.message }));
       }
       try {
         const createdRealId = await bmIo.execute(step.bookmark!, signal);
         outcome.state = 'completed';
-        outcome.message = '已读取并核验原生书签结果。';
+        outcome.message = t('ai.multi.bookmarkVerified');
         if (template.createdId && createdRealId)
           outputs.set(template.createdId, createdRealId);
       } catch (error) {
         outcome.state = 'failed';
-        outcome.message =
-          error instanceof Error ? error.message : '原生书签执行失败。';
+        outcome.message = explain(error, 'ai.multi.bookmarkFailed');
       }
       try {
         await io.checkpoint(structuredClone(outcomes));
       } catch {
-        return finish(
-          '实际结果如各步骤所示；历史未保存，余下步骤停止。重试历史不会重做业务修改。',
-        );
+        return finish(t('ai.multi.history'));
       }
-      if (outcome.state !== 'completed')
-        return finish('已停止。已完成修改保留，不会回滚或重试。');
+      if (outcome.state !== 'completed') return finish(t('ai.multi.stopped'));
       continue;
     }
     let before: NavigationPreferences,
@@ -130,7 +136,7 @@ export async function runAiMulti(
         !io.writable() ||
         multiNavigationVersion(read()) !== multiNavigationVersion(expected)
       )
-        throw new Error('数据或保存状态已变化，停止后续步骤。');
+        throw new ExecutionError(t('ai.multi.changed'));
       before = read();
       step = materializeAiMultiStep(template, before, outputs);
       after = applyAiPlan(step, before);
@@ -143,14 +149,11 @@ export async function runAiMulti(
         !io.writable() ||
         multiNavigationVersion(read()) !== multiNavigationVersion(before)
       )
-        throw new Error('数据已变化，当前步骤未写入。');
+        throw new ExecutionError(t('ai.multi.conflict'));
     } catch (error) {
       outcome.state = 'failed';
-      outcome.message =
-        error instanceof Error ? error.message : '步骤未能开始。';
-      return finish(
-        '已停止。' + outcome.message + ' 已完成修改保留，不会回滚或重试。',
-      );
+      outcome.message = explain(error, 'ai.multi.start');
+      return finish(t('ai.multi.stopReason', { reason: outcome.message }));
     }
     let saved = false;
     try {
@@ -162,7 +165,7 @@ export async function runAiMulti(
       const actual = read();
       if (multiNavigationVersion(actual) === multiNavigationVersion(after)) {
         outcome.state = 'completed';
-        outcome.message = '已读取并核验实际保存结果。';
+        outcome.message = t('ai.multi.verified');
         expected = actual;
         if (template.createdId && step.createdId)
           outputs.set(template.createdId, step.createdId);
@@ -170,33 +173,26 @@ export async function runAiMulti(
         multiNavigationVersion(actual) === multiNavigationVersion(before)
       ) {
         outcome.state = 'failed';
-        outcome.message =
-          '当前步骤未保存；本页可能保留未保存修改，请核查，余下步骤未执行。';
+        outcome.message = t('ai.multi.notSaved');
       } else {
         outcome.state = 'unknown';
-        outcome.message = '持久化结果与前后状态均不一致，请核查；不会重试。';
+        outcome.message = t('ai.multi.mismatch');
       }
     } catch {
       outcome.state = 'unknown';
-      outcome.message = '写入后无法重新读取，结果未确认，请核查；不会重试。';
+      outcome.message = t('ai.multi.readFailed');
     }
     try {
       await io.checkpoint(structuredClone(outcomes));
     } catch {
-      return finish(
-        '实际结果如各步骤所示；历史未保存，余下步骤停止。重试历史不会重做业务修改。',
-      );
+      return finish(t('ai.multi.history'));
     }
-    if (outcome.state !== 'completed')
-      return finish('已停止。已完成修改保留，不会回滚或重试。');
+    if (outcome.state !== 'completed') return finish(t('ai.multi.stopped'));
     try {
-      if (!saved || !io.writable())
-        return finish(
-          '当前步骤已核验保存，但本页保存状态异常，停止后续步骤；请核查。',
-        );
+      if (!saved || !io.writable()) return finish(t('ai.multi.saveIssue'));
     } catch {
-      return finish('无法读取保存状态，停止后续步骤，请核查。');
+      return finish(t('ai.multi.status'));
     }
   }
-  return finish('全部步骤已保存并逐项核验。');
+  return finish(t('ai.multi.complete'));
 }

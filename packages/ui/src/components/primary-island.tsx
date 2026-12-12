@@ -122,7 +122,7 @@ export function PrimaryIsland({
         animation.current = next;
         void next.then(async () => {
           // A resize (or an interrupted shell) may finish geometry before its
-          // delayed incoming content. Don't restore focus or release layout
+          // delayed incoming content. Don't release temporary layout
           // while that content is still invisible. Reversals cancel these
           // promises, and the sequence guard leaves the newer playback intact.
           const content = [
@@ -297,7 +297,7 @@ export function PrimaryIsland({
             className="primary-home"
             data-active={!expanded}
             aria-hidden={expanded || undefined}
-            inert={expanded || busy}
+            inert={expanded}
           >
             {home}
           </div>

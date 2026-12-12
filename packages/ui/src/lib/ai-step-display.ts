@@ -1,3 +1,4 @@
+import { translate, type AppLanguage } from '@oripel/core/i18n';
 import type { HistoryStepItem } from '@oripel/core/ai-history';
 
 const findFieldValue = (lines: readonly string[], prefix: RegExp) => {
@@ -9,15 +10,18 @@ const findFieldValue = (lines: readonly string[], prefix: RegExp) => {
   );
 };
 
-export function describeAiStep({
-  title,
-  action,
-  lines,
-}: {
-  title: string;
-  action?: string | undefined;
-  lines: readonly string[];
-}) {
+export function describeAiStep(
+  {
+    title,
+    action,
+    lines,
+  }: {
+    title: string;
+    action?: string | undefined;
+    lines: readonly string[];
+  },
+  language: AppLanguage = 'zh-CN',
+) {
   const renameLine =
     findFieldValue(lines, /^书签名称：/u) ||
     findFieldValue(lines, /^网站名称：/u) ||
@@ -36,7 +40,9 @@ export function describeAiStep({
     findFieldValue(lines, /^书签名称：/u) ||
     findFieldValue(lines, /^网站名称：/u) ||
     findFieldValue(lines, /^目标：/u) ||
-    (title.startsWith('@step:') ? '待补充目标' : title);
+    (title.startsWith('@step:')
+      ? translate(language, 'ai.multi.target')
+      : title);
   const sourceCategory =
     findFieldValue(lines, /^来源分类：/u) ||
     findFieldValue(lines, /^所在文件夹：/u) ||

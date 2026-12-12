@@ -1516,6 +1516,15 @@
       var(--motion-island-half),
     visibility 0s linear var(--motion-island-half);
 }
+/* Accept typing from the first commit. The parent still fades in on cue. */
+.primary-island[data-morphing='true'] .primary-home[data-active='true'] {
+  pointer-events: none;
+}
+.primary-island[data-morphing='true']
+  .primary-home[data-active='true']
+  input[name='q'] {
+  visibility: visible;
+}
 .primary-island[data-morphing='true'] .primary-home,
 .primary-island[data-expanded='true'] .primary-home {
   width: var(--home-width);

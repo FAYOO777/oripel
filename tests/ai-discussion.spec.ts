@@ -718,6 +718,7 @@ test('v1.3.0 polish: buildCatalogContext exposes icon state, inspectDraft avoids
     ...catalog.sites[0]!,
     logo: { type: 'brand', id: 'github' },
   };
+  catalog.sites[1] = { ...catalog.sites[1]!, logo: { type: 'default' } };
   baseData.navigation = { ...baseData.navigation, catalog };
   const catalogJson = JSON.parse(
     buildCatalogContext(baseData.navigation).json,

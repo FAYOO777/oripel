@@ -1,4 +1,8 @@
 import {
+  aiActionLabel,
+  localizedActionTitle,
+} from '@oripel/core/ai-discussion';
+import {
   resolveLanguage,
   translate,
   type AppLanguage,
@@ -28,8 +32,6 @@ import {
   AiIconMatchPreviewCard,
   AiSettingsPreviewCard,
   AiSitePreviewCard,
-  aiActionLabel,
-  localizedActionTitle,
 } from './ai-preview-cards';
 import {
   DropdownMenu,
@@ -78,7 +80,11 @@ import {
   type AiSuggestion,
 } from '@oripel/core/ai-discussion';
 import type { BrandIndexEntry } from '@oripel/core/brand-match';
-import type { HistoryEntry, HistoryStepItem } from '@oripel/core/ai-history';
+import {
+  historyExecutionMessage,
+  type HistoryEntry,
+  type HistoryStepItem,
+} from '@oripel/core/ai-history';
 import { cleanAiDisplayText, describeAiStep } from '../lib/ai-step-display';
 import {
   AI_HISTORY_EXECUTION_LOCK,
@@ -406,6 +412,23 @@ function summarizeSavedTurn(item: Turn, language: AppLanguage): string {
     );
   }
 
+  if (language === 'en') {
+    if (plan?.iconMatches)
+      return translate(language, 'ai.saved.icons', {
+        count: plan.iconMatches.length,
+      });
+    if (plan)
+      return translate(language, 'ai.saved.action', {
+        action: aiActionLabel(
+          plan.intent.action,
+          (key) => translate(language, key),
+          cleanHistoryTitle(item.result?.title ?? ''),
+        ),
+      });
+    return translate(language, 'ai.saved.changes', {
+      count: resultSteps.length || item.result?.total || 1,
+    });
+  }
   if (resultSteps.length > 0) {
     const createSites = steps.filter(
       (step) => step.intent.action === 'create_site',
@@ -457,7 +480,23 @@ function filterPlainDiscussionLines(lines: readonly string[]): string[] {
   );
 }
 
-function summarizeHistoryEntry(entry: HistoryEntry): string {
+function summarizeHistoryEntry(
+  entry: HistoryEntry,
+  language: AppLanguage,
+): string {
+  if (language === 'en') {
+    const t = (key: import('@oripel/core/i18n').MessageKey) =>
+      translate(language, key);
+    const title = cleanHistoryTitle(entry.title);
+    const multi = /^多步骤计划 · (\d+) 项$/u.exec(title);
+    if (entry.note && !/\p{Script=Han}/u.test(entry.note)) return entry.note;
+    if (multi)
+      return translate(language, 'ai.saved.changes', { count: multi[1]! });
+    const action = localizedActionTitle(title, t);
+    return action && action !== title
+      ? translate(language, 'ai.saved.action', { action })
+      : t('ai.assistant.savedSuccess');
+  }
   if (entry.note && !/^本地目录较长/u.test(entry.note)) return entry.note;
   const lines = filterHistoryLines(entry.lines);
   const nameLine = lines.find((line) => /^名称：/u.test(line));
@@ -476,7 +515,7 @@ function summarizeHistoryEntry(entry: HistoryEntry): string {
   return '已完成操作并保存。';
 }
 
-function snapshotSteps(item: Turn): HistoryStepItem[] {
+function snapshotSteps(item: Turn, language: AppLanguage): HistoryStepItem[] {
   const preview = item.result;
   if (!preview) return [];
   const status =
@@ -493,7 +532,7 @@ function snapshotSteps(item: Turn): HistoryStepItem[] {
               : 'not_run';
   const steps =
     preview.steps?.map((step, index) => ({
-      ...describeAiStep(step).step,
+      ...describeAiStep(step, language).step,
       ...(item.multiOutcomes?.[index] || item.state !== 'ready'
         ? { status: item.multiOutcomes?.[index]?.state ?? status }
         : {}),
@@ -501,11 +540,15 @@ function snapshotSteps(item: Turn): HistoryStepItem[] {
   if (preview.plan) {
     const { intent } = preview.plan;
     steps.push({
-      ...describeAiStep({
-        title: intent.name || intent.target || cleanHistoryTitle(preview.title),
-        action: intent.action,
-        lines: preview.lines,
-      }).step,
+      ...describeAiStep(
+        {
+          title:
+            intent.name || intent.target || cleanHistoryTitle(preview.title),
+          action: intent.action,
+          lines: preview.lines,
+        },
+        language,
+      ).step,
       status:
         intent.scope === 'bookmarks' &&
         item.state === 'failed' &&
@@ -541,12 +584,11 @@ function currentSummaryLanguage() {
   return resolveLanguage(readPreferences().language, navigator.language);
 }
 
-function toHistoryInputs(items: Turn[]) {
-  const language = currentSummaryLanguage();
+function toHistoryInputs(items: Turn[], language: AppLanguage) {
   return items.map(({ image, ...item }) => ({
     ...item,
     ...(image ? { hasImage: true as const } : {}),
-    steps: snapshotSteps(item),
+    steps: snapshotSteps(item, language),
     summary:
       item.state === 'saved' &&
       (item.result?.kind === 'multi' ||
@@ -559,19 +601,17 @@ function toHistoryInputs(items: Turn[]) {
 }
 
 function formatCardTitle(
-  item: Turn,
+  raw: string,
+  settled: boolean,
   language: 'zh-CN' | 'en',
   t: (
     key: import('@oripel/core/i18n').MessageKey,
     params?: Record<string, string | number>,
   ) => string,
 ): string {
-  const raw = item.result?.title ?? '';
-  const cleaned = raw.replace(/^最终计划 v\d+ · /u, '');
-  const settled = ['saved', 'unsaved', 'failed', 'cancelled'].includes(
-    item.state,
-  );
+  const cleaned = cleanHistoryTitle(raw);
   if (language === 'en') {
+    if (cleaned === '需要补充信息') return t('ai.multi.target');
     if (cleaned === '操作草案 · 只读') return t('ai.assistant.cardDraft');
     if (cleaned === '组合草案 · 只读')
       return t('ai.assistant.cardCombinedDraft');
@@ -670,6 +710,10 @@ function AiAssistantView({
   ref?: Ref<AiAssistantHandle>;
 }) {
   const { t, language } = useI18n();
+  const sessionLabel = (title?: string) =>
+    !title || title === translate('zh-CN', 'ai.assistant.newSessionTitle')
+      ? t('ai.assistant.newSessionTitle')
+      : title;
   const planning = useRef(new PlanningConversation());
   const brandIndexRef = useRef<readonly BrandIndexEntry[]>([]);
   const [restriction, setRestriction] = useState(false);
@@ -1013,7 +1057,7 @@ function AiAssistantView({
     turnsRef.current = update(turnsRef.current);
     setTurns(turnsRef.current);
     historyRef.current.stage(
-      toHistoryInputs(turnsRef.current),
+      toHistoryInputs(turnsRef.current, currentSummaryLanguage()),
       false,
       sessionTitle.current,
     );
@@ -1500,8 +1544,12 @@ function AiAssistantView({
         : t('ai.assistant.failedMessage'),
       final.note,
       final.error,
-      ...(final.multiOutcomes?.map(
-        (o, i) => `步骤${i + 1}：${multiStepLabel(o.state)} ${o.message}`,
+      ...(final.multiOutcomes?.map((o, i) =>
+        t('ai.assistant.stepLabel', {
+          step: i + 1,
+          state: multiStepLabel(o.state, language),
+          message: o.message,
+        }),
       ) ?? []),
       ...(final.result?.steps?.map((s) => `${s.title} ${s.lines.join('；')}`) ??
         final.result?.lines ??
@@ -1729,11 +1777,22 @@ function AiAssistantView({
               statusText: scopeStatus,
             });
             explorations.push({
-              label: checked.queryInfo!.label,
+              label:
+                language === 'en'
+                  ? t(
+                      response.query!.scope === 'bookmarks'
+                        ? 'nav.bookmarks'
+                        : response.query!.scope === 'categories'
+                          ? 'sites.tabCategories'
+                          : 'sites.tabWebsites',
+                    )
+                  : checked.queryInfo!.label,
               summary:
                 language === 'en'
-                  ? `${checked.queryInfo!.total} item(s)`
-                  : `命中 ${checked.queryInfo!.total} 项`,
+                  ? checked.queryInfo!.label
+                  : t('ai.query.matches', {
+                      count: checked.queryInfo!.total,
+                    }),
             });
             if (response.title && !sessionTitle.current)
               sessionTitle.current = response.title;
@@ -1798,7 +1857,7 @@ function AiAssistantView({
         : '';
       const catalogNote =
         catalogSummary && shownCatalogTruncation.current !== catalogSummary
-          ? `本地目录较长，本次已发送 ${catalogSummary} 个网站。`
+          ? t('ai.saved.catalog', { count: catalogSummary })
           : '';
       if (catalogSummary) shownCatalogTruncation.current = catalogSummary;
       const candidate = parseLearnedHabit(response.learnedHabit);
@@ -2059,7 +2118,7 @@ function AiAssistantView({
             : await executeAiPlan(plan!, running.controller.signal);
           if (plan!.intent.action === 'match_site_icons') {
             note = saved
-              ? `已为 ${plan!.iconMatches?.length ?? 0} 个网站应用品牌图标。`
+              ? t('ai.saved.icons', { count: plan!.iconMatches?.length ?? 0 })
               : '';
           }
         }
@@ -2204,6 +2263,7 @@ function AiAssistantView({
                   bookmarks.executePlan(bmPlan, signal),
               })
             : undefined,
+          language,
         );
         const operations = result.outcomes.filter(
           (step) => step.state === 'completed',
@@ -2258,7 +2318,7 @@ function AiAssistantView({
             result.outcomes,
             result.complete ? 'saved' : 'failed',
             settingsPlan
-              ? `${language === 'zh-CN' ? result.message : t('ai.saved.navigationProgress', { done: operations, total: result.outcomes.length })} ${t('ai.saved.settingsSkipped')}`
+              ? `${result.message} ${t('ai.saved.settingsSkipped')}`
               : result.message,
           );
         }
@@ -2285,7 +2345,7 @@ function AiAssistantView({
                         ? {
                             ...step,
                             state: 'unknown',
-                            message: '执行被中断，实际结果未确认，请核查。',
+                            message: t('ai.multi.interrupted'),
                           }
                         : step,
                   ),
@@ -2354,10 +2414,10 @@ function AiAssistantView({
   const executionProtected = hasProtectedExecution(task, turns);
   const executionStatus =
     task?.action === 'multi'
-      ? '正在逐项执行与核验'
+      ? t('ai.multi.executing')
       : task?.native
-        ? '正在核对书签结果'
-        : '正在保存核验记录';
+        ? t('ai.multi.checking')
+        : t('ai.multi.recording');
   const focusInitial = useCallback(() => {
     const field = root.current?.querySelector<HTMLElement>(
       !service ? 'h1' : '#ai-request',
@@ -2405,13 +2465,14 @@ function AiAssistantView({
       history.archive(
         toHistoryInputs(
           archiveTurns(turnsRef.current, t('ai.assistant.archived')),
+          language,
         ),
         sessionTitle.current,
       );
     }
     window.addEventListener('pagehide', archiveOnPageHide);
     return () => window.removeEventListener('pagehide', archiveOnPageHide);
-  }, [h.enabled, t]);
+  }, [h.enabled, language, t]);
   useImperativeHandle(ref, () => ({
     prepareEnter() {},
     prepareLeave() {
@@ -2664,7 +2725,10 @@ function AiAssistantView({
     }
     if (h.enabled && !h.readonly) {
       updateTurns((items) => archiveTurns(items, t('ai.assistant.archived')));
-      h.archive(toHistoryInputs(turnsRef.current), sessionTitle.current);
+      h.archive(
+        toHistoryInputs(turnsRef.current, language),
+        sessionTitle.current,
+      );
     }
     if (action === 'new') {
       void h
@@ -2864,11 +2928,13 @@ function AiAssistantView({
                           h.selected?.id === item.id ? 'page' : undefined
                         }
                         className="h-8 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 type-label text-left text-sidebar-foreground transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-transparent aria-[current=page]:bg-transparent aria-[current=page]:text-sidebar-accent-foreground dark:hover:bg-transparent"
-                        title={item.title}
+                        title={sessionLabel(item.title)}
                         onClick={() => historyAction('select', item.id)}
                       >
                         <MessageSquare className="size-3.5 shrink-0 text-muted-foreground group-data-[current=true]:text-foreground" />
-                        <span className="min-w-0 truncate">{item.title}</span>
+                        <span className="min-w-0 truncate">
+                          {sessionLabel(item.title)}
+                        </span>
                       </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -2876,7 +2942,7 @@ function AiAssistantView({
                             size="icon-xs"
                             variant="ghost"
                             aria-label={t('ai.assistant.sessionOptions', {
-                              title: item.title,
+                              title: sessionLabel(item.title),
                             })}
                             disabled={busy || h.saving}
                             className="mr-1 shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 group-data-[current=true]:opacity-100 sm:opacity-0"
@@ -2991,7 +3057,7 @@ function AiAssistantView({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -3007,6 +3073,7 @@ function AiAssistantView({
             <DropdownMenuContent
               align="end"
               onCloseAutoFocus={(event) => {
+                if (!active) event.preventDefault();
                 if (menuLatest.current) {
                   event.preventDefault();
                   menuLatest.current = false;
@@ -3110,9 +3177,10 @@ function AiAssistantView({
             <DialogTitle>{t('ai.assistant.deleteTitle')}</DialogTitle>
             <DialogDescription>
               {t('ai.assistant.deleteDescription', {
-                title:
+                title: sessionLabel(
                   h.data?.sessions.find((s) => s.id === confirmation?.id)
-                    ?.title || t('ai.assistant.newSessionTitle'),
+                    ?.title,
+                ),
               })}
             </DialogDescription>
             <DialogFooter>
@@ -3268,6 +3336,10 @@ function AiAssistantView({
                         cleanHistoryTitle(entry.title),
                         language,
                       );
+                      const historyTitle =
+                        language === 'en'
+                          ? formatCardTitle(cleanedTitle, true, language, t)
+                          : cleanedTitle;
                       const cleanedLines = isPlainDiscussionHistory
                         ? filterPlainDiscussionLines(entry.lines)
                         : filterHistoryLines(entry.lines);
@@ -3328,7 +3400,7 @@ function AiAssistantView({
                         <>
                           {cleanedTitle && cleanedTitle !== '管理讨论' && (
                             <h3 className="type-label text-foreground">
-                              {cleanedTitle}
+                              {historyTitle}
                             </h3>
                           )}
                           {historySteps}
@@ -3343,13 +3415,22 @@ function AiAssistantView({
                                 className="mt-1 size-4 shrink-0"
                               />
                               <span>
-                                {cleanAiDisplayText(entry.error, language)}
+                                {cleanAiDisplayText(
+                                  historyExecutionMessage(
+                                    entry.error,
+                                    language,
+                                  ),
+                                  language,
+                                )}
                               </span>
                             </p>
                           )}
                           {!isSettledHistory && entry.note && (
                             <p className="type-meta text-muted-foreground">
-                              {cleanAiDisplayText(entry.note, language)}
+                              {cleanAiDisplayText(
+                                historyExecutionMessage(entry.note, language),
+                                language,
+                              )}
                             </p>
                           )}
                           {entry.executionAt && (
@@ -3417,7 +3498,10 @@ function AiAssistantView({
                                       />
                                       <span>
                                         {cleanAiDisplayText(
-                                          summarizeHistoryEntry(entry),
+                                          summarizeHistoryEntry(
+                                            entry,
+                                            language,
+                                          ),
                                           language,
                                         )}
                                       </span>
@@ -3438,7 +3522,7 @@ function AiAssistantView({
                                     {cleanedTitle &&
                                       cleanedTitle !== '管理讨论' && (
                                         <h3 className="type-label text-foreground">
-                                          {cleanedTitle}
+                                          {historyTitle}
                                         </h3>
                                       )}
                                     <p className="type-meta text-muted-foreground">
@@ -3472,7 +3556,7 @@ function AiAssistantView({
                                     cleanedTitle,
                                   ) && (
                                     <h3 className="type-label">
-                                      {cleanedTitle}
+                                      {historyTitle}
                                     </h3>
                                   )}
                                 {['running', 'loading'].includes(
@@ -3486,12 +3570,21 @@ function AiAssistantView({
                                 <AiMessageLines lines={cleanedLines} />
                                 {entry.error && (
                                   <p className="text-destructive">
-                                    {entry.error}
+                                    {historyExecutionMessage(
+                                      entry.error,
+                                      language,
+                                    )}
                                   </p>
                                 )}
                                 {entry.note && (
                                   <p className="text-muted-foreground">
-                                    {cleanAiDisplayText(entry.note, language)}
+                                    {cleanAiDisplayText(
+                                      historyExecutionMessage(
+                                        entry.note,
+                                        language,
+                                      ),
+                                      language,
+                                    )}
                                   </p>
                                 )}
                               </>
@@ -3751,7 +3844,17 @@ function AiAssistantView({
                                 : {})}
                             >
                               <h2 className="type-label text-foreground">
-                                {formatCardTitle(item, language, t)}
+                                {formatCardTitle(
+                                  item.result.title,
+                                  [
+                                    'saved',
+                                    'unsaved',
+                                    'failed',
+                                    'cancelled',
+                                  ].includes(item.state),
+                                  language,
+                                  t,
+                                )}
                               </h2>
                               {cardBadge && (
                                 <StatusBadge
@@ -3975,8 +4078,8 @@ function AiAssistantView({
                                           label={
                                             state === 'completed' &&
                                             item.state === 'saved'
-                                              ? '已保存'
-                                              : multiStepLabel(state)
+                                              ? t('ai.assistant.savedStatus')
+                                              : multiStepLabel(state, language)
                                           }
                                           tone={stepTone(state)}
                                         />
@@ -4034,7 +4137,7 @@ function AiAssistantView({
                                         ) : (
                                           <AiCompactStepRow
                                             index={index}
-                                            {...describeAiStep(step)}
+                                            {...describeAiStep(step, language)}
                                             order={step.orderPreview}
                                             badges={stepBadges}
                                             leading={checkboxNode}

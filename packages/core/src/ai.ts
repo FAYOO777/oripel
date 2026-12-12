@@ -16,6 +16,7 @@ import {
   readAiCompletion,
 } from './ai-completion';
 import {
+  aiActionLabel,
   discussionSchema,
   parseDiscussion,
   DISCUSSION_BYTES,
@@ -46,6 +47,7 @@ import {
   type BookmarkPlanCommand,
 } from './bookmarks';
 import {
+  categoryDisplayName,
   addCategory,
   renameCategory,
   deleteCategory,
@@ -1903,7 +1905,10 @@ function previewBookmarkIntent(
     lines.push('浏览器书签可能参与账号同步，删除可能同步到其他设备。');
   return {
     kind: 'plan',
-    title: `${label}原生书签`,
+    title:
+      language === 'en'
+        ? aiActionLabel(i.action, (key) => translate(language, key), label)
+        : `${label}原生书签`,
     lines,
     total: 1,
     plan: {
@@ -1922,8 +1927,15 @@ export function previewAiIntent(
   bindings: AiBindings = {},
   options: AiPreviewOptions = {},
 ): AiPreview {
+  const language = options.language ?? 'zh-CN';
   let i = parseAiIntent(raw);
   const { categories, sites } = favoriteCatalog(navigation);
+  const displayCategory = (id: string) => {
+    const category = categories.find((c) => c.id === id);
+    return category
+      ? categoryDisplayName(category, language)
+      : translate(language, 'ai.message.unknownCategory');
+  };
   const category = (name: string) =>
     unique(
       categories.filter(
@@ -2004,13 +2016,19 @@ export function previewAiIntent(
         logo: m.logo,
       })),
     };
-    const summaryLine = `匹配到 ${matchPlan.matches.length} 个，其余 ${matchPlan.unmatchedCount} 个本地库未收录保持不变（已设图标的 ${matchPlan.skippedCustomCount} 个已跳过）`;
+    const summaryLine = translate(language, 'ai.preview.matchSummary', {
+      matched: matchPlan.matches.length,
+      unmatched: matchPlan.unmatchedCount,
+      skipped: matchPlan.skippedCustomCount,
+    });
     applyAiPlan(plan, navigation);
     return {
       kind: 'plan',
-      title: '匹配品牌图标',
+      title: translate(language, 'sites.matchDialogTitle'),
       lines: [
-        ...(targetCategory ? [`目标分类：${targetCategory.name}`] : []),
+        ...(targetCategory
+          ? [`目标分类：${categoryDisplayName(targetCategory, language)}`]
+          : []),
         ...(targetSite ? [`目标网站：${targetSite.name}`] : []),
         summaryLine,
       ],
@@ -2065,7 +2083,7 @@ export function previewAiIntent(
         )
         .map(
           (c) =>
-            `${c.name} · ${sites.filter((s) => s.category === c.id).length} 个网站`,
+            `${categoryDisplayName(c, language)} · ${translate(language, 'sites.siteCount', { count: sites.filter((s) => s.category === c.id).length })}`,
         );
     } else {
       const categoryId = i.category ? category(i.category).id : undefined;
@@ -2078,16 +2096,15 @@ export function previewAiIntent(
               `${s.name} ${s.url} ${categories.find((c) => c.id === s.category)?.name ?? ''}`,
             ),
         )
-        .map(
-          (s) =>
-            `${s.name} · ${categories.find((c) => c.id === s.category)?.name ?? '未知分类'}`,
-        );
+        .map((s) => `${s.name} · ${displayCategory(s.category)}`);
     }
     return {
       kind: 'query',
-      title: lines.length
-        ? `本地查询：${lines.length} 项`
-        : '本地查询：未找到匹配项',
+      title: translate(language, 'ai.query.title', {
+        result: lines.length
+          ? translate(language, 'ai.query.count', { count: lines.length })
+          : translate(language, 'ai.query.none'),
+      }),
       lines: lines.slice(0, 100),
       total: lines.length,
     };
@@ -2106,17 +2123,21 @@ export function previewAiIntent(
       i.action === 'reorder_site' ? category(i.category) : undefined;
     if (destination) plan.categoryId = destination.id;
     const names = navigationSiblingOrder(navigation, i, destination?.id).map(
-      (node) => node.name,
+      (node) => (destination ? node.name : categoryDisplayName(node, language)),
     );
     return {
       kind: 'plan',
       title: destination ? '重排网站' : '重排分类',
       lines: [
-        ...(destination ? [`目标分类：${destination.name}`] : []),
+        ...(destination
+          ? [`目标分类：${categoryDisplayName(destination, language)}`]
+          : []),
         ...orderLines(names),
       ],
       orderPreview: {
-        ...(destination ? { container: destination.name } : {}),
+        ...(destination
+          ? { container: categoryDisplayName(destination, language) }
+          : {}),
         names,
       },
       total: 1,
@@ -2149,7 +2170,7 @@ export function previewAiIntent(
       plan.targetId = target.id;
       if (i.action === 'rename_category')
         lines.push(
-          `分类：${target.name} → ${i.name}`,
+          `分类：${categoryDisplayName(target, language)} → ${i.name}`,
           '预计影响：重命名 1 个分类',
         );
       else {
@@ -2157,7 +2178,10 @@ export function previewAiIntent(
           throw new Error(
             '该分类仍有网站，请先在管理界面移动网站，再预览删除。',
           );
-        lines.push(`删除分类：${target.name}`, '预计影响：删除 1 个空分类');
+        lines.push(
+          `删除分类：${categoryDisplayName(target, language)}`,
+          '预计影响：删除 1 个空分类',
+        );
       }
     }
   } else {
@@ -2168,7 +2192,7 @@ export function previewAiIntent(
       lines.push(
         `目标网站：${target.name}`,
         `原网址：${target.url}`,
-        `来源分类：${categories.find((c) => c.id === target.category)?.name ?? translate(options.language ?? 'zh-CN', 'ai.message.unknownCategory')}`,
+        `来源分类：${displayCategory(target.category)}`,
       );
     }
     if (i.action === 'create_site' || i.action === 'edit_site') {
@@ -2229,7 +2253,7 @@ export function previewAiIntent(
         plan.intent = { ...i, category: destination.name };
       }
       plan.categoryId = destination.id;
-      lines.push(`目标分类：${destination.name}`);
+      lines.push(`目标分类：${categoryDisplayName(destination, language)}`);
     }
     lines.push(
       `预计影响：${i.action === 'create_site' ? '新增' : i.action === 'delete_site' ? '删除' : i.action === 'move_site' ? '移动' : '编辑'} 1 个网站`,

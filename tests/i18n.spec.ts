@@ -679,6 +679,13 @@ test('English mode leaves no Chinese interface copy on home, board, onboarding, 
     expect(await chineseText(page.locator('body'))).toEqual([]);
   }
   await clickSettingsPage(page, 'sites', 'Sites & categories');
+  const work = page.locator(
+    '.management-category-row[data-category-id="work"]',
+  );
+  await expect(work.getByTitle('Work')).toBeVisible();
+  await expect(
+    work.getByRole('button', { name: 'Rename category Work' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Add category', exact: true }).click();
   const siteDialog = page.getByRole('dialog');
   await expect(siteDialog).toBeVisible();

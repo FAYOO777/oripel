@@ -1,3 +1,4 @@
+import { useI18n } from './use-i18n';
 export const AI_HISTORY_EXECUTION_LOCK = 'oripel:ai-history-execution';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type {
@@ -39,11 +40,11 @@ function fallbackSessionTitle(raw: string | undefined): string {
     .trim()
     .replace(/^(?:请帮我|帮我|请问)[：:，,\s]*/u, '')
     .trim();
-  const truncated = Array.from(cleaned).slice(0, 32).join('');
-  return truncated || '新会话';
+  return Array.from(cleaned).slice(0, 32).join('');
 }
 
 export function useAiHistory(service: AiHistoryService | undefined) {
+  const { language } = useI18n();
   const [data, setData] = useState<HistoryData | null>(null);
   const [readonly, setReadonly] = useState(Boolean(service));
   const [selected, setSelected] = useState<HistorySession | null>(null);
@@ -228,6 +229,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
                       item.result,
                       item.multiOutcomes,
                       item.state,
+                      language,
                     ).filter((line) => line !== item.message)),
               ]
             : [],
@@ -296,7 +298,7 @@ export function useAiHistory(service: AiHistoryService | undefined) {
       id: crypto.randomUUID(),
       owner: crypto.randomUUID(),
       revision: 0,
-      title: '新会话',
+      title: '',
       createdAt: now,
       updatedAt: now,
       archived: false,

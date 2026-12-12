@@ -1,4 +1,4 @@
-import { translate, type AppLanguage } from './i18n';
+import { translate, type AppLanguage, type MessageKey } from './i18n';
 import {
   FAVORITE_CATEGORIES,
   FAVORITES,
@@ -10,6 +10,33 @@ import {
   type NavigationPreferences,
   type WebsiteLogo,
 } from './navigation';
+
+const labels: Record<string, MessageKey> = {
+  work: 'category.work',
+  design: 'category.design',
+  daily: 'category.daily',
+  development: 'category.development',
+  reading: 'category.reading',
+  tools: 'category.tools',
+  media: 'category.media',
+  learning: 'category.learning',
+  community: 'category.community',
+};
+
+/** Translate unchanged built-in names, including those in saved older catalogs. */
+export function categoryDisplayName(
+  category: { id: string; name: string },
+  language: AppLanguage,
+): string {
+  if (language === 'zh-CN') return category.name;
+  if (category.name === translate('zh-CN', 'category.imported'))
+    return translate(language, 'category.imported');
+  if (!Object.hasOwn(labels, category.id)) return category.name;
+  const key = labels[category.id];
+  return key && translate('zh-CN', key) === category.name
+    ? translate(language, key)
+    : category.name;
+}
 
 export function favoriteCatalog(
   navigation: NavigationPreferences,
@@ -43,7 +70,10 @@ export function parseFavoriteCatalog(
     categories.push({
       ...item,
       id: unique(item.id, `legacy-category-${index}`),
-      name: item.name === '全部' ? '导入分类' : item.name,
+      name:
+        item.name === '全部'
+          ? translate('zh-CN', 'category.imported')
+          : item.name,
       order: Number.isFinite(item.order) ? item.order : index,
     });
   }
@@ -66,7 +96,7 @@ export function parseFavoriteCatalog(
       if (!category) category = 'legacy-import';
       categories.push({
         id: category,
-        name: '导入分类',
+        name: translate('zh-CN', 'category.imported'),
         order: categories.length,
       });
     }

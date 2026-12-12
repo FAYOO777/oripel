@@ -255,6 +255,7 @@ export async function executeAiMulti(
   signal: AbortSignal,
   checkpoint: MultiExecutionIo['checkpoint'],
   bookmarks?: MultiExecutionIo['bookmarks'],
+  language?: import('@oripel/core/i18n').AppLanguage,
 ) {
   if (!navigator.locks) throw new Error('当前环境不支持安全执行锁。');
   return navigator.locks.request(
@@ -272,37 +273,42 @@ export async function executeAiMulti(
         import('./execute-ai-multi'),
       ]);
       signal.throwIfAborted();
-      return runAiMulti(plan, signal, {
-        ...(bookmarks ? { bookmarks } : {}),
-        read() {
-          const raw = localStorage.getItem(PREFERENCES_KEY);
-          // A fresh installation legitimately has no preference record yet.
-          if (raw === null) return DEFAULT_PREFERENCES.navigation;
-          if (JSON.parse(raw).schemaVersion !== 2)
-            throw new Error('无法读取当前持久化偏好，请重新生成。');
-          return parsePreferences(raw).navigation;
+      return runAiMulti(
+        plan,
+        signal,
+        {
+          ...(bookmarks ? { bookmarks } : {}),
+          read() {
+            const raw = localStorage.getItem(PREFERENCES_KEY);
+            // A fresh installation legitimately has no preference record yet.
+            if (raw === null) return DEFAULT_PREFERENCES.navigation;
+            if (JSON.parse(raw).schemaVersion !== 2)
+              throw new Error('无法读取当前持久化偏好，请重新生成。');
+            return parsePreferences(raw).navigation;
+          },
+          writable: () => store.getSaveStatus().state === 'saved',
+          write: (step) =>
+            updatePreferences((current) => {
+              if (
+                store.getSaveStatus().state !== 'saved' ||
+                multiNavigationVersion(current.navigation) !==
+                  multiNavigationVersion(JSON.parse(step.baseNavigation))
+              )
+                throw new Error('数据已变化，拒绝当前步骤。');
+              return {
+                navigation: applyAiPlan(
+                  {
+                    ...step,
+                    baseNavigation: aiNavigationVersion(current.navigation),
+                  },
+                  current.navigation,
+                ),
+              };
+            }),
+          checkpoint,
         },
-        writable: () => store.getSaveStatus().state === 'saved',
-        write: (step) =>
-          updatePreferences((current) => {
-            if (
-              store.getSaveStatus().state !== 'saved' ||
-              multiNavigationVersion(current.navigation) !==
-                multiNavigationVersion(JSON.parse(step.baseNavigation))
-            )
-              throw new Error('数据已变化，拒绝当前步骤。');
-            return {
-              navigation: applyAiPlan(
-                {
-                  ...step,
-                  baseNavigation: aiNavigationVersion(current.navigation),
-                },
-                current.navigation,
-              ),
-            };
-          }),
-        checkpoint,
-      });
+        language,
+      );
     },
   );
 }

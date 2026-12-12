@@ -2645,7 +2645,7 @@ test('history keeps business success separate from history failure and restores 
   await newSession(page);
   await ask(page, '再次新建追溯分类');
   await expect(page.getByLabel('Pel 结果').last()).toContainText(
-    '分类名称已存在或不可用',
+    '已有同名分类，请换一个名称。',
   );
   await showHistory(page);
   await expect(page.getByRole('button', { name: /^会话选项：/ })).toHaveCount(
@@ -8437,4 +8437,151 @@ test('Pel English custom engine checkboxes name the engine being added', async (
       exact: true,
     }),
   ).toBeChecked();
+});
+
+test('Pel English navigation summaries, exploration and v1 history use localized labels', async ({
+  page,
+}) => {
+  await fixture(page, true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((key) => {
+    if (sessionStorage.getItem('test-only-ai-key')) return;
+    sessionStorage.setItem('test-only-ai-key', 'test-only-fake-key');
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        language: 'en',
+        onboardingCompleted: true,
+      }),
+    );
+    localStorage.setItem(
+      'test-only-history',
+      JSON.stringify({
+        version: 1,
+        epoch: 'english',
+        deleted: [],
+        sessions: [
+          {
+            id: 'legacy',
+            owner: 'old',
+            revision: 1,
+            archived: true,
+            createdAt: 1,
+            updatedAt: 2,
+            title: '新会话',
+            entries: [
+              {
+                id: 'legacy-multi',
+                at: 1,
+                updatedAt: 2,
+                executionAt: 2,
+                text: 'Add two sites',
+                state: 'saved',
+                operation: true,
+                title: '多步骤计划 · 2 项',
+                lines: [
+                  '总操作数量：2',
+                  '步骤 1：新增网站',
+                  '已读取并核验实际保存结果。',
+                  '目标分类：工作',
+                  '状态：已完成（已核验保存）',
+                  '步骤 2：编辑原生书签',
+                  '状态：已完成（已核验保存）',
+                ],
+                note: '已完成 2 项修改并保存。',
+                error: '',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+  }, PREFERENCES_KEY);
+  const plan = (...names: string[]) => ({
+    message: 'Ready.',
+    draft: {
+      status: 'complete',
+      steps: names.map((name, index) => ({
+        key: 's' + (index + 1),
+        intent: intent({
+          action: 'create_site',
+          target: '',
+          category: '工作',
+          name,
+          url: 'https://' + name.toLowerCase() + '.example/',
+        }),
+      })),
+    },
+  });
+  const responses = [
+    {
+      message: 'Checking.',
+      query: intent(),
+      continueAfterQuery: true,
+      draft: null,
+    },
+    plan('Alpha'),
+    plan('Beta', 'Gamma'),
+  ];
+  await mockDiscussion(page, () => responses.shift());
+  await page.goto('/');
+  const assistant = await open(page);
+  const legacy = assistant.getByLabel('History messages').first();
+  await expect(
+    assistant
+      .getByRole('navigation', { name: 'Conversations' })
+      .getByTitle('New conversation'),
+  ).toBeAttached();
+  await legacy.getByRole('button', { name: 'Details' }).click();
+  await expect(legacy).toContainText('Step 2: Edit bookmark');
+  await expect(legacy).toContainText('Saved changes verified.');
+  await expect(legacy).toContainText('Status: Completed and verified');
+  await expect(legacy).not.toContainText(/\p{Script=Han}/u);
+  await assistant
+    .getByRole('button', { name: 'New conversation', exact: true })
+    .first()
+    .click();
+  const card = assistant.getByLabel('Pel result').last();
+  for (const prompt of ['Add Alpha', 'Add Beta and Gamma']) {
+    await page.getByLabel('Manage request', { exact: true }).fill(prompt);
+    await page
+      .getByRole('button', { name: 'Send request', exact: true })
+      .click();
+    await expect(card).toHaveAttribute('data-ai-state', 'pending');
+    if (prompt === 'Add Alpha') {
+      await card
+        .getByRole('button', { name: 'Checked local data (1)' })
+        .click();
+      await expect(card).toContainText('Sites · Results: 1');
+    }
+    await expect(card).toContainText('Work');
+    await expect(card).not.toContainText(/\p{Script=Han}/u);
+    await card
+      .getByRole('button', { name: 'Confirm and run', exact: true })
+      .click();
+    await expect(card).toHaveAttribute('data-ai-state', 'saved');
+    await card.getByRole('button', { name: 'Details', exact: true }).click();
+    await expect(card).not.toContainText(/\p{Script=Han}/u);
+  }
+  await expect(card.locator('[data-step-state=completed]')).toHaveCount(2);
+  await expect(card).toContainText('Saved');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('test-only-history')!).sessions[0]
+            .entries[1]?.state,
+      ),
+    )
+    .toBe('saved');
+  await page.reload();
+  await open(page);
+  const restored = assistant.getByLabel('History messages');
+  await expect(restored).toHaveCount(2);
+  for (const entry of await restored.all()) {
+    await entry.getByRole('button', { name: 'Details', exact: true }).click();
+    await expect(entry).not.toContainText(/\p{Script=Han}/u);
+  }
+  await expect(restored.last()).toContainText('Operation details · 2');
 });

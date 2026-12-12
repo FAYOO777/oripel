@@ -558,6 +558,16 @@ function StartPageContent({
           captureExpandMotion.current?.();
         setNavigationExpanded(false);
       }
+      // Move focus out before React hides the old layer. The canvas stays
+      // mounted even when the destination (lazy Pel or settings) isn't ready.
+      if (
+        document.activeElement?.closest(
+          '.primary-home, .primary-settings, .primary-ai, .navigation-home, .navigation-settings',
+        )
+      )
+        document
+          .getElementById('search-canvas')
+          ?.focus({ preventScroll: true });
       if (next === 'settings') setSettingsDisplayed(true);
       modeRef.current = next;
       setBusy(true);
@@ -618,8 +628,7 @@ function StartPageContent({
     queueLayoutRead(measureSettledFlip);
     return () => cancelLayoutRead(measureSettledFlip);
   }, [mode, busy, measureSettledFlip]);
-  useEffect(() => {
-    if (busy) return;
+  useLayoutEffect(() => {
     if (mode === 'home' && searchSelection.current) {
       const saved = searchSelection.current;
       searchSelection.current = null;
@@ -631,7 +640,7 @@ function StartPageContent({
         saved.direction ?? undefined,
       );
     }
-  }, [mode, busy, onboardingOpen]);
+  }, [mode, onboardingOpen]);
   if (aiLoadError) throw aiLoadError;
   const aiLoading = (
     <p role="status" className="p-8 type-meta text-muted-foreground">

@@ -1,3 +1,9 @@
+import { previewCategoryName } from '../lib/category-display';
+import { localizedActionTitle } from '@oripel/core/ai-discussion';
+import {
+  historyExecutionMessage,
+  historyStepStatus,
+} from '@oripel/core/ai-history';
 import { cleanAiDisplayText } from '../lib/ai-step-display';
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -178,8 +184,19 @@ export function AiExplorations({
   items: readonly AiExplorationStep[];
   onExplore?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [open, setOpen] = useState(false);
+  const explorationText = (text: string) => {
+    if (language !== 'en') return text;
+    const count = /^(命中 )?(\d+) 项$/u.exec(text);
+    if (count)
+      return t(count[1] ? 'ai.query.matches' : 'ai.query.count', {
+        count: count[2]!,
+      });
+    return text === translate('zh-CN', 'ai.query.none')
+      ? t('ai.query.none')
+      : text;
+  };
   if (!items.length) return null;
   return (
     <Collapsible
@@ -203,8 +220,10 @@ export function AiExplorations({
       <CollapsibleContent className="mt-1 border-l border-border pl-3 type-meta text-muted-foreground space-y-1">
         {items.map((item, index) => (
           <div key={`${index}-${item.label}`}>
-            <span className="text-foreground">{item.label}</span>
-            <span> · {item.summary}</span>
+            <span className="text-foreground">
+              {explorationText(item.label)}
+            </span>
+            <span> · {explorationText(item.summary)}</span>
           </div>
         ))}
       </CollapsibleContent>
@@ -254,6 +273,22 @@ export function AiMessageLines({
       cleanAiDisplayText(line, language)
         .split('\n')
         .map((text) => {
+          if (language === 'en' && fields) {
+            const count = /^总操作数量：(\d+)$/u.exec(text);
+            if (count) return t('ai.multi.count', { count: count[1]! });
+            const step = /^步骤 (\d+)：(.*)$/u.exec(text);
+            if (step)
+              return t('ai.multi.step', {
+                index: step[1]!,
+                title: localizedActionTitle(step[2]!, t),
+              });
+            if (text.startsWith('状态：'))
+              return t('ai.multi.state', {
+                state: historyStepStatus(text.slice(3), language),
+              });
+            if (text.startsWith('操作时间：'))
+              return t('ai.multi.time', { time: text.slice(5) });
+          }
           const issue = /^(待补充|未处理要求|待核对)：(.*)$/u.exec(text);
           if (issue) {
             const key =
@@ -275,7 +310,7 @@ export function AiMessageLines({
           if (section) return t(section);
           if (text === '设置变更：') return t('ai.draft.settings');
           if (text === '导航／书签步骤：') return t('ai.draft.navigation');
-          return text;
+          return fields ? historyExecutionMessage(text, language) : text;
         })
         .join('\n'),
     )
@@ -335,6 +370,8 @@ export function AiMessageLines({
                     </span>
                   )}
                 </span>
+              ) : label.endsWith('分类') ? (
+                previewCategoryName(value, language)
               ) : (
                 value
               )}

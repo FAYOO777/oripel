@@ -1,30 +1,20 @@
-import {
-  translate,
-  type AppLanguage,
-  type MessageKey,
-} from '@oripel/core/i18n';
+import { categoryDisplayName } from '@oripel/core/favorite-catalog';
+import { type AppLanguage } from '@oripel/core/i18n';
+import { FAVORITE_CATEGORIES } from '@oripel/core/navigation';
 
-const labels: Record<string, MessageKey> = {
-  work: 'category.work',
-  design: 'category.design',
-  daily: 'category.daily',
-  development: 'category.development',
-  reading: 'category.reading',
-  tools: 'category.tools',
-  media: 'category.media',
-  learning: 'category.learning',
-  community: 'category.community',
-};
+export { categoryDisplayName };
 
-/** Translate unchanged built-in names, including those in saved older catalogs. */
-export function categoryDisplayName(
-  category: { id: string; name: string },
+// Older Pel snapshots have names only. Prefer the actual category when known.
+export function previewCategoryName(
+  name: string,
   language: AppLanguage,
-): string {
-  if (language === 'zh-CN') return category.name;
-  if (!Object.hasOwn(labels, category.id)) return category.name;
-  const key = labels[category.id];
-  return key && translate('zh-CN', key) === category.name
-    ? translate(language, key)
-    : category.name;
+  categories: readonly { id: string; name: string }[] = FAVORITE_CATEGORIES,
+) {
+  return name
+    .split(' → ')
+    .map((part) => {
+      const category = categories.find((c) => c.name === part);
+      return categoryDisplayName(category ?? { id: '', name: part }, language);
+    })
+    .join(' → ');
 }

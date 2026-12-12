@@ -601,29 +601,39 @@ test('multi stops at failure, unknown write, history failure and aborted checkpo
       preview(multi(), request, { ...data(), navigation }),
     )!;
     const controller = new AbortController();
-    const result = await runAiMulti(plan, controller.signal, {
-      read: () => {
-        if (fault === 'unknown' && writes === 2) throw Error('read failure');
-        return navigation;
+    const result = await runAiMulti(
+      plan,
+      controller.signal,
+      {
+        read: () => {
+          if (fault === 'unknown' && writes === 2) throw Error('read failure');
+          return navigation;
+        },
+        writable: () => true,
+        write: (step) => {
+          writes++;
+          if (fault === 'write' && writes === 2) return false;
+          navigation = applyAiPlan(step, navigation);
+          if (fault === 'throw-after-save' && writes === 2)
+            throw Error('late error');
+          return true;
+        },
+        checkpoint: async (steps) => {
+          if (writes === 1 && steps[1]?.state === 'running') {
+            if (fault === 'history') throw Error('history failed');
+            if (fault === 'abort') controller.abort();
+            if (fault === 'external')
+              navigation.catalog!.sites[0]!.name = 'External';
+          }
+        },
       },
-      writable: () => true,
-      write: (step) => {
-        writes++;
-        if (fault === 'write' && writes === 2) return false;
-        navigation = applyAiPlan(step, navigation);
-        if (fault === 'throw-after-save' && writes === 2)
-          throw Error('late error');
-        return true;
-      },
-      checkpoint: async (steps) => {
-        if (writes === 1 && steps[1]?.state === 'running') {
-          if (fault === 'history') throw Error('history failed');
-          if (fault === 'abort') controller.abort();
-          if (fault === 'external')
-            navigation.catalog!.sites[0]!.name = 'External';
-        }
-      },
-    });
+      'en',
+    );
+    expect(
+      [result.message, ...result.outcomes.map((step) => step.message)].join(
+        ' ',
+      ),
+    ).not.toMatch(/\p{Script=Han}/u);
     expect(result.complete).toBe(false);
     expect(result.outcomes[0]!.state).toBe('completed');
     expect(result.outcomes[1]!.state).toBe(

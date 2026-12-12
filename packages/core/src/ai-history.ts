@@ -1,6 +1,9 @@
+import { translate, type AppLanguage, type MessageKey } from './i18n';
 import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 import type { AiPreview } from './ai';
 import {
+  aiActionLabel,
+  localizedActionTitle,
   mapAiOverviewText,
   parseAiOverview,
   parseQuickReplies,
@@ -436,33 +439,117 @@ export interface MultiStepOutcome {
   at: number | null;
   message: string;
 }
-export const multiStepLabel = (state: MultiStepState) =>
-  ({
-    waiting: '待执行',
-    running: '执行中 · 结果未确认',
-    completed: '已完成（已核验保存）',
-    failed: '执行失败',
-    not_run: '未执行',
-    unknown: '结果未确认，请核查',
-  })[state];
+const stepStatusKeys: Record<MultiStepState, MessageKey> = {
+  waiting: 'ai.multi.waiting',
+  running: 'ai.multi.running',
+  completed: 'ai.multi.completed',
+  failed: 'ai.assistant.state.failed',
+  not_run: 'ai.assistant.state.notRun',
+  unknown: 'ai.multi.unknown',
+};
+export function multiStepLabel(
+  state: MultiStepState,
+  language: AppLanguage = 'zh-CN',
+) {
+  return translate(language, stepStatusKeys[state]);
+}
+
+// v1 used human-readable labels before structured step snapshots.
+export function historyStepStatus(value: string, language: AppLanguage) {
+  const key = Object.values(stepStatusKeys).find(
+    (key) => translate('zh-CN', key) === value,
+  );
+  return key ? translate(language, key) : value;
+}
+// Old v1 records include localized execution messages next to the status.
+const legacyExecutionKeys: MessageKey[] = [
+  'ai.multi.verified',
+  'ai.multi.bookmarkVerified',
+  'ai.multi.complete',
+  'ai.multi.interrupted',
+  'ai.multi.bookmarkFailed',
+  'ai.multi.bookmarkStart',
+  'ai.multi.revoked',
+  'ai.multi.start',
+  'ai.multi.conflict',
+  'ai.multi.changed',
+  'ai.multi.notSaved',
+  'ai.multi.mismatch',
+  'ai.multi.readFailed',
+  'ai.multi.stopped',
+  'ai.multi.history',
+  'ai.multi.saveIssue',
+  'ai.multi.status',
+];
+export function historyExecutionMessage(
+  text: string,
+  language: AppLanguage,
+): string {
+  if (language !== 'en') return text;
+  const message = (value: string) => {
+    const key = legacyExecutionKeys.find(
+      (key) => translate('zh-CN', key) === value,
+    );
+    return key ? translate(language, key) : value;
+  };
+  const progress = /^已完成 (\d+)\/(\d+) 项。(.*)$/u.exec(text);
+  if (progress)
+    return translate(language, 'ai.multi.progress', {
+      done: progress[1]!,
+      total: progress[2]!,
+      message: message(progress[3]!),
+    });
+  const catalog = /^本地目录较长，本次已发送 (\d+) 个网站。$/u.exec(text);
+  if (catalog)
+    return translate(language, 'ai.saved.catalog', { count: catalog[1]! });
+  return message(text);
+}
+
 export function multiHistoryLines(
   preview: AiPreview,
   outcomes: MultiStepOutcome[] | undefined,
   state: string,
+  language: AppLanguage = 'zh-CN',
 ) {
   if (preview.kind !== 'multi') return preview.lines;
+  const t = (key: MessageKey) => translate(language, key);
   return [
-    `总操作数量：${preview.total}`,
+    translate(language, 'ai.multi.count', { count: preview.total }),
     ...preview.steps!.flatMap((step, index) => {
       const outcome = outcomes?.[index];
       return [
-        `步骤 ${index + 1}：${step.title}`,
-        `状态：${multiStepLabel(outcome?.state ?? (state === 'running' ? 'unknown' : 'not_run'))}`,
+        translate(language, 'ai.multi.step', {
+          index: index + 1,
+          title:
+            language === 'en'
+              ? aiActionLabel(
+                  step.action,
+                  t,
+                  localizedActionTitle(step.title, t),
+                )
+              : step.title,
+        }),
+        translate(language, 'ai.multi.state', {
+          state: multiStepLabel(
+            outcome?.state ?? (state === 'running' ? 'unknown' : 'not_run'),
+            language,
+          ),
+        }),
         ...(outcome?.at
-          ? [`操作时间：${new Date(outcome.at).toISOString()}`]
+          ? [
+              translate(language, 'ai.multi.time', {
+                time: new Date(outcome.at).toISOString(),
+              }),
+            ]
           : []),
-        ...(outcome?.message ? [outcome.message] : []),
-        `依赖：${step.dependsOn.join('、') || '无'}`,
+        ...(outcome?.message
+          ? [historyExecutionMessage(outcome.message, language)]
+          : []),
+        translate(language, 'ai.multi.dependencies', {
+          steps:
+            step.dependsOn.join(language === 'en' ? ', ' : '、') ||
+            translate(language, 'ai.multi.none'),
+        }),
         ...step.lines,
       ];
     }),

@@ -324,9 +324,14 @@ for (const theme of ['dark', 'light'])
           bounds!.x + bounds!.width / 2 - (canvas!.x + canvas!.width / 2),
         ),
       ).toBeLessThan(1);
+      // The floating mobile launcher reserves the first 64 px of the canvas.
+      const clearance = viewport.width < 768 ? 64 : 0;
       expect(
-        Math.abs(bounds!.y + bounds!.height / 2 - viewport.height / 2),
+        Math.abs(
+          bounds!.y + bounds!.height / 2 - (viewport.height + clearance) / 2,
+        ),
       ).toBeLessThan(1);
+      if (clearance) expect(bounds!.y).toBeGreaterThanOrEqual(clearance);
       expect(bounds!.width).toBeLessThanOrEqual(
         Math.min(
           Math.max(1024, viewport.width * 0.66),
@@ -338,7 +343,7 @@ for (const theme of ['dark', 'light'])
         Math.min(
           Math.max(736, viewport.height * 0.78),
           992,
-          viewport.height - 32,
+          viewport.height - clearance - 32,
         ),
         0,
       );
@@ -604,4 +609,72 @@ test('480px Pel sizes keep one reachable resource navigation trigger on either s
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('returning home accepts immediate typing during Pel and settings transitions', async ({
+  page,
+}) => {
+  const warnings: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.text().includes('Blocked aria-hidden')) warnings.push(msg.text());
+  });
+  await page.goto('/');
+  const input = page.locator('input[name=q]');
+  async function typeDuringReturn(text: string) {
+    expect(
+      await input.evaluate((node) => document.activeElement === node),
+    ).toBe(true);
+    await page.keyboard.type(text);
+    await expect(input).toHaveValue(text);
+    await expect(shell(page)).toHaveAttribute('data-morphing', 'true');
+    await settled(page, 'home');
+    await expect(input).toHaveValue(text);
+    await input.clear();
+  }
+  await openAi(page);
+  await page.keyboard.press('Escape');
+  await typeDuringReturn('instant1');
+  await page.setViewportSize({ width: 480, height: 900 });
+  await openAi(page);
+  await ai(page)
+    .getByRole('button', { name: '更多 Pel 选项', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: '返回搜索' }).click();
+  await typeDuringReturn('instant2');
+  await page.getByRole('button', { name: '打开资源导航', exact: true }).click();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await settled(page, 'settings');
+  await page
+    .getByRole('button', { name: '返回首页', exact: true })
+    .press('Enter');
+  await typeDuringReturn('instant3');
+  expect(warnings).toEqual([]);
+});
+
+test('empty navigation transfers focus to the canvas then settings heading', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (key) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 2,
+          language: 'en',
+          onboardingCompleted: true,
+          navigation: { catalog: { categories: [], sites: [] } },
+        }),
+      ),
+    PREFERENCES_KEY,
+  );
+  await page.goto('/');
+  await page
+    .locator('.navigation-home')
+    .getByRole('button', { name: 'Open settings' })
+    .press('Enter');
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+    'search-canvas',
+  );
+  await settled(page, 'settings');
+  await expect(page.locator('#settings-page-sites h1')).toBeFocused();
 });

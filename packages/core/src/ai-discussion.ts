@@ -2,6 +2,7 @@ import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 import { parseLearnedHabit } from './ai-habits';
 import { stripAiInlineImages } from './ai-image';
 import {
+  aiActionLabel,
   discussionDisplaySchema,
   parseDiscussionDisplay,
   type AiOverview,
@@ -9,7 +10,11 @@ import {
   type AiSuggestion,
 } from './ai-discussion-display';
 import type { AiReplyMetrics } from './ai-usage';
-export { AI_OVERVIEW_MAX_METRICS } from './ai-discussion-display';
+export {
+  AI_OVERVIEW_MAX_METRICS,
+  aiActionLabel,
+  localizedActionTitle,
+} from './ai-discussion-display';
 export type {
   AiOverview,
   AiDiscussionOption,
@@ -55,7 +60,7 @@ import {
 } from './navigation';
 import type { AiContextData } from './ai-context';
 import type { HistoryEntry } from './ai-history';
-import type { AppLanguage } from './i18n';
+import { translate, type AppLanguage } from './i18n';
 export const DISCUSSION_BYTES = 64 * 1024;
 export const AI_EXPLORATION_MAX_HOPS = 2;
 export interface AiExplorationStep {
@@ -332,29 +337,6 @@ export const draftLabels = {
   complete: '已整理的完整草案',
   validated: '已通过本地静态校验',
 };
-const actionLabels: Record<string, string> = {
-  create_category: '新建分类',
-  rename_category: '重命名分类',
-  delete_category: '删除分类',
-  create_site: '新增网站',
-  edit_site: '编辑网站',
-  move_site: '移动网站',
-  delete_site: '删除网站',
-  match_site_icons: '匹配品牌图标',
-  create_bookmark: '新增书签',
-  edit_bookmark: '编辑书签',
-  move_bookmark: '移动书签',
-  delete_bookmark: '删除书签',
-  create_bookmark_folder: '新建书签文件夹',
-  rename_bookmark_folder: '重命名书签文件夹',
-  move_bookmark_folder: '移动书签文件夹',
-  delete_bookmark_folder: '删除书签文件夹',
-  reorder_category: '重排分类',
-  reorder_site: '重排网站',
-  reorder_bookmark_folder: '重排书签与文件夹',
-  unsupported: '待明确的要求',
-  query: '查询',
-};
 export function queryFingerprint(query: AiIntent): string {
   return JSON.stringify({
     scope: query.scope,
@@ -420,7 +402,9 @@ export function inspectDraft(
         {},
         { bookmarkWorkspaceId: data.bookmarkWorkspaceId, language },
       );
-      const queryTitle = q.title.replace(/^本地查询：/u, '');
+      const queryTitle = q.total
+        ? translate(language, 'ai.query.count', { count: q.total })
+        : translate(language, 'ai.query.none');
       local.push(...q.lines.slice(0, 10));
       queryInfo = {
         label: queryTitle,
@@ -430,7 +414,10 @@ export function inspectDraft(
       };
       lines.push(
         [
-          `本地查询：${queryTitle}，共 ${q.total} 项（最多展示100项）`,
+          translate(language, 'ai.query.details', {
+            result: queryTitle,
+            count: q.total,
+          }),
           ...q.lines,
         ].join('\n'),
       );
@@ -442,7 +429,12 @@ export function inspectDraft(
         failed: true,
         lines: [msg],
       };
-      lines.push(`本地查询需要补充：${msg}`);
+      lines.push(
+        translate(language, 'ai.query.issue', {
+          reason:
+            language === 'en' ? translate(language, 'ai.multi.target') : msg,
+        }),
+      );
     }
   }
   if (reply.draft) {
@@ -620,9 +612,11 @@ export function inspectDraft(
           intent.target ||
           (intent.action === 'match_site_icons'
             ? intent.category
-              ? `分类「${intent.category}」`
-              : '全部未设图标网站'
-            : '待补充目标'),
+              ? translate(language, 'ai.preview.iconCategory', {
+                  name: intent.category,
+                })
+              : translate(language, 'ai.preview.unsetIcons')
+            : translate(language, 'ai.multi.target')),
       );
       const destination =
         intent.category ||
@@ -647,7 +641,7 @@ export function inspectDraft(
         title,
         dependsOn: step.dependsOn,
         lines: [
-          `操作：${actionLabels[intent.action]}`,
+          `操作：${aiActionLabel(intent.action, (key) => translate(language, key), translate(language, 'ai.multi.target'))}`,
           `目标：${title}`,
           ...(hasDestination
             ? [`分类／文件夹：${displaySelector(destination) || '待补充'}`]

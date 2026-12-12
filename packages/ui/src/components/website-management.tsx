@@ -974,6 +974,7 @@ function CategoryRow({
   onDelete: (id: string, element: HTMLElement) => void;
 }) {
   const { t, language } = useI18n();
+  const displayName = categoryDisplayName(item, language);
   const drag = useDragControls();
   const y = useMotionValue(0);
   const reduce = useReducedMotion();
@@ -1032,7 +1033,7 @@ function CategoryRow({
       {selection ? (
         <div className="grid size-9 shrink-0 place-items-center">
           <ManagementCheckbox
-            label={t('sites.selectItem', { name: item.name })}
+            label={t('sites.selectItem', { name: displayName })}
             checked={selection.ids.has(item.id)}
             onToggle={() => selection.toggle(item.id)}
           />
@@ -1044,7 +1045,7 @@ function CategoryRow({
             variant="ghost"
             size="icon"
             className="shrink-0 touch-none cursor-grab active:cursor-grabbing"
-            aria-label={t('sites.reorderCategory', { name: item.name })}
+            aria-label={t('sites.reorderCategory', { name: displayName })}
             aria-describedby="category-order-help"
             onPointerDown={(event) => {
               if (
@@ -1081,8 +1082,8 @@ function CategoryRow({
         </>
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate type-label" title={item.name}>
-          {categoryDisplayName(item, language)}
+        <p className="truncate type-label" title={displayName}>
+          {displayName}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {t('sites.siteCount', { count })}
@@ -1094,7 +1095,7 @@ function CategoryRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={t('sites.renameCategory', { name: item.name })}
+            aria-label={t('sites.renameCategory', { name: displayName })}
             title={t('sites.rename')}
             onClick={(event) => onEdit(item.id, event.currentTarget)}
           >
@@ -1103,7 +1104,7 @@ function CategoryRow({
           <Button
             variant="ghost"
             size="icon"
-            aria-label={t('sites.deleteCategory', { name: item.name })}
+            aria-label={t('sites.deleteCategory', { name: displayName })}
             title={t('sites.deleteCategoryTitle')}
             onClick={(event) => onDelete(item.id, event.currentTarget)}
           >

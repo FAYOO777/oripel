@@ -5,6 +5,8 @@ import {
 } from './collapsible';
 import { Separator } from './separator';
 import {
+  aiActionLabel,
+  localizedActionTitle,
   AI_OVERVIEW_MAX_METRICS,
   type AiOverview,
   type AiDiscussionOption,
@@ -18,7 +20,11 @@ import { ChevronRight, Folder } from 'lucide-react';
 import type { AiOrderPreview, AiSitePreview } from '@oripel/core/ai';
 import { WEBSITE_ICON_IDS, type WebsiteLogo } from '@oripel/core/navigation';
 import type { WebsiteIconMatchPlan } from '@oripel/core/brand-match';
-import { translate, type MessageKey } from '@oripel/core/i18n';
+
+import {
+  categoryDisplayName,
+  previewCategoryName,
+} from '../lib/category-display';
 import type {
   AiSettingsPlan,
   AiSettingsPlanItem,
@@ -66,7 +72,7 @@ export function AiSitePreviewCard({
   onChangeCategory?: (categoryName: string) => void;
   onChangeIcon?: (logo: WebsiteLogo | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [iconOpen, setIconOpen] = useState(false);
   const [iconTab, setIconTab] = useState<'brand' | 'icon' | 'default'>('brand');
   const [iconQuery, setIconQuery] = useState(sitePreview.name);
@@ -322,7 +328,7 @@ export function AiSitePreviewCard({
               <SelectContent>
                 {categories!.map((cat) => (
                   <SelectItem key={cat.id} value={cat.name}>
-                    {cat.name}
+                    {categoryDisplayName(cat, language)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -338,7 +344,9 @@ export function AiSitePreviewCard({
                 aria-hidden="true"
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
-              <span>{categoryName}</span>
+              <span>
+                {previewCategoryName(categoryName, language, categories)}
+              </span>
             </span>
           </div>
         ) : null}
@@ -563,7 +571,7 @@ export function AiCompactSiteRow({
   leading?: ReactNode;
   dimmed?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   return (
     <AiStepColumns leading={leading}>
       <div className="flex min-w-0 items-center justify-between gap-2">
@@ -583,7 +591,7 @@ export function AiCompactSiteRow({
           </span>
           {categoryName && (
             <span className="max-w-[min(9rem,35%)] shrink-0 truncate rounded-md border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-              {categoryName}
+              {previewCategoryName(categoryName, language)}
             </span>
           )}
           {actionLabel && actionLabel.trim() !== sitePreview.name.trim() && (
@@ -621,57 +629,6 @@ export function AiCompactSiteRow({
   );
 }
 
-const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
-  reorder_category: 'ai.action.reorder_category',
-  reorder_site: 'ai.action.reorder_site',
-  reorder_bookmark_folder: 'ai.action.reorder_bookmark_folder',
-  create_category: 'ai.action.create_category',
-  rename_category: 'ai.action.rename_category',
-  delete_category: 'ai.action.delete_category',
-  create_site: 'ai.action.create_site',
-  edit_site: 'ai.action.edit_site',
-  move_site: 'ai.action.move_site',
-  delete_site: 'ai.action.delete_site',
-  create_bookmark: 'ai.action.create_bookmark',
-  edit_bookmark: 'ai.action.edit_bookmark',
-  move_bookmark: 'ai.action.move_bookmark',
-  delete_bookmark: 'ai.action.delete_bookmark',
-  create_bookmark_folder: 'ai.action.create_bookmark_folder',
-  rename_bookmark_folder: 'ai.action.rename_bookmark_folder',
-  move_bookmark_folder: 'ai.action.move_bookmark_folder',
-  delete_bookmark_folder: 'ai.action.delete_bookmark_folder',
-};
-
-const ACTION_TITLE_KEYS: MessageKey[] = [
-  ...Object.values(ACTION_LABEL_KEYS),
-  'ai.preview.mixedBookmarks',
-  'ai.preview.mixedNavigation',
-];
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function localizedActionTitle(
-  title: string,
-  t: (key: MessageKey) => string,
-): string {
-  const key = ACTION_TITLE_KEYS.find(
-    (candidate) => translate('zh-CN', candidate) === title,
-  );
-  return key ? t(key) : title;
-}
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function aiActionLabel(
-  action: string | undefined,
-  t: (key: MessageKey) => string,
-  fallback: string,
-): string {
-  const key =
-    action && Object.hasOwn(ACTION_LABEL_KEYS, action)
-      ? ACTION_LABEL_KEYS[action]
-      : undefined;
-  return key ? t(key) : fallback;
-}
-
 export function AiCompactStepRow({
   index,
   step,
@@ -705,7 +662,7 @@ export function AiCompactStepRow({
       ? ([step.renameFrom, step.renameTo] as const)
       : undefined;
   const { category: categoryText, url } = step;
-  const primaryName = order ? order.container : title;
+  const primaryName = order ? order.container : localizedActionTitle(title, t);
 
   return (
     <div data-ai-compact-step="">
@@ -755,7 +712,11 @@ export function AiCompactStepRow({
             ) : null}
             {!order && categoryText && categoryText !== '待补充' && (
               <span className="min-w-0 max-w-full rounded-md [overflow-wrap:anywhere] border border-border/75 bg-muted/40 px-1.5 py-0.5 type-meta text-muted-foreground">
-                {display(categoryText)}
+                {display(
+                  action?.includes('bookmark')
+                    ? categoryText
+                    : previewCategoryName(categoryText, language),
+                )}
               </span>
             )}
           </div>
@@ -802,7 +763,7 @@ export function AiIconMatchPreviewCard({
   editable?: boolean;
   onToggle?: (siteId: string, checked: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const showCheckboxes = editable && Boolean(onToggle);
   return (
     <div
@@ -864,7 +825,10 @@ export function AiIconMatchPreviewCard({
                   </div>
                 </label>
                 <span className="shrink-0 rounded-md border border-border/75 bg-muted/40 px-2 py-0.5 type-meta text-muted-foreground">
-                  {item.categoryName}
+                  {categoryDisplayName(
+                    { id: item.categoryId, name: item.categoryName },
+                    language,
+                  )}
                 </span>
               </li>
             );

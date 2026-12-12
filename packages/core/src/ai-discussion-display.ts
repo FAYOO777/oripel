@@ -1,3 +1,4 @@
+import { translate, type MessageKey } from './i18n';
 import { AI_PROMPT_MAX_LENGTH } from './ai-limits';
 export const AI_OVERVIEW_MAX_METRICS = 3;
 
@@ -167,4 +168,60 @@ export function parseDiscussionDisplay(raw: Record<string, unknown>) {
     ...(overview ? { overview } : {}),
     ...parseQuickReplies(raw),
   };
+}
+
+const ACTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  match_site_icons: 'sites.matchDialogTitle',
+  reorder_category: 'ai.action.reorder_category',
+  reorder_site: 'ai.action.reorder_site',
+  reorder_bookmark_folder: 'ai.action.reorder_bookmark_folder',
+  create_category: 'ai.action.create_category',
+  rename_category: 'ai.action.rename_category',
+  delete_category: 'ai.action.delete_category',
+  create_site: 'ai.action.create_site',
+  edit_site: 'ai.action.edit_site',
+  move_site: 'ai.action.move_site',
+  delete_site: 'ai.action.delete_site',
+  create_bookmark: 'ai.action.create_bookmark',
+  edit_bookmark: 'ai.action.edit_bookmark',
+  move_bookmark: 'ai.action.move_bookmark',
+  delete_bookmark: 'ai.action.delete_bookmark',
+  create_bookmark_folder: 'ai.action.create_bookmark_folder',
+  rename_bookmark_folder: 'ai.action.rename_bookmark_folder',
+  move_bookmark_folder: 'ai.action.move_bookmark_folder',
+  delete_bookmark_folder: 'ai.action.delete_bookmark_folder',
+};
+
+const ACTION_TITLE_KEYS: MessageKey[] = [
+  ...Object.values(ACTION_LABEL_KEYS),
+  'ai.action.settings',
+  'ai.multi.target',
+  'ai.preview.mixedBookmarks',
+  'ai.preview.mixedNavigation',
+];
+
+export function localizedActionTitle(
+  title: string,
+  t: (key: MessageKey) => string,
+): string {
+  const normalized = title.replace(
+    /^(新增|编辑|删除|移动)原生书签$/u,
+    '$1书签',
+  );
+  const key = ACTION_TITLE_KEYS.find(
+    (candidate) => translate('zh-CN', candidate) === normalized,
+  );
+  return key ? t(key) : title;
+}
+
+export function aiActionLabel(
+  action: string | undefined,
+  t: (key: MessageKey) => string,
+  fallback: string,
+): string {
+  const key =
+    action && Object.hasOwn(ACTION_LABEL_KEYS, action)
+      ? ACTION_LABEL_KEYS[action]
+      : undefined;
+  return key ? t(key) : fallback;
 }
