@@ -1572,6 +1572,74 @@ test('custom and ollama bind API keys to normalized baseUrl and block mismatched
     await expect(
       service.listModels('ollama', signal, 'en', 'http://127.0.0.1:11434/v1'),
     ).rejects.toThrow('will not be sent to the current address');
+
+    // Concurrency: rebindKey queued behind deleteKey must not resurrect the deleted key
+    await service.saveKey('sk-race-old', 'custom', 'https://one.example/v1');
+    let releaseRead!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let gated = false;
+    const racedStore = createAiService({
+      read: async (provider = 'deepseek') => {
+        if (!gated && provider === 'custom') {
+          gated = true;
+          await gate;
+        }
+        return (parseStoredAiKey(stored.get(provider)) ?? '') as
+          string | { key: string; baseUrl?: string };
+      },
+      save: async (key, provider = 'deepseek', baseUrl) => {
+        stored.set(provider, formatStoredAiKey(provider, key, baseUrl));
+      },
+      remove: async (provider = 'deepseek') => {
+        await new Promise((r) => setTimeout(r, 20));
+        stored.delete(provider);
+      },
+      subscribe: () => () => {},
+    });
+    const delPromise = racedStore.deleteKey('custom');
+    const rebindPromise = racedStore.rebindKey?.(
+      'custom',
+      'https://two.example/v1',
+      'https://one.example/v1',
+    );
+    releaseRead();
+    await delPromise;
+    await expect(rebindPromise).rejects.toThrow('没有可绑定的已保存 API Key');
+    expect(stored.has('custom')).toBe(false);
+
+    // CAS mismatch: expectedBoundBaseUrl differs from stored baseUrl -> conflict error, no overwrite
+    await racedStore.saveKey('sk-newer', 'custom', 'https://three.example/v1');
+    await expect(
+      racedStore.rebindKey?.(
+        'custom',
+        'https://two.example/v1',
+        'https://one.example/v1',
+      ),
+    ).rejects.toThrow('已在其他标签页更改');
+    expect(stored.get('custom')).toEqual({
+      key: 'sk-newer',
+      baseUrl: 'https://three.example/v1',
+    });
+
+    // English localization for AiKeyError via localizedError
+    const { AiKeyError } = await import('../packages/core/src/ai');
+    const { localizedError } =
+      await import('../packages/ui/src/lib/localized-error');
+    for (const key of [
+      'ai.error.invalidBaseUrl',
+      'ai.error.noKeyToRebind',
+      'ai.error.rebindKeyFailed',
+      'ai.error.rebindKeyConflict',
+      'ai.error.invalidKeyFormat',
+      'ai.error.saveKeyFailed',
+      'ai.error.deleteKeyFailed',
+    ] as const) {
+      const enText = localizedError(new AiKeyError(key), 'en', 'Fallback');
+      expect(enText).not.toBe('Fallback');
+      expect(enText).not.toMatch(/[\u4e00-\u9fff]/u);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -1,5 +1,5 @@
 import { ReservedCategoryNameError } from '@oripel/core/favorite-catalog';
-import { AiNoChangeError } from '@oripel/core/ai-no-change';
+import { AiKeyError, AiNoChangeError } from '@oripel/core/ai-no-change';
 import { translate, type AppLanguage } from '@oripel/core/i18n';
 
 /**
@@ -13,7 +13,7 @@ export function localizedError(
 ): string {
   if (error instanceof ReservedCategoryNameError)
     return translate(language, 'sites.categoryReserved');
-  if (error instanceof AiNoChangeError)
+  if (error instanceof AiNoChangeError || error instanceof AiKeyError)
     return translate(language, error.key, error.params);
   return language === 'zh-CN' && error instanceof Error
     ? error.message

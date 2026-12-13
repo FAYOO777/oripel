@@ -14,3 +14,13 @@ export class AiNoChangeError extends Error {
     super(translate(language, key, params));
   }
 }
+
+export class AiKeyError extends Error {
+  constructor(
+    readonly key: Extract<MessageKey, `ai.error.${string}`>,
+    readonly params?: TranslationParams,
+    language: AppLanguage = 'zh-CN',
+  ) {
+    super(translate(language, key, params));
+  }
+}

@@ -73,8 +73,8 @@ import {
 } from './navigation';
 import { SEARCH_ENGINES } from './search';
 import { translate, type AppLanguage } from './i18n';
-import { AiNoChangeError } from './ai-no-change';
-export { AiNoChangeError } from './ai-no-change';
+import { AiKeyError, AiNoChangeError } from './ai-no-change';
+export { AiKeyError, AiNoChangeError } from './ai-no-change';
 import { THEME_PALETTES } from './theme';
 import {
   AI_PROVIDERS,
@@ -86,6 +86,7 @@ import {
   createOpenCodeSessionId,
   effectiveAiBaseUrl,
   isAiModelId,
+  normalizeAiBaseUrl,
   parseStoredAiKey,
   resolveAiCapabilities,
   usesAiBaseUrl,
@@ -600,7 +601,11 @@ export interface AiService {
     provider?: AiProviderId,
     baseUrl?: string,
   ): Promise<void>;
-  rebindKey?(provider?: AiProviderId, baseUrl?: string): Promise<void>;
+  rebindKey?(
+    provider?: AiProviderId,
+    baseUrl?: string,
+    expectedBoundBaseUrl?: string | null,
+  ): Promise<void>;
   deleteKey(provider?: AiProviderId): Promise<void>;
   subscribe(listener: () => void, provider?: AiProviderId): () => void;
   listModels(
@@ -644,6 +649,33 @@ export function createAiService(
     usage?: Pick<AiUsageService, 'record'>;
   },
 ): AiService {
+  const keyQueues = new Map<AiProviderId, Promise<void>>();
+
+  async function withKeyLock<T>(
+    provider: AiProviderId,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const locks =
+      typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (locks?.request) {
+      return locks.request(`oripel:ai-key:${provider}`, run);
+    }
+    const previous = keyQueues.get(provider) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => gate);
+    keyQueues.set(provider, tail);
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+      if (keyQueues.get(provider) === tail) keyQueues.delete(provider);
+    }
+  }
+
   let preparedConsent:
     | {
         provider: AiProviderId;
@@ -1368,34 +1400,53 @@ ${planningPacing[language]}
     async saveKey(input, provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
       const key = input.trim();
       if (!/^[\x21-\x7e]{8,256}$/u.test(key))
-        throw new Error('请输入有效的 API Key（8–256 个非空白字符）。');
+        throw new AiKeyError('ai.error.invalidKeyFormat');
       const boundBase = effectiveAiBaseUrl(provider, baseUrl);
       if (usesAiBaseUrl(provider) && !boundBase)
-        throw new Error('请先填写有效的 HTTP/HTTPS 接口地址。');
-      try {
-        await store.save(key, provider, boundBase);
-      } catch {
-        throw new Error('API Key 保存失败，请重试。');
-      }
+        throw new AiKeyError('ai.error.invalidBaseUrl');
+      await withKeyLock(provider, async () => {
+        try {
+          await store.save(key, provider, boundBase);
+        } catch {
+          throw new AiKeyError('ai.error.saveKeyFailed');
+        }
+      });
     },
-    async rebindKey(provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
+    async rebindKey(
+      provider = DEFAULT_AI_PROVIDER,
+      baseUrl?: string,
+      expectedBoundBaseUrl?: string | null,
+    ) {
       if (!usesAiBaseUrl(provider)) return;
       const targetBase = effectiveAiBaseUrl(provider, baseUrl);
-      if (!targetBase) throw new Error('请先填写有效的 HTTP/HTTPS 接口地址。');
-      const stored = parseStoredAiKey(await store.read(provider));
-      if (!stored) throw new Error('当前没有可绑定的已保存 API Key。');
-      try {
-        await store.save(stored.key, provider, targetBase);
-      } catch {
-        throw new Error('API Key 绑定失败，请重试。');
-      }
+      if (!targetBase) throw new AiKeyError('ai.error.invalidBaseUrl');
+      await withKeyLock(provider, async () => {
+        const stored = parseStoredAiKey(await store.read(provider));
+        if (!stored) throw new AiKeyError('ai.error.noKeyToRebind');
+        if (expectedBoundBaseUrl !== undefined) {
+          const expected =
+            expectedBoundBaseUrl === null
+              ? undefined
+              : (normalizeAiBaseUrl(expectedBoundBaseUrl) ??
+                expectedBoundBaseUrl);
+          if (stored.baseUrl !== expected)
+            throw new AiKeyError('ai.error.rebindKeyConflict');
+        }
+        try {
+          await store.save(stored.key, provider, targetBase);
+        } catch {
+          throw new AiKeyError('ai.error.rebindKeyFailed');
+        }
+      });
     },
     async deleteKey(provider = DEFAULT_AI_PROVIDER) {
-      try {
-        await store.remove(provider);
-      } catch {
-        throw new Error('API Key 删除失败，请重试。');
-      }
+      await withKeyLock(provider, async () => {
+        try {
+          await store.remove(provider);
+        } catch {
+          throw new AiKeyError('ai.error.deleteKeyFailed');
+        }
+      });
     },
     subscribe: (listener, provider = DEFAULT_AI_PROVIDER) =>
       store.subscribe(listener, provider),

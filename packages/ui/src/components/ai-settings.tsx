@@ -299,9 +299,14 @@ export function AiSettings({
     setKeyError('');
     try {
       if (action === 'save') await service.saveKey(key, providerId, baseUrl);
-      else if (action === 'rebind')
-        await service.rebindKey?.(providerId, baseUrl);
-      else await service.deleteKey(providerId);
+      else if (action === 'rebind') {
+        if (!service.rebindKey) throw new Error(t('ai.settings.failed'));
+        await service.rebindKey(
+          providerId,
+          baseUrl,
+          configuration.boundBaseUrl ?? null,
+        );
+      } else await service.deleteKey(providerId);
       setKey('');
       setReplacing(false);
       setTestResult(null);
@@ -540,7 +545,7 @@ export function AiSettings({
                           {t('ai.settings.cancelRequest')}
                         </Button>
                       )}
-                      {mismatch && endpoint && (
+                      {mismatch && endpoint && Boolean(service?.rebindKey) && (
                         <Button
                           size="sm"
                           disabled={busy}

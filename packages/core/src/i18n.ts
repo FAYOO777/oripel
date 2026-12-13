@@ -819,6 +819,12 @@ export const zhCN = {
     '请填写 HTTPS 接口地址，或使用 HTTP 的本机回环地址。',
   'ai.error.keyBaseUrlMismatch':
     '已保存的 API Key 绑定于其他接口地址（或尚未绑定当前地址），不会自动发送到当前地址。请在「设置 → Pel」确认绑定、输入新 Key 或清除旧 Key。',
+  'ai.error.invalidKeyFormat': '请输入有效的 API Key（8–256 个非空白字符）。',
+  'ai.error.saveKeyFailed': 'API Key 保存失败，请重试。',
+  'ai.error.deleteKeyFailed': 'API Key 删除失败，请重试。',
+  'ai.error.noKeyToRebind': '当前没有可绑定的已保存 API Key。',
+  'ai.error.rebindKeyFailed': 'API Key 绑定失败，请重试。',
+  'ai.error.rebindKeyConflict': 'API Key 已在其他标签页更改，请刷新后重试。',
   'ai.settings.key.mismatch':
     '{provider} 已保存 API Key，但未绑定当前接口地址。',
   'ai.settings.keyMismatchBound':
@@ -2192,6 +2198,14 @@ const en: Record<MessageKey, string> = {
     'Enter an HTTPS base URL or an HTTP loopback address.',
   'ai.error.keyBaseUrlMismatch':
     'The saved API key is bound to a different base URL (or unbound) and will not be sent to the current address. Rebind, replace, or remove it in Settings → Pel.',
+  'ai.error.invalidKeyFormat':
+    'Enter a valid API key (8–256 non-whitespace characters).',
+  'ai.error.saveKeyFailed': 'Could not save the API key. Try again.',
+  'ai.error.deleteKeyFailed': 'Could not remove the API key. Try again.',
+  'ai.error.noKeyToRebind': 'There is no saved API key to bind.',
+  'ai.error.rebindKeyFailed': 'Could not bind the API key. Try again.',
+  'ai.error.rebindKeyConflict':
+    'The API key changed in another tab. Refresh and try again.',
   'ai.settings.key.mismatch':
     '{provider} has a saved API key that is not bound to the current base URL.',
   'ai.settings.keyMismatchBound':
