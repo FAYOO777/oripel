@@ -55,6 +55,7 @@ export const AI_PROVIDERS = {
     fallbackModels: [
       'gpt-4.1-mini',
       'gpt-4.1',
+      'gpt-5.1',
       'gpt-4o-mini',
       'gpt-4o',
       'o4-mini',
@@ -242,7 +243,8 @@ export function formatStoredAiKey(
   return bound ? { key, baseUrl: bound } : key;
 }
 
-export type AiThinkingParamStyle = 'none' | 'deepseek';
+export type AiThinkingParamStyle =
+  'none' | 'deepseek' | 'openai-reasoning-effort';
 export type AiMaxTokensField = 'max_tokens' | 'max_completion_tokens';
 
 export interface AiCapabilities {
@@ -288,8 +290,8 @@ export function resolveAiCapabilities(
   providerId: string | undefined,
   model?: string,
 ): AiCapabilities {
-  void model;
   if (!isAiProviderId(providerId)) return DEFAULT_AI_CAPABILITIES;
+  const normalizedModel = typeof model === 'string' ? model.trim() : '';
   if (providerId === 'deepseek') {
     return {
       ...DEFAULT_AI_CAPABILITIES,
@@ -300,6 +302,14 @@ export function resolveAiCapabilities(
     };
   }
   if (providerId === 'openai') {
+    if (normalizedModel === 'gpt-5.1') {
+      return {
+        ...DEFAULT_AI_CAPABILITIES,
+        supportsThinkingToggle: true,
+        thinkingParam: 'openai-reasoning-effort',
+        maxTokensField: 'max_completion_tokens',
+      };
+    }
     return {
       ...DEFAULT_AI_CAPABILITIES,
       maxTokensField: 'max_completion_tokens',

@@ -6,6 +6,7 @@ type ToolCall = {
 type CompletionMessage = {
   content?: string | null;
   reasoning_content?: string | null;
+  reasoning?: string | null;
   tool_calls?: ToolCall[];
 };
 
@@ -132,7 +133,7 @@ export async function readAiCompletion(
         if (part.finish_reason) choice.finish_reason = part.finish_reason;
         const delta = part.delta;
         if (!delta) continue;
-        const reasoning = delta.reasoning_content ?? '';
+        const reasoning = delta.reasoning_content || delta.reasoning || '';
         const content = delta.content ?? '';
         const wasThinking: boolean = thinking;
         if (content || delta.tool_calls?.length) thinking = false;

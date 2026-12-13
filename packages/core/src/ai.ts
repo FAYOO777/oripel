@@ -954,7 +954,9 @@ export function createAiService(
           model,
           ...(capabilities.thinkingParam === 'deepseek'
             ? { thinking: { type: thinking ? 'enabled' : 'disabled' } }
-            : {}),
+            : capabilities.thinkingParam === 'openai-reasoning-effort'
+              ? { reasoning_effort: thinking ? 'medium' : 'none' }
+              : {}),
           stream: planning,
           ...(planning ? { stream_options: { include_usage: true } } : {}),
           [capabilities.maxTokensField]: thinking
@@ -1170,7 +1172,15 @@ ${planningPacing[language]}
         typeof choice?.message?.content === 'string'
           ? choice.message.content.trim()
           : '';
-      reportProgress(choice?.message?.reasoning_content ?? '', false);
+      const rawReasoning =
+        (typeof choice?.message?.reasoning_content === 'string' &&
+        choice.message.reasoning_content
+          ? choice.message.reasoning_content
+          : '') ||
+        (typeof choice?.message?.reasoning === 'string'
+          ? choice.message.reasoning
+          : '');
+      reportProgress(rawReasoning, false);
 
       parsePhase = 'key_in_response';
       if (hasKey(rawContent)) throw invalid('credential_detected');

@@ -9125,3 +9125,281 @@ test('custom provider key binding blocks mismatched baseUrl in settings until ex
     auth: 'Bearer sk-custom-bound-12345678',
   });
 });
+
+test('OpenAI gpt-5.1 thinking capability, reasoning_effort request body, and reasoning fallback extraction', async () => {
+  expect(resolveAiCapabilities('openai', 'gpt-5.1')).toEqual({
+    supportsThinkingToggle: true,
+    thinkingParam: 'openai-reasoning-effort',
+    autoToolWithoutThinking: true,
+    maxTokensField: 'max_completion_tokens',
+    planningMaxTokens: 12_000,
+    thinkingMaxTokens: 24_000,
+    singleMaxTokens: 1200,
+    planningTimeoutMs: 90_000,
+    defaultTimeoutMs: 30_000,
+    allowStopOnToolCall: true,
+  });
+  expect(resolveAiCapabilities('openai', ' gpt-5.1 ')).toEqual(
+    resolveAiCapabilities('openai', 'gpt-5.1'),
+  );
+  for (const model of ['gpt-4.1-mini', 'gpt-4o', 'o4-mini']) {
+    expect(resolveAiCapabilities('openai', model)).toMatchObject({
+      supportsThinkingToggle: false,
+      thinkingParam: 'none',
+      maxTokensField: 'max_completion_tokens',
+    });
+  }
+
+  const secretKey = 'sk-openai-secret-key-12345678';
+  const bodies: Record<string, unknown>[] = [];
+  let mode: 'sse-reasoning' | 'sse-both' | 'json-reasoning' | 'json-both' =
+    'sse-reasoning';
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+      string,
+      unknown
+    >;
+    bodies.push(body);
+    const toolArgs = JSON.stringify({ message: '你好，已完成检查。' });
+
+    if (mode === 'sse-reasoning' || mode === 'sse-both') {
+      const deltaReasoning =
+        mode === 'sse-reasoning'
+          ? { reasoning: `thinking with ${secretKey}` }
+          : {
+              reasoning_content: `primary ${secretKey}`,
+              reasoning: `duplicate ${secretKey}`,
+            };
+      const sse = [
+        `data: ${JSON.stringify({
+          choices: [{ delta: deltaReasoning }],
+        })}\n\n`,
+        `data: ${JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    type: 'function',
+                    function: {
+                      name: 'discuss_navigation',
+                      arguments: toolArgs,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        })}\n\n`,
+        'data: [DONE]\n\n',
+      ].join('');
+      return new Response(sse, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    }
+
+    const msgReasoning =
+      mode === 'json-reasoning'
+        ? { reasoning: `nonstream ${secretKey}` }
+        : {
+            reasoning_content: `primary-nonstream ${secretKey}`,
+            reasoning: `duplicate-nonstream ${secretKey}`,
+          };
+    return Response.json({
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            ...msgReasoning,
+            tool_calls: [
+              {
+                type: 'function',
+                function: {
+                  name: 'discuss_navigation',
+                  arguments: toolArgs,
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+
+  try {
+    const service = createAiService({
+      read: async () => secretKey,
+      save: async () => {},
+      remove: async () => {},
+      subscribe: () => () => {},
+    });
+
+    const controller = new AbortController();
+    const progressLog: Array<{ reasoning: string; thinking: boolean }> = [];
+    await service.discuss(
+      '查看一下',
+      controller.signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      {
+        provider: 'openai',
+        model: 'gpt-5.1',
+        thinking: true,
+        onProgress: (reasoning, thinking) =>
+          progressLog.push({ reasoning, thinking }),
+      },
+    );
+    expect(bodies[0]).toMatchObject({
+      model: 'gpt-5.1',
+      reasoning_effort: 'medium',
+      max_completion_tokens: 24_000,
+    });
+    expect(bodies[0]).not.toHaveProperty('thinking');
+    expect(progressLog.at(-1)?.reasoning).toContain('thinking with');
+    expect(progressLog.at(-1)?.reasoning).not.toContain(secretKey);
+
+    mode = 'sse-both';
+    progressLog.length = 0;
+    await service.discuss(
+      '查看一下',
+      controller.signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      {
+        provider: 'openai',
+        model: 'gpt-5.1',
+        thinking: false,
+        onProgress: (reasoning, thinking) =>
+          progressLog.push({ reasoning, thinking }),
+      },
+    );
+    expect(bodies[1]).toMatchObject({
+      model: 'gpt-5.1',
+      reasoning_effort: 'none',
+      max_completion_tokens: 12_000,
+    });
+    expect(progressLog.at(-1)?.reasoning).toContain('primary');
+    expect(progressLog.at(-1)?.reasoning).not.toContain('duplicate');
+    expect(progressLog.at(-1)?.reasoning).not.toContain(secretKey);
+
+    await service.discuss(
+      '查看一下',
+      controller.signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      {
+        provider: 'openai',
+        model: 'gpt-4.1-mini',
+        thinking: true,
+      },
+    );
+    expect(bodies[2]).toMatchObject({
+      model: 'gpt-4.1-mini',
+      max_completion_tokens: 12_000,
+    });
+    expect(bodies[2]).not.toHaveProperty('reasoning_effort');
+    expect(bodies[2]).not.toHaveProperty('thinking');
+
+    // Non-streaming reasoning fallback & no duplicate concatenation
+    mode = 'json-reasoning';
+    progressLog.length = 0;
+    await service.discuss(
+      '查看一下',
+      controller.signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      {
+        provider: 'openai',
+        model: 'gpt-5.1',
+        thinking: true,
+        onProgress: (reasoning, thinking) =>
+          progressLog.push({ reasoning, thinking }),
+      },
+    );
+    expect(progressLog.at(-1)?.reasoning).toContain('nonstream');
+    expect(progressLog.at(-1)?.reasoning).not.toContain(secretKey);
+
+    mode = 'json-both';
+    progressLog.length = 0;
+    await service.discuss(
+      '查看一下',
+      controller.signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      {
+        provider: 'openai',
+        model: 'gpt-5.1',
+        thinking: true,
+        onProgress: (reasoning, thinking) =>
+          progressLog.push({ reasoning, thinking }),
+      },
+    );
+    expect(progressLog.at(-1)?.reasoning).toContain('primary-nonstream');
+    expect(progressLog.at(-1)?.reasoning).not.toContain('duplicate-nonstream');
+    expect(progressLog.at(-1)?.reasoning).not.toContain(secretKey);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Settings UI toggles thinking switch for OpenAI gpt-5.1 without resetting aiThinking', async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.addInitScript((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 2,
+        onboardingCompleted: true,
+        aiThinking: false,
+      }),
+    );
+  }, PREFERENCES_KEY);
+
+  await page.goto('/');
+  const area = await openAiSettings(page);
+  await area.getByRole('combobox', { name: '服务商', exact: true }).click();
+  await page.getByRole('option', { name: 'OpenAI', exact: true }).click();
+
+  // Default gpt-4.1-mini hides thinking toggle
+  const thinkingSwitch = area.getByRole('switch', { name: '深度思考' });
+  await expect(thinkingSwitch).toHaveCount(0);
+
+  // Switch to gpt-5.1: thinking switch appears and preserves aiThinking=false
+  await area.getByRole('combobox', { name: '使用模型', exact: true }).click();
+  await page.getByRole('option', { name: 'gpt-5.1' }).click();
+  await expect(thinkingSwitch).toBeVisible();
+  await expect(thinkingSwitch).not.toBeChecked();
+
+  // Enable thinking, switch to gpt-4.1-mini and back to gpt-5.1: preference preserved
+  await thinkingSwitch.click();
+  await expect(thinkingSwitch).toBeChecked();
+  await area.getByRole('combobox', { name: '使用模型', exact: true }).click();
+  await page.getByRole('option', { name: 'gpt-4.1-mini' }).click();
+  await expect(thinkingSwitch).toHaveCount(0);
+
+  await area.getByRole('combobox', { name: '使用模型', exact: true }).click();
+  await page.getByRole('option', { name: 'gpt-5.1' }).click();
+  await expect(thinkingSwitch).toBeChecked();
+});
