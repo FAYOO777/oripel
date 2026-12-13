@@ -7,7 +7,11 @@ import {
 } from '@oripel/core/bookmarks';
 import { ChevronRight, Folder } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { useBookmarkFolderIds } from '../lib/use-preferences';
+import {
+  useBookmarkFolderIcons,
+  useBookmarkFolderIds,
+} from '../lib/use-preferences';
+import { genericLogo } from '../lib/website-logos';
 import { useI18n } from '../lib/use-i18n';
 import {
   Collapsible,
@@ -148,12 +152,19 @@ export function BookmarkFolderItem({
     onFolderSelect,
   } = props;
   const { language } = useI18n();
+  const folderIcons = useBookmarkFolderIcons();
   const name = bookmarkDisplayName(folder, language);
   const key = bookmarkFolderKey(scope, folder.id);
   const open = openFolders.has(key);
+  const customIconId = folderIcons[key];
+  const customLogo = customIconId ? genericLogo(customIconId) : undefined;
+  const FolderIcon = customLogo?.Icon ?? Folder;
   const label = (
     <>
-      <Folder className="shrink-0 text-muted-foreground" />
+      <FolderIcon
+        data-folder-icon={customLogo ? customIconId : undefined}
+        className="shrink-0 text-muted-foreground"
+      />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <ChevronRight
         data-open={open}

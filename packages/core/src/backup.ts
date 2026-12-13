@@ -147,6 +147,7 @@ function portablePreferences(preferences: Preferences, raw: string | null) {
   delete portable.bookmarkProfileScope;
   delete portable.bookmarkWorkspaceFolderId;
   delete portable.bookmarkWorkspaceDismissed;
+  delete portable.bookmarkFolderIcons;
   return portable;
 }
 
@@ -544,6 +545,9 @@ function restorePreferenceRecord(
       : {}),
     ...(Object.hasOwn(current, 'bookmarkProfileScope')
       ? { bookmarkProfileScope: current.bookmarkProfileScope }
+      : {}),
+    ...(Object.hasOwn(current, 'bookmarkFolderIcons')
+      ? { bookmarkFolderIcons: current.bookmarkFolderIcons }
       : {}),
     navigation: {
       ...record(preferences.navigation),

@@ -324,7 +324,8 @@ export function validatePreferences(
   requireValue(
     !Object.hasOwn(nav, 'openFolderIds') &&
       !Object.hasOwn(p, 'bookmarkProfileScope') &&
-      !Object.hasOwn(p, 'bookmarkWorkspaceFolderId'),
+      !Object.hasOwn(p, 'bookmarkWorkspaceFolderId') &&
+      !Object.hasOwn(p, 'bookmarkFolderIcons'),
     '可移植备份不能包含原生书签配置标识。',
   );
   requireValue(

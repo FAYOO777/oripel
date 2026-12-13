@@ -696,6 +696,9 @@ export const zhCN = {
   'bookmarks.manage.addFolderTitle': '新增文件夹',
   'bookmarks.manage.editBookmarkTitle': '编辑书签',
   'bookmarks.manage.editFolderTitle': '编辑文件夹',
+  'bookmarks.manage.chooseIcon': '选择文件夹图标',
+  'bookmarks.manage.searchIcons': '搜索图标',
+  'bookmarks.manage.searchIconsPlaceholder': '搜索图标名称或关键词…',
   'bookmarks.manage.editSyncDescription': '修改会直接同步到浏览器书签。',
   'bookmarks.manage.addDescription': '选择所属文件夹，保存到浏览器原生书签。',
   'bookmarks.manage.name': '名称',
@@ -2066,6 +2069,9 @@ const en: Record<MessageKey, string> = {
   'bookmarks.manage.addFolderTitle': 'New folder',
   'bookmarks.manage.editBookmarkTitle': 'Edit bookmark',
   'bookmarks.manage.editFolderTitle': 'Edit folder',
+  'bookmarks.manage.chooseIcon': 'Choose folder icon',
+  'bookmarks.manage.searchIcons': 'Search icons',
+  'bookmarks.manage.searchIconsPlaceholder': 'Search icons by name or keyword…',
   'bookmarks.manage.editSyncDescription':
     'Changes sync directly to browser bookmarks.',
   'bookmarks.manage.addDescription':

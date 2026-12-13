@@ -3,7 +3,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { enterSettings } from './settings-helpers';
 import { createPreferencesStore } from '../packages/core/src/preferences-storage';
 import { validatePreferences } from '../packages/core/src/backup-format';
-import { DEFAULT_PREFERENCES } from '../packages/core/src/preferences';
+import {
+  DEFAULT_PREFERENCES,
+  parsePreferences,
+} from '../packages/core/src/preferences';
 
 // Hostile fixtures intentionally permit arbitrary fields and invalid types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1425,4 +1428,95 @@ test('backup validation accepts valid or omitted identity.wordmarkFont and rejec
       new Set(),
     ),
   ).toThrow();
+});
+
+test('bookmarkFolderIcons validates whitelist/limit and is excluded from portable backups', async ({
+  page,
+}) => {
+  const oversized: Record<string, string> = {};
+  for (let i = 0; i < 510; i++) oversized[`scope:f${i}`] = 'code';
+  oversized['scope:invalid-icon'] = 'not-a-valid-icon';
+  oversized[''] = 'globe';
+  const parsed = parsePreferences(
+    JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      bookmarkFolderIcons: oversized,
+    }),
+  );
+  expect(Object.keys(parsed.bookmarkFolderIcons ?? {})).toHaveLength(500);
+  expect(parsed.bookmarkFolderIcons?.['scope:invalid-icon']).toBeUndefined();
+  expect(parsed.bookmarkFolderIcons?.['']).toBeUndefined();
+
+  const portableNavigation: Record<string, unknown> = {
+    ...DEFAULT_PREFERENCES.navigation,
+    catalog: { categories: [], sites: [] },
+  };
+  delete portableNavigation.openFolderIds;
+  expect(() =>
+    validatePreferences(
+      {
+        ...DEFAULT_PREFERENCES,
+        navigation: portableNavigation,
+        schemaVersion: 2,
+        bookmarkFolderIcons: { 'isolated:work': 'code' },
+      },
+      new Set(),
+      new Set(),
+    ),
+  ).toThrow();
+
+  await page.route('**/__backup_folder_icons__', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Isolated folder icon backup test</title>',
+    }),
+  );
+  await page.goto('/__backup_folder_icons__');
+  const result = await page.evaluate(async () => {
+    const core = '/@fs/root/fff-start/packages/core/src/';
+    const { DEFAULT_PREFERENCES, PREFERENCES_KEY, parsePreferences } =
+      await import(core + 'preferences.ts');
+    const { DEFAULT_SAVE_STATUS } = await import(
+      core + 'preferences-storage.ts'
+    );
+    const { exportBackup, restoreBackup } = await import(core + 'backup.ts');
+    const { openZip } = await import(core + 'backup-zip.ts');
+
+    const localIcons = { 'local-scope:folder-1': 'sparkles' };
+    const stored = JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      schemaVersion: 2,
+      bookmarkFolderIcons: localIcons,
+    });
+    localStorage.setItem(PREFERENCES_KEY, stored);
+    const { blob } = await exportBackup(() => ({
+      preferences: parsePreferences(localStorage.getItem(PREFERENCES_KEY)),
+      status: DEFAULT_SAVE_STATUS,
+    }));
+    const archive = await openZip(blob);
+    const exportedPrefs = JSON.parse(
+      await (await archive.read('preferences.json', 'application/json')).text(),
+    ) as Record<string, unknown>;
+
+    // Replace local icons before restore, then verify restore preserves current local icons.
+    const currentWithDifferentIcons = JSON.stringify({
+      ...DEFAULT_PREFERENCES,
+      schemaVersion: 2,
+      bookmarkFolderIcons: { 'local-scope:folder-9': 'terminal' },
+    });
+    localStorage.setItem(PREFERENCES_KEY, currentWithDifferentIcons);
+    await restoreBackup(blob, {
+      readState: () => ({
+        preferences: parsePreferences(localStorage.getItem(PREFERENCES_KEY)),
+        status: DEFAULT_SAVE_STATUS,
+      }),
+    });
+    const restoredRaw = localStorage.getItem(PREFERENCES_KEY) ?? '';
+    return {
+      hasExportedIcons: Object.hasOwn(exportedPrefs, 'bookmarkFolderIcons'),
+      restoredIcons: JSON.parse(restoredRaw).bookmarkFolderIcons,
+    };
+  });
+  expect(result.hasExportedIcons).toBe(false);
+  expect(result.restoredIcons).toEqual({ 'local-scope:folder-9': 'terminal' });
 });

@@ -123,6 +123,16 @@ export function usePreferencesSelector<T>(
   return value;
 }
 
+const EMPTY_BOOKMARK_FOLDER_ICONS: Record<string, string> = {};
+
+export function useBookmarkFolderIcons(): Record<string, string> {
+  return usePreferencesSelector(
+    (preferences) =>
+      preferences.bookmarkFolderIcons ?? EMPTY_BOOKMARK_FOLDER_ICONS,
+    equalPreferenceValues,
+  );
+}
+
 // Retained hidden trees keep their last pose and catch up when shown.
 export function useBookmarkFolderIds(visible = true) {
   return usePreferencesSelector(

@@ -725,7 +725,12 @@ export async function writeBookmark(
       await verify(created.id);
       return created.id;
     }
-    return undefined;
+    return created &&
+      typeof created === 'object' &&
+      'id' in created &&
+      typeof created.id === 'string'
+      ? created.id
+      : undefined;
   }
   if (command.type === 'sort') {
     if (!plan) throw new Error('书签排序需要已确认的计划。');

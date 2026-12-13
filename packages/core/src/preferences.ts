@@ -14,7 +14,7 @@ import {
   type CustomSearchEngine,
   type SearchEngineId,
 } from './search';
-import type { NavigationPreferences } from './navigation';
+import { isWebsiteIconId, type NavigationPreferences } from './navigation';
 import {
   DEFAULT_AI_PROVIDER,
   aiProviderId,
@@ -103,6 +103,7 @@ export interface Preferences {
   bookmarkWorkspace?: BookmarkWorkspace;
   bookmarkWorkspaceDismissed?: boolean;
   bookmarkWorkspaceFolderId?: string;
+  bookmarkFolderIcons?: Record<string, string>;
   identity?: IdentitySettings;
   layout?: LayoutPreferences;
   backgroundSettings?: BackgroundSettings;
@@ -131,6 +132,30 @@ function ids(value: unknown): string[] {
         ),
       ]
     : [];
+}
+
+const BOOKMARK_FOLDER_ICONS_LIMIT = 500;
+
+function parseBookmarkFolderIcons(
+  value: unknown,
+): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined;
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [key, icon] of Object.entries(value)) {
+    if (count >= BOOKMARK_FOLDER_ICONS_LIMIT) break;
+    if (
+      key.length > 0 &&
+      key.length <= 200 &&
+      typeof icon === 'string' &&
+      isWebsiteIconId(icon)
+    ) {
+      result[key] = icon;
+      count += 1;
+    }
+  }
+  return count > 0 ? result : undefined;
 }
 
 export function parseNavigationPreferences(
@@ -212,6 +237,10 @@ export function parsePreferences(raw: string | null): Preferences {
     const preserved = { ...record };
     delete preserved.bookmarkWorkspaceFolderId;
     delete preserved.bookmarkWorkspaceDismissed;
+    delete preserved.bookmarkFolderIcons;
+    const bookmarkFolderIcons = parseBookmarkFolderIcons(
+      record.bookmarkFolderIcons,
+    );
     return {
       ...preserved,
       bookmarkWorkspace:
@@ -224,6 +253,7 @@ export function parsePreferences(raw: string | null): Preferences {
       record.bookmarkWorkspaceFolderId.length <= 200
         ? { bookmarkWorkspaceFolderId: record.bookmarkWorkspaceFolderId }
         : {}),
+      ...(bookmarkFolderIcons ? { bookmarkFolderIcons } : {}),
       // A stored record predating the tour belongs to a returning user.
       onboardingCompleted: record.onboardingCompleted !== false,
       language: parseLanguagePreference(record.language),

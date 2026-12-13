@@ -9,6 +9,7 @@ import {
   ArrowDown,
   ArrowUp,
   Bookmark,
+  Folder,
   FolderInput,
   FolderPlus,
   LockKeyhole,
@@ -33,10 +34,13 @@ import {
   type BookmarkMutation,
   type BookmarkNode,
 } from '@oripel/core/bookmarks';
+import { isWebsiteIconId, WEBSITE_ICON_IDS } from '@oripel/core/navigation';
 import { useBookmarks } from '../lib/bookmark-context';
 import { useI18n } from '../lib/use-i18n';
 import { localizedError } from '../lib/localized-error';
+import { genericLogo } from '../lib/website-logos';
 import {
+  useBookmarkFolderIcons,
   useBookmarkFolderIds,
   usePreferencesSelector,
   updatePreferences as update,
@@ -48,6 +52,8 @@ import { SidebarMenu } from './sidebar';
 import { ScrollArea } from './scroll-area';
 import { Button } from './button';
 import { Input } from './input';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { SelectionCheck } from './selection-check';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,6 +96,7 @@ export function BookmarkManagement({
 }) {
   const { t, language } = useI18n();
   const openFolders = useBookmarkFolderIds(displayed);
+  const folderIcons = useBookmarkFolderIcons();
   const bookmarks = useBookmarks();
 
   const mode = usePreferencesSelector((prefs) => prefs.bookmarkWorkspace);
@@ -191,17 +198,63 @@ export function BookmarkManagement({
       return { navigation: { ...current.navigation, openFolderIds: [...ids] } };
     });
   }
-  async function save(command: BookmarkMutation) {
+  async function save(command: BookmarkMutation, folderIcon?: string | null) {
     if (pending.current) return;
     pending.current = true;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      await bookmarks.mutate(command);
+      const createdId = await bookmarks.mutate(command);
       if (command.type === 'create') {
+        if (createdId && folderIcon && isWebsiteIconId(folderIcon)) {
+          const key = bookmarkFolderKey(bookmarks.scope, createdId);
+          update((current) => ({
+            bookmarkFolderIcons: withFolderIcon(
+              current.bookmarkFolderIcons,
+              key,
+              folderIcon,
+            ),
+          }));
+        }
         setLocation(command.parentId);
         toggle(bookmarkFolderKey(bookmarks.scope, command.parentId), true);
+      }
+      if (command.type === 'update' && folderIcon !== undefined) {
+        const key = bookmarkFolderKey(
+          editor?.scope ?? bookmarks.scope,
+          command.id,
+        );
+        update((current) => ({
+          bookmarkFolderIcons: withFolderIcon(
+            current.bookmarkFolderIcons,
+            key,
+            folderIcon,
+          ),
+        }));
+      }
+      if (command.type === 'delete') {
+        const deletedKeys = [
+          command.id,
+          ...(command.confirmedDescendants ?? []),
+        ].map((id) => bookmarkFolderKey(bookmarks.scope, id));
+        if (deletedKeys.some((key) => Object.hasOwn(folderIcons, key))) {
+          update((current) => {
+            if (!current.bookmarkFolderIcons) return {};
+            const next = { ...current.bookmarkFolderIcons };
+            let changed = false;
+            for (const key of deletedKeys) {
+              if (Object.hasOwn(next, key)) {
+                delete next[key];
+                changed = true;
+              }
+            }
+            if (!changed) return {};
+            return {
+              bookmarkFolderIcons: next,
+            };
+          });
+        }
       }
       if (
         command.type === 'move' &&
@@ -594,11 +647,30 @@ export function BookmarkManagement({
                 key={`${editor.type}:${editor.id ?? 'new'}:${editor.scope}`}
                 editor={editor}
                 node={node}
+                initialIcon={
+                  editor.type === 'folder' && editor.id
+                    ? (folderIcons[
+                        bookmarkFolderKey(editor.scope, editor.id)
+                      ] ?? null)
+                    : null
+                }
                 folders={folders}
                 error={error}
                 saving={saving}
                 onCancel={() => setEditor(null)}
-                onSave={(command) => void save(command)}
+                onSave={(command, folderIcon) => void save(command, folderIcon)}
+                onSaveFolderIcon={(id, scope, folderIcon) => {
+                  const key = bookmarkFolderKey(scope, id);
+                  update((current) => ({
+                    bookmarkFolderIcons: withFolderIcon(
+                      current.bookmarkFolderIcons,
+                      key,
+                      folderIcon,
+                    ),
+                  }));
+                  setEditor(null);
+                  setNotice(t('bookmarks.manage.saved'));
+                }}
               />
             )}
           </DialogContent>
@@ -866,39 +938,216 @@ function FolderSelect({
   );
 }
 
+function withFolderIcon(
+  current: Record<string, string> | undefined,
+  key: string,
+  iconId: string | null,
+): Record<string, string> {
+  const next = { ...(current ?? {}) };
+  if (iconId && isWebsiteIconId(iconId)) next[key] = iconId;
+  else delete next[key];
+  return next;
+}
+
+function BookmarkFolderIconPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const currentLogo = value ? genericLogo(value) : undefined;
+  const PreviewIcon = currentLogo?.Icon ?? Folder;
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filtered = WEBSITE_ICON_IDS.filter((iconId) => {
+    if (!normalizedQuery) return true;
+    const label = t(`logo.icon.${iconId}`).toLocaleLowerCase();
+    const title = genericLogo(iconId)?.title.toLocaleLowerCase() ?? '';
+    return (
+      iconId.includes(normalizedQuery) ||
+      label.includes(normalizedQuery) ||
+      title.includes(normalizedQuery)
+    );
+  });
+
+  return (
+    <div className="space-y-2">
+      <p className="type-label">{t('logo.label')}</p>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div
+          className="grid size-10 shrink-0 place-items-center rounded-md border border-border bg-muted/30"
+          aria-label={t('logo.currentPreview')}
+        >
+          <PreviewIcon
+            data-folder-icon={currentLogo ? value : 'default'}
+            className="size-5 text-muted-foreground"
+          />
+        </div>
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (next) setQuery('');
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+            >
+              {t('logo.change')}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="flex h-[min(22rem,var(--radix-popover-content-available-height))] w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3"
+            align="start"
+            collisionPadding={16}
+            role="dialog"
+            aria-label={t('bookmarks.manage.chooseIcon')}
+            onOpenAutoFocus={(event) => {
+              if (searchRef.current) {
+                event.preventDefault();
+                searchRef.current.focus();
+              }
+            }}
+            onEscapeKeyDown={(event) => event.stopPropagation()}
+          >
+            <label className="sr-only" htmlFor="bookmark-folder-icon-search">
+              {t('bookmarks.manage.searchIcons')}
+            </label>
+            <Input
+              ref={searchRef}
+              id="bookmark-folder-icon-search"
+              placeholder={t('bookmarks.manage.searchIconsPlaceholder')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <ScrollArea
+              className="min-h-0 flex-1"
+              viewportProps={{
+                className: 'pr-3',
+                role: 'region',
+                'aria-label': t('logo.tabGeneric'),
+              }}
+            >
+              {filtered.length > 0 ? (
+                <div className="grid grid-cols-6 gap-1">
+                  {filtered.map((iconId) => {
+                    const entry = genericLogo(iconId);
+                    if (!entry) return null;
+                    const Icon = entry.Icon;
+                    const label = t(`logo.icon.${iconId}`);
+                    const selected = value === iconId;
+                    return (
+                      <Button
+                        key={iconId}
+                        type="button"
+                        variant="ghost"
+                        className="relative h-10 min-w-0 border border-transparent p-2"
+                        title={label}
+                        aria-label={t('logo.chooseItem', { name: label })}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          onChange(iconId);
+                          setOpen(false);
+                        }}
+                      >
+                        <Icon className="size-5 text-muted-foreground" />
+                        {selected && (
+                          <SelectionCheck
+                            tone="theme"
+                            className="absolute right-0.5 bottom-0.5"
+                          />
+                        )}
+                      </Button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  {t('logo.noMatch')}
+                </p>
+              )}
+            </ScrollArea>
+          </PopoverContent>
+        </Popover>
+        {currentLogo && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange(null)}
+          >
+            {t('logo.restoreDefault')}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function BookmarkForm({
   editor,
   node,
+  initialIcon,
   folders,
   error,
   saving,
   onCancel,
   onSave,
+  onSaveFolderIcon,
 }: {
   editor: Editor;
   node: BookmarkNode | undefined;
+  initialIcon: string | null;
   folders: FolderChoice[];
   error: string;
   saving: boolean;
   onCancel: () => void;
-  onSave: (command: BookmarkMutation) => void;
+  onSave: (command: BookmarkMutation, folderIcon?: string | null) => void;
+  onSaveFolderIcon: (id: string, scope: string, iconId: string | null) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
   const [name, setName] = useState(node?.name ?? '');
   const [url, setUrl] = useState(node?.kind === 'bookmark' ? node.url : '');
   const [parent, setParent] = useState(editor.parentId);
+  const [iconId, setIconId] = useState<string | null>(initialIcon);
   const bookmark = editor.type === 'bookmark';
   const special = node?.kind === 'bookmark' && !isHttpBookmark(node.url);
   const missing = Boolean(editor.id && !node);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (saving || missing) return;
+    if (!bookmark && editor.id) {
+      const nameChanged = name !== (node?.name ?? '');
+      if (!nameChanged) {
+        if (iconId !== initialIcon)
+          onSaveFolderIcon(editor.id, editor.scope, iconId);
+        else onCancel();
+        return;
+      }
+      onSave(
+        { type: 'update', id: editor.id, title: name },
+        iconId !== initialIcon ? iconId : undefined,
+      );
+      return;
+    }
     const fields = { title: name, ...(bookmark ? { url } : {}) };
     onSave(
       editor.id
         ? { type: 'update', id: editor.id, ...fields }
         : { type: 'create', parentId: parent, ...fields },
+      !bookmark ? iconId : undefined,
     );
   }
   return (
@@ -954,6 +1203,13 @@ function BookmarkForm({
               </p>
             )}
           </div>
+        )}
+        {!bookmark && (
+          <BookmarkFolderIconPicker
+            value={iconId}
+            onChange={setIconId}
+            disabled={saving || missing}
+          />
         )}
         {!editor.id && (
           <div className="space-y-2">
