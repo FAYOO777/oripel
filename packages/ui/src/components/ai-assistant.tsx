@@ -2849,13 +2849,15 @@ function AiAssistantView({
       ? t('ai.error.invalidBaseUrl')
       : configuration.providerId === 'custom' && !configuration.model
         ? t('ai.error.missingModel')
-        : configuration.status === 'unconfigured' && !configured
-          ? t('ai.assistant.needKey', {
-              provider: AI_PROVIDERS[configuration.providerId].name,
-            })
-          : configuration.status === 'error'
-            ? t('ai.assistant.keyReadError')
-            : '');
+        : configuration.status === 'mismatch'
+          ? t('ai.error.keyBaseUrlMismatch')
+          : configuration.status === 'unconfigured' && !configured
+            ? t('ai.assistant.needKey', {
+                provider: AI_PROVIDERS[configuration.providerId].name,
+              })
+            : configuration.status === 'error'
+              ? t('ai.assistant.keyReadError')
+              : '');
   return (
     <section
       ref={root}

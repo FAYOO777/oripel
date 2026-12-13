@@ -84,10 +84,14 @@ import {
   type AiProvider,
   aiProviderId,
   createOpenCodeSessionId,
+  effectiveAiBaseUrl,
   isAiModelId,
+  parseStoredAiKey,
   resolveAiCapabilities,
+  usesAiBaseUrl,
   type AiModelSelection,
   type AiProviderId,
+  type AiStoredKeyRecord,
 } from './ai-providers';
 
 import { stripAiInlineImages, type AiImageAttachment } from './ai-image';
@@ -535,8 +539,8 @@ export function parseAiExecutionSteps(
 }
 export interface AiKeyStore {
   authorize?(provider?: AiProviderId, baseUrl?: string): Promise<boolean>;
-  read(provider?: AiProviderId): Promise<string>;
-  save(key: string, provider?: AiProviderId): Promise<void>;
+  read(provider?: AiProviderId): Promise<string | AiStoredKeyRecord>;
+  save(key: string, provider?: AiProviderId, baseUrl?: string): Promise<void>;
   remove(provider?: AiProviderId): Promise<void>;
   subscribe(listener: () => void, provider?: AiProviderId): () => void;
 }
@@ -583,7 +587,20 @@ export interface AiService {
     baseUrl?: string,
   ): void;
   configured(provider?: AiProviderId): Promise<boolean>;
-  saveKey(key: string, provider?: AiProviderId): Promise<void>;
+  inspectKey?(
+    provider?: AiProviderId,
+    baseUrl?: string,
+  ): Promise<{
+    configured: boolean;
+    mismatch: boolean;
+    boundBaseUrl?: string;
+  }>;
+  saveKey(
+    key: string,
+    provider?: AiProviderId,
+    baseUrl?: string,
+  ): Promise<void>;
+  rebindKey?(provider?: AiProviderId, baseUrl?: string): Promise<void>;
   deleteKey(provider?: AiProviderId): Promise<void>;
   subscribe(listener: () => void, provider?: AiProviderId): () => void;
   listModels(
@@ -674,15 +691,24 @@ export function createAiService(
           provider: AI_PROVIDERS[provider].name,
         }),
       );
-    const key = await store.read(provider);
+    const stored = parseStoredAiKey(await store.read(provider));
     signal.throwIfAborted();
-    if (!key && AI_PROVIDERS[provider].requiresKey)
-      throw new Error(
-        translate(language, 'ai.error.missingKey', {
-          provider: AI_PROVIDERS[provider].name,
-        }),
-      );
-    return key;
+    if (!stored) {
+      if (AI_PROVIDERS[provider].requiresKey)
+        throw new Error(
+          translate(language, 'ai.error.missingKey', {
+            provider: AI_PROVIDERS[provider].name,
+          }),
+        );
+      return '';
+    }
+    if (usesAiBaseUrl(provider)) {
+      const currentBase = effectiveAiBaseUrl(provider, baseUrl);
+      if (!stored.baseUrl || !currentBase || stored.baseUrl !== currentBase) {
+        throw new Error(translate(language, 'ai.error.keyBaseUrlMismatch'));
+      }
+    }
+    return stored.key;
   }
 
   function endpointsFor(
@@ -1324,15 +1350,44 @@ ${planningPacing[language]}
       };
     },
     configured: async (provider = DEFAULT_AI_PROVIDER) =>
-      Boolean(await store.read(provider)),
-    async saveKey(input, provider = DEFAULT_AI_PROVIDER) {
+      Boolean(parseStoredAiKey(await store.read(provider))),
+    async inspectKey(provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
+      const stored = parseStoredAiKey(await store.read(provider));
+      if (!stored) return { configured: false, mismatch: false };
+      if (!usesAiBaseUrl(provider))
+        return { configured: true, mismatch: false };
+      const current = effectiveAiBaseUrl(provider, baseUrl);
+      const mismatch =
+        !stored.baseUrl || !current || stored.baseUrl !== current;
+      return {
+        configured: true,
+        mismatch,
+        ...(stored.baseUrl ? { boundBaseUrl: stored.baseUrl } : {}),
+      };
+    },
+    async saveKey(input, provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
       const key = input.trim();
       if (!/^[\x21-\x7e]{8,256}$/u.test(key))
         throw new Error('请输入有效的 API Key（8–256 个非空白字符）。');
+      const boundBase = effectiveAiBaseUrl(provider, baseUrl);
+      if (usesAiBaseUrl(provider) && !boundBase)
+        throw new Error('请先填写有效的 HTTP/HTTPS 接口地址。');
       try {
-        await store.save(key, provider);
+        await store.save(key, provider, boundBase);
       } catch {
         throw new Error('API Key 保存失败，请重试。');
+      }
+    },
+    async rebindKey(provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
+      if (!usesAiBaseUrl(provider)) return;
+      const targetBase = effectiveAiBaseUrl(provider, baseUrl);
+      if (!targetBase) throw new Error('请先填写有效的 HTTP/HTTPS 接口地址。');
+      const stored = parseStoredAiKey(await store.read(provider));
+      if (!stored) throw new Error('当前没有可绑定的已保存 API Key。');
+      try {
+        await store.save(stored.key, provider, targetBase);
+      } catch {
+        throw new Error('API Key 绑定失败，请重试。');
       }
     },
     async deleteKey(provider = DEFAULT_AI_PROVIDER) {

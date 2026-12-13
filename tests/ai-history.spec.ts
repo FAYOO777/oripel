@@ -1175,7 +1175,9 @@ test('Pel providers validate custom origins and normalize compatible model lists
 
   const permissions: (string | undefined)[] = [];
   const requests: { url: string; headers: Headers }[] = [];
-  let customKey = '';
+  let customKey: unknown = '';
+  const { formatStoredAiKey } =
+    await import('../packages/core/src/ai-providers');
   const service = createAiService({
     authorize: async (provider = 'deepseek', base) => {
       permissions.push(aiHostPermission(provider, base));
@@ -1183,12 +1185,12 @@ test('Pel providers validate custom origins and normalize compatible model lists
     },
     read: async (provider = 'deepseek') =>
       provider === 'custom'
-        ? customKey
+        ? (customKey as string | { key: string; baseUrl?: string })
         : provider === 'ollama'
           ? ''
           : 'mock-provider-key',
-    save: async (key) => {
-      customKey = key;
+    save: async (key, provider = 'deepseek', base) => {
+      customKey = formatStoredAiKey(provider, key, base);
     },
     remove: async () => {},
     subscribe: () => () => {},
@@ -1276,7 +1278,7 @@ test('Pel providers validate custom origins and normalize compatible model lists
       'https://compatible.example:8443/v1/models',
     );
     expect(requests.at(-1)?.headers.has('authorization')).toBe(false);
-    await service.saveKey('custom-mock-key', 'custom');
+    await service.saveKey('custom-mock-key', 'custom', baseUrl);
     service.prepareRequest?.('custom', signal, baseUrl);
     expect(permissions.at(-1)).toBe('https://compatible.example:8443/*');
     const preparedCount = permissions.length;
@@ -1429,5 +1431,148 @@ test('Pel icon prompts explain manual custom images and favicons in both languag
     );
   } finally {
     globalThis.fetch = previous;
+  }
+});
+
+test('custom and ollama bind API keys to normalized baseUrl and block mismatched or legacy unbound keys', async () => {
+  const { createAiService } = await import('../packages/core/src/ai');
+  const {
+    OLLAMA_DEFAULT_BASE_URL,
+    extractStoredAiKeySecret,
+    formatStoredAiKey,
+    parseStoredAiKey,
+  } = await import('../packages/core/src/ai-providers');
+
+  expect(parseStoredAiKey('legacy-raw-key')).toEqual({
+    key: 'legacy-raw-key',
+  });
+  expect(
+    extractStoredAiKeySecret({
+      key: 'obj-secret-key',
+      baseUrl: 'https://api.example/v1/',
+    }),
+  ).toBe('obj-secret-key');
+  expect(extractStoredAiKeySecret('legacy-raw-key')).toBe('legacy-raw-key');
+  expect(extractStoredAiKeySecret(null)).toBe('');
+
+  const stored = new Map<string, unknown>();
+  const service = createAiService({
+    read: async (provider = 'deepseek') =>
+      (parseStoredAiKey(stored.get(provider)) ?? '') as
+        string | { key: string; baseUrl?: string },
+    save: async (key, provider = 'deepseek', baseUrl) => {
+      stored.set(provider, formatStoredAiKey(provider, key, baseUrl));
+    },
+    remove: async (provider = 'deepseek') => {
+      stored.delete(provider);
+    },
+    subscribe: () => () => {},
+  });
+
+  const sent: Array<{ url: string; auth: string | null }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get('authorization');
+    sent.push({ url, auth });
+    if (url.endsWith('/models')) {
+      return Response.json({ data: [{ id: 'm1' }] });
+    }
+    return Response.json({
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            tool_calls: [
+              {
+                type: 'function',
+                function: {
+                  name: 'discuss_navigation',
+                  arguments: JSON.stringify({ message: 'ok' }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+  try {
+    const signal = new AbortController().signal;
+    await service.saveKey(
+      'sk-custom-bound',
+      'custom',
+      'https://one.example/v1/',
+    );
+    expect(stored.get('custom')).toEqual({
+      key: 'sk-custom-bound',
+      baseUrl: 'https://one.example/v1',
+    });
+
+    await service.testConnection(signal, 'zh-CN', {
+      provider: 'custom',
+      baseUrl: 'https://one.example/v1',
+      model: 'm1',
+    });
+    expect(sent.at(-1)).toEqual({
+      url: 'https://one.example/v1/chat/completions',
+      auth: 'Bearer sk-custom-bound',
+    });
+
+    const countBeforeMismatch = sent.length;
+    await expect(
+      service.testConnection(signal, 'zh-CN', {
+        provider: 'custom',
+        baseUrl: 'https://two.example/v1',
+        model: 'm1',
+      }),
+    ).rejects.toThrow('不会自动发送到当前地址');
+    await expect(
+      service.listModels('custom', signal, 'en', 'https://two.example/v1'),
+    ).rejects.toThrow('will not be sent to the current address');
+    expect(sent).toHaveLength(countBeforeMismatch);
+
+    // Switching back to original baseUrl still works
+    await expect(
+      service.listModels('custom', signal, 'en', 'https://one.example/v1'),
+    ).resolves.toEqual(['m1']);
+    expect(sent.at(-1)).toEqual({
+      url: 'https://one.example/v1/models',
+      auth: 'Bearer sk-custom-bound',
+    });
+
+    // Legacy unbound string key is blocked until rebound
+    stored.set('custom', 'sk-legacy-unbound');
+    const countBeforeLegacy = sent.length;
+    await expect(
+      service.testConnection(signal, 'en', {
+        provider: 'custom',
+        baseUrl: 'https://two.example/v1',
+        model: 'm1',
+      }),
+    ).rejects.toThrow('will not be sent to the current address');
+    expect(sent).toHaveLength(countBeforeLegacy);
+    await service.rebindKey?.('custom', 'https://two.example/v1');
+    await service.testConnection(signal, 'en', {
+      provider: 'custom',
+      baseUrl: 'https://two.example/v1',
+      model: 'm1',
+    });
+    expect(sent.at(-1)).toEqual({
+      url: 'https://two.example/v1/chat/completions',
+      auth: 'Bearer sk-legacy-unbound',
+    });
+
+    // Ollama binds to OLLAMA_DEFAULT_BASE_URL when baseUrl is omitted
+    await service.saveKey('sk-ollama-local', 'ollama');
+    expect(stored.get('ollama')).toEqual({
+      key: 'sk-ollama-local',
+      baseUrl: OLLAMA_DEFAULT_BASE_URL,
+    });
+    await expect(
+      service.listModels('ollama', signal, 'en', 'http://127.0.0.1:11434/v1'),
+    ).rejects.toThrow('will not be sent to the current address');
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

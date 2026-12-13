@@ -740,6 +740,7 @@ export const zhCN = {
   'ai.settings.status.loading': '读取中',
   'ai.settings.status.configured': '已就绪',
   'ai.settings.status.unconfigured': '未配置',
+  'ai.settings.status.mismatch': '未绑定当前地址',
   'ai.settings.status.error': '读取异常',
   'ai.settings.status.unavailable': '仅扩展可用',
   'ai.settings.testUsage': '测试连接会向当前模型发送一条简短请求。',
@@ -816,6 +817,16 @@ export const zhCN = {
   'ai.settings.privacyCustom': '保存接口地址后，Pel 会直连该服务。',
   'ai.error.invalidBaseUrl':
     '请填写 HTTPS 接口地址，或使用 HTTP 的本机回环地址。',
+  'ai.error.keyBaseUrlMismatch':
+    '已保存的 API Key 绑定于其他接口地址（或尚未绑定当前地址），不会自动发送到当前地址。请在「设置 → Pel」确认绑定、输入新 Key 或清除旧 Key。',
+  'ai.settings.key.mismatch':
+    '{provider} 已保存 API Key，但未绑定当前接口地址。',
+  'ai.settings.keyMismatchBound':
+    '已保存的密钥绑定于 {baseUrl}，不会自动发送到当前地址。',
+  'ai.settings.keyMismatchUnbound':
+    '已保存的旧密钥尚未绑定接口地址，不会自动发送到当前地址。',
+  'ai.settings.rebindKey': '绑定到当前地址',
+  'ai.settings.rebindingKey': '正在绑定当前地址…',
   'ai.error.missingModel': '请在 Pel 设置中选择或输入模型 ID。',
   'ai.guide.title': '{provider} 配置指南',
   'ai.guide.deepseek.intro': 'Pel 默认的云端服务，支持深度思考。',
@@ -2098,6 +2109,7 @@ const en: Record<MessageKey, string> = {
   'ai.settings.status.loading': 'Reading',
   'ai.settings.status.configured': 'Ready',
   'ai.settings.status.unconfigured': 'Not configured',
+  'ai.settings.status.mismatch': 'URL mismatch',
   'ai.settings.status.error': 'Read error',
   'ai.settings.status.unavailable': 'Extension only',
   'ai.settings.testUsage':
@@ -2178,6 +2190,16 @@ const en: Record<MessageKey, string> = {
     'After you save a base URL, Pel connects directly to that service.',
   'ai.error.invalidBaseUrl':
     'Enter an HTTPS base URL or an HTTP loopback address.',
+  'ai.error.keyBaseUrlMismatch':
+    'The saved API key is bound to a different base URL (or unbound) and will not be sent to the current address. Rebind, replace, or remove it in Settings → Pel.',
+  'ai.settings.key.mismatch':
+    '{provider} has a saved API key that is not bound to the current base URL.',
+  'ai.settings.keyMismatchBound':
+    'The saved key is bound to {baseUrl} and will not be sent automatically to the current URL.',
+  'ai.settings.keyMismatchUnbound':
+    'The saved legacy key is not bound to a base URL and will not be sent automatically to the current URL.',
+  'ai.settings.rebindKey': 'Bind to current URL',
+  'ai.settings.rebindingKey': 'Binding key to current URL…',
   'ai.error.missingModel': 'Choose or enter a model ID in Pel settings.',
   'ai.guide.title': 'Set up {provider}',
   'ai.guide.deepseek.intro':

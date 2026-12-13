@@ -4,6 +4,8 @@ import { createAiService } from '@oripel/core/ai';
 import {
   aiHostPermission,
   DEFAULT_AI_PROVIDER,
+  formatStoredAiKey,
+  parseStoredAiKey,
   type AiProviderId,
 } from '@oripel/core/ai-providers';
 import { aiKeyStorageKey } from './ai-key-storage';
@@ -88,13 +90,15 @@ export const aiService = createAiService(
       try {
         const key = aiKeyStorageKey(provider);
         const value: unknown = (await browser.storage.local.get(key))[key];
-        return typeof value === 'string' ? value : '';
+        return parseStoredAiKey(value) ?? '';
       } catch {
         throw new Error('无法读取本地 API Key，请重试。');
       }
     },
-    save: (key, provider = DEFAULT_AI_PROVIDER) =>
-      browser.storage.local.set({ [aiKeyStorageKey(provider)]: key }),
+    save: (key, provider = DEFAULT_AI_PROVIDER, baseUrl?: string) =>
+      browser.storage.local.set({
+        [aiKeyStorageKey(provider)]: formatStoredAiKey(provider, key, baseUrl),
+      }),
     remove: (provider = DEFAULT_AI_PROVIDER) =>
       browser.storage.local.remove(aiKeyStorageKey(provider)),
     subscribe(listener, provider = DEFAULT_AI_PROVIDER) {

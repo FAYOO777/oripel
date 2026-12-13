@@ -4,6 +4,8 @@ import {
   AI_PROVIDER_IDS,
   usesAiBaseUrl,
   DEFAULT_AI_PROVIDER,
+  formatStoredAiKey,
+  parseStoredAiKey,
   type AiProviderId,
 } from '@oripel/core/ai-providers';
 import { devAiRoutes } from './dev-ai-routes';
@@ -18,11 +20,21 @@ export function createDevAiService(usage: AiUsageService): AiService {
   return createAiService(
     {
       async read(provider = DEFAULT_AI_PROVIDER) {
-        return localStorage.getItem(keyStorage(provider)) ?? '';
+        const raw = localStorage.getItem(keyStorage(provider));
+        if (!raw) return '';
+        try {
+          return parseStoredAiKey(JSON.parse(raw)) ?? '';
+        } catch {
+          return raw;
+        }
       },
-      async save(key, provider = DEFAULT_AI_PROVIDER) {
+      async save(key, provider = DEFAULT_AI_PROVIDER, baseUrl?: string) {
         const storageKey = keyStorage(provider);
-        localStorage.setItem(storageKey, key);
+        const formatted = formatStoredAiKey(provider, key, baseUrl);
+        localStorage.setItem(
+          storageKey,
+          typeof formatted === 'string' ? formatted : JSON.stringify(formatted),
+        );
         notify(storageKey);
       },
       async remove(provider = DEFAULT_AI_PROVIDER) {

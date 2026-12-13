@@ -21,9 +21,16 @@ export function selectAiModel(provider: AiProviderId, model: string) {
 }
 
 interface KeyConfiguration {
-  status: 'loading' | 'configured' | 'unconfigured' | 'error' | 'unavailable';
+  status:
+    | 'loading'
+    | 'configured'
+    | 'unconfigured'
+    | 'mismatch'
+    | 'error'
+    | 'unavailable';
   revision: number;
   providerId: AiProviderId;
+  boundBaseUrl?: string | undefined;
 }
 
 export interface AiConfiguration extends KeyConfiguration {
@@ -98,12 +105,36 @@ export function useAiConfiguration(
         status: 'loading',
         providerId,
       }));
-      const finish = (status: KeyConfiguration['status']) => {
+      const finish = (
+        status: KeyConfiguration['status'],
+        boundBaseUrl?: string,
+      ) => {
         if (mounted && token === version)
-          setConfiguration((current) => ({ ...current, status }));
+          setConfiguration((current) => ({
+            ...current,
+            status,
+            boundBaseUrl,
+          }));
       };
-      void service.configured(providerId).then(
-        (configured) => finish(configured ? 'configured' : 'unconfigured'),
+      const inspect: Promise<{
+        configured: boolean;
+        mismatch: boolean;
+        boundBaseUrl?: string;
+      }> = service.inspectKey
+        ? service.inspectKey(providerId, baseUrl)
+        : service
+            .configured(providerId)
+            .then((configured) => ({ configured, mismatch: false }));
+      void inspect.then(
+        (result) =>
+          finish(
+            result.configured
+              ? result.mismatch
+                ? 'mismatch'
+                : 'configured'
+              : 'unconfigured',
+            result.boundBaseUrl,
+          ),
         () => finish('error'),
       );
     };

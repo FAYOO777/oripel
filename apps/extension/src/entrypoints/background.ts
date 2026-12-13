@@ -10,7 +10,10 @@ import {
 } from '@oripel/core/ai-history';
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { AI_PROVIDER_IDS } from '@oripel/core/ai-providers';
+import {
+  AI_PROVIDER_IDS,
+  extractStoredAiKeySecret,
+} from '@oripel/core/ai-providers';
 import { aiKeyStorageKey } from '../ai-key-storage';
 
 export default defineBackground(() => {
@@ -25,9 +28,10 @@ export default defineBackground(() => {
     key: async () => {
       const keys = AI_PROVIDER_IDS.map(aiKeyStorageKey);
       const stored = await browser.storage.local.get(keys);
-      return keys.flatMap((key) =>
-        typeof stored[key] === 'string' ? [stored[key]] : [],
-      );
+      return keys.flatMap((key) => {
+        const secret = extractStoredAiKeySecret(stored[key]);
+        return secret ? [secret] : [];
+      });
     },
   });
   browser.runtime.onMessage.addListener((message: unknown, sender) => {

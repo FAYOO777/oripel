@@ -205,6 +205,43 @@ export function aiHostPermission(
   return firefox ? `${url.protocol}//${url.hostname}/*` : `${url.origin}/*`;
 }
 
+export interface AiStoredKeyRecord {
+  key: string;
+  baseUrl?: string;
+}
+
+export function effectiveAiBaseUrl(
+  provider: AiProviderId,
+  baseUrl?: string,
+): string | undefined {
+  if (!usesAiBaseUrl(provider)) return;
+  if (provider === 'ollama' && baseUrl === undefined)
+    return normalizeAiBaseUrl(OLLAMA_DEFAULT_BASE_URL);
+  return normalizeAiBaseUrl(baseUrl);
+}
+
+export function parseStoredAiKey(raw: unknown): AiStoredKeyRecord | undefined {
+  if (typeof raw === 'string') return raw ? { key: raw } : undefined;
+  if (!raw || typeof raw !== 'object') return;
+  const record = raw as { key?: unknown; baseUrl?: unknown };
+  if (typeof record.key !== 'string' || !record.key) return;
+  const baseUrl = normalizeAiBaseUrl(record.baseUrl);
+  return baseUrl ? { key: record.key, baseUrl } : { key: record.key };
+}
+
+export function extractStoredAiKeySecret(raw: unknown): string {
+  return parseStoredAiKey(raw)?.key ?? '';
+}
+
+export function formatStoredAiKey(
+  provider: AiProviderId,
+  key: string,
+  baseUrl?: string,
+): string | { key: string; baseUrl: string } {
+  const bound = effectiveAiBaseUrl(provider, baseUrl);
+  return bound ? { key, baseUrl: bound } : key;
+}
+
 export type AiThinkingParamStyle = 'none' | 'deepseek';
 export type AiMaxTokensField = 'max_tokens' | 'max_completion_tokens';
 

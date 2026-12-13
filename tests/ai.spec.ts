@@ -415,11 +415,13 @@ const testUsage = createTestAiUsage();
 `
       : '';
     const injection = `import {createAiService} from '/@fs/root/fff-start/packages/core/src/ai.ts';
+import {formatStoredAiKey, parseStoredAiKey} from '/@fs/root/fff-start/packages/core/src/ai-providers.ts';
 const aiListeners=new Set();
 const testKeyStorage=${sharedKey ? 'localStorage' : 'sessionStorage'};
 const notifyKey=()=>aiListeners.forEach(fn=>fn());
-window.addEventListener('storage',event=>{if(event.storageArea===testKeyStorage&&event.key==='test-only-ai-key')notifyKey();});
-const testAi=createAiService({read:async()=>testKeyStorage.getItem('test-only-ai-key')||'',save:async key=>{if(window.keySaveFailure)throw Error('Save failure');testKeyStorage.setItem('test-only-ai-key',key);notifyKey();},remove:async()=>{testKeyStorage.removeItem('test-only-ai-key');notifyKey();},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}}${usage ? ', { usage: testUsage }' : ''});\n`;
+const keySlot=p=>p&&p!=='deepseek'?'test-only-ai-key:'+p:'test-only-ai-key';
+window.addEventListener('storage',event=>{if(event.storageArea===testKeyStorage&&event.key?.startsWith('test-only-ai-key'))notifyKey();});
+const testAi=createAiService({read:async p=>{const raw=testKeyStorage.getItem(keySlot(p));if(!raw)return'';try{return parseStoredAiKey(JSON.parse(raw))||'';}catch{return raw;}},save:async(key,p,baseUrl)=>{if(window.keySaveFailure)throw Error('Save failure');const v=formatStoredAiKey(p||'deepseek',key,baseUrl);testKeyStorage.setItem(keySlot(p),typeof v==='string'?v:JSON.stringify(v));notifyKey();},remove:async p=>{testKeyStorage.removeItem(keySlot(p));notifyKey();},subscribe:fn=>{aiListeners.add(fn);return()=>aiListeners.delete(fn);}}${usage ? ', { usage: testUsage }' : ''});\n`;
     await route.fulfill({
       response,
       body:
@@ -9016,4 +9018,110 @@ test('Pel history reading is deferred until entering Pel or Pel settings and sta
   );
   await open(page);
   await expect(a.getByText('跨标签新会话')).toBeVisible();
+});
+
+test('custom provider key binding blocks mismatched baseUrl in settings until explicitly rebound', async ({
+  page,
+}) => {
+  await fixture(page);
+  const requests: Array<{ url: string; auth: string | null }> = [];
+  await page.route('https://one.example/**', async (route) => {
+    requests.push({
+      url: route.request().url(),
+      auth: route.request().headers().authorization ?? null,
+    });
+    await route.fulfill({
+      json: {
+        model: 'custom-m1',
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'interpret_navigation',
+                    arguments: JSON.stringify({
+                      action: 'query',
+                      scope: 'categories',
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.route('https://two.example/**', async (route) => {
+    requests.push({
+      url: route.request().url(),
+      auth: route.request().headers().authorization ?? null,
+    });
+    await route.fulfill({
+      json: {
+        model: 'custom-m1',
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              tool_calls: [
+                {
+                  type: 'function',
+                  function: {
+                    name: 'interpret_navigation',
+                    arguments: JSON.stringify({
+                      action: 'query',
+                      scope: 'categories',
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  await page.goto('/');
+  const area = await openAiSettings(page);
+  await area.getByRole('combobox', { name: '服务商', exact: true }).click();
+  await page.getByRole('option', { name: '自定义 OpenAI 兼容服务' }).click();
+
+  const baseUrlInput = area.getByLabel('接口地址', { exact: true });
+  await baseUrlInput.fill('https://one.example/v1');
+  await area.getByRole('button', { name: '保存', exact: true }).click();
+
+  await area.getByLabel(/API Key/).fill('sk-custom-bound-12345678');
+  await area.getByRole('button', { name: '保存 Key', exact: true }).click();
+  await expect(area.getByText('已就绪')).toBeVisible();
+
+  await area.getByRole('button', { name: '手动输入', exact: true }).click();
+  await area.getByLabel('模型 ID', { exact: true }).fill('custom-m1');
+  await area.getByLabel('模型 ID', { exact: true }).press('Enter');
+
+  // Switch baseUrl to two.example: key must be marked mismatched and test blocked
+  await baseUrlInput.fill('https://two.example/v1');
+  await area.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(area.getByText('未绑定当前地址')).toBeVisible();
+  await expect(
+    area.getByText(
+      '已保存的密钥绑定于 https://one.example/v1，不会自动发送到当前地址。',
+    ),
+  ).toBeVisible();
+  await expect(area.getByRole('button', { name: '测试连接' })).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+
+  // Explicitly rebind to current URL
+  await area.getByRole('button', { name: '绑定到当前地址' }).click();
+  await expect(area.getByText('已就绪')).toBeVisible();
+  await area.getByRole('button', { name: '测试连接' }).click();
+  await expect(area.getByText('连接成功')).toBeVisible();
+  expect(requests.at(-1)).toEqual({
+    url: 'https://two.example/v1/chat/completions',
+    auth: 'Bearer sk-custom-bound-12345678',
+  });
 });

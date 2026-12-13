@@ -96,6 +96,7 @@ const keyStatusKeys: Record<AiConfiguration['status'], MessageKey> = {
   loading: 'ai.settings.key.loading',
   configured: 'ai.settings.key.configured',
   unconfigured: 'ai.settings.key.unconfigured',
+  mismatch: 'ai.settings.key.mismatch',
   error: 'ai.settings.key.error',
   unavailable: 'ai.settings.key.unavailable',
 };
@@ -183,7 +184,9 @@ export function AiSettings({
   const sessionCount = history.data?.sessions.length;
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
-  const [mutation, setMutation] = useState<'save' | 'delete' | null>(null);
+  const [mutation, setMutation] = useState<'save' | 'delete' | 'rebind' | null>(
+    null,
+  );
   const [keyError, setKeyError] = useState('');
   const [testResult, setTestResult] = useState<Feedback | null>(null);
   const [testing, setTesting] = useState(false);
@@ -196,9 +199,11 @@ export function AiSettings({
   const restoreFocus = useRef<FocusRequest | null>(null);
   const testFeedback = useRef<HTMLDivElement>(null);
   const configured = configuration.status === 'configured';
+  const mismatch = configuration.status === 'mismatch';
+  const hasStoredKey = configured || mismatch;
   const { baseUrl, ready } = configuration;
   const showForm =
-    configuration.status === 'unconfigured' || (configured && replacing);
+    configuration.status === 'unconfigured' || (hasStoredKey && replacing);
   const busy = Boolean(mutation) || testing;
 
   const [scope, setScope] = useState({
@@ -279,21 +284,23 @@ export function AiSettings({
   }
 
   async function updateKey(
-    action: 'save' | 'delete',
+    action: 'save' | 'delete' | 'rebind',
     from: HTMLElement | null,
   ) {
     if (!service || changingKey.current || activeTest.current || !active)
       return;
     const focus: FocusRequest = {
       from,
-      to: action === 'save' ? 'replace' : 'input',
+      to: action === 'delete' ? 'input' : 'replace',
     };
     restoreFocus.current = focus;
     changingKey.current = true;
     setMutation(action);
     setKeyError('');
     try {
-      if (action === 'save') await service.saveKey(key, providerId);
+      if (action === 'save') await service.saveKey(key, providerId, baseUrl);
+      else if (action === 'rebind')
+        await service.rebindKey?.(providerId, baseUrl);
       else await service.deleteKey(providerId);
       setKey('');
       setReplacing(false);
@@ -399,13 +406,14 @@ export function AiSettings({
   const statusDotClass =
     configuration.status === 'configured'
       ? 'bg-status-success'
-      : configuration.status === 'error'
+      : configuration.status === 'error' || mismatch
         ? 'bg-destructive'
         : 'bg-muted-foreground/45';
   const statusBadgeText: Record<AiConfiguration['status'], string> = {
     loading: t('ai.settings.status.loading'),
     configured: t('ai.settings.status.configured'),
     unconfigured: t('ai.settings.status.unconfigured'),
+    mismatch: t('ai.settings.status.mismatch'),
     error: t('ai.settings.status.error'),
     unavailable: t('ai.settings.status.unavailable'),
   };
@@ -498,7 +506,7 @@ export function AiSettings({
                       </p>
                     )}
                   </div>
-                  {(ready || configured) && (
+                  {(ready || hasStoredKey) && (
                     <div className="flex flex-wrap items-center gap-2">
                       {ready && (
                         <Button
@@ -532,7 +540,20 @@ export function AiSettings({
                           {t('ai.settings.cancelRequest')}
                         </Button>
                       )}
-                      {configured && (
+                      {mismatch && endpoint && (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={(event) =>
+                            void updateKey('rebind', event.currentTarget)
+                          }
+                        >
+                          {mutation === 'rebind'
+                            ? t('ai.settings.rebindingKey')
+                            : t('ai.settings.rebindKey')}
+                        </Button>
+                      )}
+                      {hasStoredKey && (
                         <>
                           <Button
                             size="sm"
@@ -572,6 +593,24 @@ export function AiSettings({
                     </div>
                   )}
                 </div>
+                {mismatch && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 type-body text-destructive"
+                  >
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="mt-1 size-4 shrink-0"
+                    />
+                    <span className="min-w-0 break-words">
+                      {configuration.boundBaseUrl
+                        ? t('ai.settings.keyMismatchBound', {
+                            baseUrl: configuration.boundBaseUrl,
+                          })
+                        : t('ai.settings.keyMismatchUnbound')}
+                    </span>
+                  </div>
+                )}
                 {ready && (testing || testResult) && (
                   <div
                     ref={testFeedback}
@@ -749,7 +788,9 @@ export function AiSettings({
                       {mutation
                         ? mutation === 'save'
                           ? t('ai.settings.savingKey')
-                          : t('ai.settings.deletingKey')
+                          : mutation === 'rebind'
+                            ? t('ai.settings.rebindingKey')
+                            : t('ai.settings.deletingKey')
                         : keyError}
                     </span>
                   </p>
