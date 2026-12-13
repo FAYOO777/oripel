@@ -204,3 +204,75 @@ export function aiHostPermission(
   // Firefox match patterns accept a host without a port.
   return firefox ? `${url.protocol}//${url.hostname}/*` : `${url.origin}/*`;
 }
+
+export type AiThinkingParamStyle = 'none' | 'deepseek';
+export type AiMaxTokensField = 'max_tokens' | 'max_completion_tokens';
+
+export interface AiCapabilities {
+  /** Whether the UI exposes a user-facing thinking toggle. */
+  supportsThinkingToggle: boolean;
+  /** Request body parameter style for controlling thinking/reasoning. */
+  thinkingParam: AiThinkingParamStyle;
+  /** Whether tool_choice can be omitted ('auto') when thinking is inactive; false forces required tool_choice. */
+  autoToolWithoutThinking: boolean;
+  /** Token limit field name in chat completions request body. */
+  maxTokensField: AiMaxTokensField;
+  /** Max tokens for planning/multi-step requests when thinking is off. */
+  planningMaxTokens: number;
+  /** Max tokens when thinking is active. */
+  thinkingMaxTokens: number;
+  /** Max tokens for single-shot non-planning requests. */
+  singleMaxTokens: number;
+  /** Request timeout in ms when planning with autoTool. */
+  planningTimeoutMs: number;
+  /** Request timeout in ms otherwise. */
+  defaultTimeoutMs: number;
+  /** Whether finish_reason === 'stop' is accepted for non-planning tool calls. */
+  allowStopOnToolCall: boolean;
+  /** Optional session header name required by the provider. */
+  sessionHeader?: 'x-opencode-session';
+}
+
+const DEFAULT_AI_CAPABILITIES: AiCapabilities = {
+  supportsThinkingToggle: false,
+  thinkingParam: 'none',
+  autoToolWithoutThinking: true,
+  maxTokensField: 'max_tokens',
+  planningMaxTokens: 12_000,
+  thinkingMaxTokens: 24_000,
+  singleMaxTokens: 1200,
+  planningTimeoutMs: 90_000,
+  defaultTimeoutMs: 30_000,
+  allowStopOnToolCall: true,
+};
+
+/** Resolve request and UI capability policy for a provider and model. */
+export function resolveAiCapabilities(
+  providerId: string | undefined,
+  model?: string,
+): AiCapabilities {
+  void model;
+  if (!isAiProviderId(providerId)) return DEFAULT_AI_CAPABILITIES;
+  if (providerId === 'deepseek') {
+    return {
+      ...DEFAULT_AI_CAPABILITIES,
+      supportsThinkingToggle: true,
+      thinkingParam: 'deepseek',
+      autoToolWithoutThinking: false,
+      allowStopOnToolCall: false,
+    };
+  }
+  if (providerId === 'openai') {
+    return {
+      ...DEFAULT_AI_CAPABILITIES,
+      maxTokensField: 'max_completion_tokens',
+    };
+  }
+  if (providerId === 'opencode-go') {
+    return {
+      ...DEFAULT_AI_CAPABILITIES,
+      sessionHeader: 'x-opencode-session',
+    };
+  }
+  return DEFAULT_AI_CAPABILITIES;
+}

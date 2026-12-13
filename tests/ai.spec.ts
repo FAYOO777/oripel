@@ -22,6 +22,7 @@ import {
   type AiMultiIntent,
   type AiKeyStore,
 } from '../packages/core/src/ai';
+import { resolveAiCapabilities } from '../packages/core/src/ai-providers';
 import {
   parsePreferences,
   PREFERENCES_KEY,
@@ -8744,4 +8745,275 @@ test('Pel session entry protects drafts and remembers only desktop toggles', asy
   await open(page);
   await expect(shortcut).toBeVisible();
   await expect(a).toHaveAttribute('data-sidebar-open', 'false');
+});
+
+test('resolveAiCapabilities preserves behavioral equivalence for all providers and unknown models', async () => {
+  expect(resolveAiCapabilities('deepseek', 'deepseek-flash')).toEqual({
+    supportsThinkingToggle: true,
+    thinkingParam: 'deepseek',
+    autoToolWithoutThinking: false,
+    maxTokensField: 'max_tokens',
+    planningMaxTokens: 12_000,
+    thinkingMaxTokens: 24_000,
+    singleMaxTokens: 1200,
+    planningTimeoutMs: 90_000,
+    defaultTimeoutMs: 30_000,
+    allowStopOnToolCall: false,
+  });
+  expect(resolveAiCapabilities('deepseek', 'unknown-model')).toEqual(
+    resolveAiCapabilities('deepseek', 'deepseek-chat'),
+  );
+  expect(resolveAiCapabilities('openai', 'gpt-4.1-mini')).toEqual({
+    supportsThinkingToggle: false,
+    thinkingParam: 'none',
+    autoToolWithoutThinking: true,
+    maxTokensField: 'max_completion_tokens',
+    planningMaxTokens: 12_000,
+    thinkingMaxTokens: 24_000,
+    singleMaxTokens: 1200,
+    planningTimeoutMs: 90_000,
+    defaultTimeoutMs: 30_000,
+    allowStopOnToolCall: true,
+  });
+  expect(resolveAiCapabilities('opencode-go', 'deepseek-v4.1-flash')).toEqual({
+    supportsThinkingToggle: false,
+    thinkingParam: 'none',
+    autoToolWithoutThinking: true,
+    maxTokensField: 'max_tokens',
+    planningMaxTokens: 12_000,
+    thinkingMaxTokens: 24_000,
+    singleMaxTokens: 1200,
+    planningTimeoutMs: 90_000,
+    defaultTimeoutMs: 30_000,
+    allowStopOnToolCall: true,
+    sessionHeader: 'x-opencode-session',
+  });
+  for (const id of ['gemini', 'openrouter', 'ollama', 'custom', 'unknown']) {
+    expect(resolveAiCapabilities(id, 'mystery-model')).toEqual({
+      supportsThinkingToggle: false,
+      thinkingParam: 'none',
+      autoToolWithoutThinking: true,
+      maxTokensField: 'max_tokens',
+      planningMaxTokens: 12_000,
+      thinkingMaxTokens: 24_000,
+      singleMaxTokens: 1200,
+      planningTimeoutMs: 90_000,
+      defaultTimeoutMs: 30_000,
+      allowStopOnToolCall: true,
+    });
+  }
+
+  const seenBodies: Array<{
+    url: string;
+    headers: Record<string, string>;
+    body: Record<string, unknown>;
+  }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const headers = Object.fromEntries(new Headers(init?.headers).entries());
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+      string,
+      unknown
+    >;
+    seenBodies.push({ url, headers, body });
+    return Response.json({
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            tool_calls: [
+              {
+                type: 'function',
+                function: {
+                  name: 'discuss_navigation',
+                  arguments: JSON.stringify({ message: 'OK' }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+  try {
+    const service = createAiService({
+      read: async () => 'sk-test-12345678',
+      save: async () => {},
+      remove: async () => {},
+      subscribe: () => () => {},
+    });
+    await service.discuss(
+      '你好',
+      new AbortController().signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      { provider: 'deepseek', model: 'deepseek-flash', thinking: false },
+    );
+    await service.discuss(
+      '你好',
+      new AbortController().signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      { provider: 'openai', model: 'gpt-4.1-mini' },
+    );
+    await service.discuss(
+      '你好',
+      new AbortController().signal,
+      '{}',
+      undefined,
+      undefined,
+      'zh-CN',
+      undefined,
+      { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+    );
+    expect(seenBodies[0]?.body.thinking).toEqual({ type: 'disabled' });
+    expect(seenBodies[0]?.body.temperature).toBe(0);
+    expect(seenBodies[0]?.body.tool_choice).toBeDefined();
+    expect(seenBodies[0]?.body.max_tokens).toBe(12_000);
+    expect(seenBodies[1]?.body.thinking).toBeUndefined();
+    expect(seenBodies[1]?.body.max_completion_tokens).toBe(12_000);
+    expect(seenBodies[1]?.body.tool_choice).toBeUndefined();
+    expect(seenBodies[2]?.headers['x-opencode-session']).toMatch(/^ses_/);
+    expect(seenBodies[2]?.body.thinking).toBeUndefined();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Pel history reading is deferred until entering Pel or Pel settings and stays subscribed across tabs', async ({
+  page,
+}) => {
+  await page.addInitScript((historyKey) => {
+    const originalGetItem = Storage.prototype.getItem;
+    (window as unknown as { __historyReadCount: number }).__historyReadCount =
+      0;
+    Storage.prototype.getItem = function (key: string) {
+      if (this === window.localStorage && key === historyKey) {
+        (
+          window as unknown as { __historyReadCount: number }
+        ).__historyReadCount += 1;
+      }
+      return originalGetItem.call(this, key);
+    };
+  }, AI_HISTORY_KEY);
+  await fixture(page, AI_HISTORY_KEY);
+  const seeded: HistoryData = {
+    version: 1,
+    epoch: 'epoch-lazy-1',
+    deleted: [],
+    sessions: [
+      {
+        id: 'session-lazy-1',
+        owner: 'owner-1',
+        revision: 1,
+        title: '已有会话',
+        createdAt: 100,
+        updatedAt: 100,
+        archived: false,
+        entries: [
+          {
+            id: 'entry-1',
+            at: 100,
+            updatedAt: 100,
+            executionAt: null,
+            text: '你好',
+            state: 'saved',
+            title: '你好',
+            lines: ['你好'],
+            operation: false,
+            error: '',
+            note: '',
+          },
+        ],
+      },
+    ],
+  };
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.setItem(key, JSON.stringify(value));
+    },
+    { key: AI_HISTORY_KEY, value: seeded },
+  );
+
+  // 1. Cold start on Home does not read aiHistory
+  await page.goto('/');
+  await expect(page.getByTestId('primary-island')).toHaveAttribute(
+    'data-mode',
+    'home',
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __historyReadCount: number })
+          .__historyReadCount,
+    ),
+  ).toBe(0);
+
+  // 2. Opening Settings -> Pel triggers the history read
+  await openAiSettings(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __historyReadCount: number })
+            .__historyReadCount,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await expect(
+    page.getByRole('button', { name: '清空全部会话' }),
+  ).toBeEnabled();
+
+  // 3. On a fresh page, opening Pel triggers read and latches cross-tab subscription
+  await page.goto('/');
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __historyReadCount: number })
+          .__historyReadCount,
+    ),
+  ).toBe(0);
+  const a = await open(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __historyReadCount: number })
+            .__historyReadCount,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await a.getByRole('button', { name: '展开会话列表' }).click();
+  await expect(a.getByText('已有会话')).toBeVisible();
+
+  // Return home, simulate another tab adding a session via storage event, and verify latched sync
+  await returnToSearch(page);
+  await page.evaluate(
+    ({ key, seededData }) => {
+      const updated: HistoryData = {
+        ...seededData,
+        sessions: [
+          {
+            ...seededData.sessions[0]!,
+            id: 'session-lazy-2',
+            title: '跨标签新会话',
+            updatedAt: 200,
+          },
+          ...seededData.sessions,
+        ],
+      };
+      localStorage.setItem(key, JSON.stringify(updated));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    },
+    { key: AI_HISTORY_KEY, seededData: seeded },
+  );
+  await open(page);
+  await expect(a.getByText('跨标签新会话')).toBeVisible();
 });

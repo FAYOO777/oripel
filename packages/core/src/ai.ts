@@ -85,6 +85,7 @@ import {
   aiProviderId,
   createOpenCodeSessionId,
   isAiModelId,
+  resolveAiCapabilities,
   type AiModelSelection,
   type AiProviderId,
 } from './ai-providers';
@@ -822,14 +823,19 @@ export function createAiService(
           ? 'Automatic habit learning is off. Do not claim that you saved a preference or will remember it automatically. If asked to remember a preference, point to Settings → Pel to enable automatic learning or add it manually.'
           : '自动学习习惯已关闭。不要声称「已记下」或承诺以后会自动记住。用户要求记住偏好时，提示可在「设置 → Pel」开启自动学习或手动添加习惯。'
         : '';
+    const capabilities = resolveAiCapabilities(providerId, model);
     const thinking =
-      provider.supportsDeepSeekThinking &&
+      capabilities.supportsThinkingToggle &&
       planning &&
       discussionOptions?.thinking !== false;
-    const autoTool = !provider.supportsDeepSeekThinking || thinking;
+    const autoTool = capabilities.autoToolWithoutThinking || thinking;
     const requestSignal = AbortSignal.any([
       signal,
-      AbortSignal.timeout(planning && autoTool ? 90_000 : 30_000),
+      AbortSignal.timeout(
+        planning && autoTool
+          ? capabilities.planningTimeoutMs
+          : capabilities.defaultTimeoutMs,
+      ),
     ]);
     const reportProgress = (reasoning: string, stillThinking: boolean) => {
       if (!discussionOptions?.onProgress) return;
@@ -865,13 +871,13 @@ export function createAiService(
     let response: Response;
     let started: number;
     try {
-      const openCodeSession =
-        providerId === 'opencode-go'
-          ? typeof discussionOptions?.sessionId === 'string' &&
-            /^ses_[A-Za-z0-9_-]{8,64}$/u.test(discussionOptions.sessionId)
-            ? discussionOptions.sessionId
-            : createOpenCodeSessionId()
-          : undefined;
+      const sessionHeader = capabilities.sessionHeader;
+      const sessionHeaderValue = sessionHeader
+        ? typeof discussionOptions?.sessionId === 'string' &&
+          /^ses_[A-Za-z0-9_-]{8,64}$/u.test(discussionOptions.sessionId)
+          ? discussionOptions.sessionId
+          : createOpenCodeSessionId()
+        : undefined;
       const init: RequestInit = {
         method: 'POST',
         credentials: 'omit',
@@ -882,17 +888,22 @@ export function createAiService(
         headers: {
           'Content-Type': 'application/json',
           ...providerHeaders(provider, key),
-          ...(openCodeSession ? { 'x-opencode-session': openCodeSession } : {}),
+          ...(sessionHeader && sessionHeaderValue
+            ? { [sessionHeader]: sessionHeaderValue }
+            : {}),
         },
         body: JSON.stringify({
           model,
-          ...(provider.supportsDeepSeekThinking
+          ...(capabilities.thinkingParam === 'deepseek'
             ? { thinking: { type: thinking ? 'enabled' : 'disabled' } }
             : {}),
           stream: planning,
           ...(planning ? { stream_options: { include_usage: true } } : {}),
-          [providerId === 'openai' ? 'max_completion_tokens' : 'max_tokens']:
-            thinking ? 24_000 : planning || multi ? 12_000 : 1200,
+          [capabilities.maxTokensField]: thinking
+            ? capabilities.thinkingMaxTokens
+            : planning || multi
+              ? capabilities.planningMaxTokens
+              : capabilities.singleMaxTokens,
           ...(autoTool ? {} : { temperature: 0 }),
           messages: [
             {
@@ -1156,7 +1167,7 @@ ${planningPacing[language]}
       if (
         choice?.finish_reason !== 'tool_calls' &&
         !(
-          (planning || !provider.supportsDeepSeekThinking) &&
+          (planning || capabilities.allowStopOnToolCall) &&
           choice?.finish_reason === 'stop'
         )
       )

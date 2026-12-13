@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -1408,12 +1409,19 @@ function WebsiteOrder({
   const list = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const current = useRef<string[] | null>(null);
-  const ids = [
-    ...new Set([
-      ...(draft ?? []).filter((id) => sites.some((s) => s.id === id)),
-      ...sites.map((s) => s.id),
-    ]),
-  ];
+  const siteById = useMemo(
+    () => new Map(sites.map((site) => [site.id, site])),
+    [sites],
+  );
+  const ids = useMemo(
+    () => [
+      ...new Set([
+        ...(draft ?? []).filter((id) => siteById.has(id)),
+        ...sites.map((s) => s.id),
+      ]),
+    ],
+    [draft, siteById, sites],
+  );
   const finish = () => {
     if (current.current && active) onOrder(current.current);
     current.current = null;
@@ -1436,7 +1444,7 @@ function WebsiteOrder({
         }
       >
         {ids.map((id, index) => {
-          const site = sites.find((s) => s.id === id)!;
+          const site = siteById.get(id)!;
           return (
             <WebsiteRow
               key={id}

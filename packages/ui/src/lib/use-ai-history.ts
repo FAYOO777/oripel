@@ -43,7 +43,13 @@ function fallbackSessionTitle(raw: string | undefined): string {
   return Array.from(cleaned).slice(0, 32).join('');
 }
 
-export function useAiHistory(service: AiHistoryService | undefined) {
+export function useAiHistory(
+  service: AiHistoryService | undefined,
+  options?: { enabled?: boolean },
+) {
+  const requestedEnabled = options?.enabled ?? true;
+  const [activated, setActivated] = useState(requestedEnabled);
+  if (requestedEnabled && !activated) setActivated(true);
   const { language } = useI18n();
   const [data, setData] = useState<HistoryData | null>(null);
   const [readonly, setReadonly] = useState(Boolean(service));
@@ -123,11 +129,12 @@ export function useAiHistory(service: AiHistoryService | undefined) {
     }
   }, [service, setFailure, resetLive]);
   useEffect(() => {
+    if (!activated) return;
     void read();
     return service?.subscribe(() => {
       void read();
     });
-  }, [service, read]);
+  }, [activated, service, read]);
   function write(snapshot: HistorySession) {
     if (!service) return;
     dirty.current = snapshot;

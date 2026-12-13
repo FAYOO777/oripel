@@ -12,6 +12,7 @@ import { aiUsageFormat } from '../lib/ai-usage-format';
 import {
   AI_PROVIDERS,
   createOpenCodeSessionId,
+  resolveAiCapabilities,
 } from '@oripel/core/ai-providers';
 import type { AiReplyMetrics } from '@oripel/core/ai-usage';
 import {
@@ -1598,7 +1599,8 @@ function AiAssistantView({
     const { providerId, model, baseUrl } = configuration;
     const id = ++nextId.current;
     const thinking =
-      providerId === 'deepseek' && readPreferences().aiThinking !== false;
+      resolveAiCapabilities(providerId, model).supportsThinkingToggle &&
+      readPreferences().aiThinking !== false;
     let reasoning = '';
     setProgress({ id, reasoning, thinking });
     const running: Job = {

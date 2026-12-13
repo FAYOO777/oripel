@@ -90,7 +90,6 @@ const NAVIGATION_BOXES =
 
 export function StartPage({
   bookmarkSource,
-  aiHistory,
   authorizeWebsiteIcon,
   ...props
 }: {
@@ -104,11 +103,10 @@ export function StartPage({
   suggestionTransport?: SuggestionTransport;
   openSearchTab?: (url: string) => Promise<void>;
 }) {
-  const history = useAiHistory(aiHistory);
   const content = (
     <BookmarkProvider {...(bookmarkSource ? { source: bookmarkSource } : {})}>
       <Suspense fallback={null}>
-        <StartPageContent {...props} history={history} />
+        <StartPageContent {...props} />
       </Suspense>
       <BookmarkWorkspaceGuide />
     </BookmarkProvider>
@@ -129,7 +127,7 @@ function StartPageContent({
   aiService: suppliedAiService,
   loadAiService,
   aiUsage,
-  history,
+  aiHistory,
 }: {
   className?: string;
   suggestionTransport?: SuggestionTransport;
@@ -137,7 +135,7 @@ function StartPageContent({
   aiService?: AiService | undefined;
   loadAiService?: () => Promise<AiService>;
   aiUsage?: AiUsageService | undefined;
-  history: ReturnType<typeof useAiHistory>;
+  aiHistory?: AiHistoryService;
 }) {
   const [startupPattern] = useState(() => {
     const { mode, pattern } = backgroundSettings(readPreferences());
@@ -443,6 +441,7 @@ function StartPageContent({
   const aiService = suppliedAiService ?? loadedAiService;
   const waitingForAiService = Boolean(loadAiService && !aiService);
   const needsAiService = aiVisited || (mode === 'settings' && page === 'ai');
+  const history = useAiHistory(aiHistory, { enabled: needsAiService });
   useEffect(() => {
     if (!needsAiService || !loadAiService || aiService) return;
     let active = true;

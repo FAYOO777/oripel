@@ -35,6 +35,7 @@ import {
   AI_PROVIDER_IDS,
   isAiModelId,
   isAiProviderId,
+  resolveAiCapabilities,
 } from '@oripel/core/ai-providers';
 import type { MessageKey } from '@oripel/core/i18n';
 import { useI18n } from '../lib/use-i18n';
@@ -117,8 +118,9 @@ export function AiSettings({
   focusRequest: AiSettingsFocusRequest | null;
 }) {
   const { t, language } = useI18n();
-  const { providerId } = configuration;
+  const { providerId, model } = configuration;
   const provider = AI_PROVIDERS[providerId];
+  const capabilities = resolveAiCapabilities(providerId, model);
   const reduceMotion = useReducedMotion();
   const connectionRegion = useRef<HTMLDivElement>(null);
   const modelRegion = useRef<HTMLDivElement>(null);
@@ -782,7 +784,7 @@ export function AiSettings({
               interactive={active}
             />
           )}
-          {provider.supportsDeepSeekThinking ? (
+          {capabilities.supportsThinkingToggle ? (
             <div className="settings-group-row flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-0.5">
                 <Label htmlFor="ai-thinking">{t('ai.settings.thinking')}</Label>
